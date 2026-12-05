@@ -111,42 +111,42 @@ Reactor.Rendering.Avalonia
 
 #### 1.2 Node 树
 
-- [ ] `Node`：父子、尺寸、位置、可见性、透明度、`ZIndex`、命中开关
-- [ ] `NodeList`：`Add` / `Insert` / `Remove` / `Move` / `IndexOf`
-- [ ] `Node.Measure` / `Place` / `Draw` / `HitTest` 四个入口
-- [ ] 脏标记：`InvalidateMeasure` / `InvalidateArrange` / `InvalidateDraw`
-- [ ] `PaintOrder`：`ZIndex` 升序，同 z 保持文档顺序
+- [x] `Node`：父子、尺寸、位置、可见性、透明度、`ZIndex`、命中开关
+- [x] `NodeList`：`Add` / `Insert` / `Remove` / `Move` / `IndexOf`
+- [x] `Node.Measure` / `Place` / `Draw` / `HitTest` 四个入口
+- [x] 脏标记：`InvalidateMeasure` / `InvalidateArrange` / `InvalidateDraw`
+- [x] `PaintOrder`：`ZIndex` 升序，同 z 保持文档顺序
 
 #### 1.3 布局
 
-- [ ] `LayoutBehavior` 接口
-- [ ] `ColumnLayout`
-- [ ] `RowLayout`
-- [ ] `BoxLayout`
-- [ ] `Padding`（布局包装器）
-- [ ] `MeasureScope` / `PlacementScope`
+- [x] `LayoutBehavior` 接口
+- [x] `ColumnLayout`
+- [x] `RowLayout`
+- [x] `BoxLayout`
+- [x] `Padding`（布局包装器）
+- [x] `MeasureScope` / `PlacementScope`
 - [ ] 布局单元测试：尺寸、间距、内边距、嵌套
 
 #### 1.4 Modifier
 
-- [ ] `ModifierNode`
-- [ ] `ModifierChain`：顺序即语义
-- [ ] `Background`
-- [ ] `Border`
-- [ ] `Clip`
-- [ ] `Clickable` + `IClickable`
-- [ ] `Focusable`（先做标记，不做键盘）
-- [ ] `Semantics`（先存数据，不接 UIA）
-- [ ] `GraphicsLayer`（先做标记，不做合成）
+- [x] `ModifierNode`
+- [x] `ModifierChain`：顺序即语义
+- [x] `Background`
+- [x] `Border`
+- [x] `Clip`
+- [x] `Clickable` + `IClickable`
+- [x] `Focusable`（先做标记，不做键盘）
+- [x] `Semantics`（先存数据，不接 UIA）
+- [x] `GraphicsLayer`（先做标记，不做合成）
 - [ ] modifier 单元测试
 
 #### 1.5 绘制
 
-- [ ] `DrawList`
-- [ ] 7 个绘制原语：`FillRoundedRect` / `StrokeRoundedRect` / `DrawText` / `DrawImage` / `DrawPath` / `PushClip` / `PushTransform`
-- [ ] `Pop` 配对栈操作
-- [ ] `DrawScope`
-- [ ] `DrawTextOp` 持有 `ITextLayout`，不持有字形
+- [x] `DrawList`
+- [x] 7 个绘制原语：`FillRoundedRect` / `StrokeRoundedRect` / `DrawText` / `DrawImage` / `DrawPath` / `PushClip` / `PushTransform`
+- [x] `Pop` 配对栈操作
+- [x] `DrawScope`
+- [x] `DrawTextOp` 持有 `ITextLayout`，不持有字形
 - [ ] 绘制测试：op 数量、顺序、push/pop 平衡
 
 #### 1.6 文本
@@ -154,16 +154,16 @@ Reactor.Rendering.Avalonia
 - [x] `TextStyle`
 - [x] `ITextLayout`
 - [x] `ITextShaper`
-- [ ] `TextNode`：按文本/样式/最大宽度缓存 layout
+- [x] `TextNode`：按文本/样式/最大宽度缓存 layout
 - [ ] 测试用 `FixedTextShaper` mock
 
 #### 1.7 命中与输入
 
-- [ ] `HitTester` + `IHitTester` 接口
-- [ ] 逆绘制序命中
-- [ ] 处理 `Clip`、`HitTestVisible`、`ZIndex`
-- [ ] `PointerRouter`：hover / press / capture / click
-- [ ] `PointerRouter` 依赖 `IHitTester`，测试中 mock
+- [x] `HitTester` + `IHitTester` 接口
+- [x] 逆绘制序命中
+- [x] 处理 `Clip`、`HitTestVisible`、`ZIndex`
+- [x] `PointerRouter`：hover / press / capture / click
+- [x] `PointerRouter` 依赖 `IHitTester`，测试中 mock
 - [ ] 命中/输入单元测试
 
 ### M2 `Reactor.Declarative`：协调层
@@ -177,7 +177,7 @@ Reactor.Rendering.Avalonia
 - [ ] `UseEffect`
 - [ ] `UseMemo`
 - [ ] `NodeFactory`
-- [ ] `NodeMutator`
+- [x] `NodeMutator`
 - [ ] `Reconciler`
 - [ ] `ChildReconciler`
 - [ ] `Commit`
