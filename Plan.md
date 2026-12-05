@@ -98,7 +98,7 @@ Reactor.Rendering.Avalonia
 - [x] 创建 `tests/Reactor.Core.Tests`
 - [x] 创建 `tests/Reactor.Declarative.Tests`
 - [x] 创建 solution 并建立项目引用
-- [ ] 加边界测试：`Reactor.Core` 的引用里没有 Avalonia
+- [x] 加边界测试：`Reactor.Core` 的引用里没有 Avalonia
 - [x] `dotnet build` 通过
 
 ### M1 `Reactor.Core`：Node 与运行时
