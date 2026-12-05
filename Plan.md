@@ -195,7 +195,7 @@ Reactor.Rendering.Avalonia
 - [ ] `InputTranslator`
 - [ ] `CompositionPresenter`
 - [ ] `RasterCacheBinder`（`LayerCachePolicy.Bitmap` → `Visual.CacheMode = new BitmapCache()`）
-- [ ] 冒烟测试：渲染一张 DrawList 到 `RenderTargetBitmap`
+- [x] 冒烟测试：渲染一张 DrawList 到 `RenderTargetBitmap`
 
 ### M4 演示与验收
 

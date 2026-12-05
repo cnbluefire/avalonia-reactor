@@ -7,5 +7,6 @@
   <Folder Name="/tests/">
     <Project Path="tests/Reactor.Core.Tests/Reactor.Core.Tests.csproj" />
     <Project Path="tests/Reactor.Declarative.Tests/Reactor.Declarative.Tests.csproj" />
+    <Project Path="tests/Reactor.Rendering.Avalonia.Tests/Reactor.Rendering.Avalonia.Tests.csproj" />
   </Folder>
 </Solution>
