@@ -1,0 +1,319 @@
+# Reactor.Core 与 Compose 对齐审计
+
+> 范围：协调器以下、光栅化器以上。也就是 `Reactor.Core` 里的
+> Node、布局、绘制、命中测试、指针输入、分层/合成、语义、焦点、动画、文本。
+>
+> 结论先行：
+>
+> 1. 当前 Core 的“形状”更接近 WPF/Avalonia：父节点直接 measure/arrange 子节点，
+>    命中返回单个 `Node`，输入由一个全局 `PointerRouter` 管 capture。它还不是 Compose 的形状。
+> 2. **点击测试偏差最大。** Compose 返回的是“命中路径”（多个 `PointerInputModifierNode`），
+>    按 `Initial / Main / Final` 三趟派发，支持消费、兄弟共享、越界拦截、最小触摸目标。
+>    我们现在返回单个 `Node`，再向上找一个 `IClickable`。
+> 3. **合成模型也没有对齐。** Compose 的层是 `NodeCoordinator` 上的 `OwnedLayer`，
+>    由 clip、alpha、`graphicsLayer`、阴影、缓存边界按需创建；我们的 `GraphicsLayer`
+>    只是一个标记，Core 里没有 `LayerPlanner`/`LayerPlan`，`LayerHost` 还没有被驱动。
+> 4. 有三类东西在“复用 Avalonia + C#”的约束下只能**行为对齐、实现无法对齐**：
+>    Avalonia 的 `Visual`/`CompositionVisual` 不是 Android 的 `RenderNode`/`GraphicsLayer`；
+>    Avalonia 的文本栈不是 Android 的 Skia 文本栈；UIA/IME/剪贴板/窗口是平台桥。
+>    另外有一处**架构冲突需要你拍板**：保留式 `DrawList` 与 Compose 的即时 `DrawScope`。
+> 5. 建议顺序：P0 基线语义 → P1 命中/输入 → P2 层/合成 → P3 布局 API →
+>    P4 Modifier/Coordinator → P5 语义/焦点/动画/文本。P1 是最值得先做的，
+>    因为它自包含，而且直接回答你说的“点击测试”。
+
+---
+
+## 1. 判定口径
+
+本文把每一行分成四种判定：
+
+| 判定 | 含义 |
+|---|---|
+| **一致** | 行为已经和 Compose 对上，或者只差命名。 |
+| **部分** | 大方向对，但缺关键语义，严格对齐要补。 |
+| **不一致** | 当前行为会直接产生和 Compose 不同的结果。 |
+| **缺失** | Compose 有、我们还没有的概念。 |
+
+> 注意：这里只比较“协调器以下”的运行时行为。`Composition`/slot table、
+> `Recomposer`、`remember` 等属于协调器及以上，不在本文范围。
+
+---
+
+## 2. 命中测试
+
+| 概念 | Compose 行为 | 当前实现 | 判定 | 需要做什么 |
+|---|---|---|---|---|
+| 命中结果 | `HitTestResult` 是一条**命中路径**，元素是 `PointerInputModifierNode` + distance + isInLayer | `IHitTester.HitTest` 返回 `Node?`（`HitTest.cs:8,21`） | 不一致 | 引入 `HitTestResult` / `HitTestEntry`，路径而不是单节点 |
+| 谁算命中 | 只有带 `PointerInputModifierNode` 的节点进入结果；普通 `LayoutNode` 不是命中目标 | `Node.HitTestCore` 返回 `this`（`Node.cs:168`），`IsHitTestVisible` 控制 | 不一致 | 删除“节点自身可命中”；命中目标由 pointer input modifier 决定 |
+| 遍历顺序 | `zSortedChildren` 逆序，同 z 稳定 | `PaintOrder().Reverse()`，每次 LINQ 排序（`Node.cs:161`） | 部分 | 缓存 z 序，只有 zIndex 变脏才重排 |
+| 坐标变换 | 逐 coordinator 做逆变换，支持旋转/缩放/层变换 | 只比较绝对 `Bounds`；`PushTransform` 和 `GraphicsLayer.Transform` 完全不参与命中 | 不一致（有 transform 就错） | 引入 `LayoutCoordinates`/相对坐标；命中做逆变换 |
+| 裁剪 | 层的 `clipBounds` 矩形参与命中；圆角通常不参与矩形命中（需按版本核对） | `Clip` 用矩形 `GetClipRect` 参与命中（`Modifiers.cs:273`），圆角不参与 | 部分 | 统一到 layer `clipBounds`，不要每个 modifier 各算一套 |
+| 边界 | 半开区间：`x >= 0 && y >= 0 && x < width && y < height` | 闭区间：`p.X <= X + Width`（`Geometry.cs:42`） | 不一致 | 改半开；相邻兄弟边缘不再重复命中 |
+| 透明度/可见性 | `alpha = 0` 不影响命中；未 placed 才不参与 | `Opacity <= 0` 直接返回 null（`Node.cs:149`） | 不一致 | 命中看 `isPlaced`/clip，不看 alpha |
+| 最小触摸目标 | 触摸事件按 `minimumTouchTargetSize` 扩大命中区 | 无 | 缺失 | `isTouchEvent` + 扩展命中区 |
+| 兄弟共享 | `sharePointerInputWithSiblings` 命中后继续扫兄弟 | 第一个命中即返回 | 缺失 | 加开关，沿路径继续收集 |
+| 越界子节点 | 由 `interceptOutOfBoundsChildEvents` / `clipToBounds` 决定 | 父 `Bounds` 不包含就直接 null（`Node.cs:158`） | 不一致 | 父只做 clip 检查，是否拦子节点由层/开关决定 |
+| 命中容差 | 触摸用最小目标，鼠标为 0；没有“点击 slop”这种命中概念 | 无 | 部分 | 不要用 touch slop 做命中；slop 属于手势识别 |
+| 圆角裁剪 | 命中按矩形层边界；圆角路径不参与（需按版本核对） | 同 | 基本一致 | 文档注明，不要误加圆角命中 |
+
+**一句话：** 现在的 `HitTester` 是“找最深的 Node”，Compose 是“收集一条 pointer input 路径”。
+这是 P1 要改的核心。
+
+---
+
+## 3. 指针输入与手势
+
+| 概念 | Compose 行为 | 当前实现 | 判定 |
+|---|---|---|---|
+| 事件模型 | `PointerEvent { changes: List<PointerInputChange>, type, buttons, keyboardModifiers }` | 单个 `Position`/`Button`/`WheelDelta`（`Input.cs:22`） | 不一致 |
+| 指针 id / 多点 | `PointerInputChange.id`，支持多点 | 无 id、无多点 | 缺失 |
+| 事件类型 | `Press / Release / Move / Scroll / Enter / Exit` | `Move / Down / Up / Cancel / Wheel` | 部分 |
+| 三趟派发 | `PointerEventPass.Initial / Main / Final` | 单趟（`Input.cs:75-103`） | 不一致 |
+| 消费 | `PointerInputChange.consume()`，后续节点能读到 consumed | 无消费模型 | 缺失 |
+| 命中路径捕获 | Down 时记录 path，Move/Up 沿 path 派发 | Up 时重新 hit test；只有一个全局 `Captured`（`Input.cs:132`） | 不一致 |
+| hover | `Enter/Exit` 事件 + `hoverable`，任何 pointer input 都能收 | Move 时只比较 `IClickable`（`Input.cs:113`） | 不一致 |
+| click | `clickable` = pointer input + `detectTapGestures` + `InteractionSource` + semantics + focusable | `IClickable` + 全局 Pressed/Captured（`Modifiers.cs:283`） | 不一致 |
+| 手势组合 | `detectTapGestures` / `detectDragGestures` / `scrollable` 可叠加 | 只有 click | 缺失 |
+| 滚轮 | `PointerEventType.Scroll` + `scrollDelta` | `Wheel` 被忽略（`Input.cs:100`） | 缺失 |
+| 取消 | `onCancelPointerInput()` | `Cancel` 清状态 | 部分 |
+| 键盘修饰键 | `keyboardModifiers` | 无 | 缺失 |
+
+**一句话：** 现在把“点击”当成路由器的职责；Compose 把点击当成 pointer input 上的手势，
+路由器只负责路径和三趟派发。P1 要把这个职责搬过去。
+
+---
+
+## 4. 合成 / 层模型
+
+| 概念 | Compose 行为 | 当前实现 | 判定 |
+|---|---|---|---|
+| 节点/层关系 | `LayoutNode` + `NodeCoordinator` 链；层挂在 coordinator 上 | `Node` 单对象；`GraphicsLayer` 只是标记（`Modifiers.cs:331`） | 不一致 |
+| 何时建层 | `clip`、`alpha < 1`、`graphicsLayer`、阴影、需要独立缓存时按需建 `OwnedLayer` | 只有标记，不建层 | 不一致 |
+| 层属性 | `GraphicsLayer`：alpha、translate、scale、rotate、pivot、clip、shape、shadow、`compositingStrategy`、`blendMode`、`colorFilter` 等 | `GraphicsLayer`：`Opacity`、`Transform`、`CachePolicy`（`Modifiers.cs:333`） | 部分 |
+| 层内容 | `OwnedLayer` 记录该子树的 draw | 全树一个 `DrawList`，`Node.Draw` 直接追加（`Node.cs:114`） | 不一致 |
+| 层顺序 | 父层按 `zIndex` 排子层 | 单 `DrawList` 内按节点 z 排 | 不一致（没有层树） |
+| 失效粒度 | 内容变只重录该层；变换只改层属性 | 每次 `Render` 全量重走 `Node.Draw`（`ReactorRoot.cs:67`） | 不一致 |
+| 缓存策略 | `RenderNode`/`GraphicsLayer` 缓存；`CompositingStrategy` | `LayerCachePolicy.Bitmap` → Avalonia `BitmapCache` | 部分 |
+| 平移/缩放 | 层属性在合成期应用 | `PushTransform` 进 DrawList；`GraphicsLayer.Transform` 没有效果 | 不一致 |
+| z 序 | `zSortedChildren` | `PaintOrder`（`Node.cs:135`） | 基本一致 |
+| 坐标 | 子相对父；`LayoutCoordinates` 做转换 | `Position` 是绝对坐标（`Geometry.cs:30`，`Node.cs:99`） | 不一致 |
+| 层的记录 | `drawLayer(canvas)` / `RenderNode` | `LayerHost.Render` 重放 `DrawList`（`LayerHost.cs:49`） | 部分（后端形态不同） |
+
+**一句话：** 我们的“层”现在只是后端的一个 `Control` 壳，Core 没有层树；
+Compose 的层是运行时的 `OwnedLayer`，决定缓存、变换、裁剪和失效粒度。P2 要补。
+
+---
+
+## 5. 布局
+
+| 概念 | Compose 行为 | 当前实现 | 判定 |
+|---|---|---|---|
+| 测量入口 | `MeasurePolicy.measure(measurables, constraints): MeasureResult` | `LayoutBehavior.Measure(node, constraints, scope)` 直接写 `Node.Size`（`Layout.cs:26`） | 不一致 |
+| 测量结果 | `MeasureResult`：width/height/alignmentLines/placeChildren | 直接写 `Size`；`Place` 再走一遍 | 不一致 |
+| 放置 | `Placeable.placeAt` / `placeRelative`；placement block | `Place` 直接写 `child.Position`（`Node.cs:99`） | 不一致 |
+| 相对坐标 | 子相对父 | 绝对坐标 | 不一致 |
+| Intrinsics | `min/maxIntrinsicWidth/Height` | 无 | 缺失 |
+| 基线 | `AlignmentLine` / `Placeable[line]` | 无 | 缺失 |
+| 父数据 | `ParentDataModifierNode`（weight、alignment 等） | 对齐写在 `LayoutBehavior` 里 | 不一致 |
+| RTL | `LayoutDirection` + `placeRelative` | 无 | 缺失 |
+| 密度/单位 | `Density` / `Dp` / `TextUnit` | `double` + 未使用的 `Density` 字段 | 部分 |
+| 测量策略组合 | `Layout` / `MeasurePolicy` 可组合 | `LayoutBehavior` 继承 | 不一致 |
+| 两阶段 | measure → placement block → 统一 place | measure → 立刻 place（`ReactorRoot.cs:47,56`） | 不一致 |
+
+**一句话：** 我们的 `LayoutBehavior` 是 WPF 风格的“父节点直接摆放子节点”；
+Compose 是“测量返回一个 placement 闭包，父节点不直接改子节点坐标”。P3 要改。
+
+---
+
+## 6. Modifier
+
+| 概念 | Compose 行为 | 当前实现 | 判定 |
+|---|---|---|---|
+| 链 | 不可变 `Modifier`，`then`/`foldIn`/`foldOut` | 可变 `ModifierChain`（`Modifiers.cs:113`） | 不一致 |
+| 节点 | `Modifier.Node` 有 attach/detach/reset 生命周期 | `ModifierNode` 直接对象 | 部分 |
+| 种类 | Layout / Draw / PointerInput / Semantics / ParentData / Focus / KeyInput / ... | 一个基类 + 虚方法（`Modifiers.cs:97`） | 不一致 |
+| 顺序 | 第一个最外层；layout modifier 包裹内容 | 第一个最外层（`Modifiers.cs:129` 反向折叠） | 基本一致 |
+| Padding | `LayoutModifierNode` | `LayoutBehavior`（`Layout.cs:198`） | 不一致 |
+| Size / FillMax / Offset | `LayoutModifierNode` | `LayoutBehavior`（`Layout.cs:225,256,278`） | 不一致 |
+| Clip | `graphicsLayer`/clip → 层 | Draw modifier + 命中矩形（`Modifiers.cs:246`） | 部分 |
+| Background / Border | `DrawModifierNode` | Draw modifier（`Modifiers.cs:203,223`） | 基本一致 |
+| graphicsLayer | Layout+Draw，创建层 | 标记 | 不一致 |
+| zIndex | `Modifier.zIndex` | `Node.ZIndex`（`Node.cs:65`） | 部分 |
+| pointerInput | `PointerInputModifierNode` | `PointerInput` modifier 只转发（`Modifiers.cs:341`） | 部分 |
+
+**一句话：** 我们的 modifier 还是“可变对象 + 虚方法”，Compose 是“不可变链 + 有生命周期的节点 + 按种类分派”。P4 要改。
+
+---
+
+## 7. 绘制
+
+| 概念 | Compose 行为 | 当前实现 | 判定 |
+|---|---|---|---|
+| 模式 | 即时 `DrawScope` + `drawContent()` 递归 | 保留式 `DrawList` + 7 原语（`Drawing.cs:55,71`） | **架构冲突，需决策** |
+| drawBehind | `DrawModifierNode` | `Background`/`Border` 近似 | 部分 |
+| drawWithContent | `ContentDrawScope`，决定内容画在哪 | 无 | 缺失 |
+| drawWithCache | 缓存 draw lambda | `DrawList` 重放近似 | 部分 |
+| 原语 | line/rect/roundRect/circle/oval/arc/path/image/text/points + transform/clip/layer | 7 原语 + push/pop | 子集 |
+| saveLayer | `DrawScope.saveLayer` | 无 | 缺失 |
+| 文本 | `TextMeasurer` / `MultiParagraph` | `ITextLayout`（`Text.cs`） | 部分 |
+| 路径 | `Path` / `PathEffect` / stroke cap/join | `IPath` 只有 `Bounds`（`Drawing.cs:14`） | 不一致 |
+| 图像 | `ImageBitmap` / `ImageShader` / filter | `IImage` 只有 `Size`（`Drawing.cs:8`） | 部分 |
+
+**一句话：** 7 原语是“细腰”的刻意设计，但它和 Compose 的 `DrawScope` 不是同一层 API。
+要么把 `DrawList` 降级成 `DrawScope` 的内部记录器（行为对齐），要么接受 DrawScope 只做子集。
+
+---
+
+## 8. 状态、语义、焦点、动画、文本
+
+| 概念 | Compose 行为 | 当前实现 | 判定 |
+|---|---|---|---|
+| Snapshot 状态 | `Snapshot`/`mutableStateOf`；measure/draw 读取时观察失效 | 无；`UseState` 只在声明层 | 缺失 |
+| 语义树 | `SemanticsNode` + `SemanticsConfiguration` + merging + `SemanticsOwner` | `Semantics` 只有 Role/Name/Value（`Modifiers.cs:321`） | 不一致 |
+| 语义合并 | `mergeDescendants` / `clearAndSetSemantics` | 无 | 缺失 |
+| 焦点 | `FocusOwner` / `FocusTargetNode` / `FocusRequester` / `focusGroup` / `focusProperties` | `Focusable` 只有 TabIndex（`Modifiers.cs:313`） | 不一致 |
+| 键盘 | `KeyInputModifierNode`，pre/post 两趟 | 无 | 缺失 |
+| 动画 | `MonotonicFrameClock` / `withFrameNanos` / `Animatable` / `Transition` | 无 | 缺失 |
+| 文本 | `AnnotatedString` / `SpanStyle` / `ParagraphStyle` / `TextLayoutResult` / placeholders | `TextStyle` + `ITextLayout` 子集 | 部分 |
+| 手势 | tap/doubleTap/longPress/drag/transform/scroll | 只有 click | 缺失 |
+| 嵌套滚动 | `NestedScrollConnection` | 无 | 缺失 |
+
+---
+
+## 9. 无法对齐 / 不应强行对齐的概念
+
+这一节是你要的“如果无法对齐要告诉我”。结论分三类。
+
+### 9.1 只能行为对齐，实现必然不同
+
+这些不是设计错误，是平台差异。我们接受“行为契约对齐”，不承诺“实现和 Android 一样”。
+
+| 概念 | 为什么不能实现对齐 | 我们能对齐到什么程度 |
+|---|---|---|
+| 层/合成 | Android 的 `RenderNode` / `GraphicsLayer` 是平台对象；我们用 Avalonia `Visual` / `CompositionVisual` | 层树、层属性、clip/alpha/transform、缓存/失效粒度可以对齐；离屏缓冲、混合模式、色彩空间等只能近似 |
+| 文本 | Android 用 Skia `MultiParagraph`；Avalonia 用 HarfBuzz + `TextLayout` | API 形状、断行/基线/对齐/省略号可以对齐；像素级结果不会完全一致 |
+| 无障碍 | Android 用 `AccessibilityNodeInfo`；Avalonia 用 `AutomationPeer` | 语义树、合并、动作可以对齐；UIA 映射和平台行为只能近似 |
+| IME / 剪贴板 / 窗口 | 平台桥 | 接口可以对齐；具体实现由 Avalonia/Windows 决定 |
+| `pointerInput` 协程 | Compose 用 Kotlin 协程 `awaitPointerEventScope`；C# 只能用 async/迭代器近似 | 事件顺序、取消、帧时钟绑定可以尽量对齐；精确的挂起/恢复语义不同 |
+
+### 9.2 架构冲突，需要你拍板
+
+| 概念 | 冲突点 | 选项 |
+|---|---|---|
+| 保留式 `DrawList` vs 即时 `DrawScope` | Compose 的 `DrawScope` 是“立刻画到 canvas”，`drawContent()` 是递归；我们的 `DrawList` 是“先记指令，后重放”。两者可以互相模拟，但公开契约不同。 | **A（推荐）** 保留 `DrawList` 作为后端记录器，对上层暴露 Compose 形状的 `DrawScope`（`drawContent`/`drawBehind`/`drawWithCache`/`drawWithContent`），`DrawList` 变成实现细节。<br>**B** 改成即时绘制，删掉 `DrawList`，后端直接在 `DrawingContext` 上画。<br>**C** 保持现状，明确接受“DrawScope 只对齐子集”。 |
+| `LayoutBehavior` vs `MeasurePolicy` | 前者父节点直接写子节点尺寸/位置；后者测量返回 placement 闭包。改后者会重写 `Layout.cs`、`Node.cs` 和所有测试。 | **A（推荐）** 改成 `MeasurePolicy`/`Measurable`/`Placeable`/`MeasureResult`，保留 `LayoutBehavior` 作为内部适配器。<br>**B** 保留 `LayoutBehavior`，只补 intrinsics/基线/父数据。<br>**C** 维持现状，明确接受“布局不是 Compose 形状”。 |
+| 可变 `ModifierChain` vs `Modifier.Node` | 改后者要引入 coordinator 链、节点生命周期、种类分派，是最大的一次重写。 | **A（推荐）** 先做“不可变 `Modifier` 描述 + 可变 `ModifierNode` 运行时”的两层，再逐步引入 coordinator。<br>**B** 只把 `Padding`/`Size`/`FillMax`/`Offset` 改成 layout modifier，不引入完整 coordinator。<br>**C** 维持现状。 |
+
+### 9.3 当前不在范围、但严格对齐必须补的
+
+这些不是“不能对齐”，是“还没做”。如果目标是“完整 Compose 对齐”，它们迟早要进计划：
+
+- Snapshot 状态观察（measure/draw 读取状态后自动失效）。
+- `SemanticsOwner` 与语义合并。
+- `FocusOwner`、键盘两趟、focus group/properties。
+- `MonotonicFrameClock`、`Animatable`、`Transition`。
+- `SubcomposeLayout`、`LookaheadScope`、`NestedScroll`。
+- 多点触控、手势识别器族、滚动/抛掷。
+- `AnnotatedString`、inline content、placeholders、文本编辑。
+
+---
+
+## 10. 建议的落地顺序
+
+> 原则：先改“行为会错”的，再改“形状不对”的；每一阶段都能独立编译、独立测试、独立提交。
+
+### P0 基线语义修正（小，低风险）
+
+- `Rect.Contains` 改半开区间，补边缘测试。
+- 命中不再看 `Opacity`，改用 `isPlaced`/`Visible`。
+- `PaintOrder` 缓存 z 序，zIndex 变脏才重排。
+- 文档明确“圆角不参与矩形命中”。
+- 验收：边界/透明度/相邻兄弟测试。
+
+### P1 命中测试 + 指针输入（核心，推荐先做）
+
+- 新增 `HitTestResult` / `HitTestEntry`（node、distance、isInLayer）。
+- 新增 `PointerInputModifierNode`：`OnPointerEvent(PointerEvent, PointerEventPass, IntSize)`、
+  `OnCancelPointerInput`、`InterceptOutOfBoundsChildEvents`、`SharePointerInputWithSiblings`。
+- 新增 `PointerEventPass`（Initial/Main/Final）。
+- `PointerEvent` 改成 `changes: IReadOnlyList<PointerInputChange>` + `type` + `buttons` + `keyboardModifiers`。
+- `PointerInputChange`：id、position、previousPosition、pressed、previousPressed、scrollDelta、consumed。
+- 新增 `HitPathTracker` + `PointerInputEventProcessor`：Down 记录 path，Move/Up 沿 path 三趟派发。
+- `Clickable` 改成指向 `detectTapGestures` 的 gesture detector；`IClickable` 退休或降级为内部状态。
+- hover 改成 `Enter/Exit`，不再依赖 `IClickable`。
+- 验收：路径包含父子两个 pointer input、Initial/Main/Final 顺序、消费后内层不再响应、
+  兄弟共享、越界拦截、hover enter/exit、down 后移出仍收 up/cancel。
+
+### P2 层/合成
+
+- 新增 `LayerNode` / `OwnedLayer` / `LayerPlanner` / `LayerPlan`。
+- `GraphicsLayer` 真正建层，携带 alpha/transform/clip/cache/compositing strategy。
+- `Node` 增加 `LayoutCoordinates`，坐标改相对父；命中做逆变换。
+- `ReactorRoot` 按 `LayerPlan` 创建/复用 `LayerHost`，不再全量重放。
+- 验收：改层 alpha/transform 不重录内容；clip 外的点不命中；z 序跨层正确。
+
+### P3 布局 API
+
+- `MeasurePolicy` / `Measurable` / `Placeable` / `MeasureResult` / `PlacementScope`。
+- `MeasureScope.Layout(width, height, alignmentLines, placementBlock)`。
+- 相对坐标、intrinsics、基线、RTL、Density。
+- 验收：Row/Column/Box 用 Compose 形状重写；intrinsics/基线/RTL 测试。
+
+### P4 Modifier/Coordinator
+
+- 不可变 `Modifier` 描述 + 可变 `ModifierNode` 运行时。
+- `LayoutModifierNode` / `DrawModifierNode` / `PointerInputModifierNode` / `SemanticsModifierNode`。
+- `NodeCoordinator` 链，modifier 顺序和坐标转换走链。
+- 验收：`Padding(8).Clickable{}` 与 `Clickable{}.Padding(8)` 的点击区不同；modifier 复用/生命周期测试。
+
+### P5 语义/焦点/动画/文本
+
+- `SemanticsOwner` + 合并 + UIA bridge。
+- `FocusOwner` + 键盘两趟 + focus group/properties。
+- `FrameClock` + `Animatable` + `Transition`。
+- `TextMeasurer` + `AnnotatedString` 子集。
+
+---
+
+## 11. 需要你决策的问题
+
+1. **P1 是否现在开始？** 我建议先做 P1（命中/输入），因为它是你说的“点击测试”，
+   而且可以独立于层/布局重写。
+2. **DrawList 选哪条路？** A 保留为内部记录器、上层给 Compose 形状的 `DrawScope`（推荐）；
+   B 改成即时绘制； C 维持现状。
+3. **布局和 Modifier 是否按完整 Compose 形状重写？** 还是先做 P1/P2，布局/Modifier 暂缓？
+4. **Snapshot 状态、语义、焦点、动画、文本** 哪些要进这一轮？还是先只做 P1/P2？
+
+> 我不会在没有确认的情况下把 P3/P4 这种大重写直接做掉；P0/P1 可以按上面的方案落地。
+
+---
+
+## 12. 当前代码的具体不一致点（便于定位）
+
+| 文件:行 | 问题 |
+|---|---|
+| `src/Reactor.Core/HitTest.cs:8,21` | 命中返回 `Node?`，不是路径 |
+| `src/Reactor.Core/Node.cs:156-169` | 返回节点自身；父 bounds 外直接 null；闭区间 |
+| `src/Reactor.Core/Node.cs:149` | `Opacity <= 0` 阻止命中 |
+| `src/Reactor.Core/Node.cs:161` | 每次命中都 LINQ 排序 |
+| `src/Reactor.Core/Geometry.cs:42` | `Contains` 闭区间 |
+| `src/Reactor.Core/Input.cs:75-103` | 单趟派发；Up 重新 hit test |
+| `src/Reactor.Core/Input.cs:113-155` | 全局 hover/capture；只认 `IClickable` |
+| `src/Reactor.Core/Modifiers.cs:283-310` | `Clickable` 是命中过滤器，不是手势 |
+| `src/Reactor.Core/Modifiers.cs:331-338` | `GraphicsLayer` 只是标记 |
+| `src/Reactor.Core/Modifiers.cs:341-346` | `PointerInput` 只转发，没有 pass/consume |
+| `src/Reactor.Core/Layout.cs:24-29` | `LayoutBehavior` 直接测量/摆放 |
+| `src/Reactor.Core/Node.cs:99-112` | `Place` 写绝对坐标 |
+| `src/Reactor.Core/Drawing.cs:55-131` | 保留式 DrawList + 7 原语 |
+| `src/Reactor.Core/Node.cs:70` | `Tag` 被协调器用来存 Key（声明层泄漏） |
+| `src/Reactor.Core/Modifiers.cs:313-328` | `Focusable`/`Semantics` 只有标记/字符串 |
+| `src/Reactor.Rendering.Avalonia/ReactorRoot.cs:60-70` | 每次 Render 全量生成 DrawList |
+| `src/Reactor.Rendering.Avalonia/LayerHost.cs:49-55` | 只重放单层 DrawList，没有 LayerPlan 驱动 |
+
+---
+
+## 13. 一句话总结
+
+**Compose 的下半部分是“布局节点 + coordinator 链 + pointer input 路径 + 按需层”，
+我们现在是“Node + 单趟 Router + 扁平 DrawList”。P1 先把命中/输入改成路径 + 三趟，
+P2 再把层/合成补上；布局和 Modifier 的形状要不要完整重写，需要你确认。**

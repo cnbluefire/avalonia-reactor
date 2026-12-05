@@ -206,6 +206,56 @@ Reactor.Rendering.Avalonia
 - [ ] `--textbench`
 - [ ] 记录性能数据
 
+### M5 Compose 对齐（协调器以下、光栅化器以上）
+
+> 详细审计与判定见 `ComposeAlignment.md`。原则：先修行为会错的，再改形状不对的。
+
+#### P0 基线语义
+
+- [ ] `Rect.Contains` 改半开区间，补边缘测试
+- [ ] 命中不看 `Opacity`，改用 placed/visible
+- [ ] `PaintOrder` 缓存 z 序，zIndex 变脏才重排
+
+#### P1 命中测试 + 指针输入
+
+- [ ] `HitTestResult` / `HitTestEntry`（路径，不是单节点）
+- [ ] `PointerInputModifierNode`（三趟、取消、越界拦截、兄弟共享）
+- [ ] `PointerEventPass`（Initial / Main / Final）
+- [ ] `PointerEvent` + `PointerInputChange`（id、消费、scrollDelta、buttons）
+- [ ] `HitPathTracker` + `PointerInputEventProcessor`（Down 记录路径）
+- [ ] `Clickable` 改为 pointer input 上的手势
+- [ ] hover 改为 Enter/Exit
+- [ ] 命中/输入对齐测试
+
+#### P2 层 / 合成
+
+- [ ] `LayerNode` / `OwnedLayer` / `LayerPlanner` / `LayerPlan`
+- [ ] `GraphicsLayer` 真正建层（alpha/transform/clip/cache/compositing）
+- [ ] `LayoutCoordinates` + 相对坐标 + 命中逆变换
+- [ ] `ReactorRoot` 按 `LayerPlan` 驱动 `LayerHost`
+- [ ] 层/合成测试
+
+#### P3 布局 API
+
+- [ ] `MeasurePolicy` / `Measurable` / `Placeable` / `MeasureResult`
+- [ ] `PlacementScope` + placement block
+- [ ] 相对坐标、intrinsics、基线、RTL、Density
+- [ ] 布局对齐测试
+
+#### P4 Modifier / Coordinator
+
+- [ ] 不可变 `Modifier` + 可变 `ModifierNode`
+- [ ] Layout / Draw / PointerInput / Semantics 分派
+- [ ] `NodeCoordinator` 链
+- [ ] modifier 顺序/生命周期测试
+
+#### P5 语义 / 焦点 / 动画 / 文本
+
+- [ ] `SemanticsOwner` + 合并 + UIA bridge
+- [ ] `FocusOwner` + 键盘两趟
+- [ ] `FrameClock` + `Animatable` + `Transition`
+- [ ] `TextMeasurer` + `AnnotatedString` 子集
+
 ---
 
 ## 4. 验收命令
@@ -223,3 +273,4 @@ dotnet test
 | 日期 | 完成项 | 备注 |
 |---|---|---|
 | 2026-12-04 | 计划建立 | 从 Node 开始，先立项目和依赖 |
+| 2026-12-05 | Compose 对齐审计 | 新增 `ComposeAlignment.md`；确认 P1 命中/输入偏差最大；DrawList/布局/Modifier 需决策 |
