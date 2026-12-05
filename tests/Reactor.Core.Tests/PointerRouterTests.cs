@@ -201,6 +201,37 @@ public sealed class PointerRouterTests
     }
 
     [Fact]
+    public void ProcessExit_Clears_Hover_But_Keeps_Pressed_Path()
+    {
+        var pointerInput = new RecordingPointerInput();
+        var node = new FixedNode(new Size(100, 40));
+        node.Modifiers.Add(pointerInput);
+        Layout(node);
+
+        var processor = new PointerInputEventProcessor(new HitTester());
+        var move = new PointerEvent(
+            PointerEventType.Move,
+            new[] { new PointerInputChange(1, new Point(10, 10), new Point(10, 10), false, false) });
+
+        processor.Process(node, move);
+        Assert.Contains(pointerInput.Events, e => e.Type == PointerEventType.Enter);
+
+        processor.Process(node, new PointerEvent(
+            PointerEventType.Press,
+            new[] { new PointerInputChange(1, new Point(10, 10), new Point(10, 10), true, false) }));
+        Assert.True(processor.HasPointerPath);
+
+        Assert.True(processor.ProcessExit(node, move));
+        Assert.True(processor.HasPointerPath);
+        Assert.Contains(pointerInput.Events, e => e.Type == PointerEventType.Exit);
+
+        processor.Process(node, new PointerEvent(
+            PointerEventType.Release,
+            new[] { new PointerInputChange(1, new Point(10, 10), new Point(10, 10), false, true) }));
+        Assert.False(processor.HasPointerPath);
+    }
+
+    [Fact]
     public void Sibling_Sharing_Dispatches_Press_To_Both()
     {
         var first = new RecordingPointerInput();

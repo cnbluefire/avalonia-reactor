@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Avalonia.Input;
 using Reactor.Core;
 using AvaloniaMouseButton = global::Avalonia.Input.MouseButton;
@@ -13,6 +14,8 @@ namespace Reactor.Rendering.Avalonia;
 public sealed class InputTranslator
 {
     private readonly AvaloniaVisual? _relativeTo;
+    private readonly Dictionary<int, CorePoint> _lastPositions = new();
+    private readonly Dictionary<int, bool> _lastPressed = new();
 
     public InputTranslator(AvaloniaVisual? relativeTo = null)
     {
@@ -20,24 +23,82 @@ public sealed class InputTranslator
     }
 
     public PointerEvent TranslateMove(PointerEventArgs e) =>
-        Create(PointerEventType.Move, e, Position(e), pressed: false, scrollDelta: CorePoint.Zero);
+        Create(
+            PointerEventType.Move,
+            e,
+            Position(e),
+            pressed: ButtonOf(e.Properties) != PointerButtons.None,
+            scrollDelta: CorePoint.Zero,
+            usePrevious: true);
 
     public PointerEvent TranslateDown(PointerPressedEventArgs e) =>
-        Create(PointerEventType.Press, e, Position(e), pressed: true, scrollDelta: CorePoint.Zero);
+        Create(
+            PointerEventType.Press,
+            e,
+            Position(e),
+            pressed: true,
+            scrollDelta: CorePoint.Zero,
+            usePrevious: false);
 
     public PointerEvent TranslateUp(PointerReleasedEventArgs e) =>
-        Create(PointerEventType.Release, e, Position(e), pressed: false, scrollDelta: CorePoint.Zero);
+        Create(
+            PointerEventType.Release,
+            e,
+            Position(e),
+            pressed: false,
+            scrollDelta: CorePoint.Zero,
+            usePrevious: true);
 
     public PointerEvent TranslateCancel(PointerEventArgs e) =>
-        Create(PointerEventType.Cancel, e, Position(e), pressed: false, scrollDelta: CorePoint.Zero);
+        Create(
+            PointerEventType.Cancel,
+            e,
+            Position(e),
+            pressed: false,
+            scrollDelta: CorePoint.Zero,
+            usePrevious: true);
 
     public PointerEvent TranslateWheel(PointerWheelEventArgs e) =>
         Create(
             PointerEventType.Scroll,
             e,
             Position(e),
-            pressed: false,
-            scrollDelta: new CorePoint(e.Delta.X, e.Delta.Y));
+            pressed: ButtonOf(e.Properties) != PointerButtons.None,
+            scrollDelta: new CorePoint(e.Delta.X, e.Delta.Y),
+            usePrevious: false);
+
+    /// <summary>
+    /// 捕获丢失时没有位置可读。用该指针最后的位置合成一个 Cancel，避免按下路径永远不结束。
+    /// </summary>
+    public PointerEvent TranslateCancel(int pointerId)
+    {
+        var position = _lastPositions.TryGetValue(pointerId, out var last)
+            ? last
+            : CorePoint.Zero;
+        var previousPressed = _lastPressed.TryGetValue(pointerId, out var pressed) && pressed;
+
+        Reset(pointerId);
+        return new PointerEvent(
+            PointerEventType.Cancel,
+            new[]
+            {
+                new PointerInputChange(
+                    pointerId,
+                    position,
+                    position,
+                    pressed: false,
+                    previousPressed),
+            },
+            PointerButtons.None,
+            KeyboardModifiers.None);
+    }
+
+    /// <summary>释放指针状态；下一次 Down 会重新建立 previousPosition。</summary>
+    public void Reset(int pointerId)
+    {
+        _lastPositions.Remove(pointerId);
+        _lastPressed.Remove(pointerId);
+    }
 
     public static CorePoint ToCore(global::Avalonia.Point point) => new(point.X, point.Y);
 
@@ -89,15 +150,27 @@ public sealed class InputTranslator
         PointerEventArgs e,
         CorePoint position,
         bool pressed,
-        CorePoint scrollDelta)
+        CorePoint scrollDelta,
+        bool usePrevious)
     {
+        var pointerId = e.Pointer.Id;
+        var previousPosition = usePrevious && _lastPositions.TryGetValue(pointerId, out var last)
+            ? last
+            : position;
+        var previousPressed = usePrevious &&
+                              _lastPressed.TryGetValue(pointerId, out var wasPressed) &&
+                              wasPressed;
+
         var change = new PointerInputChange(
-            e.Pointer.Id,
+            pointerId,
             position,
-            position,
+            previousPosition,
             pressed,
-            previousPressed: false,
+            previousPressed,
             scrollDelta);
+
+        _lastPositions[pointerId] = position;
+        _lastPressed[pointerId] = pressed;
 
         return new PointerEvent(
             type,

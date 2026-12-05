@@ -4,8 +4,8 @@
 > `MeasurePolicy` / `Measurable` / `Placeable` / `MeasureResult`；命中改为
 > `HitTestResult` 路径 + `PointerInputModifierNode` + `Initial/Main/Final` 三趟；
 > `Clickable` 改为 pointer input 手势，hover 用 `Enter/Exit`。下文保留当时的审计原文，
-> 用于说明为什么这样改；P2 已落地 Node 级合成、`LayoutCoordinates` 和命中逆变换，
-> P4、P5 仍未完成。
+> 用于说明为什么这样改；P2 已落地 Node 级合成、`LayoutCoordinates`、命中逆变换和
+> `CompositionRoot` 的指针输入接线，P4、P5 仍未完成。
 
 ## 0. 渲染架构决策（2026-12-05 已落地）
 
@@ -297,6 +297,9 @@ Compose 是“测量返回一个 placement 闭包，父节点不直接改子节�
 - `PointerInputChange`：id、position、previousPosition、pressed、previousPressed、scrollDelta、consumed。
 - 新增 `HitPathTracker` + `PointerInputEventProcessor`：Down 记录 path，Move/Up 沿 path 三趟派发。
 - `Clickable` 改成指向 `detectTapGestures` 的 gesture detector；`IClickable` 退休或降级为内部状态。
+- `CompositionRoot` 把 Avalonia 的 `PointerPressed/Moved/Released/Wheel/Exited/CaptureLost`
+  翻译成 Core 事件，按下捕获指针，离开只清 hover，捕获意外丢失补 Cancel。
+  `ReactorRoot` 仍是旧渲染路径，暂未接输入。
 - hover 改成 `Enter/Exit`，不再依赖 `IClickable`。
 - 验收：路径包含父子两个 pointer input、Initial/Main/Final 顺序、消费后内层不再响应、
   兄弟共享、越界拦截、hover enter/exit、down 后移出仍收 up/cancel。

@@ -631,6 +631,17 @@ public sealed class PointerInputEventProcessor
         _hovered.AddRange(next);
     }
 
+    /// <summary>
+    /// 指针离开宿主时只清 hover，不取消按下路径。按下路径由 capture / release 负责，
+    /// 否则指针移出控件再移回来会丢失后续 Up。
+    /// </summary>
+    public bool ProcessExit(Node root, PointerEvent pointerEvent)
+    {
+        var hadHover = _hovered.Count > 0;
+        ClearHover(root, pointerEvent);
+        return hadHover;
+    }
+
     private void ClearHover(Node root, PointerEvent pointerEvent)
     {
         foreach (var previous in _hovered)

@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Rendering.Composition;
 using Reactor.Core;
 
@@ -22,6 +23,8 @@ public sealed class CompositionRoot : Control
     private readonly MeasureContext _measureContext;
     private readonly PlacementContext _placementContext = new();
     private readonly DrawContext _drawContext = new();
+    private readonly InputTranslator _inputTranslator;
+    private readonly PointerInputEventProcessor _inputProcessor = new();
 
     private Node? _root;
     private CompositionNodeTree? _tree;
@@ -29,12 +32,19 @@ public sealed class CompositionRoot : Control
     public CompositionRoot(ITextShaper textShaper)
     {
         _measureContext = new MeasureContext { TextShaper = textShaper };
-        IsHitTestVisible = false;
+        _inputTranslator = new InputTranslator(this);
+
+        // 这个 Control 就是输入表面。渲染仍由 CompositionVisual 完成；
+        // 打开命中只是为了让 Avalonia 把指针事件送到 OnPointer*，命中路径由 Core 自己算。
+        IsHitTestVisible = true;
     }
 
     public Node? Root => _root;
 
     public CompositionNodeTree? Tree => _tree;
+
+    /// <summary>Core 的指针处理器。宿主可以在这里设置 <see cref="PointerInputEventProcessor.Context"/>。</summary>
+    public PointerInputEventProcessor InputProcessor => _inputProcessor;
 
     public void SetRoot(Node root)
     {
@@ -75,6 +85,71 @@ public sealed class CompositionRoot : Control
         _tree?.Update();
         return finalSize;
     }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+
+        if (Dispatch(_inputTranslator.TranslateDown(e)))
+        {
+            e.Handled = true;
+
+            // 按下后捕获指针：移出控件和控件外释放仍会回到同一条命中路径。
+            e.Pointer.Capture(this);
+        }
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+
+        if (Dispatch(_inputTranslator.TranslateMove(e)))
+            e.Handled = true;
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+
+        var handled = Dispatch(_inputTranslator.TranslateUp(e));
+        _inputTranslator.Reset(e.Pointer.Id);
+
+        if (handled)
+            e.Handled = true;
+    }
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+
+        if (Dispatch(_inputTranslator.TranslateWheel(e)))
+            e.Handled = true;
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+
+        if (_root is not null &&
+            _inputProcessor.ProcessExit(_root, _inputTranslator.TranslateMove(e)))
+        {
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+
+        // 释放事件通常已经清空路径；只有意外丢失捕获时才补一个 Cancel。
+        if (_root is not null && _inputProcessor.HasPointerPath)
+            _inputProcessor.Process(_root, _inputTranslator.TranslateCancel(e.Pointer.Id));
+        else
+            _inputTranslator.Reset(e.Pointer.Id);
+    }
+
+    private bool Dispatch(PointerEvent pointerEvent) =>
+        _root is not null && _inputProcessor.Process(_root, pointerEvent);
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
