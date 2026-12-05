@@ -179,7 +179,7 @@ Reactor.Rendering.Avalonia
 - [x] `NodeFactory`
 - [x] `NodeMutator`
 - [ ] `Reconciler`
-- [ ] `ChildReconciler`
+- [x] `ChildReconciler`
 - [ ] `Commit`
 - [ ] `ReactorHost`
 - [x] `RenderScheduler`
