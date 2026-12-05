@@ -105,9 +105,9 @@ Reactor.Rendering.Avalonia
 
 #### 1.1 几何与约束
 
-- [ ] `Point` / `Size` / `Rect` / `Thickness` / `CornerRadius` / `Color`
-- [ ] `Constraints`：`Loose` / `Tight` / `Constrain` / `Deflate`
-- [ ] 几何单元测试
+- [x] `Point` / `Size` / `Rect` / `Thickness` / `CornerRadius` / `Color`
+- [x] `Constraints`：`Loose` / `Tight` / `Constrain` / `Deflate`
+- [x] 几何单元测试
 
 #### 1.2 Node 树
 
