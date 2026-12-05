@@ -170,19 +170,19 @@ Reactor.Rendering.Avalonia
 
 - [x] `Element`
 - [x] `ElementKey`
-- [ ] `Component`
-- [ ] `Component<TProps>`
-- [ ] `RenderContext` + `HookSlot`
-- [ ] `UseState`
-- [ ] `UseEffect`
-- [ ] `UseMemo`
+- [x] `Component`
+- [x] `Component<TProps>`
+- [x] `RenderContext` + `HookSlot`
+- [x] `UseState`
+- [x] `UseEffect`
+- [x] `UseMemo`
 - [ ] `NodeFactory`
 - [x] `NodeMutator`
 - [ ] `Reconciler`
 - [ ] `ChildReconciler`
 - [ ] `Commit`
 - [ ] `ReactorHost`
-- [ ] `RenderScheduler`
+- [x] `RenderScheduler`
 - [ ] 协调层单元测试：创建、更新、删除、移动、Key 复用
 
 ### M3 `Reactor.Rendering.Avalonia`：Avalonia 后端
