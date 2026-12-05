@@ -39,8 +39,9 @@ public readonly record struct Rect(double X, double Y, double Width, double Heig
 
     public bool IsEmpty => Width <= 0 || Height <= 0;
 
+    /// <summary>半开区间：右/下边界不算命中，相邻兄弟不会在边缘重复命中。</summary>
     public bool Contains(Point p) =>
-        p.X >= X && p.X <= X + Width && p.Y >= Y && p.Y <= Y + Height;
+        p.X >= X && p.X < X + Width && p.Y >= Y && p.Y < Y + Height;
 
     public bool Contains(Rect other) =>
         other.X >= X && other.Y >= Y && other.Right <= Right && other.Bottom <= Bottom;

@@ -27,6 +27,17 @@ public sealed class GeometryTests
     }
 
     [Fact]
+    public void Rect_Contains_Is_Half_Open_On_Right_And_Bottom()
+    {
+        var rect = new Rect(10, 20, 100, 50);
+
+        Assert.True(rect.Contains(new Point(10, 20)));
+        Assert.True(rect.Contains(new Point(109.999, 69.999)));
+        Assert.False(rect.Contains(new Point(110, 30)));
+        Assert.False(rect.Contains(new Point(20, 70)));
+    }
+
+    [Fact]
     public void Constraints_Deflate_And_Constrain()
     {
         var constraints = Constraints.Loose(100, 80);
