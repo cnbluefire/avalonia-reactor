@@ -187,8 +187,8 @@ Reactor.Rendering.Avalonia
 
 ### M3 `Reactor.Rendering.Avalonia`：Avalonia 后端
 
-- [ ] 引用 `Avalonia` 12.2.1（不引用源码工程）
-- [ ] `AvaloniaTextShaper` + `AvaloniaTextLayout`
+- [x] 引用 `Avalonia` 12.2.1（不引用源码工程）
+- [x] `AvaloniaTextShaper` + `AvaloniaTextLayout`
 - [ ] `DrawReplay`
 - [ ] `LayerHost`
 - [ ] `ReactorRoot`
