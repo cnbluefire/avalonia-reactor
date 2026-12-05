@@ -125,7 +125,7 @@ Reactor.Rendering.Avalonia
 - [x] `BoxLayout`
 - [x] `Padding`（布局包装器）
 - [x] `MeasureScope` / `PlacementScope`
-- [ ] 布局单元测试：尺寸、间距、内边距、嵌套
+- [x] 布局单元测试：尺寸、间距、内边距、嵌套
 
 #### 1.4 Modifier
 
@@ -155,7 +155,7 @@ Reactor.Rendering.Avalonia
 - [x] `ITextLayout`
 - [x] `ITextShaper`
 - [x] `TextNode`：按文本/样式/最大宽度缓存 layout
-- [ ] 测试用 `FixedTextShaper` mock
+- [x] 测试用 `FixedTextShaper` mock
 
 #### 1.7 命中与输入
 
