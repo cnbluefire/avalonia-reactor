@@ -41,7 +41,7 @@ public sealed class AvaloniaTextShaper : ITextShaper
         if (style.LineHeight > 0)
             formatted.LineHeight = style.LineHeight;
 
-        return new AvaloniaTextLayout(formatted);
+        return new AvaloniaTextLayout(formatted, style.Color);
     }
 
     private static AvaloniaFontStyle Map(CoreFontStyle style) => style switch
@@ -66,12 +66,16 @@ public sealed class AvaloniaTextShaper : ITextShaper
 /// <summary>已经整形好的文本。后端绘制时才把它变成 FormattedText.Draw。</summary>
 public sealed class AvaloniaTextLayout : ITextLayout
 {
-    internal AvaloniaTextLayout(FormattedText formattedText)
+    internal AvaloniaTextLayout(FormattedText formattedText, CoreColor color)
     {
         FormattedText = formattedText;
+        Color = color;
     }
 
     internal FormattedText FormattedText { get; }
+
+    /// <summary>整形时写进 FormattedText 的前景色。绘制时若传入颜色不同才覆盖。</summary>
+    internal CoreColor Color { get; }
 
     public Size Size => new(FormattedText.Width, FormattedText.Height);
 

@@ -189,7 +189,7 @@ Reactor.Rendering.Avalonia
 
 - [x] 引用 `Avalonia` 12.2.1（不引用源码工程）
 - [x] `AvaloniaTextShaper` + `AvaloniaTextLayout`
-- [ ] `DrawReplay`
+- [x] `DrawReplay`
 - [ ] `LayerHost`
 - [ ] `ReactorRoot`
 - [ ] `InputTranslator`
