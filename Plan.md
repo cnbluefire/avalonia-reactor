@@ -151,9 +151,9 @@ Reactor.Rendering.Avalonia
 
 #### 1.6 文本
 
-- [ ] `TextStyle`
-- [ ] `ITextLayout`
-- [ ] `ITextShaper`
+- [x] `TextStyle`
+- [x] `ITextLayout`
+- [x] `ITextShaper`
 - [ ] `TextNode`：按文本/样式/最大宽度缓存 layout
 - [ ] 测试用 `FixedTextShaper` mock
 
