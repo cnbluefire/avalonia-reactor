@@ -246,7 +246,7 @@ Reactor.Rendering.Avalonia
 - [x] `GraphicsLayer` 的 alpha/translate/scale/rotate 写到 `CompositionVisual`
 - [ ] `LayerNode` / `OwnedLayer` / `LayerPlanner` / `LayerPlan`
 - [ ] 内缩/圆角 clip、位图缓存映射到 CompositionVisual（当前仅矩形 `ClipToBounds`）
-- [ ] `LayoutCoordinates` + 相对坐标 + 命中逆变换
+- [x] `LayoutCoordinates` + 相对坐标 + 命中逆变换
 - [ ] `ReactorRoot` 按 `LayerPlan` 驱动 `LayerHost`
 - [ ] 层/合成测试（Composition 路径的像素级端到端）
 
@@ -291,3 +291,4 @@ dotnet test
 | 2026-12-05 | Compose 对齐审计 | 新增 `ComposeAlignment.md`；确认 P1 命中/输入偏差最大；DrawList/布局/Modifier 需决策 |
 | 2026-12-05 | P0 / P1 / P3 落地 | 布局改为 `MeasurePolicy`；命中改为路径 + 三趟派发；`Clickable` 改为手势；73 个测试通过 |
 | 2026-12-05 | Node → CompositionVisual 渲染架构落地 | 每个 Node 一个主 `CompositionCustomVisual`（后绘制内容用覆盖视觉）；`DrawSelfSections`；`CompositionNodeTree`/`CompositionRoot`；99 个测试通过 |
+| 2026-12-05 | P2 坐标与命中逆变换落地 | 新增 `LayoutCoordinates`；`Node.HitTest` 先逆变换到本地再遍历；指针事件按各节点本地坐标派发；114 个测试通过 |

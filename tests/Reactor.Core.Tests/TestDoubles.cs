@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Reactor.Core;
 
 namespace Reactor.Core.Tests;
@@ -57,6 +58,31 @@ internal sealed class FixedNode : Node
     {
         var size = constraints.Constrain(Desired);
         return scope.Layout(size.Width, size.Height, _ => { });
+    }
+}
+
+/// <summary>把一个子节点放到指定位置，用来测试相对坐标和变换。</summary>
+internal sealed class PlaceAtPolicy : MeasurePolicy
+{
+    private readonly double _x;
+    private readonly double _y;
+
+    public PlaceAtPolicy(double x, double y)
+    {
+        _x = x;
+        _y = y;
+    }
+
+    public override MeasureResult Measure(
+        MeasureScope scope,
+        IReadOnlyList<Measurable> measurables,
+        Constraints constraints)
+    {
+        var placeable = scope.Measure(
+            measurables[0],
+            Constraints.Loose(constraints.MaxWidth, constraints.MaxHeight));
+        var size = constraints.Constrain(new Size(_x + placeable.Width, _y + placeable.Height));
+        return scope.Layout(size.Width, size.Height, s => s.Place(placeable, _x, _y));
     }
 }
 

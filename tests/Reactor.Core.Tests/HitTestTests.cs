@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using Reactor.Core;
 using Xunit;
 
@@ -216,6 +217,111 @@ public sealed class HitTestTests
             IsTouchEvent = true,
             MinimumTouchTargetSize = 48,
         }).Paths);
+    }
+
+    [Fact]
+    public void GraphicsLayer_Translation_Moves_Hit_Area()
+    {
+        var child = WithPointerInput(new FixedNode(new Size(50, 50)), new RecordingPointerInput());
+        child.Modifiers.Add(new GraphicsLayer
+        {
+            Transform = Matrix3x2.CreateTranslation(100, 0),
+        });
+        var root = new ContainerNode(new BoxLayout()).Add(child);
+
+        Layout(root, 200, 100);
+
+        Assert.Empty(root.HitTest(new Point(50, 10)).Paths);
+        var path = Assert.Single(root.HitTest(new Point(110, 10)).Paths);
+        Assert.Same(child, path[0].Node);
+    }
+
+    [Fact]
+    public void GraphicsLayer_Scale_Expands_Hit_Area()
+    {
+        var child = WithPointerInput(new FixedNode(new Size(50, 50)), new RecordingPointerInput());
+        child.Modifiers.Add(new GraphicsLayer { Transform = Matrix3x2.CreateScale(2, 2) });
+        var root = new ContainerNode(new BoxLayout()).Add(child);
+
+        Layout(root, 200, 200);
+
+        Assert.Empty(root.HitTest(new Point(110, 10)).Paths);
+        var path = Assert.Single(root.HitTest(new Point(90, 90)).Paths);
+        Assert.Same(child, path[0].Node);
+    }
+
+    [Fact]
+    public void GraphicsLayer_Rotation_Maps_Point_Back_To_Local()
+    {
+        var child = WithPointerInput(new FixedNode(new Size(40, 20)), new RecordingPointerInput());
+        child.Modifiers.Add(new GraphicsLayer
+        {
+            Transform = Matrix3x2.CreateRotation(MathF.PI / 2),
+        });
+        var root = new ContainerNode(new PlaceAtPolicy(10, 10)).Add(child);
+
+        Layout(root, 200, 200);
+
+        // 本地 (20,10) 先旋转到 (-10,20)，再加相对位置 (10,10)，落在根本地 (0,30)。
+        var path = Assert.Single(root.HitTest(new Point(0, 30)).Paths);
+        Assert.Same(child, path[0].Node);
+
+        Assert.Empty(root.HitTest(new Point(30, 30)).Paths);
+    }
+
+    [Fact]
+    public void Clip_Is_Checked_In_Transformed_Local_Space()
+    {
+        var child = WithPointerInput(new FixedNode(new Size(100, 100)), new RecordingPointerInput());
+        child.Modifiers.Add(new Clip(Thickness.All(20)));
+        child.Modifiers.Add(new GraphicsLayer { Transform = Matrix3x2.CreateScale(2, 2) });
+        var root = new ContainerNode(new BoxLayout()).Add(child);
+
+        Layout(root, 300, 300);
+
+        // (30,30) 逆变换后是 (15,15)：在节点边界内，但不在内缩 20 的裁剪矩形里。
+        Assert.Empty(root.HitTest(new Point(30, 30)).Paths);
+
+        // (50,50) 逆变换后是 (25,25)：进入裁剪矩形。
+        var path = Assert.Single(root.HitTest(new Point(50, 50)).Paths);
+        Assert.Same(child, path[0].Node);
+    }
+
+    [Fact]
+    public void Nested_Layer_Transforms_Are_Applied_From_Inner_To_Outer()
+    {
+        var child = WithPointerInput(new FixedNode(new Size(50, 50)), new RecordingPointerInput());
+        child.Modifiers.Add(new GraphicsLayer
+        {
+            Transform = Matrix3x2.CreateTranslation(20, 0),
+        });
+
+        var parent = new ContainerNode(new BoxLayout()).Add(child);
+        parent.Modifiers.Add(new GraphicsLayer
+        {
+            Transform = Matrix3x2.CreateTranslation(100, 0),
+        });
+
+        var root = new ContainerNode(new BoxLayout()).Add(parent);
+
+        Layout(root, 200, 100);
+
+        Assert.Empty(root.HitTest(new Point(110, 10)).Paths);
+        var path = Assert.Single(root.HitTest(new Point(130, 10)).Paths);
+        Assert.Same(child, path[0].Node);
+    }
+
+    [Fact]
+    public void Singular_Layer_Transform_Has_No_Hit_Area()
+    {
+        var child = WithPointerInput(new FixedNode(new Size(50, 50)), new RecordingPointerInput());
+        child.Modifiers.Add(new GraphicsLayer { Transform = Matrix3x2.CreateScale(0, 1) });
+        var root = new ContainerNode(new BoxLayout()).Add(child);
+
+        Layout(root, 100, 100);
+
+        Assert.Null(child.Coordinates.WindowToLocal(new Point(10, 10)));
+        Assert.Empty(root.HitTest(new Point(10, 10)).Paths);
     }
 
     [Fact]

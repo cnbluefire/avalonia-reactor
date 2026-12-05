@@ -42,6 +42,7 @@ public abstract class Node : Placeable, Measurable
     private Constraints? _lastConstraints;
     private bool _isPlaced;
     private bool _isSelfDrawValid;
+    private LayoutCoordinates? _coordinates;
 
     protected Node(NodeKind kind)
     {
@@ -66,8 +67,17 @@ public abstract class Node : Placeable, Measurable
     /// <summary>父节点摆放到本节点上的相对位置。Compose 的 LayoutCoordinates.position。</summary>
     public Point RelativePosition => _relativePosition;
 
-    /// <summary>在根坐标系里的位置。等价于 Compose 的 positionInRoot。</summary>
+    /// <summary>本节点的坐标系。命中、坐标转换和指针事件本地化都从这里取变换。</summary>
+    public LayoutCoordinates Coordinates => _coordinates ??= new LayoutCoordinates(this);
+
+    /// <summary>
+    /// 本节点原点的布局位置，不含 <see cref="GraphicsLayer.Transform"/>。
+    /// 绘制和旧后端使用它；需要视觉坐标时用 <see cref="Coordinates"/>。
+    /// </summary>
     public Point PositionInRoot => Position;
+
+    /// <summary>本节点第一个 <see cref="GraphicsLayer"/>。和合成后端保持同一取法。</summary>
+    public GraphicsLayer? Layer => Modifiers.Find<GraphicsLayer>();
 
     /// <summary>绝对位置（根坐标系）。绘制和兼容代码使用它；布局内部用 RelativePosition。</summary>
     public Point Position => Parent == null
@@ -341,29 +351,50 @@ public abstract class Node : Placeable, Measurable
     /// <summary>
     /// 命中测试的唯一入口。对应 Compose 的 LayoutNode.hitTest：
     /// 只有带 PointerInputModifierNode 的节点进入结果，结果是“路径”而不是单节点。
+    ///
+    /// <paramref name="point"/> 使用根坐标系；这里先用 <see cref="Coordinates"/> 的逆矩阵
+    /// 映射到本节点本地坐标，再开始遍历。因此祖先和自身的 GraphicsLayer 变换都会被反向应用。
     /// </summary>
     public HitTestResult HitTest(Point point, HitTestContext? context = null)
     {
         var result = new HitTestResult();
+        var local = Coordinates.WindowToLocal(point);
+
+        // 不可逆变换（例如缩放到 0）没有可命中的面积，直接返回空结果。
+        if (!local.HasValue)
+            return result;
+
         var path = new List<HitTestEntry>();
-        HitTest(context ?? new HitTestContext(), point, path, result);
+        HitTestLocal(context ?? new HitTestContext(), local.Value, path, result);
         return result;
     }
 
-    internal bool HitTest(
+    /// <summary>
+    /// 父节点遍历子节点时调用。入参是父节点本地坐标，先减去摆放位置，
+    /// 再应用本节点 GraphicsLayer 的逆变换，最后在本地坐标里检查裁剪、边界和子节点。
+    /// </summary>
+    internal bool HitTestFromParent(
         HitTestContext context,
-        Point point,
+        Point pointInParent,
+        List<HitTestEntry> path,
+        HitTestResult result)
+    {
+        var local = Coordinates.ParentToLocal(pointInParent);
+        if (!local.HasValue)
+            return false;
+
+        return HitTestLocal(context, local.Value, path, result);
+    }
+
+    private bool HitTestLocal(
+        HitTestContext context,
+        Point local,
         List<HitTestEntry> path,
         HitTestResult result)
     {
         // Compose 的命中不看 alpha；未 placed 或结构上不可见才不参与。
         if (!IsPlaced || !IsVisible)
             return false;
-
-        // point 是父坐标；根节点的入参已经是根本地坐标，不再减自己的摆放位置。
-        var local = Parent == null
-            ? point
-            : new Point(point.X - RelativePosition.X, point.Y - RelativePosition.Y);
 
         // 裁剪属于层语义：点不在本地裁剪矩形内，整棵子树都不参与。
         if (!IsWithinClips(local))
@@ -392,7 +423,7 @@ public abstract class Node : Placeable, Measurable
             var child = zSorted[i];
 
             // 子节点收到的是本节点本地坐标。
-            if (!child.HitTest(context, local, path, result))
+            if (!child.HitTestFromParent(context, local, path, result))
                 continue;
 
             childHit = true;

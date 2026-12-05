@@ -443,17 +443,13 @@ public sealed class HitPathTracker
         Node root,
         PointerEventPass pass)
     {
-        var nodePosition = node.Entry.Node.Position;
-        var rootPosition = root.Position;
-        var offsetX = nodePosition.X - rootPosition.X;
-        var offsetY = nodePosition.Y - rootPosition.Y;
-
+        var target = node.Entry.Node;
         var changes = new List<PointerInputChange>(pointerEvent.Changes.Count);
         foreach (var change in pointerEvent.Changes)
         {
             changes.Add(change.WithPositions(
-                new Point(change.Position.X - offsetX, change.Position.Y - offsetY),
-                new Point(change.PreviousPosition.X - offsetX, change.PreviousPosition.Y - offsetY)));
+                ToNodeLocal(root, target, change.Position),
+                ToNodeLocal(root, target, change.PreviousPosition)));
         }
 
         node.Entry.PointerInputNode.OnPointerEvent(
@@ -461,6 +457,15 @@ public sealed class HitPathTracker
             pass,
             node.Entry.Node.Size);
     }
+
+    /// <summary>
+    /// 事件坐标在根坐标系里；派发时必须走每一层的逆矩阵，而不是只减 Position。
+    /// 否则 GraphicsLayer 的旋转/缩放会得到错误的本地坐标。
+    /// </summary>
+    internal static Point ToNodeLocal(Node root, Node node, Point pointInRoot) =>
+        node.Coordinates.WindowToLocal(pointInRoot)
+        ?? node.Coordinates.LocalPositionOf(root.Coordinates, pointInRoot)
+        ?? pointInRoot;
 
     private static void DispatchCancelNode(PathNode node)
     {
@@ -641,15 +646,12 @@ public sealed class PointerInputEventProcessor
         PointerEventType type)
     {
         // hover 事件同样要翻译成接收节点的本地坐标，并带上节点尺寸。
-        var offsetX = entry.Node.Position.X - root.Position.X;
-        var offsetY = entry.Node.Position.Y - root.Position.Y;
-
         var changes = new List<PointerInputChange>(pointerEvent.Changes.Count);
         foreach (var change in pointerEvent.Changes)
         {
             changes.Add(change.WithPositions(
-                new Point(change.Position.X - offsetX, change.Position.Y - offsetY),
-                new Point(change.PreviousPosition.X - offsetX, change.PreviousPosition.Y - offsetY)));
+                HitPathTracker.ToNodeLocal(root, entry.Node, change.Position),
+                HitPathTracker.ToNodeLocal(root, entry.Node, change.PreviousPosition)));
         }
 
         var hoverEvent = pointerEvent.WithChanges(changes).WithType(type);

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using Reactor.Core;
 using Xunit;
 
@@ -43,6 +44,31 @@ public sealed class PointerRouterTests
         Assert.Equal(
             new[] { PointerEventPass.Initial, PointerEventPass.Main, PointerEventPass.Final },
             pointerInput.Events.Select(e => e.Pass));
+    }
+
+    [Fact]
+    public void Pointer_Input_Receives_Local_Position_After_Layer_Rotation()
+    {
+        var pointerInput = new RecordingPointerInput();
+        var child = new FixedNode(new Size(40, 20));
+        child.Modifiers.Add(pointerInput);
+        child.Modifiers.Add(new GraphicsLayer
+        {
+            Transform = Matrix3x2.CreateRotation(MathF.PI / 2),
+        });
+
+        var root = new ContainerNode(new PlaceAtPolicy(10, 10)).Add(child);
+        Layout(root, 200, 200);
+
+        var router = new PointerRouter(new HitTester()) { Root = root };
+        Assert.True(router.Down(new Point(0, 30)));
+
+        var press = pointerInput.Events.Single(
+            e => e.Type == PointerEventType.Press && e.Pass == PointerEventPass.Main);
+
+        // 根坐标 (0,30) 减去相对位置 (10,10) 后逆旋转，回到子节点本地 (20,10)。
+        Assert.Equal(20, press.Position.X, 3);
+        Assert.Equal(10, press.Position.Y, 3);
     }
 
     [Fact]

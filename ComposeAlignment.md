@@ -4,7 +4,8 @@
 > `MeasurePolicy` / `Measurable` / `Placeable` / `MeasureResult`；命中改为
 > `HitTestResult` 路径 + `PointerInputModifierNode` + `Initial/Main/Final` 三趟；
 > `Clickable` 改为 pointer input 手势，hover 用 `Enter/Exit`。下文保留当时的审计原文，
-> 用于说明为什么这样改；P2 已落地 Node 级合成，P4、P5 仍未完成。
+> 用于说明为什么这样改；P2 已落地 Node 级合成、`LayoutCoordinates` 和命中逆变换，
+> P4、P5 仍未完成。
 
 ## 0. 渲染架构决策（2026-12-05 已落地）
 
@@ -44,6 +45,11 @@
   用内部的 `PlatformDrawingContext` 把它桥接回 `DrawingContext`，从而复用现有 `DrawReplay`。
   该桥是版本相关的受控依赖，缺失时明确抛异常。
 - `CompositionCustomVisualHandler.OnRender` 可能不在 UI 线程执行，因此只允许读不可变快照。
+- `GraphicsLayer.Transform` 的变换原点固定为节点左上角 `(0,0)`，和当前
+  `CompositionTransformMapper` 写 `AnchorPoint = (0,0)` 一致；Compose 默认原点在中心，
+  暂时没有 `TransformOrigin` 字段，做旋转动画前需要补上。
+- `LayoutCoordinates` 的根坐标系包含根节点自己的 `RelativePosition` 和变换，相当于宿主窗口坐标；
+  `Node.Position` / `Node.Bounds` 仍是不含变换的布局坐标，两者不要混用。
 - 无窗口测试无法把独立 `CompositionVisual` 直接渲染到 `RenderTargetBitmap`；当前像素测试
   覆盖 `NodeContentHandler` 的真实重放，视觉树结构由合成对象断言覆盖。
 
@@ -93,7 +99,7 @@
 | 命中结果 | `HitTestResult` 是一条**命中路径**，元素是 `PointerInputModifierNode` + distance + isInLayer | `IHitTester.HitTest` 返回 `Node?`（`HitTest.cs:8,21`） | 不一致 | 引入 `HitTestResult` / `HitTestEntry`，路径而不是单节点 |
 | 谁算命中 | 只有带 `PointerInputModifierNode` 的节点进入结果；普通 `LayoutNode` 不是命中目标 | `Node.HitTestCore` 返回 `this`（`Node.cs:168`），`IsHitTestVisible` 控制 | 不一致 | 删除“节点自身可命中”；命中目标由 pointer input modifier 决定 |
 | 遍历顺序 | `zSortedChildren` 逆序，同 z 稳定 | `PaintOrder().Reverse()`，每次 LINQ 排序（`Node.cs:161`） | 部分 | 缓存 z 序，只有 zIndex 变脏才重排 |
-| 坐标变换 | 逐 coordinator 做逆变换，支持旋转/缩放/层变换 | 只比较绝对 `Bounds`；`PushTransform` 和 `GraphicsLayer.Transform` 完全不参与命中 | 不一致（有 transform 就错） | 引入 `LayoutCoordinates`/相对坐标；命中做逆变换 |
+| 坐标变换 | 逐 coordinator 做逆变换，支持旋转/缩放/层变换 | `LayoutCoordinates` 逐层先减 `RelativePosition`，再应用 `GraphicsLayer.Transform` 的逆矩阵；不可逆变换视为无命中 | 一致（简化） | 已引入 `LayoutCoordinates`/相对坐标；变换原点目前固定左上角 |
 | 裁剪 | 层的 `clipBounds` 矩形参与命中；圆角通常不参与矩形命中（需按版本核对） | `Clip` 用矩形 `GetClipRect` 参与命中（`Modifiers.cs:273`），圆角不参与 | 部分 | 统一到 layer `clipBounds`，不要每个 modifier 各算一套 |
 | 边界 | 半开区间：`x >= 0 && y >= 0 && x < width && y < height` | 闭区间：`p.X <= X + Width`（`Geometry.cs:42`） | 不一致 | 改半开；相邻兄弟边缘不再重复命中 |
 | 透明度/可见性 | `alpha = 0` 不影响命中；未 placed 才不参与 | `Opacity <= 0` 直接返回 null（`Node.cs:149`） | 不一致 | 命中看 `isPlaced`/clip，不看 alpha |
@@ -145,9 +151,9 @@
 | 层顺序 | 父层按 `zIndex` 排子层 | 单 `DrawList` 内按节点 z 排 | 不一致（没有层树） |
 | 失效粒度 | 内容变只重录该层；变换只改层属性 | 每次 `Render` 全量重走 `Node.Draw`（`ReactorRoot.cs:67`） | 不一致 |
 | 缓存策略 | `RenderNode`/`GraphicsLayer` 缓存；`CompositingStrategy` | `LayerCachePolicy.Bitmap` → Avalonia `BitmapCache` | 部分 |
-| 平移/缩放 | 层属性在合成期应用 | `PushTransform` 进 DrawList；`GraphicsLayer.Transform` 没有效果 | 不一致 |
+| 平移/缩放 | 层属性在合成期应用 | `CompositionTransformMapper` 写到 `CompositionVisual`；命中用同一矩阵的逆 | 部分（切变和变换原点未覆盖） |
 | z 序 | `zSortedChildren` | `PaintOrder`（`Node.cs:135`） | 基本一致 |
-| 坐标 | 子相对父；`LayoutCoordinates` 做转换 | `Position` 是绝对坐标（`Geometry.cs:30`，`Node.cs:99`） | 不一致 |
+| 坐标 | 子相对父；`LayoutCoordinates` 做转换 | `RelativePosition` + `LayoutCoordinates`；`Position`/`Bounds` 仍是布局坐标 | 基本一致 |
 | 层的记录 | `drawLayer(canvas)` / `RenderNode` | `LayerHost.Render` 重放 `DrawList`（`LayerHost.cs:49`） | 部分（后端形态不同） |
 
 **一句话：** 我们的“层”现在只是后端的一个 `Control` 壳，Core 没有层树；
@@ -299,7 +305,8 @@ Compose 是“测量返回一个 placement 闭包，父节点不直接改子节�
 
 - 新增 `LayerNode` / `OwnedLayer` / `LayerPlanner` / `LayerPlan`。
 - `GraphicsLayer` 真正建层，携带 alpha/transform/clip/cache/compositing strategy。
-- `Node` 增加 `LayoutCoordinates`，坐标改相对父；命中做逆变换。
+- `Node` 增加 `LayoutCoordinates`，坐标改相对父；命中做逆变换。（已落地：`Node.Coordinates`，
+  `HitTest` 和指针事件本地化都走它。）
 - `ReactorRoot` 按 `LayerPlan` 创建/复用 `LayerHost`，不再全量重放。
 - 验收：改层 alpha/transform 不重录内容；clip 外的点不命中；z 序跨层正确。
 
