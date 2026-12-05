@@ -10,34 +10,41 @@ public sealed class Reconciler
 {
     private readonly NodeFactory _factory;
     private readonly ChildReconciler _children;
+    private readonly INodeMutator _defaultMutator;
 
     public Reconciler(NodeFactory factory, INodeMutator? mutator = null)
     {
         _factory = factory;
-        _children = new ChildReconciler(factory, mutator ?? new NodeMutator());
+        _children = new ChildReconciler(factory);
+        _defaultMutator = mutator ?? new NodeMutator();
     }
 
-    public Node Reconcile(Node? root, Element element)
+    /// <summary>用默认 mutator 协调。测试和不关心变更批次的调用方使用这个重载。</summary>
+    public Node Reconcile(Node? root, Element element) =>
+        Reconcile(root, element, _defaultMutator);
+
+    /// <summary>把本轮结构变更记录到指定的变更集里。</summary>
+    public Node Reconcile(Node? root, Element element, INodeMutator mutator)
     {
         if (root is null || !_factory.CanReuse(root, element))
-            return Create(element);
+            return Create(element, mutator);
 
         _factory.Update(root, element);
 
         if (element is ContainerElement container)
-            _children.Reconcile(root, container.Children);
+            _children.Reconcile(root, container.Children, mutator);
 
         return root;
     }
 
-    private Node Create(Element element)
+    private Node Create(Element element, INodeMutator mutator)
     {
         var node = _factory.Create(element);
 
         if (element is ContainerElement container)
         {
             _factory.Update(node, element);
-            _children.Reconcile(node, container.Children);
+            _children.Reconcile(node, container.Children, mutator);
         }
 
         return node;

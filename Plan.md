@@ -180,7 +180,7 @@ Reactor.Rendering.Avalonia
 - [x] `NodeMutator`
 - [x] `Reconciler`
 - [x] `ChildReconciler`
-- [ ] `Commit`
+- [x] `Commit`
 - [x] `ReactorHost`
 - [x] `RenderScheduler`
 - [x] 协调层单元测试：创建、更新、删除、移动、Key 复用
