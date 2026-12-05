@@ -176,7 +176,7 @@ Reactor.Rendering.Avalonia
 - [x] `UseState`
 - [x] `UseEffect`
 - [x] `UseMemo`
-- [ ] `NodeFactory`
+- [x] `NodeFactory`
 - [x] `NodeMutator`
 - [ ] `Reconciler`
 - [ ] `ChildReconciler`

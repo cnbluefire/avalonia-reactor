@@ -1,0 +1,94 @@
+using System;
+using Reactor.Core;
+
+namespace Reactor.Declarative;
+
+/// <summary>
+/// 把某种 Element 翻译成对应的 Node 和默认布局。它是唯一知道
+/// “TextElement 对应 TextNode”的地方；不做新旧对比。
+/// </summary>
+public sealed class NodeFactory
+{
+    private readonly ITextShaper _textShaper;
+
+    public NodeFactory(ITextShaper textShaper)
+    {
+        _textShaper = textShaper;
+    }
+
+    public Node Create(Element element)
+    {
+        Node node = element switch
+        {
+            TextElement text => new TextNode(_textShaper, text.Text, text.Style, text.MaxWidth),
+            ContainerElement container => new ContainerNode(CreateLayout(container)),
+            _ => throw new NotSupportedException($"Unsupported element type: {element.GetType().Name}"),
+        };
+
+        node.Tag = element.Key?.Value;
+        return node;
+    }
+
+    /// <summary>判断一个旧节点能不能代表新元素继续用。</summary>
+    public bool CanReuse(Node node, Element element)
+    {
+        var expectedKind = element.Kind == ElementKind.Text ? NodeKind.Text : NodeKind.Container;
+        if (node.Kind != expectedKind)
+            return false;
+
+        if (element.Key is { } key)
+            return string.Equals(node.Tag as string, key.Value, StringComparison.Ordinal);
+
+        // 没有 Key 的元素只和没有 Key 的旧节点按位置匹配。
+        return node.Tag is null;
+    }
+
+    /// <summary>更新节点上与结构无关的属性。</summary>
+    public void Update(Node node, Element element)
+    {
+        switch (element)
+        {
+            case TextElement text when node is TextNode textNode:
+                textNode.Text = text.Text;
+                textNode.Style = text.Style;
+                textNode.MaxWidth = text.MaxWidth;
+                break;
+
+            case ContainerElement container when node is ContainerNode containerNode:
+                containerNode.Layout = CreateLayout(container);
+                containerNode.InvalidateMeasure();
+                break;
+
+            default:
+                throw new InvalidOperationException(
+                    $"Cannot update {node.Kind} with {element.GetType().Name}.");
+        }
+    }
+
+    public LayoutBehavior CreateLayout(ContainerElement element)
+    {
+        LayoutBehavior layout = element.Layout switch
+        {
+            LayoutKind.Column => new ColumnLayout(element.Spacing),
+            LayoutKind.Row => new RowLayout(element.Spacing),
+            LayoutKind.Box => new BoxLayout
+            {
+                HorizontalAlignment = element.HorizontalAlignment,
+                VerticalAlignment = element.VerticalAlignment,
+            },
+            LayoutKind.None => element.Children.Count == 0
+                ? LeafLayout.Instance
+                : new BoxLayout
+                {
+                    HorizontalAlignment = element.HorizontalAlignment,
+                    VerticalAlignment = element.VerticalAlignment,
+                },
+            _ => throw new ArgumentOutOfRangeException(nameof(element.Layout)),
+        };
+
+        if (element.Padding != Thickness.Zero)
+            layout = new Padding(element.Padding, layout);
+
+        return layout;
+    }
+}
