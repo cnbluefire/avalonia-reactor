@@ -1,0 +1,73 @@
+using System;
+using System.Collections.Generic;
+using Reactor.Core;
+
+namespace Reactor.Declarative;
+
+/// <summary>元素类型。协调器用它判断“还是不是同一类东西”。</summary>
+public enum ElementKind
+{
+    Container,
+    Text,
+}
+
+/// <summary>容器排列方式的声明式描述。</summary>
+public enum LayoutKind
+{
+    None,
+    Column,
+    Row,
+    Box,
+}
+
+/// <summary>
+/// 子元素在列表里的稳定身份。有 Key 时协调器按 Key 复用节点；
+/// 没有 Key 时按位置匹配。
+/// </summary>
+public readonly record struct ElementKey(string Value)
+{
+    public static ElementKey? From(string? value) =>
+        string.IsNullOrEmpty(value) ? null : new ElementKey(value);
+
+    public override string ToString() => Value;
+}
+
+/// <summary>
+/// 一次渲染的不可变 UI 描述。它便宜、可丢弃、不保存运行时状态。
+/// </summary>
+public abstract record Element
+{
+    public ElementKey? Key { get; init; }
+
+    public abstract ElementKind Kind { get; }
+}
+
+/// <summary>容器元素：声明排列方式、间距、内边距和对齐。</summary>
+public sealed record ContainerElement : Element
+{
+    public override ElementKind Kind => ElementKind.Container;
+
+    public LayoutKind Layout { get; init; } = LayoutKind.Box;
+
+    public double Spacing { get; init; }
+
+    public Thickness Padding { get; init; } = Thickness.Zero;
+
+    public HorizontalAlignment HorizontalAlignment { get; init; } = HorizontalAlignment.Left;
+
+    public VerticalAlignment VerticalAlignment { get; init; } = VerticalAlignment.Top;
+
+    public IReadOnlyList<Element> Children { get; init; } = Array.Empty<Element>();
+}
+
+/// <summary>文本元素：只描述文本和样式，不包含整形结果。</summary>
+public sealed record TextElement : Element
+{
+    public override ElementKind Kind => ElementKind.Text;
+
+    public string Text { get; init; } = string.Empty;
+
+    public TextStyle Style { get; init; } = TextStyle.Default;
+
+    public double MaxWidth { get; init; } = double.PositiveInfinity;
+}

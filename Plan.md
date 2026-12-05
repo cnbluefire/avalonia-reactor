@@ -168,8 +168,8 @@ Reactor.Rendering.Avalonia
 
 ### M2 `Reactor.Declarative`：协调层
 
-- [ ] `Element`
-- [ ] `ElementKey`
+- [x] `Element`
+- [x] `ElementKey`
 - [ ] `Component`
 - [ ] `Component<TProps>`
 - [ ] `RenderContext` + `HookSlot`
