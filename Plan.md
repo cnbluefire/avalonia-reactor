@@ -192,7 +192,7 @@ Reactor.Rendering.Avalonia
 - [x] `DrawReplay`
 - [ ] `LayerHost`
 - [ ] `ReactorRoot`
-- [ ] `InputTranslator`
+- [x] `InputTranslator`
 - [x] `CompositionPresenter`
 - [x] `RasterCacheBinder`（`LayerCachePolicy.Bitmap` → `Visual.CacheMode = new BitmapCache()`）
 - [x] 冒烟测试：渲染一张 DrawList 到 `RenderTargetBitmap`
