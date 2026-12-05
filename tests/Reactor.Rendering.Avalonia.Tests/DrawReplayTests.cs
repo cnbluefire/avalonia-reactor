@@ -1,5 +1,3 @@
-using System;
-using System.Runtime.InteropServices;
 using Reactor.Core;
 using Xunit;
 
@@ -30,28 +28,11 @@ public sealed class DrawReplayTests
 
         Assert.Equal(1, list.Count);
 
-        var pixel = ReadPixel(target, 8, 8);
+        var pixel = PixelReader.Read(target, 8, 8);
 
         Assert.InRange(pixel.R, 0, 1);
         Assert.InRange(pixel.G, 127, 129);
         Assert.InRange(pixel.B, 63, 65);
         Assert.InRange(pixel.A, 255, 255);
-    }
-
-    private static (byte B, byte G, byte R, byte A) ReadPixel(
-        global::Avalonia.Media.Imaging.RenderTargetBitmap bitmap, int x, int y)
-    {
-        var buffer = Marshal.AllocHGlobal(4);
-        try
-        {
-            bitmap.CopyPixels(new global::Avalonia.PixelRect(x, y, 1, 1), buffer, 4, 4);
-            var bytes = new byte[4];
-            Marshal.Copy(buffer, bytes, 0, 4);
-            return (bytes[0], bytes[1], bytes[2], bytes[3]);
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(buffer);
-        }
     }
 }
