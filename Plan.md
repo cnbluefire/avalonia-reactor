@@ -138,7 +138,7 @@ Reactor.Rendering.Avalonia
 - [x] `Focusable`（先做标记，不做键盘）
 - [x] `Semantics`（先存数据，不接 UIA）
 - [x] `GraphicsLayer`（先做标记，不做合成）
-- [ ] modifier 单元测试
+- [x] modifier 单元测试
 
 #### 1.5 绘制
 
@@ -147,7 +147,7 @@ Reactor.Rendering.Avalonia
 - [x] `Pop` 配对栈操作
 - [x] `DrawScope`
 - [x] `DrawTextOp` 持有 `ITextLayout`，不持有字形
-- [ ] 绘制测试：op 数量、顺序、push/pop 平衡
+- [x] 绘制测试：op 数量、顺序、push/pop 平衡
 
 #### 1.6 文本
 
