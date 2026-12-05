@@ -8,11 +8,11 @@ namespace Reactor.Rendering.Avalonia.Tests;
 public sealed class InputTranslatorTests
 {
     [Theory]
-    [InlineData(AvaloniaMouseButton.Left, PointerButton.Left)]
-    [InlineData(AvaloniaMouseButton.Middle, PointerButton.Middle)]
-    [InlineData(AvaloniaMouseButton.Right, PointerButton.Right)]
-    [InlineData(AvaloniaMouseButton.None, PointerButton.None)]
-    public void MapButton_Maps_Avalonia_To_Core(AvaloniaMouseButton source, PointerButton expected)
+    [InlineData(AvaloniaMouseButton.Left, PointerButtons.Primary)]
+    [InlineData(AvaloniaMouseButton.Middle, PointerButtons.Tertiary)]
+    [InlineData(AvaloniaMouseButton.Right, PointerButtons.Secondary)]
+    [InlineData(AvaloniaMouseButton.None, PointerButtons.None)]
+    public void MapButton_Maps_Avalonia_To_Core(AvaloniaMouseButton source, PointerButtons expected)
     {
         Assert.Equal(expected, InputTranslator.MapButton(source));
     }
@@ -24,9 +24,9 @@ public sealed class InputTranslatorTests
         var right = new PointerPointProperties(RawInputModifiers.RightMouseButton, PointerUpdateKind.RightButtonPressed);
         var none = new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.Other);
 
-        Assert.Equal(PointerButton.Left, InputTranslator.ButtonOf(left));
-        Assert.Equal(PointerButton.Right, InputTranslator.ButtonOf(right));
-        Assert.Equal(PointerButton.None, InputTranslator.ButtonOf(none));
+        Assert.Equal(PointerButtons.Primary, InputTranslator.ButtonOf(left));
+        Assert.Equal(PointerButtons.Secondary, InputTranslator.ButtonOf(right));
+        Assert.Equal(PointerButtons.None, InputTranslator.ButtonOf(none));
     }
 
     [Fact]

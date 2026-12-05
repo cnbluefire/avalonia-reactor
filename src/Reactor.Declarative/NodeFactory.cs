@@ -55,7 +55,7 @@ public sealed class NodeFactory
                 break;
 
             case ContainerElement container when node is ContainerNode containerNode:
-                containerNode.Layout = CreateLayout(container);
+                containerNode.MeasurePolicy = CreateLayout(container);
                 containerNode.InvalidateMeasure();
                 break;
 
@@ -65,9 +65,9 @@ public sealed class NodeFactory
         }
     }
 
-    public LayoutBehavior CreateLayout(ContainerElement element)
+    public MeasurePolicy CreateLayout(ContainerElement element)
     {
-        LayoutBehavior layout = element.Layout switch
+        MeasurePolicy layout = element.Layout switch
         {
             LayoutKind.Column => new ColumnLayout(element.Spacing),
             LayoutKind.Row => new RowLayout(element.Spacing),
@@ -77,7 +77,7 @@ public sealed class NodeFactory
                 VerticalAlignment = element.VerticalAlignment,
             },
             LayoutKind.None => element.Children.Count == 0
-                ? LeafLayout.Instance
+                ? LeafMeasurePolicy.Instance
                 : new BoxLayout
                 {
                     HorizontalAlignment = element.HorizontalAlignment,

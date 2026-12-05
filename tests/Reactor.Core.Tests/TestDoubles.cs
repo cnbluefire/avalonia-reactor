@@ -53,19 +53,22 @@ internal sealed class FixedNode : Node
 
     public Size Desired { get; set; }
 
-    protected override Size MeasureCore(Constraints constraints, MeasureContext context) =>
-        constraints.Constrain(Desired);
+    protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
+    {
+        var size = constraints.Constrain(Desired);
+        return scope.Layout(size.Width, size.Height, _ => { });
+    }
 }
 
 internal sealed class FakeHitTester : IHitTester
 {
-    public Node? Result { get; set; }
+    public HitTestResult Result { get; set; } = new();
 
     public Point? LastPoint { get; private set; }
 
     public int CallCount { get; private set; }
 
-    public Node? HitTest(Node root, Point point)
+    public HitTestResult HitTest(Node root, Point point, HitTestContext? context = null)
     {
         CallCount++;
         LastPoint = point;

@@ -1,29 +1,185 @@
 using System;
+using System.Collections.Generic;
 
 namespace Reactor.Core;
 
-public enum PointerEventKind
+/// <summary>Compose 的 PointerEventType。Enter/Exit 是 hover 的合成事件。</summary>
+public enum PointerEventType
 {
+    Unknown,
+    Press,
+    Release,
     Move,
-    Down,
-    Up,
+    Scroll,
+    Enter,
+    Exit,
     Cancel,
-    Wheel,
 }
 
-public enum PointerButton
+/// <summary>按位表示的鼠标/触控笔按键。对应 Compose 的 PointerButtons。</summary>
+[Flags]
+public enum PointerButtons
 {
-    None,
-    Left,
-    Middle,
-    Right,
+    None = 0,
+    Primary = 1,
+    Secondary = 2,
+    Tertiary = 4,
+    Back = 8,
+    Forward = 16,
 }
 
-public readonly record struct PointerEvent(
-    PointerEventKind Kind,
-    Point Position,
-    PointerButton Button = PointerButton.Left,
-    double WheelDelta = 0);
+/// <summary>键盘修饰键。对应 Compose 的 PointerKeyboardModifiers。</summary>
+[Flags]
+public enum KeyboardModifiers
+{
+    None = 0,
+    Shift = 1,
+    Ctrl = 2,
+    Alt = 4,
+    Meta = 8,
+    CapsLock = 16,
+    NumLock = 32,
+    ScrollLock = 64,
+}
+
+/// <summary>Compose 的三趟派发。Initial 从外到内，Main 从内到外，Final 从外到内。</summary>
+public enum PointerEventPass
+{
+    Initial,
+    Main,
+    Final,
+}
+
+/// <summary>
+/// 一个指针的状态变化。对应 Compose 的 PointerInputChange：
+/// 位置、按下状态、滚动增量，以及“是否已被某个内层节点消费”。
+/// 坐标在派发时会被翻译成接收节点的本地坐标。
+/// </summary>
+public sealed class PointerInputChange
+{
+    private sealed class ConsumedState
+    {
+        public bool Value;
+    }
+
+    private readonly ConsumedState _consumed;
+
+    public PointerInputChange(
+        long id,
+        Point position,
+        Point previousPosition,
+        bool pressed,
+        bool previousPressed,
+        Point scrollDelta = default,
+        bool isInitiallyConsumed = false)
+        : this(
+            id,
+            position,
+            previousPosition,
+            pressed,
+            previousPressed,
+            scrollDelta,
+            new ConsumedState { Value = isInitiallyConsumed })
+    {
+    }
+
+    private PointerInputChange(
+        long id,
+        Point position,
+        Point previousPosition,
+        bool pressed,
+        bool previousPressed,
+        Point scrollDelta,
+        ConsumedState consumed)
+    {
+        Id = id;
+        Position = position;
+        PreviousPosition = previousPosition;
+        Pressed = pressed;
+        PreviousPressed = previousPressed;
+        ScrollDelta = scrollDelta;
+        _consumed = consumed;
+    }
+
+    public long Id { get; }
+
+    public Point Position { get; }
+
+    public Point PreviousPosition { get; }
+
+    public bool Pressed { get; }
+
+    public bool PreviousPressed { get; }
+
+    public Point ScrollDelta { get; }
+
+    public Point PositionChange => new(Position.X - PreviousPosition.X, Position.Y - PreviousPosition.Y);
+
+    public bool IsConsumed => _consumed.Value;
+
+    public void Consume() => _consumed.Value = true;
+
+    /// <summary>
+    /// 只换坐标，不换消费状态。对应 Compose 的 copy() 共享 consumedDelegate 的行为，
+    /// 这样内层节点消费后，外层在同一趟里能读到。
+    /// </summary>
+    public PointerInputChange WithPositions(Point position, Point previousPosition) =>
+        new(Id, position, previousPosition, Pressed, PreviousPressed, ScrollDelta, _consumed);
+}
+
+/// <summary>
+/// 一次指针事件。Compose 的 PointerEvent 携带 changes 列表，而不是单个点。
+/// 位置使用根坐标；派发到某个节点时再翻译成该节点的本地坐标。
+/// </summary>
+public sealed class PointerEvent
+{
+    public PointerEvent(
+        PointerEventType type,
+        IReadOnlyList<PointerInputChange> changes,
+        PointerButtons buttons = PointerButtons.None,
+        KeyboardModifiers keyboardModifiers = KeyboardModifiers.None)
+    {
+        Type = type;
+        Changes = changes ?? throw new ArgumentNullException(nameof(changes));
+        Buttons = buttons;
+        KeyboardModifiers = keyboardModifiers;
+    }
+
+    public PointerEventType Type { get; }
+
+    public IReadOnlyList<PointerInputChange> Changes { get; }
+
+    public PointerButtons Buttons { get; }
+
+    public KeyboardModifiers KeyboardModifiers { get; }
+
+    public bool HasChanges => Changes.Count > 0;
+
+    public Point Position => Changes.Count > 0 ? Changes[0].Position : Point.Zero;
+
+    public bool IsConsumed
+    {
+        get
+        {
+            if (Changes.Count == 0)
+                return false;
+
+            foreach (var change in Changes)
+            {
+                if (!change.IsConsumed)
+                    return false;
+            }
+
+            return true;
+        }
+    }
+
+    public PointerEvent WithChanges(IReadOnlyList<PointerInputChange> changes) =>
+        new(Type, changes, Buttons, KeyboardModifiers);
+
+    public PointerEvent WithType(PointerEventType type) =>
+        new(type, Changes, Buttons, KeyboardModifiers);
+}
 
 /// <summary>
 /// 平台指针事件源。Avalonia 后端实现它；Core 测试可以 mock 它。
@@ -34,123 +190,576 @@ public interface IPointerSource
 }
 
 /// <summary>
-/// 指针路由：hover / press / capture / click，全部在 Core 内完成。
-/// 它只依赖 IHitTester，不依赖任何 UI 框架。
+/// 挂在节点上的指针输入行为。Compose 的 PointerInputModifierNode：
+/// 它只关心“我收到了哪一趟事件、我的本地尺寸是多少”，不关心全局 capture。
 /// </summary>
-public sealed class PointerRouter
+public abstract class PointerInputModifierNode : ModifierNode
+{
+    /// <summary>命中后是否继续扫描同层兄弟。Compose 的 sharePointerInputWithSiblings。</summary>
+    public virtual bool SharePointerInputWithSiblings => false;
+
+    /// <summary>越界子节点是否由本节点拦截。Compose 的 interceptOutOfBoundsChildEvents。</summary>
+    public virtual bool InterceptOutOfBoundsChildEvents => false;
+
+    public abstract void OnPointerEvent(PointerEvent pointerEvent, PointerEventPass pass, Size size);
+
+    public virtual void OnCancelPointerInput()
+    {
+    }
+}
+
+/// <summary>
+/// 点击手势。Compose 的 clickable 不是路由器里的 capture 状态，而是挂在
+/// pointerInput 上的一段手势：按下消费、抬起时若仍在边界内则触发。
+/// </summary>
+public sealed class Clickable : PointerInputModifierNode
+{
+    private bool _pressed;
+
+    public Clickable(Action? onClick = null)
+    {
+        OnClick = onClick;
+    }
+
+    public Action? OnClick { get; set; }
+
+    public event Action? Clicked;
+
+    public bool Enabled { get; set; } = true;
+
+    public bool Hovered { get; private set; }
+
+    public bool Pressed
+    {
+        get => _pressed && Enabled;
+        private set => _pressed = value;
+    }
+
+    public override void OnPointerEvent(PointerEvent pointerEvent, PointerEventPass pass, Size size)
+    {
+        if (!Enabled || pass != PointerEventPass.Main)
+            return;
+
+        switch (pointerEvent.Type)
+        {
+            case PointerEventType.Enter:
+                Hovered = true;
+                break;
+
+            case PointerEventType.Exit:
+                Hovered = false;
+                break;
+
+            case PointerEventType.Press:
+                // Compose 的 detectTapGestures 默认要求未被消费的 down。
+                if (IsConsumed(pointerEvent))
+                    break;
+
+                _pressed = true;
+                ConsumeAll(pointerEvent);
+                break;
+
+            case PointerEventType.Move:
+                if (_pressed && !IsInBounds(pointerEvent.Position, size))
+                    _pressed = false;
+                break;
+
+            case PointerEventType.Release:
+                var wasPressed = _pressed;
+                _pressed = false;
+
+                if (wasPressed && IsInBounds(pointerEvent.Position, size))
+                {
+                    ConsumeAll(pointerEvent);
+                    OnClick?.Invoke();
+                    Clicked?.Invoke();
+                }
+                break;
+
+            case PointerEventType.Scroll:
+            case PointerEventType.Cancel:
+            case PointerEventType.Unknown:
+                break;
+        }
+    }
+
+    public override void OnCancelPointerInput()
+    {
+        _pressed = false;
+    }
+
+    private static bool IsInBounds(Point position, Size size) =>
+        new Rect(0, 0, size.Width, size.Height).Contains(position);
+
+    private static bool IsConsumed(PointerEvent pointerEvent)
+    {
+        foreach (var change in pointerEvent.Changes)
+        {
+            if (change.IsConsumed)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static void ConsumeAll(PointerEvent pointerEvent)
+    {
+        foreach (var change in pointerEvent.Changes)
+            change.Consume();
+    }
+}
+
+/// <summary>
+/// 记录按下时的命中路径。Compose 的 HitPathTracker 是一棵树：
+/// 同一父节点下的多个 pointer input 节点可以是兄弟；派发顺序由树决定。
+/// </summary>
+public sealed class HitPathTracker
+{
+    private sealed class PathNode
+    {
+        public PathNode(HitTestEntry entry)
+        {
+            Entry = entry;
+        }
+
+        public HitTestEntry Entry { get; }
+
+        public List<PathNode> Children { get; } = new();
+
+        public HashSet<long> PointerIds { get; } = new();
+    }
+
+    private readonly List<PathNode> _roots = new();
+
+    /// <summary>当前路径是否为空。</summary>
+    public bool IsEmpty => _roots.Count == 0;
+
+    /// <summary>当前跟踪的 pointer input 节点数量（不含重复兄弟路径的父节点重复计数）。</summary>
+    public int NodeCount
+    {
+        get
+        {
+            var count = 0;
+            foreach (var root in _roots)
+                count += CountNodes(root);
+            return count;
+        }
+    }
+
+    public void AddHitPath(HitTestPath path, IEnumerable<long> pointerIds)
+    {
+        if (path.Count == 0)
+            return;
+
+        var ids = new List<long>(pointerIds);
+        if (ids.Count == 0)
+            return;
+
+        var siblings = _roots;
+        for (var i = 0; i < path.Count; i++)
+        {
+            var entry = path[i];
+            var node = Find(siblings, entry.PointerInputNode);
+            if (node == null)
+            {
+                node = new PathNode(entry);
+                siblings.Add(node);
+            }
+
+            foreach (var id in ids)
+                node.PointerIds.Add(id);
+
+            siblings = node.Children;
+        }
+    }
+
+    public void Clear() => _roots.Clear();
+
+    /// <summary>按 Initial（外→内）、Main（内→外）、Final（外→内）三趟派发。</summary>
+    public bool Dispatch(PointerEvent pointerEvent, Node root)
+    {
+        if (_roots.Count == 0 || pointerEvent.Changes.Count == 0)
+            return false;
+
+        var dispatched = false;
+
+        foreach (var node in _roots)
+            dispatched |= DispatchNode(node, pointerEvent, root, PointerEventPass.Initial);
+
+        foreach (var node in _roots)
+            dispatched |= DispatchNode(node, pointerEvent, root, PointerEventPass.Main);
+
+        foreach (var node in _roots)
+            dispatched |= DispatchNode(node, pointerEvent, root, PointerEventPass.Final);
+
+        return dispatched;
+    }
+
+    public void DispatchCancel()
+    {
+        foreach (var node in _roots)
+            DispatchCancelNode(node);
+    }
+
+    private static bool DispatchNode(
+        PathNode node,
+        PointerEvent pointerEvent,
+        Node root,
+        PointerEventPass pass)
+    {
+        if (!MatchesAnyChange(node, pointerEvent) ||
+            !node.Entry.Node.IsPlaced ||
+            !node.Entry.Node.IsVisible)
+        {
+            return false;
+        }
+
+        if (pass == PointerEventPass.Initial)
+        {
+            DispatchTo(node, pointerEvent, root, pass);
+            foreach (var child in node.Children)
+                DispatchNode(child, pointerEvent, root, PointerEventPass.Initial);
+        }
+        else if (pass == PointerEventPass.Main)
+        {
+            foreach (var child in node.Children)
+                DispatchNode(child, pointerEvent, root, PointerEventPass.Main);
+
+            DispatchTo(node, pointerEvent, root, pass);
+        }
+        else
+        {
+            DispatchTo(node, pointerEvent, root, pass);
+            foreach (var child in node.Children)
+                DispatchNode(child, pointerEvent, root, PointerEventPass.Final);
+        }
+
+        return true;
+    }
+
+    private static void DispatchTo(
+        PathNode node,
+        PointerEvent pointerEvent,
+        Node root,
+        PointerEventPass pass)
+    {
+        var nodePosition = node.Entry.Node.Position;
+        var rootPosition = root.Position;
+        var offsetX = nodePosition.X - rootPosition.X;
+        var offsetY = nodePosition.Y - rootPosition.Y;
+
+        var changes = new List<PointerInputChange>(pointerEvent.Changes.Count);
+        foreach (var change in pointerEvent.Changes)
+        {
+            changes.Add(change.WithPositions(
+                new Point(change.Position.X - offsetX, change.Position.Y - offsetY),
+                new Point(change.PreviousPosition.X - offsetX, change.PreviousPosition.Y - offsetY)));
+        }
+
+        node.Entry.PointerInputNode.OnPointerEvent(
+            pointerEvent.WithChanges(changes),
+            pass,
+            node.Entry.Node.Size);
+    }
+
+    private static void DispatchCancelNode(PathNode node)
+    {
+        foreach (var child in node.Children)
+            DispatchCancelNode(child);
+
+        node.Entry.PointerInputNode.OnCancelPointerInput();
+    }
+
+    private static bool MatchesAnyChange(PathNode node, PointerEvent pointerEvent)
+    {
+        if (node.PointerIds.Count == 0)
+            return false;
+
+        foreach (var change in pointerEvent.Changes)
+        {
+            if (node.PointerIds.Contains(change.Id))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static PathNode? Find(List<PathNode> nodes, PointerInputModifierNode pointerInputNode)
+    {
+        foreach (var node in nodes)
+        {
+            if (ReferenceEquals(node.Entry.PointerInputNode, pointerInputNode))
+                return node;
+        }
+
+        return null;
+    }
+
+    private static int CountNodes(PathNode node)
+    {
+        var count = 1;
+        foreach (var child in node.Children)
+            count += CountNodes(child);
+        return count;
+    }
+}
+
+/// <summary>
+/// 指针事件处理器。Compose 的 PointerInputEventProcessor：
+/// Down 时保存路径，Move/Up 沿路径派发；hover 通过 Enter/Exit 合成事件完成。
+/// </summary>
+public sealed class PointerInputEventProcessor
 {
     private readonly IHitTester _hitTester;
-    private IPointerSource? _source;
+    private readonly HitPathTracker _tracker = new();
+    private readonly List<HitTestEntry> _hovered = new();
 
-    public PointerRouter(IHitTester? hitTester = null)
+    public PointerInputEventProcessor(IHitTester? hitTester = null)
     {
         _hitTester = hitTester ?? new HitTester();
     }
 
+    public HitTestContext Context { get; set; } = new();
+
+    /// <summary>处理器当前是否捕获了一条按下路径。</summary>
+    public bool HasPointerPath => !_tracker.IsEmpty;
+
+    public bool Process(Node root, PointerEvent pointerEvent)
+    {
+        switch (pointerEvent.Type)
+        {
+            case PointerEventType.Press:
+                return ProcessPress(root, pointerEvent);
+
+            case PointerEventType.Move:
+                if (_tracker.IsEmpty)
+                {
+                    UpdateHover(root, pointerEvent);
+                    return _hovered.Count > 0;
+                }
+
+                return _tracker.Dispatch(pointerEvent, root);
+
+            case PointerEventType.Release:
+                var released = _tracker.Dispatch(pointerEvent, root);
+                _tracker.Clear();
+                UpdateHover(root, pointerEvent);
+                return released;
+
+            case PointerEventType.Scroll:
+                return ProcessScroll(root, pointerEvent);
+
+            case PointerEventType.Cancel:
+                _tracker.DispatchCancel();
+                _tracker.Clear();
+                ClearHover(root, pointerEvent);
+                return true;
+
+            case PointerEventType.Enter:
+            case PointerEventType.Exit:
+            case PointerEventType.Unknown:
+            default:
+                return false;
+        }
+    }
+
+    private bool ProcessPress(Node root, PointerEvent pointerEvent)
+    {
+        var result = _hitTester.HitTest(root, pointerEvent.Position, Context);
+        _tracker.Clear();
+
+        foreach (var path in result.Paths)
+            _tracker.AddHitPath(path, PointerIds(pointerEvent));
+
+        return _tracker.Dispatch(pointerEvent, root);
+    }
+
+    private bool ProcessScroll(Node root, PointerEvent pointerEvent)
+    {
+        if (!_tracker.IsEmpty)
+            return _tracker.Dispatch(pointerEvent, root);
+
+        var result = _hitTester.HitTest(root, pointerEvent.Position, Context);
+        if (!result.HasHit)
+            return false;
+
+        var tracker = new HitPathTracker();
+        foreach (var path in result.Paths)
+            tracker.AddHitPath(path, PointerIds(pointerEvent));
+
+        return tracker.Dispatch(pointerEvent, root);
+    }
+
+    private void UpdateHover(Node root, PointerEvent pointerEvent)
+    {
+        // 触摸没有 hover；按下期间也不合成 Enter/Exit。
+        if (Context.IsTouchEvent || pointerEvent.Changes.Count == 0)
+            return;
+
+        foreach (var change in pointerEvent.Changes)
+        {
+            if (change.Pressed)
+                return;
+        }
+
+        var result = _hitTester.HitTest(root, pointerEvent.Position, Context);
+        var next = new List<HitTestEntry>();
+        foreach (var entry in result.Entries)
+        {
+            if (!Contains(next, entry.PointerInputNode))
+                next.Add(entry);
+        }
+
+        foreach (var previous in _hovered)
+        {
+            if (!Contains(next, previous.PointerInputNode))
+                DispatchHover(root, previous, pointerEvent, PointerEventType.Exit);
+        }
+
+        foreach (var current in next)
+        {
+            if (!Contains(_hovered, current.PointerInputNode))
+                DispatchHover(root, current, pointerEvent, PointerEventType.Enter);
+        }
+
+        _hovered.Clear();
+        _hovered.AddRange(next);
+    }
+
+    private void ClearHover(Node root, PointerEvent pointerEvent)
+    {
+        foreach (var previous in _hovered)
+            DispatchHover(root, previous, pointerEvent, PointerEventType.Exit);
+
+        _hovered.Clear();
+    }
+
+    private static void DispatchHover(
+        Node root,
+        HitTestEntry entry,
+        PointerEvent pointerEvent,
+        PointerEventType type)
+    {
+        // hover 事件同样要翻译成接收节点的本地坐标，并带上节点尺寸。
+        var offsetX = entry.Node.Position.X - root.Position.X;
+        var offsetY = entry.Node.Position.Y - root.Position.Y;
+
+        var changes = new List<PointerInputChange>(pointerEvent.Changes.Count);
+        foreach (var change in pointerEvent.Changes)
+        {
+            changes.Add(change.WithPositions(
+                new Point(change.Position.X - offsetX, change.Position.Y - offsetY),
+                new Point(change.PreviousPosition.X - offsetX, change.PreviousPosition.Y - offsetY)));
+        }
+
+        var hoverEvent = pointerEvent.WithChanges(changes).WithType(type);
+        entry.PointerInputNode.OnPointerEvent(hoverEvent, PointerEventPass.Initial, entry.Node.Size);
+        entry.PointerInputNode.OnPointerEvent(hoverEvent, PointerEventPass.Main, entry.Node.Size);
+        entry.PointerInputNode.OnPointerEvent(hoverEvent, PointerEventPass.Final, entry.Node.Size);
+    }
+
+    private static bool Contains(List<HitTestEntry> entries, PointerInputModifierNode node)
+    {
+        foreach (var candidate in entries)
+        {
+            if (ReferenceEquals(candidate.PointerInputNode, node))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static List<long> PointerIds(PointerEvent pointerEvent)
+    {
+        var ids = new List<long>(pointerEvent.Changes.Count);
+        foreach (var change in pointerEvent.Changes)
+        {
+            if (!ids.Contains(change.Id))
+                ids.Add(change.Id);
+        }
+
+        return ids;
+    }
+}
+
+/// <summary>
+/// 对外的指针路由门面。它只把平台事件交给 PointerInputEventProcessor，
+/// 不再自己管理 hover/press/click。
+/// </summary>
+public sealed class PointerRouter
+{
+    private readonly PointerInputEventProcessor _processor;
+    private IPointerSource? _source;
+
+    public PointerRouter(IHitTester? hitTester = null)
+    {
+        _processor = new PointerInputEventProcessor(hitTester);
+    }
+
     public Node? Root { get; set; }
 
-    public IClickable? Hovered { get; private set; }
+    public bool HasPointerPath => _processor.HasPointerPath;
 
-    public IClickable? Captured { get; private set; }
-
-    public event Action? Changed;
+    public PointerInputEventProcessor Processor => _processor;
 
     public void Attach(IPointerSource source)
     {
         Detach(_source);
         _source = source;
         if (_source != null)
-            _source.PointerEvent += Dispatch;
+            _source.PointerEvent += OnSourcePointerEvent;
     }
 
     public void Detach(IPointerSource? source)
     {
         if (source != null)
-            source.PointerEvent -= Dispatch;
+            source.PointerEvent -= OnSourcePointerEvent;
 
         if (ReferenceEquals(_source, source))
             _source = null;
     }
 
-    public void Dispatch(PointerEvent e)
-    {
-        var hit = Root == null ? null : _hitTester.HitTest(Root, e.Position);
-        hit?.FindAncestor<PointerInput>()?.OnPointerEvent?.Invoke(e);
+    private void OnSourcePointerEvent(PointerEvent pointerEvent) => Dispatch(pointerEvent);
 
-        var clickable = hit?.FindClickable();
+    public bool Dispatch(PointerEvent pointerEvent) =>
+        Root != null && _processor.Process(Root, pointerEvent);
 
-        switch (e.Kind)
-        {
-            case PointerEventKind.Move:
-                UpdateHover(clickable);
-                break;
+    public bool Move(Point position, Point previousPosition = default, long pointerId = 1) =>
+        Dispatch(Single(PointerEventType.Move, position, previousPosition, pointerId));
 
-            case PointerEventKind.Down:
-                Capture(clickable);
-                break;
+    public bool Down(Point position, Point previousPosition = default, long pointerId = 1) =>
+        Dispatch(Single(PointerEventType.Press, position, previousPosition, pointerId, pressed: true));
 
-            case PointerEventKind.Up:
-                Release(clickable);
-                break;
+    public bool Up(Point position, Point previousPosition = default, long pointerId = 1) =>
+        Dispatch(Single(PointerEventType.Release, position, previousPosition, pointerId));
 
-            case PointerEventKind.Cancel:
-                Cancel();
-                break;
+    public bool Cancel(Point position = default, long pointerId = 1) =>
+        Dispatch(Single(PointerEventType.Cancel, position, position, pointerId));
 
-            case PointerEventKind.Wheel:
-                break;
-        }
-    }
+    public bool Scroll(Point position, double deltaX, double deltaY, long pointerId = 1) =>
+        Dispatch(new PointerEvent(
+            PointerEventType.Scroll,
+            new[]
+            {
+                new PointerInputChange(
+                    pointerId,
+                    position,
+                    position,
+                    pressed: false,
+                    previousPressed: false,
+                    new Point(deltaX, deltaY)),
+            }));
 
-    public void Move(Point position) => Dispatch(new PointerEvent(PointerEventKind.Move, position));
-
-    public void Down(Point position) => Dispatch(new PointerEvent(PointerEventKind.Down, position));
-
-    public void Up(Point position) => Dispatch(new PointerEvent(PointerEventKind.Up, position));
-
-    public void Cancel() => Dispatch(new PointerEvent(PointerEventKind.Cancel, Point.Zero));
-
-    private void UpdateHover(IClickable? hit)
-    {
-        if (ReferenceEquals(hit, Hovered))
-            return;
-
-        Hovered?.SetHovered(false);
-        Hovered = hit;
-        Hovered?.SetHovered(true);
-        Changed?.Invoke();
-    }
-
-    private void Capture(IClickable? hit)
-    {
-        Captured?.SetPressed(false);
-        Captured = hit;
-        Captured?.SetPressed(true);
-        Changed?.Invoke();
-    }
-
-    private void Release(IClickable? hit)
-    {
-        var captured = Captured;
-        Captured = null;
-
-        if (captured == null)
-            return;
-
-        captured.SetPressed(false);
-
-        if (ReferenceEquals(hit, captured))
-            captured.Invoke();
-
-        Changed?.Invoke();
-    }
-
-    private void Clear()
-    {
-        Hovered?.SetHovered(false);
-        Captured?.SetPressed(false);
-        Hovered = null;
-        Captured = null;
-        Changed?.Invoke();
-    }
+    private static PointerEvent Single(
+        PointerEventType type,
+        Point position,
+        Point previousPosition,
+        long pointerId,
+        bool pressed = false) =>
+        new(
+            type,
+            new[]
+            {
+                new PointerInputChange(pointerId, position, previousPosition, pressed, previousPressed: false),
+            });
 }

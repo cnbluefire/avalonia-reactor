@@ -8,7 +8,7 @@ namespace Reactor.Rendering.Avalonia;
 
 /// <summary>
 /// 把 Avalonia 的原始指针事件翻译成 Core 的坐标和 PointerEvent。
-/// Core 只认识自己的 Point / PointerButton，不认识 Avalonia.Input。
+/// Core 只认识自己的 Point / PointerButtons，不认识 Avalonia.Input。
 /// </summary>
 public sealed class InputTranslator
 {
@@ -20,42 +20,90 @@ public sealed class InputTranslator
     }
 
     public PointerEvent TranslateMove(PointerEventArgs e) =>
-        new(PointerEventKind.Move, Position(e), ButtonOf(e.Properties));
+        Create(PointerEventType.Move, e, Position(e), pressed: false, scrollDelta: CorePoint.Zero);
 
     public PointerEvent TranslateDown(PointerPressedEventArgs e) =>
-        new(PointerEventKind.Down, Position(e), ButtonOf(e.Properties));
+        Create(PointerEventType.Press, e, Position(e), pressed: true, scrollDelta: CorePoint.Zero);
 
     public PointerEvent TranslateUp(PointerReleasedEventArgs e) =>
-        new(PointerEventKind.Up, Position(e), MapButton(e.InitialPressMouseButton));
+        Create(PointerEventType.Release, e, Position(e), pressed: false, scrollDelta: CorePoint.Zero);
 
     public PointerEvent TranslateCancel(PointerEventArgs e) =>
-        new(PointerEventKind.Cancel, Position(e), ButtonOf(e.Properties));
+        Create(PointerEventType.Cancel, e, Position(e), pressed: false, scrollDelta: CorePoint.Zero);
 
     public PointerEvent TranslateWheel(PointerWheelEventArgs e) =>
-        new(PointerEventKind.Wheel, Position(e), ButtonOf(e.Properties), e.Delta.Y);
+        Create(
+            PointerEventType.Scroll,
+            e,
+            Position(e),
+            pressed: false,
+            scrollDelta: new CorePoint(e.Delta.X, e.Delta.Y));
 
     public static CorePoint ToCore(global::Avalonia.Point point) => new(point.X, point.Y);
 
-    public static PointerButton MapButton(AvaloniaMouseButton button) => button switch
+    public static PointerButtons MapButton(AvaloniaMouseButton button) => button switch
     {
-        AvaloniaMouseButton.Left => PointerButton.Left,
-        AvaloniaMouseButton.Middle => PointerButton.Middle,
-        AvaloniaMouseButton.Right => PointerButton.Right,
-        _ => PointerButton.None,
+        AvaloniaMouseButton.Left => PointerButtons.Primary,
+        AvaloniaMouseButton.Middle => PointerButtons.Tertiary,
+        AvaloniaMouseButton.Right => PointerButtons.Secondary,
+        _ => PointerButtons.None,
     };
 
-    public static PointerButton ButtonOf(PointerPointProperties properties)
+    public static PointerButtons ButtonOf(PointerPointProperties properties)
     {
+        var buttons = PointerButtons.None;
+
         if (properties.IsLeftButtonPressed)
-            return PointerButton.Left;
+            buttons |= PointerButtons.Primary;
 
         if (properties.IsMiddleButtonPressed)
-            return PointerButton.Middle;
+            buttons |= PointerButtons.Tertiary;
 
         if (properties.IsRightButtonPressed)
-            return PointerButton.Right;
+            buttons |= PointerButtons.Secondary;
 
-        return PointerButton.None;
+        return buttons;
+    }
+
+    public static KeyboardModifiers MapModifiers(KeyModifiers modifiers)
+    {
+        var result = KeyboardModifiers.None;
+
+        if (modifiers.HasFlag(KeyModifiers.Shift))
+            result |= KeyboardModifiers.Shift;
+
+        if (modifiers.HasFlag(KeyModifiers.Control))
+            result |= KeyboardModifiers.Ctrl;
+
+        if (modifiers.HasFlag(KeyModifiers.Alt))
+            result |= KeyboardModifiers.Alt;
+
+        if (modifiers.HasFlag(KeyModifiers.Meta))
+            result |= KeyboardModifiers.Meta;
+
+        return result;
+    }
+
+    private PointerEvent Create(
+        PointerEventType type,
+        PointerEventArgs e,
+        CorePoint position,
+        bool pressed,
+        CorePoint scrollDelta)
+    {
+        var change = new PointerInputChange(
+            e.Pointer.Id,
+            position,
+            position,
+            pressed,
+            previousPressed: false,
+            scrollDelta);
+
+        return new PointerEvent(
+            type,
+            new[] { change },
+            ButtonOf(e.Properties),
+            MapModifiers(e.KeyModifiers));
     }
 
     private CorePoint Position(PointerEventArgs e) => ToCore(e.GetPosition(_relativeTo));

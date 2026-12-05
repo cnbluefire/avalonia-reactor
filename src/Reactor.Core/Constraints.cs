@@ -23,6 +23,30 @@ public readonly record struct Constraints(
     public static Constraints Tight(Size size) =>
         Tight(size.Width, size.Height);
 
+    public static readonly Constraints Infinity =
+        new(0, double.PositiveInfinity, 0, double.PositiveInfinity);
+
+    public bool HasBoundedWidth => !double.IsInfinity(MaxWidth);
+
+    public bool HasBoundedHeight => !double.IsInfinity(MaxHeight);
+
+    public bool HasFixedWidth => MinWidth.Equals(MaxWidth);
+
+    public bool HasFixedHeight => MinHeight.Equals(MaxHeight);
+
+    /// <summary>Compose 的 Constraints.offset：把 min/max 同时平移。</summary>
+    public Constraints Offset(double horizontal, double vertical) =>
+        new(MinWidth + horizontal, MaxWidth + horizontal,
+            MinHeight + vertical, MaxHeight + vertical);
+
+    public Constraints Copy(
+        double? minWidth = null,
+        double? maxWidth = null,
+        double? minHeight = null,
+        double? maxHeight = null) =>
+        new(minWidth ?? MinWidth, maxWidth ?? MaxWidth,
+            minHeight ?? MinHeight, maxHeight ?? MaxHeight);
+
     public Size Constrain(Size size) =>
         new(Clamp(size.Width, MinWidth, MaxWidth),
             Clamp(size.Height, MinHeight, MaxHeight));

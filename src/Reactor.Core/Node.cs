@@ -26,12 +26,21 @@ public readonly record struct NodeId(long Value)
 }
 
 /// <summary>
-/// 长期存在的 UI 节点。它保存父子关系、布局结果、modifier 链；
-/// 不保存声明式参数（那是 Element 的职责）。
+/// 长期存在的 UI 节点。它同时是 Compose 意义上的 Measurable 和 Placeable：
+/// 父容器先 Measure 它，再 PlaceAt 它；它保存父子关系、相对位置、测量结果和 modifier 链。
+/// 它不保存声明式参数（那是 Element 的职责）。
 /// </summary>
-public abstract class Node
+public abstract class Node : Placeable, Measurable
 {
     private readonly NodeList _children;
+    private Node[]? _zSortedChildren;
+    private bool _zSortedDirty = true;
+    private int _zIndex;
+    private Point _relativePosition;
+    private MeasureResult? _measureResult;
+    private MeasureScope? _measureScope;
+    private Constraints? _lastConstraints;
+    private bool _isPlaced;
 
     protected Node(NodeKind kind)
     {
@@ -50,26 +59,53 @@ public abstract class Node
 
     public ModifierChain Modifiers { get; } = new();
 
-    public LayoutBehavior Layout { get; set; } = LeafLayout.Instance;
+    /// <summary>容器的测量/摆放策略。Compose 的 MeasurePolicy。</summary>
+    public MeasurePolicy MeasurePolicy { get; set; } = LeafMeasurePolicy.Instance;
 
-    public Size Size { get; private set; }
+    /// <summary>父节点摆放到本节点上的相对位置。Compose 的 LayoutCoordinates.position。</summary>
+    public Point RelativePosition => _relativePosition;
 
-    public Point Position { get; private set; }
+    /// <summary>在根坐标系里的位置。等价于 Compose 的 positionInRoot。</summary>
+    public Point PositionInRoot => Position;
+
+    /// <summary>绝对位置（根坐标系）。绘制和兼容代码使用它；布局内部用 RelativePosition。</summary>
+    public Point Position => Parent == null
+        ? _relativePosition
+        : new Point(Parent.Position.X + _relativePosition.X, Parent.Position.Y + _relativePosition.Y);
+
+    public Size Size => MeasuredSize;
 
     public Rect Bounds => new(Position.X, Position.Y, Size.Width, Size.Height);
+
+    public bool IsPlaced => _isPlaced;
 
     public bool IsVisible { get; set; } = true;
 
     public double Opacity { get; set; } = 1;
 
-    public int ZIndex { get; set; }
-
+    /// <summary>兼容字段。Compose 的命中目标由 pointer input modifier 决定，不看这个值。</summary>
     public bool IsHitTestVisible { get; set; } = true;
+
+    /// <summary>父容器可以通过 ParentData 读取的附加数据。Compose 的 ParentDataModifierNode 的简化版。</summary>
+    public object? ParentData { get; set; }
+
+    public int ZIndex
+    {
+        get => _zIndex;
+        set
+        {
+            if (_zIndex == value)
+                return;
+
+            _zIndex = value;
+            MarkZSortedDirty();
+            InvalidateDraw();
+        }
+    }
 
     /// <summary>节点上的附加数据。协调器用它保存 Key 等身份信息，Core 不解释它。</summary>
     public object? Tag { get; set; }
 
-    /// <summary>本节点的绘制结果是否还有效。失效后所属层需要重新生成 DrawList。</summary>
     public bool IsDrawValid { get; private set; }
 
     public bool IsMeasureValid { get; private set; }
@@ -84,32 +120,110 @@ public abstract class Node
         return this;
     }
 
+    /// <summary>Compose 的 Measurable.Measure：测量并返回可摆放的 Placeable（就是本节点）。</summary>
+    public Placeable Measure(Constraints constraints)
+    {
+        var scope = new MeasureScope(Density.Default, LayoutDirection.Ltr);
+        MeasureInternal(constraints, scope);
+        return this;
+    }
+
+    /// <summary>兼容旧调用：带上下文的测量。上下文里的密度/方向会传给 MeasureScope。</summary>
     public Size Measure(Constraints constraints, MeasureContext context)
     {
-        var scope = new MeasureScope(this, context);
-        Size = Modifiers.Measure(scope, constraints, c => MeasureCore(c, context));
-        IsMeasureValid = true;
-        IsDrawValid = false;
+        var scope = new MeasureScope(context.Density, context.LayoutDirection, context.TextShaper);
+        MeasureInternal(constraints, scope);
         return Size;
     }
 
-    protected virtual Size MeasureCore(Constraints constraints, MeasureContext context) =>
-        Layout.Measure(this, constraints, new MeasureScope(this, context));
-
-    public void Place(Point position, PlacementContext context)
+    private void MeasureInternal(Constraints constraints, MeasureScope scope)
     {
-        var scope = new PlacementScope(this, context, Point.Zero);
-        Modifiers.Place(scope, position, p =>
+        if (IsMeasureValid &&
+            _lastConstraints is { } last &&
+            last.Equals(constraints) &&
+            _measureScope != null &&
+            _measureScope.Density.Equals(scope.Density) &&
+            _measureScope.LayoutDirection == scope.LayoutDirection)
         {
-            Position = p;
-            PlaceCore(context);
-        });
-        IsArrangeValid = true;
+            return;
+        }
+
+        var result = MeasureCore(constraints, scope);
+        _measureResult = result;
+        _measureScope = scope;
+        _lastConstraints = constraints;
+        MeasuredSize = new Size(result.Width, result.Height);
+        IsMeasureValid = true;
+        IsArrangeValid = false;
         IsDrawValid = false;
     }
 
-    protected virtual void PlaceCore(PlacementContext context) =>
-        Layout.Place(this, new PlacementScope(this, context, Point.Zero));
+    /// <summary>
+    /// 真正产生尺寸的地方。默认交给 MeasurePolicy；文本/图片等叶子节点可以覆盖。
+    /// 返回值是 Compose 的 MeasureResult：尺寸 + 对齐线 + 摆放闭包。
+    /// </summary>
+    protected virtual MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
+    {
+        var measurables = new List<Measurable>(_children.Count);
+        foreach (var child in _children)
+            measurables.Add(child);
+
+        return MeasurePolicy.Measure(scope, measurables, constraints);
+    }
+
+    /// <summary>Compose 的 Placeable.PlaceAt：设置相对父节点的位置，然后执行本节点的摆放闭包。</summary>
+    public override void PlaceAt(double x, double y)
+    {
+        var changed = !_isPlaced ||
+                      !_relativePosition.X.Equals(x) ||
+                      !_relativePosition.Y.Equals(y);
+
+        _relativePosition = new Point(x, y);
+        _isPlaced = true;
+        IsArrangeValid = true;
+
+        if (!changed && _measureResult == null)
+            return;
+
+        _measureResult?.PlaceChildren(new PlacementScope(
+            this,
+            _measureScope?.Density ?? Density.Default,
+            _measureScope?.LayoutDirection ?? LayoutDirection.Ltr));
+    }
+
+    /// <summary>兼容旧调用：位置改由 Placeable.PlaceAt 处理，上下文只保留签名。</summary>
+    public void Place(Point position, PlacementContext context) =>
+        PlaceAt(position.X, position.Y);
+
+    public void Place(Point position) => PlaceAt(position.X, position.Y);
+
+    public override double Get(AlignmentLine alignmentLine) =>
+        _measureResult != null && _measureResult.AlignmentLines.TryGetValue(alignmentLine, out var value)
+            ? value
+            : double.NaN;
+
+    public virtual double MinIntrinsicWidth(double height) =>
+        MeasurePolicy.MinIntrinsicWidth(IntrinsicScope(), IntrinsicChildren(), height);
+
+    public virtual double MaxIntrinsicWidth(double height) =>
+        MeasurePolicy.MaxIntrinsicWidth(IntrinsicScope(), IntrinsicChildren(), height);
+
+    public virtual double MinIntrinsicHeight(double width) =>
+        MeasurePolicy.MinIntrinsicHeight(IntrinsicScope(), IntrinsicChildren(), width);
+
+    public virtual double MaxIntrinsicHeight(double width) =>
+        MeasurePolicy.MaxIntrinsicHeight(IntrinsicScope(), IntrinsicChildren(), width);
+
+    private MeasureScope IntrinsicScope() =>
+        _measureScope ?? new MeasureScope(Density.Default, LayoutDirection.Ltr);
+
+    private IReadOnlyList<IntrinsicMeasurable> IntrinsicChildren()
+    {
+        var result = new IntrinsicMeasurable[_children.Count];
+        for (var i = 0; i < _children.Count; i++)
+            result[i] = _children[i];
+        return result;
+    }
 
     public void Draw(DrawList list, DrawContext context)
     {
@@ -131,41 +245,203 @@ public abstract class Node
     {
     }
 
-    /// <summary>画序：ZIndex 升序，同 z 保持文档顺序。</summary>
-    public IEnumerable<Node> PaintOrder()
+    /// <summary>画序：ZIndex 升序，同 z 保持文档顺序。缓存到 zIndex 变化为止。</summary>
+    public IReadOnlyList<Node> ZSortedChildren
     {
-        if (_children.Count <= 1)
-            return _children;
-
-        return _children
-            .Select((child, index) => (child, index))
-            .OrderBy(pair => pair.child.ZIndex)
-            .ThenBy(pair => pair.index)
-            .Select(pair => pair.child);
-    }
-
-    public Node? HitTest(Point point, HitTestContext context)
-    {
-        if (!IsVisible || Opacity <= 0)
-            return null;
-
-        var scope = new HitTestScope(this, context);
-        return Modifiers.HitTest(scope, point, p => HitTestCore(p, context));
-    }
-
-    protected virtual Node? HitTestCore(Point point, HitTestContext context)
-    {
-        if (!Bounds.Contains(point))
-            return null;
-
-        foreach (var child in PaintOrder().Reverse())
+        get
         {
-            var hit = child.HitTest(point, context);
-            if (hit != null)
-                return hit;
+            if (_zSortedChildren == null || _zSortedDirty)
+            {
+                _zSortedChildren = _children
+                    .Select((child, index) => (child, index))
+                    .OrderBy(pair => pair.child.ZIndex)
+                    .ThenBy(pair => pair.index)
+                    .Select(pair => pair.child)
+                    .ToArray();
+                _zSortedDirty = false;
+            }
+
+            return _zSortedChildren;
+        }
+    }
+
+    public IEnumerable<Node> PaintOrder() => ZSortedChildren;
+
+    internal void MarkZSortedDirty()
+    {
+        _zSortedDirty = true;
+    }
+
+    internal void Detach()
+    {
+        Parent = null;
+        _isPlaced = false;
+        _relativePosition = Point.Zero;
+    }
+
+    /// <summary>
+    /// 命中测试的唯一入口。对应 Compose 的 LayoutNode.hitTest：
+    /// 只有带 PointerInputModifierNode 的节点进入结果，结果是“路径”而不是单节点。
+    /// </summary>
+    public HitTestResult HitTest(Point point, HitTestContext? context = null)
+    {
+        var result = new HitTestResult();
+        var path = new List<HitTestEntry>();
+        HitTest(context ?? new HitTestContext(), point, path, result);
+        return result;
+    }
+
+    internal bool HitTest(
+        HitTestContext context,
+        Point point,
+        List<HitTestEntry> path,
+        HitTestResult result)
+    {
+        // Compose 的命中不看 alpha；未 placed 或结构上不可见才不参与。
+        if (!IsPlaced || !IsVisible)
+            return false;
+
+        // point 是父坐标；根节点的入参已经是根本地坐标，不再减自己的摆放位置。
+        var local = Parent == null
+            ? point
+            : new Point(point.X - RelativePosition.X, point.Y - RelativePosition.Y);
+
+        // 裁剪属于层语义：点不在本地裁剪矩形内，整棵子树都不参与。
+        if (!IsWithinClips(local))
+            return false;
+
+        var start = path.Count;
+        var hitBounds = GetHitBounds(context);
+        var inBounds = hitBounds.Contains(local);
+
+        // Compose 的越界拦截：点在父节点外，但父节点声明 interceptOutOfBoundsChildEvents
+        // 时，父节点先“试探性”进入路径；只有子节点真的命中，父节点才保留。
+        var intercepting = !inBounds &&
+                          InterceptOutOfBoundsChildEvents &&
+                          IsHitTestVisible &&
+                          HasPointerInput;
+
+        // 自己先入路径，再递归子节点，保证路径是“外层 → 内层”。
+        var selfHit = (inBounds || intercepting) && IsHitTestVisible && HasPointerInput;
+        if (selfHit)
+            AddSelfToPath(path, context);
+
+        var childHit = false;
+        var zSorted = ZSortedChildren;
+        for (var i = zSorted.Count - 1; i >= 0; i--)
+        {
+            var child = zSorted[i];
+
+            // 子节点收到的是本节点本地坐标。
+            if (!child.HitTest(context, local, path, result))
+                continue;
+
+            childHit = true;
+
+            if (!child.SharePointerInputWithSiblings)
+                break;
         }
 
-        return IsHitTestVisible ? this : null;
+        var hit = childHit || (selfHit && inBounds);
+
+        // 没有子节点命中时，自己只有在边界内才算这条路径的末端；
+        // 越界拦截的父节点没有子节点命中就丢弃。
+        if (selfHit && !childHit && inBounds)
+            result.AddPath(new HitTestPath(path.ToArray()));
+
+        // 恢复 path，供父节点的其他兄弟继续使用。
+        path.RemoveRange(start, path.Count - start);
+        return hit;
+    }
+
+    /// <summary>会让本节点进入命中路径的 pointer input 节点。</summary>
+    public bool HasPointerInput
+    {
+        get
+        {
+            foreach (var modifier in Modifiers)
+            {
+                if (modifier is PointerInputModifierNode)
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>Compose 的 sharePointerInputWithSiblings：命中后继续扫描同层兄弟。</summary>
+    public bool SharePointerInputWithSiblings
+    {
+        get
+        {
+            foreach (var modifier in Modifiers)
+            {
+                if (modifier is PointerInputModifierNode pointerInput &&
+                    pointerInput.SharePointerInputWithSiblings)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>Compose 的 interceptOutOfBoundsChildEvents。</summary>
+    public bool InterceptOutOfBoundsChildEvents
+    {
+        get
+        {
+            foreach (var modifier in Modifiers)
+            {
+                if (modifier is PointerInputModifierNode pointerInput &&
+                    pointerInput.InterceptOutOfBoundsChildEvents)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    private void AddSelfToPath(List<HitTestEntry> path, HitTestContext context)
+    {
+        foreach (var modifier in Modifiers)
+        {
+            if (modifier is PointerInputModifierNode pointerInput)
+                path.Add(new HitTestEntry(this, pointerInput, path.Count, context.IsInLayer));
+        }
+    }
+
+    private bool IsWithinClips(Point local)
+    {
+        foreach (var modifier in Modifiers)
+        {
+            if (modifier is Clip clip && !clip.GetLocalClipRect(this).Contains(local))
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// 触摸时按最小触摸目标向四周扩展。Compose 只对触摸做这个扩展，
+    /// 鼠标命中必须严格落在布局边界内。
+    /// </summary>
+    private Rect GetHitBounds(HitTestContext context)
+    {
+        var bounds = new Rect(0, 0, Size.Width, Size.Height);
+        if (!context.IsTouchEvent || context.MinimumTouchTargetSize <= 0)
+            return bounds;
+
+        var width = Math.Max(bounds.Width, context.MinimumTouchTargetSize);
+        var height = Math.Max(bounds.Height, context.MinimumTouchTargetSize);
+        return new Rect(
+            (bounds.Width - width) / 2,
+            (bounds.Height - height) / 2,
+            width,
+            height);
     }
 
     public T? FindAncestor<T>() where T : class
@@ -181,8 +457,6 @@ public abstract class Node
 
         return null;
     }
-
-    public IClickable? FindClickable() => FindAncestor<IClickable>();
 
     public void InvalidateMeasure()
     {
@@ -218,7 +492,7 @@ public abstract class Node
 }
 
 /// <summary>
-/// 节点的子节点集合。所有结构修改都在这里统一维护 Parent 和脏标记。
+/// 节点的子节点集合。所有结构修改都在这里统一维护 Parent、脏标记和 z 序缓存。
 /// </summary>
 public sealed class NodeList : IReadOnlyList<Node>
 {
@@ -249,6 +523,7 @@ public sealed class NodeList : IReadOnlyList<Node>
 
         child.Parent = _owner;
         _items.Insert(index, child);
+        _owner.MarkZSortedDirty();
         _owner.InvalidateMeasure();
     }
 
@@ -257,7 +532,8 @@ public sealed class NodeList : IReadOnlyList<Node>
         if (!_items.Remove(child))
             return false;
 
-        child.Parent = null;
+        child.Detach();
+        _owner.MarkZSortedDirty();
         _owner.InvalidateMeasure();
         return true;
     }
@@ -266,16 +542,18 @@ public sealed class NodeList : IReadOnlyList<Node>
     {
         var child = _items[index];
         _items.RemoveAt(index);
-        child.Parent = null;
+        child.Detach();
+        _owner.MarkZSortedDirty();
         _owner.InvalidateMeasure();
     }
 
     public void Clear()
     {
         foreach (var child in _items)
-            child.Parent = null;
+            child.Detach();
 
         _items.Clear();
+        _owner.MarkZSortedDirty();
         _owner.InvalidateMeasure();
     }
 
@@ -295,6 +573,7 @@ public sealed class NodeList : IReadOnlyList<Node>
         var child = _items[oldIndex];
         _items.RemoveAt(oldIndex);
         _items.Insert(newIndex, child);
+        _owner.MarkZSortedDirty();
         _owner.InvalidateMeasure();
     }
 
@@ -312,12 +591,12 @@ public sealed class NodeList : IReadOnlyList<Node>
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 }
 
-/// <summary>通用容器节点。具体排列方式由 Layout 决定。</summary>
+/// <summary>通用容器节点。具体排列方式由 MeasurePolicy 决定。</summary>
 public sealed class ContainerNode : Node
 {
-    public ContainerNode(LayoutBehavior? layout = null) : base(NodeKind.Container)
+    public ContainerNode(MeasurePolicy? measurePolicy = null) : base(NodeKind.Container)
     {
-        Layout = layout ?? LeafLayout.Instance;
+        MeasurePolicy = measurePolicy ?? LeafMeasurePolicy.Instance;
     }
 }
 
@@ -330,6 +609,8 @@ public sealed class TextNode : Node
     private double _maxWidth;
     private ITextLayout? _layout;
     private double _layoutMaxWidth = double.NaN;
+
+    public static readonly HorizontalAlignmentLine Baseline = new();
 
     public TextNode(ITextShaper shaper, string text, TextStyle style, double maxWidth = double.PositiveInfinity)
         : base(NodeKind.Text)
@@ -402,11 +683,24 @@ public sealed class TextNode : Node
         return _layout;
     }
 
-    protected override Size MeasureCore(Constraints constraints, MeasureContext context)
+    protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
         var layout = GetLayout(constraints);
-        return constraints.Constrain(layout.Size);
+        var size = constraints.Constrain(layout.Size);
+        return scope.Layout(
+            size.Width,
+            size.Height,
+            _ => { },
+            new Dictionary<AlignmentLine, double> { [Baseline] = layout.Baseline });
     }
+
+    public override double MinIntrinsicWidth(double height) => _layout?.Size.Width ?? 0;
+
+    public override double MaxIntrinsicWidth(double height) => _layout?.Size.Width ?? 0;
+
+    public override double MinIntrinsicHeight(double width) => _layout?.Size.Height ?? 0;
+
+    public override double MaxIntrinsicHeight(double width) => _layout?.Size.Height ?? 0;
 
     protected override void DrawCore(DrawScope scope)
     {
@@ -440,8 +734,11 @@ public sealed class ImageNode : Node
 
     public Size? DesiredSize { get; set; }
 
-    protected override Size MeasureCore(Constraints constraints, MeasureContext context) =>
-        constraints.Constrain(DesiredSize ?? Image.Size);
+    protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
+    {
+        var size = constraints.Constrain(DesiredSize ?? Image.Size);
+        return scope.Layout(size.Width, size.Height, _ => { });
+    }
 
     protected override void DrawCore(DrawScope scope) =>
         scope.Image(Image, Bounds);
