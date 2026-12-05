@@ -183,7 +183,7 @@ Reactor.Rendering.Avalonia
 - [ ] `Commit`
 - [x] `ReactorHost`
 - [x] `RenderScheduler`
-- [ ] 协调层单元测试：创建、更新、删除、移动、Key 复用
+- [x] 协调层单元测试：创建、更新、删除、移动、Key 复用
 
 ### M3 `Reactor.Rendering.Avalonia`：Avalonia 后端
 

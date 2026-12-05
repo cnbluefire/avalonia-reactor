@@ -1,0 +1,147 @@
+using System;
+using System.Linq;
+using Reactor.Core;
+using Xunit;
+
+namespace Reactor.Declarative.Tests;
+
+public sealed class ReconcilerTests
+{
+    private static TextElement Text(string value, string? key = null) =>
+        new()
+        {
+            Text = value,
+            Key = ElementKey.From(key),
+        };
+
+    private static ContainerElement Column(params Element[] children) =>
+        new()
+        {
+            Layout = LayoutKind.Column,
+            Children = children,
+        };
+
+    [Fact]
+    public void Creates_Node_Tree()
+    {
+        var factory = new NodeFactory(new FixedTextShaper());
+        var reconciler = new Reconciler(factory);
+
+        var root = reconciler.Reconcile(null, Column(Text("a"), Text("b")));
+
+        var container = Assert.IsType<ContainerNode>(root);
+        Assert.Equal(2, container.Children.Count);
+        Assert.Equal("a", Assert.IsType<TextNode>(container.Children[0]).Text);
+        Assert.Equal("b", Assert.IsType<TextNode>(container.Children[1]).Text);
+    }
+
+    [Fact]
+    public void Reuses_Node_When_Element_Shape_Is_Same()
+    {
+        var factory = new NodeFactory(new FixedTextShaper());
+        var reconciler = new Reconciler(factory);
+        var element = Column(Text("a"));
+
+        var first = reconciler.Reconcile(null, element);
+        var second = reconciler.Reconcile(first, element);
+
+        Assert.Same(first, second);
+        Assert.Same(first.Children[0], second.Children[0]);
+    }
+
+    [Fact]
+    public void Updates_Text_In_Place()
+    {
+        var factory = new NodeFactory(new FixedTextShaper());
+        var reconciler = new Reconciler(factory);
+        var root = reconciler.Reconcile(null, Column(Text("a")));
+        var textNode = Assert.IsType<TextNode>(root.Children[0]);
+
+        reconciler.Reconcile(root, Column(Text("hello")));
+
+        Assert.Same(textNode, root.Children[0]);
+        Assert.Equal("hello", textNode.Text);
+    }
+
+    [Fact]
+    public void Removes_Missing_Children()
+    {
+        var factory = new NodeFactory(new FixedTextShaper());
+        var reconciler = new Reconciler(factory);
+        var root = reconciler.Reconcile(null, Column(Text("a"), Text("b")));
+
+        reconciler.Reconcile(root, Column(Text("a")));
+
+        Assert.Single(root.Children);
+        Assert.Equal("a", Assert.IsType<TextNode>(root.Children[0]).Text);
+    }
+
+    [Fact]
+    public void Keyed_Reorder_Reuses_And_Moves_Nodes()
+    {
+        var factory = new NodeFactory(new FixedTextShaper());
+        var reconciler = new Reconciler(factory);
+        var initial = Column(Text("A", "a"), Text("B", "b"));
+
+        var root = reconciler.Reconcile(null, initial);
+        var a = root.Children[0];
+        var b = root.Children[1];
+
+        reconciler.Reconcile(root, Column(Text("B", "b"), Text("A", "a")));
+
+        Assert.Same(b, root.Children[0]);
+        Assert.Same(a, root.Children[1]);
+    }
+
+    [Fact]
+    public void Keyed_Child_Is_Reused_When_Index_Changes()
+    {
+        var factory = new NodeFactory(new FixedTextShaper());
+        var reconciler = new Reconciler(factory);
+        var root = reconciler.Reconcile(null, Column(Text("A", "a"), Text("B", "b")));
+        var b = root.Children[1];
+
+        reconciler.Reconcile(root, Column(Text("X", "x"), Text("B", "b")));
+
+        Assert.Same(b, root.Children[1]);
+    }
+
+    [Fact]
+    public void ReactorHost_Renders_And_Updates_State()
+    {
+        var component = new StateComponent();
+        var host = new ReactorHost(component, new FixedTextShaper());
+
+        host.Mount();
+        Assert.Equal("0", Assert.IsType<TextNode>(host.Root).Text);
+
+        component.Set!.Invoke(5);
+
+        Assert.Equal("5", Assert.IsType<TextNode>(host.Root).Text);
+    }
+
+    [Fact]
+    public void ReactorHost_Reuses_Root_Node_Across_Renders()
+    {
+        var component = new StateComponent();
+        var host = new ReactorHost(component, new FixedTextShaper());
+
+        host.Mount();
+        var first = host.Root;
+        component.Set!.Invoke(1);
+
+        Assert.Same(first, host.Root);
+    }
+
+    private sealed class StateComponent : Component
+    {
+        public Action<int>? Set;
+
+        public override Element Render()
+        {
+            var (value, setValue) = UseState(0);
+            Set = setValue;
+            return new TextElement { Text = value.ToString() };
+        }
+    }
+}
