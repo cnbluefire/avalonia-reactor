@@ -1,5 +1,11 @@
 # Reactor.Core 与 Compose 对齐审计
 
+> **2026-12-05 更新：** 本文的 P0、P1、P3 已落地。布局改为
+> `MeasurePolicy` / `Measurable` / `Placeable` / `MeasureResult`；命中改为
+> `HitTestResult` 路径 + `PointerInputModifierNode` + `Initial/Main/Final` 三趟；
+> `Clickable` 改为 pointer input 手势，hover 用 `Enter/Exit`。下文保留当时的审计原文，
+> 用于说明为什么这样改；P2、P4、P5 仍未完成。
+
 > 范围：协调器以下、光栅化器以上。也就是 `Reactor.Core` 里的
 > Node、布局、绘制、命中测试、指针输入、分层/合成、语义、焦点、动画、文本。
 >

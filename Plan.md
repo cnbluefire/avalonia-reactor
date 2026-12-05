@@ -37,7 +37,7 @@
 ```
 
 - **上半部分**：`Component`、`Element`、`RenderContext`、`Reconciler`、`ChildReconciler`、`NodeFactory`、`Commit`、`RenderScheduler`。
-- **下半部分**：`Node`、`NodeList`、`ModifierNode`、`LayoutBehavior`、`DrawList`、`HitTester`、`PointerRouter`、`FrameClock`、`SemanticsTree`。
+- **下半部分**：`Node`、`NodeList`、`ModifierNode`、`MeasurePolicy`、`DrawList`、`HitTester`、`PointerInputEventProcessor`、`FrameClock`、`SemanticsTree`。
 - **缝**：`NodeMutator`。协调器只通过它改 `Node` 树；它以下不再认识 `Element`。
 - **Avalonia 只出现在 `Reactor.Rendering.Avalonia`**：`ReactorRoot`、`LayerHost`、`DrawReplay`、`AvaloniaTextShaper`。
 
@@ -119,13 +119,13 @@ Reactor.Rendering.Avalonia
 
 #### 1.3 布局
 
-- [x] `LayoutBehavior` 接口
+- [x] `MeasurePolicy` 接口（M5 P3 已替换旧的 `LayoutBehavior`）
 - [x] `ColumnLayout`
 - [x] `RowLayout`
 - [x] `BoxLayout`
-- [x] `Padding`（布局包装器）
-- [x] `MeasureScope` / `PlacementScope`
-- [x] 布局单元测试：尺寸、间距、内边距、嵌套
+- [x] `Padding`（`MeasurePolicy` 包装器）
+- [x] `MeasureScope` / `PlacementScope` / `MeasureResult`
+- [x] 布局单元测试：尺寸、间距、内边距、嵌套、intrinsics、基线、RTL
 
 #### 1.4 Modifier
 
@@ -134,7 +134,8 @@ Reactor.Rendering.Avalonia
 - [x] `Background`
 - [x] `Border`
 - [x] `Clip`
-- [x] `Clickable` + `IClickable`
+- [x] `Clickable`（M5 P1 已改为 `PointerInputModifierNode` 上的手势）
+- [x] `PointerInputModifierNode`
 - [x] `Focusable`（先做标记，不做键盘）
 - [x] `Semantics`（先存数据，不接 UIA）
 - [x] `GraphicsLayer`（先做标记，不做合成）
@@ -160,10 +161,13 @@ Reactor.Rendering.Avalonia
 #### 1.7 命中与输入
 
 - [x] `HitTester` + `IHitTester` 接口
-- [x] 逆绘制序命中
-- [x] 处理 `Clip`、`HitTestVisible`、`ZIndex`
-- [x] `PointerRouter`：hover / press / capture / click
+- [x] `HitTestResult` / `HitTestEntry`：返回命中路径（M5 P1）
+- [x] 逆绘制序、半开边界、最小触摸目标
+- [x] 处理 `Clip`、`HitTestVisible`、`ZIndex`、越界拦截、兄弟共享
+- [x] `PointerRouter`：只做平台事件门面，hover/press/capture 交给处理器
 - [x] `PointerRouter` 依赖 `IHitTester`，测试中 mock
+- [x] `PointerEventPass` 三趟 + `PointerInputChange` 消费
+- [x] `Clickable` 手势 + hover `Enter/Exit`
 - [x] 命中/输入单元测试
 
 ### M2 `Reactor.Declarative`：协调层
@@ -212,20 +216,20 @@ Reactor.Rendering.Avalonia
 
 #### P0 基线语义
 
-- [ ] `Rect.Contains` 改半开区间，补边缘测试
-- [ ] 命中不看 `Opacity`，改用 placed/visible
-- [ ] `PaintOrder` 缓存 z 序，zIndex 变脏才重排
+- [x] `Rect.Contains` 改半开区间，补边缘测试
+- [x] 命中不看 `Opacity`，改用 placed/visible
+- [x] `PaintOrder` 缓存 z 序，zIndex 变脏才重排
 
 #### P1 命中测试 + 指针输入
 
-- [ ] `HitTestResult` / `HitTestEntry`（路径，不是单节点）
-- [ ] `PointerInputModifierNode`（三趟、取消、越界拦截、兄弟共享）
-- [ ] `PointerEventPass`（Initial / Main / Final）
-- [ ] `PointerEvent` + `PointerInputChange`（id、消费、scrollDelta、buttons）
-- [ ] `HitPathTracker` + `PointerInputEventProcessor`（Down 记录路径）
-- [ ] `Clickable` 改为 pointer input 上的手势
-- [ ] hover 改为 Enter/Exit
-- [ ] 命中/输入对齐测试
+- [x] `HitTestResult` / `HitTestEntry`（路径，不是单节点）
+- [x] `PointerInputModifierNode`（三趟、取消、越界拦截、兄弟共享）
+- [x] `PointerEventPass`（Initial / Main / Final）
+- [x] `PointerEvent` + `PointerInputChange`（id、消费、scrollDelta、buttons）
+- [x] `HitPathTracker` + `PointerInputEventProcessor`（Down 记录路径）
+- [x] `Clickable` 改为 pointer input 上的手势
+- [x] hover 改为 Enter/Exit
+- [x] 命中/输入对齐测试
 
 #### P2 层 / 合成
 
@@ -237,10 +241,10 @@ Reactor.Rendering.Avalonia
 
 #### P3 布局 API
 
-- [ ] `MeasurePolicy` / `Measurable` / `Placeable` / `MeasureResult`
-- [ ] `PlacementScope` + placement block
-- [ ] 相对坐标、intrinsics、基线、RTL、Density
-- [ ] 布局对齐测试
+- [x] `MeasurePolicy` / `Measurable` / `Placeable` / `MeasureResult`
+- [x] `PlacementScope` + placement block
+- [x] 相对坐标、intrinsics、基线、RTL、Density
+- [x] 布局对齐测试
 
 #### P4 Modifier / Coordinator
 
@@ -274,3 +278,4 @@ dotnet test
 |---|---|---|
 | 2026-12-04 | 计划建立 | 从 Node 开始，先立项目和依赖 |
 | 2026-12-05 | Compose 对齐审计 | 新增 `ComposeAlignment.md`；确认 P1 命中/输入偏差最大；DrawList/布局/Modifier 需决策 |
+| 2026-12-05 | P0 / P1 / P3 落地 | 布局改为 `MeasurePolicy`；命中改为路径 + 三趟派发；`Clickable` 改为手势；73 个测试通过 |
