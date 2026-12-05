@@ -164,7 +164,7 @@ Reactor.Rendering.Avalonia
 - [x] 处理 `Clip`、`HitTestVisible`、`ZIndex`
 - [x] `PointerRouter`：hover / press / capture / click
 - [x] `PointerRouter` 依赖 `IHitTester`，测试中 mock
-- [ ] 命中/输入单元测试
+- [x] 命中/输入单元测试
 
 ### M2 `Reactor.Declarative`：协调层
 
