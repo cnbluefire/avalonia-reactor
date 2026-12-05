@@ -191,7 +191,7 @@ Reactor.Rendering.Avalonia
 - [x] `AvaloniaTextShaper` + `AvaloniaTextLayout`
 - [x] `DrawReplay`
 - [x] `LayerHost`
-- [ ] `ReactorRoot`
+- [x] `ReactorRoot`
 - [x] `InputTranslator`
 - [x] `CompositionPresenter`
 - [x] `RasterCacheBinder`（`LayerCachePolicy.Bitmap` → `Visual.CacheMode = new BitmapCache()`）
