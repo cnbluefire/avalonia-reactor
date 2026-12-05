@@ -200,6 +200,14 @@ Reactor.Rendering.Avalonia
 - [x] `CompositionPresenter`
 - [x] `RasterCacheBinder`（`LayerCachePolicy.Bitmap` → `Visual.CacheMode = new BitmapCache()`）
 - [x] 冒烟测试：渲染一张 DrawList 到 `RenderTargetBitmap`
+- [x] 每个 `Node` 一个 `CompositionCustomVisual`（`CompositionNodeVisual`），子视觉按 `ZSortedChildren` 挂接
+- [x] `CompositionNodeTree` 同步 Node 树：复用视觉对象、更新尺寸/偏移/透明度/裁剪、剪枝已删除节点
+- [x] `Node.DrawSelf` 只记录自身内容；`Node.DrawSelfSections` 再切成“子节点下/子节点上”两层
+- [x] `NodeContentHandler` 用不可变快照重放；Border 等后绘制内容放进可选覆盖视觉，保持 Compose 绘制顺序
+- [x] `CompositionRoot` 薄 Control 宿主：只挂根视觉，不重写 `Render`、不重放 DrawList
+- [x] `CompositionTransformMapper`：平移/缩放/旋转映射；切变明确拒绝
+- [x] `ImmediateDrawingContextAdapter`：把 Composition 的立即绘制上下文桥到 `DrawingContext`
+- [x] Composition 路径单元测试：视觉树形状/复用/z 序/剪枝、自内容失效、像素重放、变换映射
 
 ### M4 演示与验收
 
@@ -233,11 +241,14 @@ Reactor.Rendering.Avalonia
 
 #### P2 层 / 合成
 
+- [x] Node 级合成：每个 `Node` 一个 `CompositionCustomVisual`，子树按 z 序挂接
+- [x] 自内容独立快照/失效：`Node.DrawSelf` + `IsSelfDrawValid`，子节点不混入同一 DrawList
+- [x] `GraphicsLayer` 的 alpha/translate/scale/rotate 写到 `CompositionVisual`
 - [ ] `LayerNode` / `OwnedLayer` / `LayerPlanner` / `LayerPlan`
-- [ ] `GraphicsLayer` 真正建层（alpha/transform/clip/cache/compositing）
+- [ ] 内缩/圆角 clip、位图缓存映射到 CompositionVisual（当前仅矩形 `ClipToBounds`）
 - [ ] `LayoutCoordinates` + 相对坐标 + 命中逆变换
 - [ ] `ReactorRoot` 按 `LayerPlan` 驱动 `LayerHost`
-- [ ] 层/合成测试
+- [ ] 层/合成测试（Composition 路径的像素级端到端）
 
 #### P3 布局 API
 
@@ -279,3 +290,4 @@ dotnet test
 | 2026-12-04 | 计划建立 | 从 Node 开始，先立项目和依赖 |
 | 2026-12-05 | Compose 对齐审计 | 新增 `ComposeAlignment.md`；确认 P1 命中/输入偏差最大；DrawList/布局/Modifier 需决策 |
 | 2026-12-05 | P0 / P1 / P3 落地 | 布局改为 `MeasurePolicy`；命中改为路径 + 三趟派发；`Clickable` 改为手势；73 个测试通过 |
+| 2026-12-05 | Node → CompositionVisual 渲染架构落地 | 每个 Node 一个主 `CompositionCustomVisual`（后绘制内容用覆盖视觉）；`DrawSelfSections`；`CompositionNodeTree`/`CompositionRoot`；99 个测试通过 |

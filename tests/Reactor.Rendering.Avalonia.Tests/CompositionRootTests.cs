@@ -1,0 +1,33 @@
+using Reactor.Core;
+using Xunit;
+
+namespace Reactor.Rendering.Avalonia.Tests;
+
+public sealed class CompositionRootTests
+{
+    static CompositionRootTests() => TestPlatform.Initialize();
+
+    [Fact]
+    public void Measures_And_Places_Core_Tree_Without_Attaching_Composition()
+    {
+        var root = new ContainerNode(new FillMax());
+        root.Modifiers.Add(new Background(Color.FromRgb(0, 128, 64)));
+
+        var control = new CompositionRoot(new AvaloniaTextShaper())
+        {
+            Width = 16,
+            Height = 16,
+        };
+
+        control.SetRoot(root);
+        control.Measure(new global::Avalonia.Size(16, 16));
+        control.Arrange(new global::Avalonia.Rect(0, 0, 16, 16));
+
+        Assert.Equal(16, root.Size.Width);
+        Assert.Equal(16, root.Size.Height);
+        Assert.True(root.IsPlaced);
+
+        // 未挂到视觉树时没有合成器，不应创建视觉树；测量/摆放仍必须工作。
+        Assert.Null(control.Tree);
+    }
+}

@@ -41,6 +41,7 @@ public abstract class Node : Placeable, Measurable
     private MeasureScope? _measureScope;
     private Constraints? _lastConstraints;
     private bool _isPlaced;
+    private bool _isSelfDrawValid;
 
     protected Node(NodeKind kind)
     {
@@ -98,7 +99,7 @@ public abstract class Node : Placeable, Measurable
                 return;
 
             _zIndex = value;
-            MarkZSortedDirty();
+            Parent?.MarkZSortedDirty();
             InvalidateDraw();
         }
     }
@@ -107,6 +108,12 @@ public abstract class Node : Placeable, Measurable
     public object? Tag { get; set; }
 
     public bool IsDrawValid { get; private set; }
+
+    /// <summary>
+    /// 本节点“自身内容”的绘制是否有效。Composition 后端每个 Node 只重录自己的内容，
+    /// 不把子节点混进同一个 DrawList；因此需要和整棵树级别的 <see cref="IsDrawValid"/> 分开。
+    /// </summary>
+    public bool IsSelfDrawValid => _isSelfDrawValid;
 
     public bool IsMeasureValid { get; private set; }
 
@@ -156,6 +163,7 @@ public abstract class Node : Placeable, Measurable
         IsMeasureValid = true;
         IsArrangeValid = false;
         IsDrawValid = false;
+        _isSelfDrawValid = false;
     }
 
     /// <summary>
@@ -225,20 +233,71 @@ public abstract class Node : Placeable, Measurable
         return result;
     }
 
+    /// <summary>
+    /// 整棵树绘制入口。它先记录本节点自身内容，再按绘制顺序递归子节点。
+    /// 保留式后端（旧 ReactorRoot / LayerHost）使用它。
+    /// </summary>
     public void Draw(DrawList list, DrawContext context)
     {
         if (!IsVisible || Opacity <= 0)
             return;
 
+        // modifier 链必须包住“自身内容 + 子节点”：
+        // Background 在子节点之前，Border 在子节点之后，Clip 同时裁到子节点。
         var scope = new DrawScope(this, list, context);
         Modifiers.Draw(scope, s =>
         {
             DrawCore(s);
+
             foreach (var child in PaintOrder())
                 child.Draw(list, context);
         });
         scope.EnsureBalanced();
+
         IsDrawValid = true;
+        _isSelfDrawValid = true;
+    }
+
+    /// <summary>
+    /// 只记录本节点自身的内容：Modifier 链 + <see cref="DrawCore"/>，不包含任何子节点。
+    /// Composition 后端让每个 Node 拥有一个 CompositionVisual，因此每个视觉对象只消费这一段内容。
+    /// 这里记录的是根坐标；后端在重放时按 <see cref="Position"/> 平移到本地坐标。
+    /// </summary>
+    public void DrawSelf(DrawList list, DrawContext context)
+    {
+        // 可见性和透明度属于视觉/合成属性，不在这里拦截。
+        // 否则把 Opacity 从 0 改回 1 时没有失效信号，内容会永远为空。
+        var scope = new DrawScope(this, list, context);
+        Modifiers.Draw(scope, DrawCore);
+        scope.EnsureBalanced();
+        _isSelfDrawValid = true;
+    }
+
+    /// <summary>
+    /// 记录自身内容，并切成“子节点之下”和“子节点之上”两层。
+    ///
+    /// 为什么需要两层：Composition 里一个视觉对象的内容总在它的子视觉之下，
+    /// 而 Compose 的 modifier 允许在内容之后继续画（例如 Border 覆盖子节点）。
+    /// <paramref name="content"/> 放进主视觉；<paramref name="overlay"/> 放进一个
+    /// 排在最末的覆盖视觉，从而保持 Compose 的绘制顺序。
+    /// </summary>
+    public void DrawSelfSections(DrawList content, DrawList overlay, DrawContext context)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(overlay);
+
+        var list = new DrawList();
+        var scope = new DrawScope(this, list, context);
+
+        Modifiers.Draw(scope, s =>
+        {
+            DrawCore(s);
+            s.ContentBoundary();
+        });
+
+        scope.EnsureBalanced();
+        list.SplitAtContentBoundary(content, overlay);
+        _isSelfDrawValid = true;
     }
 
     protected virtual void DrawCore(DrawScope scope)
@@ -460,31 +519,34 @@ public abstract class Node : Placeable, Measurable
 
     public void InvalidateMeasure()
     {
-        if (!IsMeasureValid && !IsArrangeValid && !IsDrawValid)
+        if (!IsMeasureValid && !IsArrangeValid && !IsDrawValid && !_isSelfDrawValid)
             return;
 
         IsMeasureValid = false;
         IsArrangeValid = false;
         IsDrawValid = false;
+        _isSelfDrawValid = false;
         Parent?.InvalidateMeasure();
     }
 
     public void InvalidateArrange()
     {
-        if (!IsArrangeValid && !IsDrawValid)
+        if (!IsArrangeValid && !IsDrawValid && !_isSelfDrawValid)
             return;
 
         IsArrangeValid = false;
         IsDrawValid = false;
+        // 摆放只改视觉偏移，不改变本地内容几何；因此不强制重录自身 DrawList。
         Parent?.InvalidateArrange();
     }
 
     public void InvalidateDraw()
     {
-        if (!IsDrawValid)
+        if (!IsDrawValid && !_isSelfDrawValid)
             return;
 
         IsDrawValid = false;
+        _isSelfDrawValid = false;
         Parent?.InvalidateDraw();
     }
 

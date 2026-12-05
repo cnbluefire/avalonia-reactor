@@ -4,7 +4,48 @@
 > `MeasurePolicy` / `Measurable` / `Placeable` / `MeasureResult`；命中改为
 > `HitTestResult` 路径 + `PointerInputModifierNode` + `Initial/Main/Final` 三趟；
 > `Clickable` 改为 pointer input 手势，hover 用 `Enter/Exit`。下文保留当时的审计原文，
-> 用于说明为什么这样改；P2、P4、P5 仍未完成。
+> 用于说明为什么这样改；P2 已落地 Node 级合成，P4、P5 仍未完成。
+
+## 0. 渲染架构决策（2026-12-05 已落地）
+
+结论：渲染对象下沉到 **Node 级 `CompositionCustomVisual`**，不做 `Control` 级 `ReactorVisual`。
+
+- `CompositionNodeVisual`：一个 `Node` 对应一个主自定义视觉对象；它只承载该 Node 自身内容，
+  子节点是它的 `CompositionVisual.Children`。如果 modifier 在内容之后继续画（例如 `Border`），
+  会额外创建一个覆盖视觉，排在所有子视觉之后；没有这类内容时不创建。
+- `Node.DrawSelf` / `DrawSelfSections`：前者只记录节点自身（Modifier 链 + `DrawCore`），
+  不包含子节点；后者在自身内容结束处打一个内部边界，把它切成“子节点之下”和“子节点之上”两层。
+  旧后端 `Node.Draw` 仍把子节点包在 Modifier 链里，保证 Background / Clip / Border 的原有顺序。
+- `NodeContentHandler`：把 `DrawSelfSections` 的一层结果保存为不可变 `NodeDrawSnapshot`，
+  在合成线程只读快照重放，不从合成线程读 `Node`。
+- `CompositionNodeTree`：按 Node 身份复用视觉对象，按 `ZSortedChildren` 同步顺序，
+  只重录 `IsSelfDrawValid == false` 的节点，并剪掉已删除节点。
+- `CompositionRoot`：薄 `Control` 宿主，只负责 Core 测量/摆放和把根视觉挂到
+  `ElementComposition`，不重写 `Render`，不再逐帧重放整棵树。
+- 失效：UI 线程写快照后用 `CompositionCustomVisual.SendHandlerMessage` 请求失效，
+  `NodeContentHandler.OnMessage` 在合成器锁内调用 `Invalidate`；UI 线程不直接调用受保护的
+  `Invalidate`（它要求合成器锁）。
+
+### 与 Compose 的对应关系
+
+| Compose | 本项目 | 说明 |
+|---|---|---|
+| `LayoutNode` + `NodeCoordinator` 上的 `OwnedLayer` | 每个 `Node` 一个主 `CompositionCustomVisual`，必要时加一个覆盖视觉 | 层粒度比 Compose 更细；Compose 只在 clip/alpha/graphicsLayer 等需要时建层，我们总是每 Node 一个主视觉 |
+| `OwnedLayer.drawLayer` 记录子树 | `Node.DrawSelfSections` 把自身内容切成子节点下/上两层，子节点各自记录 | 输出顺序对齐 Compose；重绘粒度更细，这是明确接受的差异 |
+| `GraphicsLayer` 属性 | `CompositionVisual` 的 `Opacity` / `Offset` / `Translation` / `Scale` / `RotationAngle` | 没有公开任意仿射入口；切变矩阵明确抛 `NotSupportedException` |
+| 层 clip / shape | `CompositionVisual.ClipToBounds` | 仅布尔矩形裁剪；内缩和圆角 clip 暂未映射 |
+| `RenderNode` 缓存 | 暂无 | CompositionVisual 没有公开 bitmap cache 入口；`LayerCachePolicy.Bitmap` 仍只在旧 `RasterCacheBinder` 路径生效 |
+
+### 已知边界
+
+- Avalonia 12.2.1 的 `CompositionVisual.Clip` 和 `TransformMatrix` 是 internal，
+  不能直接表达内缩/圆角 clip 和任意矩阵。
+- `ImmediateDrawingContext` 的公开绘制原语不完整；`ImmediateDrawingContextAdapter`
+  用内部的 `PlatformDrawingContext` 把它桥接回 `DrawingContext`，从而复用现有 `DrawReplay`。
+  该桥是版本相关的受控依赖，缺失时明确抛异常。
+- `CompositionCustomVisualHandler.OnRender` 可能不在 UI 线程执行，因此只允许读不可变快照。
+- 无窗口测试无法把独立 `CompositionVisual` 直接渲染到 `RenderTargetBitmap`；当前像素测试
+  覆盖 `NodeContentHandler` 的真实重放，视觉树结构由合成对象断言覆盖。
 
 > 范围：协调器以下、光栅化器以上。也就是 `Reactor.Core` 里的
 > Node、布局、绘制、命中测试、指针输入、分层/合成、语义、焦点、动画、文本。
@@ -90,6 +131,10 @@
 ---
 
 ## 4. 合成 / 层模型
+
+> 2026-12-05 注：下表记录审计时状态。Node → CompositionVisual 路径已经落地（见第 0 节），
+> “节点/层关系、层内容、失效粒度、平移/缩放”已有对应实现；`LayerPlanner`/`OwnedLayer`
+> 这一层抽象仍未补，层缓存与内缩/圆角 clip 仍受限。
 
 | 概念 | Compose 行为 | 当前实现 | 判定 |
 |---|---|---|---|

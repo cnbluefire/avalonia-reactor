@@ -50,6 +50,15 @@ public sealed record PopOp : DrawOp
 }
 
 /// <summary>
+/// 内部标记：本节点自身内容到此结束，之后的指令属于“子节点之上”的覆盖内容。
+/// 它不会出现在最终 DrawList 里，只用于把自身内容切成两层。
+/// </summary>
+internal sealed record ContentBoundaryOp : DrawOp
+{
+    public static readonly ContentBoundaryOp Instance = new();
+}
+
+/// <summary>
 /// 一个层内的有序绘制指令。它不包含层的整体变换/透明度，那些属于 LayerNode。
 /// </summary>
 public sealed class DrawList
@@ -63,6 +72,50 @@ public sealed class DrawList
     public void Clear() => _ops.Clear();
 
     internal void Add(DrawOp op) => _ops.Add(op);
+
+    /// <summary>
+    /// 按 <see cref="ContentBoundaryOp"/> 把自身内容切成两层：
+    /// <paramref name="content"/> 在子节点之下，<paramref name="overlay"/> 在子节点之上。
+    ///
+    /// 切分时必须把边界处仍然打开的 Push 复制到两层：
+    /// content 侧补对应的 Pop 保持平衡；overlay 侧先重放这些 Push，再补原有的 Pop。
+    /// </summary>
+    internal void SplitAtContentBoundary(DrawList content, DrawList overlay)
+    {
+        var active = new List<DrawOp>();
+        var inOverlay = false;
+
+        foreach (var op in _ops)
+        {
+            if (op is ContentBoundaryOp)
+            {
+                if (inOverlay)
+                    continue;
+
+                inOverlay = true;
+
+                for (var i = active.Count - 1; i >= 0; i--)
+                    content.Add(PopOp.Instance);
+
+                foreach (var push in active)
+                    overlay.Add(push);
+
+                continue;
+            }
+
+            var target = inOverlay ? overlay : content;
+            target.Add(op);
+
+            if (op is PushClipOp or PushTransformOp)
+            {
+                active.Add(op);
+            }
+            else if (op is PopOp && active.Count > 0)
+            {
+                active.RemoveAt(active.Count - 1);
+            }
+        }
+    }
 }
 
 /// <summary>
@@ -123,6 +176,9 @@ public sealed class DrawScope
         _list.Add(PopOp.Instance);
         _depth--;
     }
+
+    /// <summary>内部使用：标记“自身内容结束”。两个 DrawList 求值时会被移除。</summary>
+    internal void ContentBoundary() => _list.Add(ContentBoundaryOp.Instance);
 
     internal void EnsureBalanced()
     {
