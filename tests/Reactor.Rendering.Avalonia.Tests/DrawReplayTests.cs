@@ -7,11 +7,7 @@ namespace Reactor.Rendering.Avalonia.Tests;
 
 public sealed class DrawReplayTests
 {
-    static DrawReplayTests()
-    {
-        // 纯矩形渲染只需要 Skia 渲染接口；文本相关服务等到实际画文字时再注册。
-        global::Avalonia.Skia.SkiaPlatform.Initialize();
-    }
+    static DrawReplayTests() => TestPlatform.Initialize();
 
     [Fact]
     public void Replay_Draws_Filled_RoundedRect()
