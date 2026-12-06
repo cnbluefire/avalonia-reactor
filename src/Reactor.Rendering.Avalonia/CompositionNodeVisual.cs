@@ -77,7 +77,7 @@ public sealed class CompositionNodeVisual
         if (layer is null)
             CompositionTransformMapper.Reset(Visual);
         else
-            CompositionTransformMapper.Apply(layer.Transform, Visual);
+            CompositionTransformMapper.Apply(layer.GetTransformMatrix(_node.Size), Visual);
 
         if (_overlayVisual is not null)
         {

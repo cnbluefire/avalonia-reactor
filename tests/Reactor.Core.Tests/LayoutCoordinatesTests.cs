@@ -94,9 +94,9 @@ public sealed class LayoutCoordinatesTests
 
         var bounds = root.Coordinates.LocalBoundingBoxOf(child.Coordinates, clipBounds: false);
 
-        // 旋转后四个角是 (10,10)、(10,50)、(-10,50)、(-10,10)。
-        Assert.Equal(-10, bounds.X, 3);
-        Assert.Equal(10, bounds.Y, 3);
+        // 围绕中心 (20,10) 旋转 90°，四个角落到 (40,0)、(40,40)、(20,40)、(20,0)。
+        Assert.Equal(20, bounds.X, 3);
+        Assert.Equal(0, bounds.Y, 3);
         Assert.Equal(20, bounds.Width, 3);
         Assert.Equal(40, bounds.Height, 3);
     }
@@ -114,8 +114,8 @@ public sealed class LayoutCoordinatesTests
 
         var bounds = root.Coordinates.LocalBoundingBoxOf(child.Coordinates, clipBounds: true);
 
-        Assert.Equal(0, bounds.X, 3);
-        Assert.Equal(10, bounds.Width, 3);
+        Assert.Equal(20, bounds.X, 3);
+        Assert.Equal(20, bounds.Width, 3);
     }
 
     [Fact]

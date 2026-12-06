@@ -61,12 +61,12 @@ public sealed class PointerRouterTests
         Layout(root, 200, 200);
 
         var router = new PointerRouter(new HitTester()) { Root = root };
-        Assert.True(router.Down(new Point(0, 30)));
+        Assert.True(router.Down(new Point(30, 20)));
 
         var press = pointerInput.Events.Single(
             e => e.Type == PointerEventType.Press && e.Pass == PointerEventPass.Main);
 
-        // 根坐标 (0,30) 减去相对位置 (10,10) 后逆旋转，回到子节点本地 (20,10)。
+        // 旋转围绕节点中心 (20,10)：本地中心映射到根 (30,20)，逆变换后回到本地 (20,10)。
         Assert.Equal(20, press.Position.X, 3);
         Assert.Equal(10, press.Position.Y, 3);
     }

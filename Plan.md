@@ -244,6 +244,7 @@ Reactor.Rendering.Avalonia
 - [x] Node 级合成：每个 `Node` 一个 `CompositionCustomVisual`，子树按 z 序挂接
 - [x] 自内容独立快照/失效：`Node.DrawSelf` + `IsSelfDrawValid`，子节点不混入同一 DrawList
 - [x] `GraphicsLayer` 的 alpha/translate/scale/rotate 写到 `CompositionVisual`
+- [x] `GraphicsLayer.TransformOrigin` 默认节点中心，枢轴烘进有效矩阵，渲染和命中共用；`CompositionPresenter` 旧路径映射到相对 `RenderTransformOrigin`
 - [x] 决定不引入 `LayerNode` / `OwnedLayer` / `LayerPlanner` / `LayerPlan`：每个 `Node` 的主 `CompositionNodeVisual` 就是层，`CompositionNodeTree` 已负责复用/排序/失效/剪枝
 - [x] 内缩/圆角 clip 映射到 `CompositionVisual.Clip`（`UnsafeAccessor` + `StreamGeometry` 圆角矩形）
 - [ ] 位图缓存映射到 `CompositionVisual`（当前仅在旧 `RasterCacheBinder` 路径生效）
@@ -297,3 +298,4 @@ dotnet test
 | 2026-12-05 | Composition 输入接线 | `CompositionRoot` 接 `InputTranslator` + `PointerInputEventProcessor`；按下捕获、离开清 hover、捕获丢失补 Cancel；115 个测试通过 |
 | 2026-12-06 | P2 内缩/圆角裁剪 | `CompositionClipMapper` 用 `UnsafeAccessor` 写 `CompositionVisual.Clip`，按尺寸/内缩/圆角缓存 `StreamGeometry`；满矩形仍走 `ClipToBounds`；121 个测试通过（含四角不同半径） |
 | 2026-12-06 | P2 层模型判定 | 不引入 `LayerNode`/`OwnedLayer`/`LayerPlanner`/`LayerPlan`；`CompositionNodeVisual` 即层，`CompositionNodeTree` 即规划器；`ReactorRoot`/`LayerHost` 保留旧路径 |
+| 2026-12-06 | P2 变换原点 | `GraphicsLayer.TransformOrigin` 默认中心，`GetTransformMatrix` 用 `T(-pivot)*M*T(pivot)` 烘进矩阵；命中与渲染共用；旧 `CompositionPresenter` 映射相对原点；125 个测试通过 |

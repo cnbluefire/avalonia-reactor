@@ -327,6 +327,52 @@ public sealed class CompositionNodeVisualTests
         Assert.False(visual.Visible);
     }
 
+    [Fact]
+    public void Update_Bakes_Default_Center_TransformOrigin_Into_Matrix()
+    {
+        var (root, first, _) = BuildColumn();
+        first.Modifiers.Add(new GraphicsLayer
+        {
+            Transform = Matrix3x2.CreateScale(2, 2),
+        });
+
+        var tree = new CompositionNodeTree(TestComposition.Compositor);
+        tree.SetRoot(root);
+        tree.Update();
+
+        var visual = tree.RootVisual!.Children[0].Visual;
+
+        // 节点 20×10，默认绕中心 (10,5) 放大 2 倍：
+        // 有效矩阵是 T(-10,-5) * S(2) * T(10,5)，缩放仍为 2，平移被推到 (-10,-5)。
+        Assert.Equal(2, visual.Scale.X, 3);
+        Assert.Equal(2, visual.Scale.Y, 3);
+        Assert.Equal(-10, visual.Translation.X, 3);
+        Assert.Equal(-5, visual.Translation.Y, 3);
+    }
+
+    [Fact]
+    public void Update_Bakes_TopLeft_TransformOrigin_Into_Matrix()
+    {
+        var (root, first, _) = BuildColumn();
+        first.Modifiers.Add(new GraphicsLayer
+        {
+            Transform = Matrix3x2.CreateScale(2, 2),
+            TransformOrigin = TransformOrigin.TopLeft,
+        });
+
+        var tree = new CompositionNodeTree(TestComposition.Compositor);
+        tree.SetRoot(root);
+        tree.Update();
+
+        var visual = tree.RootVisual!.Children[0].Visual;
+
+        // 左上角枢轴等价于原来的“绕原点缩放”，不应产生平移。
+        Assert.Equal(2, visual.Scale.X, 3);
+        Assert.Equal(2, visual.Scale.Y, 3);
+        Assert.Equal(0, visual.Translation.X, 3);
+        Assert.Equal(0, visual.Translation.Y, 3);
+    }
+
     private static (double X, double Y, double Width, double Height)? GetClipBounds(
         CompositionVisual visual)
     {

@@ -187,6 +187,20 @@ public sealed class Semantics : ModifierNode
     public string? Value { get; set; }
 }
 
+/// <summary>
+/// 层变换的枢轴。两个分量都是节点本地尺寸的比例（0..1），对应 Compose 的
+/// <c>TransformOrigin</c>：<c>PivotFractionX = 0.5</c> 表示横向中心。
+/// 默认是 <see cref="Center"/>，与 Compose 的 <c>GraphicsLayer.transformOrigin</c> 一致。
+/// </summary>
+public readonly record struct TransformOrigin(double PivotFractionX, double PivotFractionY)
+{
+    /// <summary>节点中心 (0.5, 0.5)。Compose 的默认值。</summary>
+    public static readonly TransformOrigin Center = new(0.5, 0.5);
+
+    /// <summary>节点左上角 (0, 0)。需要“从原点缩放/旋转”时显式使用。</summary>
+    public static readonly TransformOrigin TopLeft = new(0, 0);
+}
+
 /// <summary>显式要求把这个节点提升成独立层。</summary>
 public sealed class GraphicsLayer : ModifierNode
 {
@@ -194,5 +208,34 @@ public sealed class GraphicsLayer : ModifierNode
 
     public Matrix3x2 Transform { get; set; } = Matrix3x2.Identity;
 
+    /// <summary>
+    /// 缩放/旋转的枢轴，默认节点中心。平移不受枢轴影响。
+    /// 对应 Compose 的 <c>GraphicsLayer.transformOrigin</c>。
+    /// </summary>
+    public TransformOrigin TransformOrigin { get; set; } = global::Reactor.Core.TransformOrigin.Center;
+
     public LayerCachePolicy CachePolicy { get; set; } = LayerCachePolicy.None;
+
+    /// <summary>
+    /// 把 <see cref="Transform"/> 换算成围绕 <see cref="TransformOrigin"/> 的本地矩阵。
+    /// 平移项会和枢轴抵消，只有缩放/旋转被移到枢轴周围。
+    /// 渲染和命中测试都必须用这个矩阵，避免两边对“绕哪里转”理解不一致。
+    /// </summary>
+    public Matrix3x2 GetTransformMatrix(Size size)
+    {
+        if (Transform.IsIdentity)
+            return Matrix3x2.Identity;
+
+        var pivotX = (float)(this.TransformOrigin.PivotFractionX * size.Width);
+        var pivotY = (float)(this.TransformOrigin.PivotFractionY * size.Height);
+        if (pivotX == 0 && pivotY == 0)
+            return Transform;
+
+        // System.Numerics 用行向量约定：v' = v * M。要让变换围绕枢轴，
+        // 顺序必须是“先平移到枢轴在原点、再变换、最后平移回去”，
+        // 也就是 T(-pivot) * Transform * T(pivot)。反过来会把枢轴镜像到负方向。
+        return Matrix3x2.CreateTranslation(-pivotX, -pivotY)
+            * Transform
+            * Matrix3x2.CreateTranslation(pivotX, pivotY);
+    }
 }

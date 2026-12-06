@@ -59,12 +59,12 @@ public sealed class LayoutCoordinates
     /// </summary>
     public Point PositionInRoot => LocalToWindow(Point.Zero);
 
-    /// <summary>本地坐标到父坐标的矩阵：先应用本节点的 GraphicsLayer，再平移到 RelativePosition。</summary>
+    /// <summary>本地坐标到父坐标的矩阵：先应用本节点的 GraphicsLayer（含变换原点），再平移到 RelativePosition。</summary>
     public Matrix3x2 LocalToParentMatrix
     {
         get
         {
-            var transform = _node.Layer?.Transform ?? Matrix3x2.Identity;
+            var transform = _node.Layer?.GetTransformMatrix(_node.Size) ?? Matrix3x2.Identity;
             return transform * Matrix3x2.CreateTranslation(
                 (float)_node.RelativePosition.X,
                 (float)_node.RelativePosition.Y);
@@ -79,7 +79,7 @@ public sealed class LayoutCoordinates
             var matrix = Matrix3x2.Identity;
             for (var node = _node; node != null; node = node.Parent)
             {
-                var transform = node.Layer?.Transform ?? Matrix3x2.Identity;
+                var transform = node.Layer?.GetTransformMatrix(node.Size) ?? Matrix3x2.Identity;
                 matrix *= transform;
                 matrix *= Matrix3x2.CreateTranslation(
                     (float)node.RelativePosition.X,

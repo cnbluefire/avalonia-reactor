@@ -39,4 +39,21 @@ public sealed class CompositionPresenterTests
 
         Assert.Null(visual.RenderTransform);
     }
+
+    [Fact]
+    public void Present_Maps_TransformOrigin_To_Relative_Point()
+    {
+        var visual = new global::Avalonia.Controls.Control();
+        CompositionPresenter.Present(visual, new GraphicsLayer
+        {
+            Transform = Matrix3x2.CreateScale(2, 2),
+            TransformOrigin = new TransformOrigin(0.25, 0.75),
+        });
+
+        Assert.Equal(0.25, visual.RenderTransformOrigin.Point.X, 3);
+        Assert.Equal(0.75, visual.RenderTransformOrigin.Point.Y, 3);
+        Assert.Equal(
+            global::Avalonia.RelativeUnit.Relative,
+            visual.RenderTransformOrigin.Unit);
+    }
 }

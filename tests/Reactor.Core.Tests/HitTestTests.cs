@@ -237,10 +237,29 @@ public sealed class HitTestTests
     }
 
     [Fact]
-    public void GraphicsLayer_Scale_Expands_Hit_Area()
+    public void GraphicsLayer_Scale_Expands_Hit_Area_Around_Center()
     {
         var child = WithPointerInput(new FixedNode(new Size(50, 50)), new RecordingPointerInput());
         child.Modifiers.Add(new GraphicsLayer { Transform = Matrix3x2.CreateScale(2, 2) });
+        var root = new ContainerNode(new BoxLayout()).Add(child);
+
+        Layout(root, 200, 200);
+
+        // 默认绕中心 (25,25) 放大 2 倍：命中区是 [-25,75] × [-25,75]。
+        Assert.Empty(root.HitTest(new Point(-30, -30)).Paths);
+        var path = Assert.Single(root.HitTest(new Point(70, 70)).Paths);
+        Assert.Same(child, path[0].Node);
+    }
+
+    [Fact]
+    public void GraphicsLayer_TransformOrigin_TopLeft_Scales_From_Origin()
+    {
+        var child = WithPointerInput(new FixedNode(new Size(50, 50)), new RecordingPointerInput());
+        child.Modifiers.Add(new GraphicsLayer
+        {
+            Transform = Matrix3x2.CreateScale(2, 2),
+            TransformOrigin = TransformOrigin.TopLeft,
+        });
         var root = new ContainerNode(new BoxLayout()).Add(child);
 
         Layout(root, 200, 200);
@@ -262,11 +281,11 @@ public sealed class HitTestTests
 
         Layout(root, 200, 200);
 
-        // 本地 (20,10) 先旋转到 (-10,20)，再加相对位置 (10,10)，落在根本地 (0,30)。
-        var path = Assert.Single(root.HitTest(new Point(0, 30)).Paths);
+        // 围绕中心 (20,10) 旋转 90°：本地中心映射到根 (30,20)。
+        var path = Assert.Single(root.HitTest(new Point(30, 20)).Paths);
         Assert.Same(child, path[0].Node);
 
-        Assert.Empty(root.HitTest(new Point(30, 30)).Paths);
+        Assert.Empty(root.HitTest(new Point(0, 30)).Paths);
     }
 
     [Fact]
@@ -279,11 +298,12 @@ public sealed class HitTestTests
 
         Layout(root, 300, 300);
 
-        // (30,30) 逆变换后是 (15,15)：在节点边界内，但不在内缩 20 的裁剪矩形里。
-        Assert.Empty(root.HitTest(new Point(30, 30)).Paths);
+        // 绕中心 (50,50) 放大 2 倍：根坐标 x 映射到本地 x/2 + 25。
+        // (130,130) 逆变换后是 (90,90)：在节点边界内，但不在内缩 20 的裁剪矩形里。
+        Assert.Empty(root.HitTest(new Point(130, 130)).Paths);
 
-        // (50,50) 逆变换后是 (25,25)：进入裁剪矩形。
-        var path = Assert.Single(root.HitTest(new Point(50, 50)).Paths);
+        // (20,20) 逆变换后是 (35,35)：进入裁剪矩形。
+        var path = Assert.Single(root.HitTest(new Point(20, 20)).Paths);
         Assert.Same(child, path[0].Node);
     }
 

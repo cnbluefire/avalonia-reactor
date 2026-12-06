@@ -14,8 +14,12 @@ public static class CompositionPresenter
     public static void Present(AvaloniaVisual visual, GraphicsLayer layer)
     {
         visual.Opacity = layer.Opacity;
-        visual.RenderTransformOrigin =
-            new global::Avalonia.RelativePoint(0, 0, global::Avalonia.RelativeUnit.Absolute);
+        // 旧 Visual 路径用 Avalonia 自己的 RelativePoint 表达枢轴；
+        // 新 CompositionVisual 路径在 CompositionNodeVisual 里把枢轴烘进矩阵。
+        visual.RenderTransformOrigin = new global::Avalonia.RelativePoint(
+            layer.TransformOrigin.PivotFractionX,
+            layer.TransformOrigin.PivotFractionY,
+            global::Avalonia.RelativeUnit.Relative);
         visual.RenderTransform = layer.Transform.IsIdentity
             ? null
             : new MatrixTransform(ToAvalonia(layer.Transform));
