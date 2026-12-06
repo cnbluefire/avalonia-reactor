@@ -10,7 +10,8 @@
 > `Padding` / `Size` / `FillMax` / `Offset` modifier 已迁移；`NodeCoordinator` 链同时驱动
 > 命中、输入本地化和绘制/裁剪空间。单视觉模型下 clip 作用域仍有边界；P5 已开始，动画底座
 > `MonotonicFrameClock` / `AnimationVector` / `TweenSpec` / `Animatable` / `Transition` 已落地，
-> `FocusOwner` + 键盘两趟与 Avalonia 键盘接线也已落地；语义/文本未开始。
+> `FocusOwner` + 键盘两趟与 Avalonia 键盘接线也已落地；语义树的 `SemanticsOwner` + 合并已完成，
+> UIA bridge 和文本仍未开始。
 
 ## 0. 渲染架构决策（2026-12-05 已落地）
 
@@ -252,8 +253,8 @@ Offset 已迁移），`NodeCoordinator` 链同时驱动命中和绘制空间；�
 | 概念 | Compose 行为 | 当前实现 | 判定 |
 |---|---|---|---|
 | Snapshot 状态 | `Snapshot`/`mutableStateOf`；measure/draw 读取时观察失效 | 无；`UseState` 只在声明层 | 缺失 |
-| 语义树 | `SemanticsNode` + `SemanticsConfiguration` + merging + `SemanticsOwner` | `Semantics` 只有 Role/Name/Value（`Modifiers.cs:321`） | 不一致 |
-| 语义合并 | `mergeDescendants` / `clearAndSetSemantics` | 无 | 缺失 |
+| 语义树 | `SemanticsNode` + `SemanticsConfiguration` + merging + `SemanticsOwner` | `SemanticsOwner` + 未合并/合并两棵树；属性键、每键合并策略、稳定 ID；`Focusable`/`Clickable`/`TextNode` 自动贡献语义 | 基本对齐（UIA bridge 未做） |
+| 语义合并 | `mergeDescendants` / `clearAndSetSemantics` | 同语义；合并节点在合并树里成为叶子，重复且无策略的属性报错 | 基本对齐 |
 | 焦点 | `FocusOwner` / `FocusTargetNode` / `FocusRequester` / `focusGroup` / `focusProperties` | `FocusOwner` + `Focusable`（`CanFocus`/`FocusState`/回调/`Requester`）+ 方向移动；focus group/properties 和声明式 requester 未做 | 部分对齐 |
 | 键盘 | `KeyInputModifierNode`，pre/post 两趟 | `KeyInputModifierNode` + `FocusOwner.DispatchKeyEvent` 的 Initial/Main 两趟 + Tab 默认遍历 | 基本对齐 |
 | 动画 | `MonotonicFrameClock` / `withFrameNanos` / `Animatable` / `Transition` | `MonotonicFrameClock`、`AnimationVector`、`TwoWayConverter`、`Easing`、`TweenSpec`、`Animatable`、`Transition<S>` | 基本对齐（`Transition` 用显式 `SetTargetState` 代替 snapshot 观察） |
@@ -371,7 +372,10 @@ Offset 已迁移），`NodeCoordinator` 链同时驱动命中和绘制空间；�
 
 ### P5 语义/焦点/动画/文本
 
-- `SemanticsOwner` + 合并 + UIA bridge。
+- `SemanticsOwner` + 合并：已完成。维护未合并树和合并树；`mergeDescendants` 吸收全部
+  后代，`clearAndSetSemantics` 忽略后代；每个键可以带合并策略，无策略的键重复时报错。
+  `Focusable` / `Clickable` / `TextNode` 会自动补充焦点、点击动作和文本语义。
+  待做：UIA bridge，把合并树同步成平台无障碍节点。
 - `FocusOwner` + 键盘两趟：已完成。焦点目标按父子路径收集，支持 `RequestFocus` /
   `ClearFocus` / Tab 与 Shift+Tab / 四方向几何移动 / `In`/`Out`；键盘 Initial 从根到焦点、
   Main 从焦点回根。尚未对齐：焦点事务、`focusGroup` / `focusProperties`、声明式

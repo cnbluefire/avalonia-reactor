@@ -123,6 +123,8 @@ public abstract class LayoutModifierNode : ModifierNode
 /// <summary>只在语义树里产生信息的 modifier。对应 Compose 的 <c>SemanticsModifierNode</c>。</summary>
 public abstract class SemanticsModifierNode : ModifierNode
 {
+    /// <summary>这个 modifier 提供的语义配置；由 <see cref="SemanticsOwner"/> 汇总。</summary>
+    public abstract SemanticsConfiguration Configuration { get; }
 }
 
 /// <summary>参与焦点链的 modifier。对应 Compose 的 <c>FocusTargetNode</c> 一类。</summary>
@@ -937,14 +939,68 @@ public sealed class Focusable : FocusModifierNode
     }
 }
 
-/// <summary>无障碍描述。具体 UIA 暴露由 SemanticsBridge 负责。</summary>
+/// <summary>
+/// 无障碍描述。对应 Compose 的 <c>Modifier.semantics { }</c>。
+/// 具体 UIA 暴露由桥接层读取 <see cref="SemanticsOwner"/> 完成。
+///
+/// 这里保留几个常用便利属性，其余属性可以直接写 <see cref="Configuration"/>。
+/// </summary>
 public sealed class Semantics : SemanticsModifierNode
 {
-    public string? Role { get; set; }
+    public override SemanticsConfiguration Configuration { get; } = new();
 
-    public string? Name { get; set; }
+    /// <summary>朗读描述；映射到 <see cref="SemanticsProperties.ContentDescription"/>。</summary>
+    public string? Name
+    {
+        get => Configuration.Get(SemanticsProperties.ContentDescription);
+        set
+        {
+            if (value is null)
+                Configuration.Remove(SemanticsProperties.ContentDescription);
+            else
+                Configuration.Set(SemanticsProperties.ContentDescription, value);
+        }
+    }
 
-    public string? Value { get; set; }
+    /// <summary>状态描述；映射到 <see cref="SemanticsProperties.StateDescription"/>。</summary>
+    public string? Value
+    {
+        get => Configuration.Get(SemanticsProperties.StateDescription);
+        set
+        {
+            if (value is null)
+                Configuration.Remove(SemanticsProperties.StateDescription);
+            else
+                Configuration.Set(SemanticsProperties.StateDescription, value);
+        }
+    }
+
+    /// <summary>无障碍角色；未设置时返回 null。</summary>
+    public SemanticsRole? Role
+    {
+        get => Configuration.TryGet(SemanticsProperties.Role, out var role) ? role : null;
+        set
+        {
+            if (value.HasValue)
+                Configuration.Set(SemanticsProperties.Role, value.Value);
+            else
+                Configuration.Remove(SemanticsProperties.Role);
+        }
+    }
+
+    /// <summary>对应 Compose 的 <c>mergeDescendants = true</c>。</summary>
+    public bool MergeDescendants
+    {
+        get => Configuration.IsMergingSemanticsOfDescendants;
+        set => Configuration.IsMergingSemanticsOfDescendants = value;
+    }
+
+    /// <summary>对应 Compose 的 <c>clearAndSetSemantics { }</c>。</summary>
+    public bool ClearAndSetSemantics
+    {
+        get => Configuration.ClearAndSetSemantics;
+        set => Configuration.ClearAndSetSemantics = value;
+    }
 }
 
 /// <summary>

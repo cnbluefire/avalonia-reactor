@@ -60,4 +60,31 @@ public sealed class CompositionRootTests
         Assert.True(control.DispatchKey(new KeyEvent(Key.Tab, KeyEventType.KeyDown)));
         Assert.Same(secondFocus, control.FocusOwner.Focused);
     }
+
+    [Fact]
+    public void Exposes_Semantics_Snapshot_After_Arrange()
+    {
+        var first = new ContainerNode(new FixedSize(20, 20));
+        var second = new ContainerNode(new FixedSize(20, 20));
+        second.Modifiers.Add(new Semantics { Name = "second" });
+
+        var root = new ContainerNode(new RowLayout());
+        root.Add(first, second);
+
+        var control = new CompositionRoot(new AvaloniaTextShaper())
+        {
+            Width = 40,
+            Height = 20,
+        };
+
+        control.SetRoot(root);
+        control.Measure(new global::Avalonia.Size(40, 20));
+        control.Arrange(new global::Avalonia.Rect(0, 0, 40, 20));
+
+        Assert.NotNull(control.SemanticsOwner);
+        var node = Assert.Single(control.SemanticsOwner!.Root.Children);
+        Assert.Same(second, node.LayoutNode);
+        Assert.Equal("second", node.Config.Get(SemanticsProperties.ContentDescription));
+        Assert.Equal(20, node.BoundsInRoot.X, 3);
+    }
 }

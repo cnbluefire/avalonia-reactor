@@ -29,6 +29,7 @@ public sealed class CompositionRoot : Control
     private Node? _root;
     private CompositionNodeTree? _tree;
     private FocusOwner? _focusOwner;
+    private SemanticsOwner? _semanticsOwner;
 
     public CompositionRoot(ITextShaper textShaper)
     {
@@ -50,13 +51,19 @@ public sealed class CompositionRoot : Control
     /// <summary>当前根节点对应的焦点树；没有根时为 null。</summary>
     public FocusOwner? FocusOwner => _focusOwner;
 
+    /// <summary>当前根节点对应的语义树；排列后刷新，供 UIA 桥接层读取。</summary>
+    public SemanticsOwner? SemanticsOwner => _semanticsOwner;
+
     /// <summary>Core 的指针处理器。宿主可以在这里设置 <see cref="PointerInputEventProcessor.Context"/>。</summary>
     public PointerInputEventProcessor InputProcessor => _inputProcessor;
 
     public void SetRoot(Node root)
     {
         if (!ReferenceEquals(_root, root))
+        {
             _focusOwner = new FocusOwner(root);
+            _semanticsOwner = new SemanticsOwner(root);
+        }
 
         _root = root;
 
@@ -93,6 +100,10 @@ public sealed class CompositionRoot : Control
     {
         _root?.Place(Reactor.Core.Point.Zero, _placementContext);
         _tree?.Update();
+
+        // 语义边界和焦点状态都依赖摆放结果，所以每次排列后重建快照。
+        _semanticsOwner?.Update();
+
         return finalSize;
     }
 
