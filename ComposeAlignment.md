@@ -9,8 +9,8 @@
 > 可变 `ModifierNode` 生命周期、分派基类和 `LayoutModifierNode` 测量分派已落地，
 > `Padding` / `Size` / `FillMax` / `Offset` modifier 已迁移；`NodeCoordinator` 链同时驱动
 > 命中、输入本地化和绘制/裁剪空间。单视觉模型下 clip 作用域仍有边界；P5 已开始，动画底座
-> `MonotonicFrameClock` / `AnimationVector` / `TweenSpec` / `Animatable` 已落地，`Transition`
-> 和语义/焦点/文本未开始。
+> `MonotonicFrameClock` / `AnimationVector` / `TweenSpec` / `Animatable` / `Transition` 已落地，
+> 语义/焦点/文本未开始。
 
 ## 0. 渲染架构决策（2026-12-05 已落地）
 
@@ -256,7 +256,7 @@ Offset 已迁移），`NodeCoordinator` 链同时驱动命中和绘制空间；�
 | 语义合并 | `mergeDescendants` / `clearAndSetSemantics` | 无 | 缺失 |
 | 焦点 | `FocusOwner` / `FocusTargetNode` / `FocusRequester` / `focusGroup` / `focusProperties` | `Focusable` 只有 TabIndex（`Modifiers.cs:313`） | 不一致 |
 | 键盘 | `KeyInputModifierNode`，pre/post 两趟 | 无 | 缺失 |
-| 动画 | `MonotonicFrameClock` / `withFrameNanos` / `Animatable` / `Transition` | `MonotonicFrameClock`、`AnimationVector`、`TwoWayConverter`、`Easing`、`TweenSpec`、`Animatable` | 部分（`Transition` 未做） |
+| 动画 | `MonotonicFrameClock` / `withFrameNanos` / `Animatable` / `Transition` | `MonotonicFrameClock`、`AnimationVector`、`TwoWayConverter`、`Easing`、`TweenSpec`、`Animatable`、`Transition<S>` | 基本对齐（`Transition` 用显式 `SetTargetState` 代替 snapshot 观察） |
 | 文本 | `AnnotatedString` / `SpanStyle` / `ParagraphStyle` / `TextLayoutResult` / placeholders | `TextStyle` + `ITextLayout` 子集 | 部分 |
 | 手势 | tap/doubleTap/longPress/drag/transform/scroll | 只有 click | 缺失 |
 | 嵌套滚动 | `NestedScrollConnection` | 无 | 缺失 |
@@ -373,7 +373,8 @@ Offset 已迁移），`NodeCoordinator` 链同时驱动命中和绘制空间；�
 
 - `SemanticsOwner` + 合并 + UIA bridge。
 - `FocusOwner` + 键盘两趟 + focus group/properties。
-- `FrameClock` + `Animatable` + `Transition`：前两项已完成，`Transition` 待做。
+- `FrameClock` + `Animatable` + `Transition`：已完成；`Transition` 的状态切换用显式
+  `SetTargetState`，因为 C# 侧还没有 Compose 的 snapshot 状态观察。
 - `TextMeasurer` + `AnnotatedString` 子集。
 
 ---

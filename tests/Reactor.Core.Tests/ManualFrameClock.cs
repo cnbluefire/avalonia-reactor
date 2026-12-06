@@ -55,21 +55,27 @@ internal sealed class ManualFrameClock : MonotonicFrameClock
             waiter.Complete(TimeNanos);
     }
 
+    public Task AdvanceAsync(long deltaNanos, Task? animation = null) =>
+        AdvanceAsync(deltaNanos, () => animation is { IsCompleted: true });
+
     /// <summary>
     /// 推进一帧，并等待动画循环处理完这一帧。
     ///
     /// <see cref="Animatable{T,V}"/> 的续体可能在线程池上恢复，而不是在
     /// <see cref="Advance"/> 的调用栈内同步执行；所以测试不能推进后立刻断言。
     /// 这里等到循环重新挂在下一帧（<see cref="PendingCount"/> &gt; 0），
-    /// 或传入的动画任务已经结束。
+    /// 或调用方给出的条件成立（例如动画任务结束、<c>Transition</c> 已结算）。
     /// </summary>
-    public async Task AdvanceAsync(long deltaNanos, Task? animation = null)
+    public async Task AdvanceAsync(long deltaNanos, Func<bool> isSettled)
     {
+        if (isSettled is null)
+            throw new ArgumentNullException(nameof(isSettled));
+
         Advance(deltaNanos);
 
         for (var i = 0; i < 200; i++)
         {
-            if (animation is { IsCompleted: true } || _waiters.Count > 0)
+            if (isSettled() || _waiters.Count > 0)
                 return;
 
             await Task.Delay(1).ConfigureAwait(false);

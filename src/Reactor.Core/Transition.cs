@@ -1,0 +1,243 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+
+namespace Reactor.Core;
+
+/// <summary>
+/// <see cref="Transition{S}"/> 内部管理的单个动画。非泛型成员只暴露“是否在跑、
+/// 重定向到新状态、停止”，这样 <see cref="Transition{S}"/> 不用为每个值类型各写一份集合。
+/// </summary>
+internal interface ITransitionAnimationState<S>
+{
+    bool IsRunning { get; }
+
+    void Retarget(S targetState);
+
+    void Stop();
+}
+
+/// <summary>
+/// 由目标状态驱动的动画集合。对应 Compose 的 <c>Transition&lt;S&gt;</c>。
+///
+/// 用法：先用初始状态创建，再为每个要动画的属性调用 <see cref="Animate{T,V}"/> /
+/// <see cref="AnimateFloat"/> 建立一条 <see cref="TransitionAnimationState{T,V}"/>；
+/// 之后每次状态变化调用 <see cref="SetTargetState"/>（对应 Compose 的
+/// <c>updateTransition(targetState)</c>）。每条动画会从当前值重新指向新状态对应的目标值，
+/// 不会先跳回起点。
+///
+/// 注意：C# 侧没有 Compose 的 snapshot state，所以状态变化是显式入口，而不是读取
+/// 状态时自动观察。动画本身仍由 <see cref="MonotonicFrameClock"/> 逐帧推进。
+/// </summary>
+public sealed class Transition<S> : IDisposable
+{
+    private readonly MonotonicFrameClock _clock;
+    private readonly List<ITransitionAnimationState<S>> _animations = new();
+
+    public Transition(S initialState, MonotonicFrameClock clock)
+    {
+        _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        State = initialState;
+        TargetState = initialState;
+    }
+
+    /// <summary>当前已结算的状态；动画进行中仍是旧状态。</summary>
+    public S State { get; private set; }
+
+    /// <summary>正在趋近的状态。对应 Compose 的 <c>targetState</c>。</summary>
+    public S TargetState { get; private set; }
+
+    /// <summary>是否还有动画没跑完。</summary>
+    public bool IsRunning
+    {
+        get
+        {
+            foreach (var animation in _animations)
+            {
+                if (animation.IsRunning)
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 切换目标状态。对应 Compose 中状态变化后重新调用 <c>updateTransition</c>。
+    /// 目标值没变的属性不会重启动画；目标值变了的属性从当前值继续动画。
+    /// </summary>
+    public void SetTargetState(S targetState)
+    {
+        if (EqualityComparer<S>.Default.Equals(TargetState, targetState))
+            return;
+
+        TargetState = targetState;
+
+        if (_animations.Count == 0)
+        {
+            State = targetState;
+            return;
+        }
+
+        foreach (var animation in _animations)
+            animation.Retarget(targetState);
+
+        // 所有属性的目标值都没变时不会启动新动画，状态应当立即结算。
+        if (!IsRunning)
+            State = targetState;
+    }
+
+    /// <summary>
+    /// 为某个属性建立动画。初始值取“初始状态对应的目标值”，
+    /// 和 Compose 的 <c>animateValueAsState</c> 一致。
+    /// </summary>
+    public TransitionAnimationState<T, V> Animate<T, V>(
+        AnimationSpec<T> animationSpec,
+        TwoWayConverter<T, V> converter,
+        Func<S, T> targetValueByState)
+        where V : AnimationVector
+    {
+        if (targetValueByState is null)
+            throw new ArgumentNullException(nameof(targetValueByState));
+
+        var animation = new TransitionAnimationState<T, V>(
+            NotifyAnimationFinished,
+            _clock,
+            animationSpec,
+            converter,
+            targetValueByState(State));
+
+        _animations.Add(new Binding<T, V>(animation, targetValueByState));
+        return animation;
+    }
+
+    /// <summary>一维浮点属性的便捷入口。</summary>
+    public TransitionAnimationState<float, AnimationVector1D> AnimateFloat(
+        AnimationSpec<float> animationSpec,
+        Func<S, float> targetValueByState) =>
+        Animate(animationSpec, TwoWayConverters.Float, targetValueByState);
+
+    /// <summary>停止所有动画并释放集合；已结算的值保留。</summary>
+    public void Dispose()
+    {
+        foreach (var animation in _animations)
+            animation.Stop();
+
+        _animations.Clear();
+    }
+
+    /// <summary>某条动画完成时由它回调；全部停下后才把 <see cref="State"/> 推到目标状态。</summary>
+    internal void NotifyAnimationFinished()
+    {
+        if (!IsRunning)
+            State = TargetState;
+    }
+
+    /// <summary>
+    /// 把不携带状态类型 <typeparamref name="S"/> 的公开动画对象，适配成
+    /// <see cref="Transition{S}"/> 能统一重定向的内部条目。
+    /// </summary>
+    private sealed class Binding<T, V> : ITransitionAnimationState<S> where V : AnimationVector
+    {
+        private readonly TransitionAnimationState<T, V> _animation;
+        private readonly Func<S, T> _targetValueByState;
+
+        public Binding(TransitionAnimationState<T, V> animation, Func<S, T> targetValueByState)
+        {
+            _animation = animation;
+            _targetValueByState = targetValueByState;
+        }
+
+        public bool IsRunning => _animation.IsRunning;
+
+        public void Retarget(S targetState) =>
+            _animation.RetargetToValue(_targetValueByState(targetState));
+
+        public void Stop() => _animation.Stop();
+    }
+}
+
+/// <summary>
+/// <see cref="Transition{S}"/> 里的一条属性动画。对应 Compose 的
+/// <c>TransitionAnimationState&lt;T, V&gt;</c>。
+///
+/// 它持有一个独立的 <see cref="Animatable{T,V}"/>；重定向时取消旧动画并接受新目标，
+/// 旧动画的完成回调通过代号（generation）识别并丢弃，避免把新动画误判为结束。
+/// </summary>
+public sealed class TransitionAnimationState<T, V> :
+    IAnimationState<T, V>
+    where V : AnimationVector
+{
+    private readonly Action _onFinished;
+    private readonly MonotonicFrameClock _clock;
+    private readonly AnimationSpec<T> _animationSpec;
+    private readonly Animatable<T, V> _animatable;
+
+    private int _generation;
+    private bool _isRunning;
+
+    internal TransitionAnimationState(
+        Action onFinished,
+        MonotonicFrameClock clock,
+        AnimationSpec<T> animationSpec,
+        TwoWayConverter<T, V> converter,
+        T initialValue)
+    {
+        _onFinished = onFinished;
+        _clock = clock;
+        _animationSpec = animationSpec ?? throw new ArgumentNullException(nameof(animationSpec));
+        _animatable = new Animatable<T, V>(initialValue, converter);
+    }
+
+    public T Value => _animatable.Value;
+
+    public T Velocity => _animatable.Velocity;
+
+    public T TargetValue => _animatable.TargetValue;
+
+    public bool IsRunning => _isRunning;
+
+    internal void RetargetToValue(T target)
+    {
+        if (EqualityComparer<T>.Default.Equals(target, _animatable.TargetValue))
+            return;
+
+        Start(target);
+    }
+
+    internal void Stop()
+    {
+        _generation++;
+        _isRunning = false;
+        _animatable.Stop();
+    }
+
+    private void Start(T target)
+    {
+        var generation = ++_generation;
+        _isRunning = true;
+        _ = RunAsync(target, generation);
+    }
+
+    private async Task RunAsync(T target, int generation)
+    {
+        try
+        {
+            await _animatable
+                .AnimateTo(target, _animationSpec, _clock)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // 重定向或 Stop 会取消旧动画，这是正常路径。
+        }
+        finally
+        {
+            if (generation == _generation)
+            {
+                _isRunning = false;
+                _onFinished();
+            }
+        }
+    }
+}
