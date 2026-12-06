@@ -546,6 +546,113 @@ public sealed class PaddingModifierNode : LayoutModifierNode
 }
 
 /// <summary>
+/// 固定尺寸 modifier。对应 Compose 的 <c>Modifier.size</c>：
+/// 指定的维度收紧子内容约束，未指定的维度沿用父约束；最终尺寸被父约束裁剪。
+/// </summary>
+public sealed class SizeModifierNode : LayoutModifierNode
+{
+    public SizeModifierNode(double? width, double? height)
+    {
+        Width = width;
+        Height = height;
+    }
+
+    public double? Width { get; set; }
+
+    public double? Height { get; set; }
+
+    public override MeasureResult Measure(
+        MeasureScope scope,
+        Measurable content,
+        Constraints constraints)
+    {
+        var contentConstraints = new Constraints(
+            Width ?? constraints.MinWidth,
+            Width ?? constraints.MaxWidth,
+            Height ?? constraints.MinHeight,
+            Height ?? constraints.MaxHeight);
+
+        var placeable = content.Measure(contentConstraints);
+        var size = constraints.Constrain(new Size(
+            Width ?? placeable.Width,
+            Height ?? placeable.Height));
+
+        return scope.Layout(size.Width, size.Height, s => s.Place(placeable, 0, 0));
+    }
+
+    public override double MinIntrinsicWidth(
+        MeasureScope scope,
+        IntrinsicMeasurable content,
+        double height) =>
+        Width ?? content.MinIntrinsicWidth(height);
+
+    public override double MaxIntrinsicWidth(
+        MeasureScope scope,
+        IntrinsicMeasurable content,
+        double height) =>
+        Width ?? content.MaxIntrinsicWidth(height);
+
+    public override double MinIntrinsicHeight(
+        MeasureScope scope,
+        IntrinsicMeasurable content,
+        double width) =>
+        Height ?? content.MinIntrinsicHeight(width);
+
+    public override double MaxIntrinsicHeight(
+        MeasureScope scope,
+        IntrinsicMeasurable content,
+        double width) =>
+        Height ?? content.MaxIntrinsicHeight(width);
+}
+
+/// <summary>
+/// 尽量填满父约束的 modifier。对应 Compose 的 <c>Modifier.fillMaxSize</c>：
+/// 用最大尺寸的紧约束测量内容，自身也取这个尺寸；无穷大时退回最小尺寸。
+/// </summary>
+public sealed class FillMaxModifierNode : LayoutModifierNode
+{
+    public override MeasureResult Measure(
+        MeasureScope scope,
+        Measurable content,
+        Constraints constraints)
+    {
+        var width = double.IsInfinity(constraints.MaxWidth) ? constraints.MinWidth : constraints.MaxWidth;
+        var height = double.IsInfinity(constraints.MaxHeight) ? constraints.MinHeight : constraints.MaxHeight;
+
+        var placeable = content.Measure(Constraints.Tight(width, height));
+        var size = constraints.Constrain(new Size(width, height));
+
+        return scope.Layout(size.Width, size.Height, s => s.Place(placeable, 0, 0));
+    }
+}
+
+/// <summary>
+/// 只平移内容的 modifier。对应 Compose 的 <c>Modifier.offset</c>：
+/// 测量尺寸不变，摆放时给内容加偏移。
+/// </summary>
+public sealed class OffsetModifierNode : LayoutModifierNode
+{
+    public OffsetModifierNode(Point value)
+    {
+        Value = value;
+    }
+
+    public Point Value { get; set; }
+
+    public override MeasureResult Measure(
+        MeasureScope scope,
+        Measurable content,
+        Constraints constraints)
+    {
+        var placeable = content.Measure(constraints);
+        return scope.Layout(
+            placeable.Width,
+            placeable.Height,
+            s => s.Place(placeable, Value.X, Value.Y));
+    }
+}
+
+/// <summary>
 /// <see cref="Background"/> 的不可变描述符。声明层用它表达“要一个背景”，
 /// 由 <see cref="ModifierChain.Set"/> 负责创建/更新运行时节点。
 /// </summary>
@@ -658,6 +765,74 @@ public sealed class PaddingElement : ModifierNodeElement<PaddingModifierNode>
         obj is PaddingElement other && other.Insets.Equals(Insets);
 
     public override int GetHashCode() => Insets.GetHashCode();
+}
+
+/// <summary><see cref="SizeModifierNode"/> 的不可变描述符，对应 Compose 的 <c>Modifier.size</c>。</summary>
+public sealed class SizeElement : ModifierNodeElement<SizeModifierNode>
+{
+    public SizeElement(double? width, double? height)
+    {
+        Width = width;
+        Height = height;
+    }
+
+    public double? Width { get; }
+
+    public double? Height { get; }
+
+    protected override SizeModifierNode Create() => new(Width, Height);
+
+    protected override void Update(SizeModifierNode node)
+    {
+        node.Width = Width;
+        node.Height = Height;
+    }
+
+    public override bool Equals(object? obj) =>
+        obj is SizeElement other &&
+        other.Width.Equals(Width) &&
+        other.Height.Equals(Height);
+
+    public override int GetHashCode() => HashCode.Combine(Width, Height);
+}
+
+/// <summary><see cref="FillMaxModifierNode"/> 的不可变描述符，对应 Compose 的 <c>Modifier.fillMaxSize</c>。</summary>
+public sealed class FillMaxElement : ModifierNodeElement<FillMaxModifierNode>
+{
+    protected override FillMaxModifierNode Create() => new();
+
+    protected override void Update(FillMaxModifierNode node)
+    {
+    }
+
+    public override bool Equals(object? obj) => obj is FillMaxElement;
+
+    public override int GetHashCode() => 0;
+}
+
+/// <summary><see cref="OffsetModifierNode"/> 的不可变描述符，对应 Compose 的 <c>Modifier.offset</c>。</summary>
+public sealed class OffsetElement : ModifierNodeElement<OffsetModifierNode>
+{
+    public OffsetElement(Point value)
+    {
+        Value = value;
+    }
+
+    public OffsetElement(double x, double y)
+        : this(new Point(x, y))
+    {
+    }
+
+    public Point Value { get; }
+
+    protected override OffsetModifierNode Create() => new(Value);
+
+    protected override void Update(OffsetModifierNode node) => node.Value = Value;
+
+    public override bool Equals(object? obj) =>
+        obj is OffsetElement other && other.Value.Equals(Value);
+
+    public override int GetHashCode() => Value.GetHashCode();
 }
 
 /// <summary>焦点链标记。具体 Tab 顺序和键盘分发由 FocusManager 负责。</summary>

@@ -7,7 +7,7 @@
 > 用于说明为什么这样改；P2 已落地 Node 级合成、`LayoutCoordinates`、命中逆变换、
 > `CompositionRoot` 的指针输入接线和内缩/圆角裁剪映射。P4 已启动：不可变 `Modifier` 描述符、
 > 可变 `ModifierNode` 生命周期、分派基类和 `LayoutModifierNode` 测量分派已落地，
-> `PaddingModifierNode` 已迁移；Size/FillMax/Offset、`NodeCoordinator` 链与 P5 仍未完成。
+> `Padding` / `Size` / `FillMax` / `Offset` modifier 已迁移；`NodeCoordinator` 链与 P5 仍未完成。
 
 ## 0. 渲染架构决策（2026-12-05 已落地）
 
@@ -209,7 +209,7 @@ Compose 是“测量返回一个 placement 闭包，父节点不直接改子节�
 | 顺序 | 第一个最外层；layout modifier 包裹内容 | 第一个最外层（`MeasureWithLayoutModifiers` 从尾到头包裹） | 一致 |
 | 复用 | 描述符更新时复用同一个 `Modifier.Node` | `Set` 同位置同类型保留节点；描述符相等则完全不动，变化时先 `Reset` 再 `Update` | 基本一致 |
 | Padding | `LayoutModifierNode` | `PaddingModifierNode` + `PaddingElement` | 基本一致（旧 `Padding` MeasurePolicy 仍保留） |
-| Size / FillMax / Offset | `LayoutModifierNode` | `MeasurePolicy` 包装器 | 不一致 |
+| Size / FillMax / Offset | `LayoutModifierNode` | `SizeModifierNode` / `FillMaxModifierNode` / `OffsetModifierNode` + 描述符 | 基本一致（旧 MeasurePolicy 包装器仍保留） |
 | Clip | `graphicsLayer`/clip → 层 | Draw modifier + 命中矩形 | 部分 |
 | Background / Border | `DrawModifierNode` | `DrawModifierNode` | 基本一致 |
 | graphicsLayer | Layout+Draw，创建层 | 标记 | 部分（已映射到 CompositionVisual） |
@@ -350,8 +350,8 @@ modifier，以及 `NodeCoordinator` 链尚未引入。
 - [x] `DrawModifierNode` / `PointerInputModifierNode` / `SemanticsModifierNode` / `FocusModifierNode` 基类。
 - [x] `LayoutModifierNode` 接入测量：`ContentMeasurable` / `LayoutModifierMeasurable` 包裹内容，
   `MeasureResultPlaceable` 适配摆放，intrinsics 同步折叠；`PaddingModifierNode` / `PaddingElement` 已迁移。
-- [ ] Size / FillMax / Offset 迁移到 `LayoutModifierNode`；`TextNode` intrinsic 覆写绕过 modifier。
-- [ ] `NodeCoordinator` 链，modifier 顺序和坐标转换走链。
+- [x] Size / FillMax / Offset 迁移到 `LayoutModifierNode`（旧 `MeasurePolicy` 包装器保留兼容）。
+- [ ] `TextNode` intrinsic 覆写绕过 modifier；`NodeCoordinator` 链，modifier 顺序和坐标转换走链。
 - 验收：modifier 顺序/生命周期/描述符复用/layout modifier 测试已完成；`Padding(8).Clickable{}` 与
   `Clickable{}.Padding(8)` 的点击区差异要等命中走 `NodeCoordinator` 链后再验。
 

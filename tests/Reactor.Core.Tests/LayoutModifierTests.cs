@@ -91,6 +91,54 @@ public sealed class LayoutModifierTests
         Assert.Same(node, padding.Host);
     }
 
+    [Fact]
+    public void Size_Modifier_Fixes_Size_And_Tightens_Content()
+    {
+        var box = new ContainerNode(new BoxLayout()).Add(new FixedNode(new Size(20, 10)));
+        box.Modifiers.Set(new SizeElement(100, 80));
+
+        box.Measure(Constraints.Loose(200, 200), new MeasureContext());
+        box.Place(Point.Zero, new PlacementContext());
+
+        Assert.Equal(new Size(100, 80), box.Size);
+        Assert.Equal(new Size(20, 10), box.Children[0].Size);
+    }
+
+    [Fact]
+    public void Size_Modifier_Reports_Fixed_Intrinsic_Size()
+    {
+        var node = new ContainerNode(new BoxLayout());
+        node.Modifiers.Set(new SizeElement(100, 80));
+
+        Assert.Equal(100, node.MinIntrinsicWidth(double.PositiveInfinity));
+        Assert.Equal(80, node.MinIntrinsicHeight(double.PositiveInfinity));
+    }
+
+    [Fact]
+    public void FillMax_Modifier_Takes_Available_Space()
+    {
+        var box = new ContainerNode(new BoxLayout()).Add(new FixedNode(new Size(20, 10)));
+        box.Modifiers.Set(new FillMaxElement());
+
+        box.Measure(Constraints.Loose(120, 90), new MeasureContext());
+        box.Place(Point.Zero, new PlacementContext());
+
+        Assert.Equal(new Size(120, 90), box.Size);
+    }
+
+    [Fact]
+    public void Offset_Modifier_Moves_Content_Without_Changing_Size()
+    {
+        var box = new ContainerNode(new BoxLayout()).Add(new FixedNode(new Size(40, 20)));
+        box.Modifiers.Set(new OffsetElement(7, 9));
+
+        box.Measure(Constraints.Loose(200, 200), new MeasureContext());
+        box.Place(Point.Zero, new PlacementContext());
+
+        Assert.Equal(new Size(40, 20), box.Size);
+        Assert.Equal(new Point(7, 9), box.Children[0].Position);
+    }
+
     private sealed class DoubleModifier : LayoutModifierNode
     {
         public override MeasureResult Measure(
