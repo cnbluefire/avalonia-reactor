@@ -166,7 +166,7 @@ public abstract class Node : Placeable, Measurable
             return;
         }
 
-        var result = MeasureCore(constraints, scope);
+        var result = MeasureWithLayoutModifiers(constraints, scope);
         _measureResult = result;
         _measureScope = scope;
         _lastConstraints = constraints;
@@ -188,6 +188,24 @@ public abstract class Node : Placeable, Measurable
             measurables.Add(child);
 
         return MeasurePolicy.Measure(scope, measurables, constraints);
+    }
+
+    /// <summary>
+    /// 把节点内容包进 layout modifier 链再测量。modifier 链第一个在最外层，
+    /// 所以从尾到头包裹；没有 layout modifier 时直接走 <see cref="MeasureCore"/>。
+    /// </summary>
+    private MeasureResult MeasureWithLayoutModifiers(Constraints constraints, MeasureScope scope)
+    {
+        var modifiers = Modifiers.FindAll<LayoutModifierNode>().ToArray();
+        if (modifiers.Length == 0)
+            return MeasureCore(constraints, scope);
+
+        Measurable content = new ContentMeasurable(this, scope);
+        for (var i = modifiers.Length - 1; i >= 0; i--)
+            content = new LayoutModifierMeasurable(modifiers[i], content, this, scope);
+
+        var placeable = content.Measure(constraints);
+        return ((MeasureResultPlaceable)placeable).Result;
     }
 
     /// <summary>Compose 的 Placeable.PlaceAt：设置相对父节点的位置，然后执行本节点的摆放闭包。</summary>
@@ -222,16 +240,28 @@ public abstract class Node : Placeable, Measurable
             : double.NaN;
 
     public virtual double MinIntrinsicWidth(double height) =>
-        MeasurePolicy.MinIntrinsicWidth(IntrinsicScope(), IntrinsicChildren(), height);
+        IntrinsicWithModifiers((content, _) => content.MinIntrinsicWidth(height));
 
     public virtual double MaxIntrinsicWidth(double height) =>
-        MeasurePolicy.MaxIntrinsicWidth(IntrinsicScope(), IntrinsicChildren(), height);
+        IntrinsicWithModifiers((content, _) => content.MaxIntrinsicWidth(height));
 
     public virtual double MinIntrinsicHeight(double width) =>
-        MeasurePolicy.MinIntrinsicHeight(IntrinsicScope(), IntrinsicChildren(), width);
+        IntrinsicWithModifiers((content, _) => content.MinIntrinsicHeight(width));
 
     public virtual double MaxIntrinsicHeight(double width) =>
-        MeasurePolicy.MaxIntrinsicHeight(IntrinsicScope(), IntrinsicChildren(), width);
+        IntrinsicWithModifiers((content, _) => content.MaxIntrinsicHeight(width));
+
+    private double IntrinsicWithModifiers(Func<IntrinsicMeasurable, MeasureScope, double> measure)
+    {
+        var scope = IntrinsicScope();
+        IntrinsicMeasurable content = new ContentIntrinsicMeasurable(this, scope, IntrinsicChildren());
+
+        var modifiers = Modifiers.FindAll<LayoutModifierNode>().ToArray();
+        for (var i = modifiers.Length - 1; i >= 0; i--)
+            content = new LayoutModifierIntrinsicMeasurable(modifiers[i], content, scope);
+
+        return measure(content, scope);
+    }
 
     private MeasureScope IntrinsicScope() =>
         _measureScope ?? new MeasureScope(Density.Default, LayoutDirection.Ltr);
@@ -543,6 +573,175 @@ public abstract class Node : Placeable, Measurable
     }
 
     public override string ToString() => $"{Kind}#{Id.Value} {Bounds}";
+
+    /// <summary>
+    /// 把节点自身内容（<see cref="MeasureCore"/> 那条路径）包装成可被 layout modifier
+    /// 包裹的 <see cref="Measurable"/>。它不重复进入 modifier 链，否则会递归。
+    /// </summary>
+    private sealed class ContentMeasurable : Measurable
+    {
+        private readonly Node _node;
+        private readonly MeasureScope _scope;
+
+        public ContentMeasurable(Node node, MeasureScope scope)
+        {
+            _node = node;
+            _scope = scope;
+        }
+
+        public object? ParentData => _node.ParentData;
+
+        public Placeable Measure(Constraints constraints) =>
+            new MeasureResultPlaceable(_node, _scope, _node.MeasureCore(constraints, _scope));
+
+        public double MinIntrinsicWidth(double height) =>
+            _node.MeasurePolicy.MinIntrinsicWidth(_scope, _node.IntrinsicChildren(), height);
+
+        public double MaxIntrinsicWidth(double height) =>
+            _node.MeasurePolicy.MaxIntrinsicWidth(_scope, _node.IntrinsicChildren(), height);
+
+        public double MinIntrinsicHeight(double width) =>
+            _node.MeasurePolicy.MinIntrinsicHeight(_scope, _node.IntrinsicChildren(), width);
+
+        public double MaxIntrinsicHeight(double width) =>
+            _node.MeasurePolicy.MaxIntrinsicHeight(_scope, _node.IntrinsicChildren(), width);
+    }
+
+    /// <summary>
+    /// 一个 layout modifier 包住内层内容的 <see cref="Measurable"/>。
+    /// 它把 modifier 当成 Compose 的 <c>LayoutModifierNode</c>：缩小约束、改结果尺寸、
+    /// 决定内层放在哪里，全部由 modifier 自己完成。
+    /// </summary>
+    private sealed class LayoutModifierMeasurable : Measurable
+    {
+        private readonly LayoutModifierNode _modifier;
+        private readonly Measurable _content;
+        private readonly Node _owner;
+        private readonly MeasureScope _scope;
+
+        public LayoutModifierMeasurable(
+            LayoutModifierNode modifier,
+            Measurable content,
+            Node owner,
+            MeasureScope scope)
+        {
+            _modifier = modifier;
+            _content = content;
+            _owner = owner;
+            _scope = scope;
+        }
+
+        public object? ParentData => _content.ParentData;
+
+        public Placeable Measure(Constraints constraints) =>
+            new MeasureResultPlaceable(
+                _owner,
+                _scope,
+                _modifier.Measure(_scope, _content, constraints));
+
+        public double MinIntrinsicWidth(double height) =>
+            _modifier.MinIntrinsicWidth(_scope, _content, height);
+
+        public double MaxIntrinsicWidth(double height) =>
+            _modifier.MaxIntrinsicWidth(_scope, _content, height);
+
+        public double MinIntrinsicHeight(double width) =>
+            _modifier.MinIntrinsicHeight(_scope, _content, width);
+
+        public double MaxIntrinsicHeight(double width) =>
+            _modifier.MaxIntrinsicHeight(_scope, _content, width);
+    }
+
+    /// <summary>
+    /// 把 <see cref="MeasureResult"/> 适配成 <see cref="Placeable"/>，让 layout modifier
+    /// 能把内层结果当成可摆放对象。摆放时父级给的坐标作为偏移，再执行内层 PlaceChildren。
+    /// </summary>
+    private sealed class MeasureResultPlaceable : Placeable
+    {
+        private readonly Node _owner;
+        private readonly MeasureScope _scope;
+
+        public MeasureResultPlaceable(Node owner, MeasureScope scope, MeasureResult result)
+        {
+            _owner = owner;
+            _scope = scope;
+            Result = result;
+            MeasuredSize = new Size(result.Width, result.Height);
+        }
+
+        public MeasureResult Result { get; }
+
+        public override double Get(AlignmentLine alignmentLine) =>
+            Result.AlignmentLines.TryGetValue(alignmentLine, out var value) ? value : double.NaN;
+
+        public override void PlaceAt(double x, double y) =>
+            Result.PlaceChildren(
+                new PlacementScope(_owner, _scope.Density, _scope.LayoutDirection, x, y));
+    }
+
+    /// <summary>节点内容路径（<see cref="MeasureCore"/>）的内在尺寸，供 layout modifier 折叠。</summary>
+    private sealed class ContentIntrinsicMeasurable : IntrinsicMeasurable
+    {
+        private readonly Node _node;
+        private readonly MeasureScope _scope;
+        private readonly IReadOnlyList<IntrinsicMeasurable> _children;
+
+        public ContentIntrinsicMeasurable(
+            Node node,
+            MeasureScope scope,
+            IReadOnlyList<IntrinsicMeasurable> children)
+        {
+            _node = node;
+            _scope = scope;
+            _children = children;
+        }
+
+        public object? ParentData => _node.ParentData;
+
+        public double MinIntrinsicWidth(double height) =>
+            _node.MeasurePolicy.MinIntrinsicWidth(_scope, _children, height);
+
+        public double MaxIntrinsicWidth(double height) =>
+            _node.MeasurePolicy.MaxIntrinsicWidth(_scope, _children, height);
+
+        public double MinIntrinsicHeight(double width) =>
+            _node.MeasurePolicy.MinIntrinsicHeight(_scope, _children, width);
+
+        public double MaxIntrinsicHeight(double width) =>
+            _node.MeasurePolicy.MaxIntrinsicHeight(_scope, _children, width);
+    }
+
+    /// <summary>layout modifier 的内在尺寸折叠层。</summary>
+    private sealed class LayoutModifierIntrinsicMeasurable : IntrinsicMeasurable
+    {
+        private readonly LayoutModifierNode _modifier;
+        private readonly IntrinsicMeasurable _content;
+        private readonly MeasureScope _scope;
+
+        public LayoutModifierIntrinsicMeasurable(
+            LayoutModifierNode modifier,
+            IntrinsicMeasurable content,
+            MeasureScope scope)
+        {
+            _modifier = modifier;
+            _content = content;
+            _scope = scope;
+        }
+
+        public object? ParentData => _content.ParentData;
+
+        public double MinIntrinsicWidth(double height) =>
+            _modifier.MinIntrinsicWidth(_scope, _content, height);
+
+        public double MaxIntrinsicWidth(double height) =>
+            _modifier.MaxIntrinsicWidth(_scope, _content, height);
+
+        public double MinIntrinsicHeight(double width) =>
+            _modifier.MinIntrinsicHeight(_scope, _content, width);
+
+        public double MaxIntrinsicHeight(double width) =>
+            _modifier.MaxIntrinsicHeight(_scope, _content, width);
+    }
 }
 
 /// <summary>

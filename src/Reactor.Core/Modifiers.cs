@@ -86,10 +86,38 @@ public abstract class DrawModifierNode : ModifierNode
 
 /// <summary>
 /// 只参与测量/定位的 modifier。对应 Compose 的 <c>LayoutModifierNode</c>。
-/// 当前 Padding/Size 仍在 MeasurePolicy 路径，这里是 P4 后续 Layout 分派的落点。
+///
+/// 它包裹节点的“内容”（MeasurePolicy 或叶子测量结果）：<see cref="Measure"/> 收到一个
+/// 代表内层的 <see cref="Measurable"/>，可以缩小约束、改变结果尺寸，并通过
+/// <see cref="MeasureScope.Layout"/> 的摆放闭包决定内层放在哪里。
+/// <see cref="ModifierChain"/> 里第一个 layout modifier 在最外层。
 /// </summary>
 public abstract class LayoutModifierNode : ModifierNode
 {
+    public abstract MeasureResult Measure(
+        MeasureScope scope,
+        Measurable content,
+        Constraints constraints);
+
+    public virtual double MinIntrinsicWidth(
+        MeasureScope scope,
+        IntrinsicMeasurable content,
+        double height) => content.MinIntrinsicWidth(height);
+
+    public virtual double MaxIntrinsicWidth(
+        MeasureScope scope,
+        IntrinsicMeasurable content,
+        double height) => content.MaxIntrinsicWidth(height);
+
+    public virtual double MinIntrinsicHeight(
+        MeasureScope scope,
+        IntrinsicMeasurable content,
+        double width) => content.MinIntrinsicHeight(width);
+
+    public virtual double MaxIntrinsicHeight(
+        MeasureScope scope,
+        IntrinsicMeasurable content,
+        double width) => content.MaxIntrinsicHeight(width);
 }
 
 /// <summary>只在语义树里产生信息的 modifier。对应 Compose 的 <c>SemanticsModifierNode</c>。</summary>
@@ -461,6 +489,63 @@ public sealed class Clip : DrawModifierNode
 }
 
 /// <summary>
+/// 内边距 modifier。对应 Compose 的 <c>Modifier.padding</c>：
+/// 测量时把约束减去四边，摆放时把内容偏移到内边距之内，尺寸加上四边。
+/// 它是 <see cref="LayoutModifierNode"/>，因此会包裹节点内容并参与 modifier 顺序。
+/// </summary>
+public sealed class PaddingModifierNode : LayoutModifierNode
+{
+    public PaddingModifierNode(Thickness insets)
+    {
+        Insets = insets;
+    }
+
+    public Thickness Insets { get; set; }
+
+    public override MeasureResult Measure(
+        MeasureScope scope,
+        Measurable content,
+        Constraints constraints)
+    {
+        var contentConstraints = constraints.Deflate(Insets);
+        var placeable = content.Measure(contentConstraints);
+
+        var width = placeable.Width + Insets.Horizontal;
+        var height = placeable.Height + Insets.Vertical;
+        var size = constraints.Constrain(new Size(width, height));
+
+        return scope.Layout(
+            size.Width,
+            size.Height,
+            s => s.Place(placeable, Insets.Left, Insets.Top));
+    }
+
+    public override double MinIntrinsicWidth(
+        MeasureScope scope,
+        IntrinsicMeasurable content,
+        double height) =>
+        content.MinIntrinsicWidth(Math.Max(0, height - Insets.Vertical)) + Insets.Horizontal;
+
+    public override double MaxIntrinsicWidth(
+        MeasureScope scope,
+        IntrinsicMeasurable content,
+        double height) =>
+        content.MaxIntrinsicWidth(Math.Max(0, height - Insets.Vertical)) + Insets.Horizontal;
+
+    public override double MinIntrinsicHeight(
+        MeasureScope scope,
+        IntrinsicMeasurable content,
+        double width) =>
+        content.MinIntrinsicHeight(Math.Max(0, width - Insets.Horizontal)) + Insets.Vertical;
+
+    public override double MaxIntrinsicHeight(
+        MeasureScope scope,
+        IntrinsicMeasurable content,
+        double width) =>
+        content.MaxIntrinsicHeight(Math.Max(0, width - Insets.Horizontal)) + Insets.Vertical;
+}
+
+/// <summary>
 /// <see cref="Background"/> 的不可变描述符。声明层用它表达“要一个背景”，
 /// 由 <see cref="ModifierChain.Set"/> 负责创建/更新运行时节点。
 /// </summary>
@@ -553,6 +638,26 @@ public sealed class ClipElement : ModifierNodeElement<Clip>
         other.Radius.Equals(Radius);
 
     public override int GetHashCode() => HashCode.Combine(Insets, Radius);
+}
+
+/// <summary><see cref="PaddingModifierNode"/> 的不可变描述符，对应 Compose 的 <c>Modifier.padding</c>。</summary>
+public sealed class PaddingElement : ModifierNodeElement<PaddingModifierNode>
+{
+    public PaddingElement(Thickness insets)
+    {
+        Insets = insets;
+    }
+
+    public Thickness Insets { get; }
+
+    protected override PaddingModifierNode Create() => new(Insets);
+
+    protected override void Update(PaddingModifierNode node) => node.Insets = Insets;
+
+    public override bool Equals(object? obj) =>
+        obj is PaddingElement other && other.Insets.Equals(Insets);
+
+    public override int GetHashCode() => Insets.GetHashCode();
 }
 
 /// <summary>焦点链标记。具体 Tab 顺序和键盘分发由 FocusManager 负责。</summary>
