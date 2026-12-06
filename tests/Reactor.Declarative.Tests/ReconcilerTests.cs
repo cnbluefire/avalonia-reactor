@@ -133,6 +133,29 @@ public sealed class ReconcilerTests
         Assert.Same(first, host.Root);
     }
 
+    [Fact]
+    public void Modifier_Is_Applied_And_Reused_Across_Reconcile()
+    {
+        var reconciler = new Reconciler(new NodeFactory(new FixedTextShaper()));
+        var element = new ContainerElement
+        {
+            Modifier = new BackgroundElement(Color.FromRgb(1, 2, 3)),
+        };
+
+        var node = reconciler.Reconcile(null, element);
+        var background = Assert.IsType<Background>(Assert.Single(node.Modifiers));
+        Assert.Equal(Color.FromRgb(1, 2, 3), background.Color);
+        Assert.Same(node, background.Host);
+
+        var sameNode = reconciler.Reconcile(
+            node,
+            element with { Modifier = new BackgroundElement(Color.FromRgb(4, 5, 6)) });
+
+        Assert.Same(node, sameNode);
+        Assert.Same(background, Assert.Single(sameNode.Modifiers));
+        Assert.Equal(Color.FromRgb(4, 5, 6), background.Color);
+    }
+
     private sealed class StateComponent : Component
     {
         public Action<int>? Set;

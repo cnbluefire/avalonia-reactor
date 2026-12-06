@@ -49,6 +49,7 @@ public abstract class Node : Placeable, Measurable
         Id = NodeId.Next();
         Kind = kind;
         _children = new NodeList(this);
+        Modifiers = new ModifierChain(this);
     }
 
     public NodeId Id { get; }
@@ -59,7 +60,7 @@ public abstract class Node : Placeable, Measurable
 
     public NodeList Children => _children;
 
-    public ModifierChain Modifiers { get; } = new();
+    public ModifierChain Modifiers { get; }
 
     /// <summary>容器的测量/摆放策略。Compose 的 MeasurePolicy。</summary>
     public MeasurePolicy MeasurePolicy { get; set; } = LeafMeasurePolicy.Instance;
@@ -445,55 +446,15 @@ public abstract class Node : Placeable, Measurable
     }
 
     /// <summary>会让本节点进入命中路径的 pointer input 节点。</summary>
-    public bool HasPointerInput
-    {
-        get
-        {
-            foreach (var modifier in Modifiers)
-            {
-                if (modifier is PointerInputModifierNode)
-                    return true;
-            }
-
-            return false;
-        }
-    }
+    public bool HasPointerInput => Modifiers.Find<PointerInputModifierNode>() is not null;
 
     /// <summary>Compose 的 sharePointerInputWithSiblings：命中后继续扫描同层兄弟。</summary>
-    public bool SharePointerInputWithSiblings
-    {
-        get
-        {
-            foreach (var modifier in Modifiers)
-            {
-                if (modifier is PointerInputModifierNode pointerInput &&
-                    pointerInput.SharePointerInputWithSiblings)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-    }
+    public bool SharePointerInputWithSiblings =>
+        Modifiers.FindAll<PointerInputModifierNode>().Any(p => p.SharePointerInputWithSiblings);
 
     /// <summary>Compose 的 interceptOutOfBoundsChildEvents。</summary>
-    public bool InterceptOutOfBoundsChildEvents
-    {
-        get
-        {
-            foreach (var modifier in Modifiers)
-            {
-                if (modifier is PointerInputModifierNode pointerInput &&
-                    pointerInput.InterceptOutOfBoundsChildEvents)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-    }
+    public bool InterceptOutOfBoundsChildEvents =>
+        Modifiers.FindAll<PointerInputModifierNode>().Any(p => p.InterceptOutOfBoundsChildEvents);
 
     private void AddSelfToPath(List<HitTestEntry> path, HitTestContext context)
     {
@@ -506,9 +467,9 @@ public abstract class Node : Placeable, Measurable
 
     private bool IsWithinClips(Point local)
     {
-        foreach (var modifier in Modifiers)
+        foreach (var clip in Modifiers.FindAll<Clip>())
         {
-            if (modifier is Clip clip && !clip.GetLocalClipRect(this).Contains(local))
+            if (!clip.GetLocalClipRect(this).Contains(local))
                 return false;
         }
 

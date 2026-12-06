@@ -39,6 +39,12 @@ public abstract record Element
 {
     public ElementKey? Key { get; init; }
 
+    /// <summary>
+    /// 不可变 modifier 链。声明层只描述“要什么”，由 <see cref="NodeFactory"/> 交给
+    /// <c>Node.Modifiers.Set</c> 创建或复用运行时节点。
+    /// </summary>
+    public Modifier Modifier { get; init; } = global::Reactor.Core.Modifier.Empty;
+
     public abstract ElementKind Kind { get; }
 }
 

@@ -26,6 +26,7 @@ public sealed class NodeFactory
         };
 
         node.Tag = element.Key?.Value;
+        node.Modifiers.Set(element.Modifier);
         return node;
     }
 
@@ -63,6 +64,8 @@ public sealed class NodeFactory
                 throw new InvalidOperationException(
                     $"Cannot update {node.Kind} with {element.GetType().Name}.");
         }
+
+        node.Modifiers.Set(element.Modifier);
     }
 
     public MeasurePolicy CreateLayout(ContainerElement element)

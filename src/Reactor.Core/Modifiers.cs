@@ -29,35 +29,319 @@ public sealed class PlacementContext
 /// 挂在节点上的一段行为。默认什么都不做，只把绘制调用转给下一个。
 /// 顺序就是语义：先加的在外层，后加的在内层。
 /// 命中不再走 modifier 链，而是由 PointerInputModifierNode 参与命中路径。
+///
+/// 它对应 Compose 的 <c>Modifier.Node</c>：是**可变**的运行时对象，由
+/// <see cref="Modifier"/> 描述符创建，并跟随节点的挂载/卸载走
+/// <see cref="OnAttach"/> / <see cref="OnDetach"/>；同一个描述符更新时用
+/// <see cref="Reset"/> 重置可复用状态。
 /// </summary>
 public abstract class ModifierNode
 {
+    /// <summary>当前挂载的节点；未挂载为 null。对应 Compose 的 <c>Modifier.Node.node</c>。</summary>
+    public Node? Host { get; private set; }
+
+    internal void Attach(Node node)
+    {
+        if (ReferenceEquals(Host, node))
+            return;
+
+        if (Host is not null)
+            Detach();
+
+        Host = node;
+        OnAttach();
+    }
+
+    internal void Detach()
+    {
+        if (Host is null)
+            return;
+
+        OnDetach();
+        Host = null;
+    }
+
+    /// <summary>第一次挂到节点上时调用。Compose 用来注册观察者、失效回调。</summary>
+    protected virtual void OnAttach()
+    {
+    }
+
+    /// <summary>从节点上摘除时调用。Compose 用来释放观察者、取消回调。</summary>
+    protected virtual void OnDetach()
+    {
+    }
+
+    /// <summary>描述符更新时重置可复用状态。默认不做任何事。</summary>
+    public virtual void Reset()
+    {
+    }
+
     public virtual void Draw(DrawScope scope, DrawNext next) => next(scope);
 }
 
-/// <summary>有序 modifier 列表。负责把链式调用折叠成一次调用。</summary>
+/// <summary>只参与绘制阶段的 modifier。对应 Compose 的 <c>DrawModifierNode</c>。</summary>
+public abstract class DrawModifierNode : ModifierNode
+{
+}
+
+/// <summary>
+/// 只参与测量/定位的 modifier。对应 Compose 的 <c>LayoutModifierNode</c>。
+/// 当前 Padding/Size 仍在 MeasurePolicy 路径，这里是 P4 后续 Layout 分派的落点。
+/// </summary>
+public abstract class LayoutModifierNode : ModifierNode
+{
+}
+
+/// <summary>只在语义树里产生信息的 modifier。对应 Compose 的 <c>SemanticsModifierNode</c>。</summary>
+public abstract class SemanticsModifierNode : ModifierNode
+{
+}
+
+/// <summary>参与焦点链的 modifier。对应 Compose 的 <c>FocusTargetNode</c> 一类。</summary>
+public abstract class FocusModifierNode : ModifierNode
+{
+}
+
+/// <summary>
+/// 不可变的 modifier 描述符。对应 Compose 的 <c>Modifier</c>：它只描述“想要什么”，
+/// 本身不持有运行时状态；真正的行为在 <see cref="ModifierNode"/> 里。
+///
+/// 用 <see cref="Then"/> 串联，顺序和 Compose 一样：先调用的在外层。
+/// 声明层把描述符交给节点的 <see cref="ModifierChain.Set"/>，由后者按顺序
+/// 创建/复用运行时节点。
+/// </summary>
+public abstract class Modifier
+{
+    /// <summary>空链。加到空链上等价于什么都不加。</summary>
+    public static readonly Modifier Empty = EmptyModifier.Instance;
+
+    public Modifier Then(Modifier next)
+    {
+        ArgumentNullException.ThrowIfNull(next);
+
+        if (next is EmptyModifier)
+            return this;
+
+        if (this is EmptyModifier)
+            return next;
+
+        return new CombinedModifier(this, next);
+    }
+
+    /// <summary>把链摊平成“最外层到最内层”的描述符列表。</summary>
+    internal abstract void Collect(List<Modifier> output);
+
+    /// <summary>创建一个新的运行时节点。</summary>
+    internal abstract ModifierNode CreateNode();
+
+    /// <summary>运行时节点类型。用于复用同位置的旧节点。</summary>
+    internal abstract Type NodeType { get; }
+
+    /// <summary>把描述符的新参数写进已存在的运行时节点。</summary>
+    internal virtual void UpdateNode(ModifierNode node)
+    {
+    }
+}
+
+/// <summary>两个描述符串联。它只在 <see cref="Modifier.Then"/> 内部出现。</summary>
+internal sealed class CombinedModifier : Modifier
+{
+    private readonly Modifier _first;
+    private readonly Modifier _second;
+
+    public CombinedModifier(Modifier first, Modifier second)
+    {
+        _first = first;
+        _second = second;
+    }
+
+    internal override void Collect(List<Modifier> output)
+    {
+        _first.Collect(output);
+        _second.Collect(output);
+    }
+
+    internal override ModifierNode CreateNode() =>
+        throw new InvalidOperationException("组合描述符必须先摊平再创建节点。");
+
+    internal override Type NodeType =>
+        throw new InvalidOperationException("组合描述符必须先摊平再读取节点类型。");
+}
+
+/// <summary>空链的内部实现。</summary>
+internal sealed class EmptyModifier : Modifier
+{
+    public static readonly EmptyModifier Instance = new();
+
+    private EmptyModifier()
+    {
+    }
+
+    internal override void Collect(List<Modifier> output)
+    {
+    }
+
+    internal override ModifierNode CreateNode() =>
+        throw new InvalidOperationException("空描述符没有运行时节点。");
+
+    internal override Type NodeType =>
+        throw new InvalidOperationException("空描述符没有运行时节点类型。");
+}
+
+/// <summary>
+/// “描述符 ↔ 运行时节点”的桥。对应 Compose 的 <c>ModifierNodeElement&lt;T&gt;</c>：
+/// 一个不可变描述符负责创建节点，并在下次更新时把新参数写进同一个节点。
+/// </summary>
+public abstract class ModifierNodeElement<TNode> : Modifier
+    where TNode : ModifierNode
+{
+    internal sealed override void Collect(List<Modifier> output) => output.Add(this);
+
+    internal sealed override ModifierNode CreateNode() => Create();
+
+    internal sealed override Type NodeType => typeof(TNode);
+
+    internal sealed override void UpdateNode(ModifierNode node) => Update((TNode)node);
+
+    protected abstract TNode Create();
+
+    protected abstract void Update(TNode node);
+}
+
+/// <summary>
+/// 有序 modifier 列表。负责把链式调用折叠成一次调用。
+///
+/// 它有两条入口：
+/// <list type="bullet">
+/// <item><see cref="Add"/> / <see cref="Insert"/> 直接挂一个已存在的运行时节点，供命令式代码和测试使用；</item>
+/// <item><see cref="Set"/> 接收不可变 <see cref="Modifier"/> 描述符，按顺序创建或复用运行时节点，供声明层使用。</item>
+/// </list>
+/// 节点每次挂上/摘下都会触发 <see cref="ModifierNode.Attach"/> / <see cref="ModifierNode.Detach"/>。
+/// </summary>
 public sealed class ModifierChain : IReadOnlyList<ModifierNode>
 {
-    private readonly List<ModifierNode> _items = new();
+    private readonly Node _owner;
+    private readonly List<Entry> _items = new();
+
+    internal ModifierChain(Node owner)
+    {
+        _owner = owner;
+    }
 
     public int Count => _items.Count;
 
-    public ModifierNode this[int index] => _items[index];
+    public ModifierNode this[int index] => _items[index].Node;
 
-    public void Add(ModifierNode modifier) => _items.Add(modifier);
+    public void Add(ModifierNode modifier) => Insert(_items.Count, modifier);
 
-    public void Insert(int index, ModifierNode modifier) => _items.Insert(index, modifier);
+    public void Insert(int index, ModifierNode modifier)
+    {
+        ArgumentNullException.ThrowIfNull(modifier);
+        if (index < 0 || index > _items.Count)
+            throw new ArgumentOutOfRangeException(nameof(index));
 
-    public bool Remove(ModifierNode modifier) => _items.Remove(modifier);
+        modifier.Attach(_owner);
+        _items.Insert(index, new Entry(null, modifier));
+        _owner.InvalidateMeasure();
+    }
 
-    public void Clear() => _items.Clear();
+    public bool Remove(ModifierNode modifier)
+    {
+        for (var i = 0; i < _items.Count; i++)
+        {
+            if (!ReferenceEquals(_items[i].Node, modifier))
+                continue;
+
+            _items.RemoveAt(i);
+            modifier.Detach();
+            _owner.InvalidateMeasure();
+            return true;
+        }
+
+        return false;
+    }
+
+    public void Clear()
+    {
+        foreach (var entry in _items)
+            entry.Node.Detach();
+
+        _items.Clear();
+        _owner.InvalidateMeasure();
+    }
+
+    /// <summary>
+    /// 用不可变描述符重建链。和 Compose 一样优先复用运行时节点：
+    /// 同位置、同类型的旧节点保留；描述符结构不相等时先 <see cref="ModifierNode.Reset"/>
+    /// 再 <see cref="Modifier.UpdateNode"/>；类型变化才创建新节点；没有对应描述符的旧节点被摘除。
+    /// 描述符相等时完全不动运行时节点，手势/动画等瞬态状态不会被重组清掉。
+    /// </summary>
+    public void Set(Modifier modifier)
+    {
+        ArgumentNullException.ThrowIfNull(modifier);
+
+        var descriptors = new List<Modifier>();
+        modifier.Collect(descriptors);
+
+        var rebuilt = new List<Entry>(descriptors.Count);
+        var changed = descriptors.Count != _items.Count;
+        for (var i = 0; i < descriptors.Count; i++)
+        {
+            var element = descriptors[i];
+            Modifier? existingElement = null;
+            ModifierNode? existingNode = null;
+            if (i < _items.Count)
+            {
+                existingElement = _items[i].Element;
+                existingNode = _items[i].Node;
+            }
+
+            if (existingNode is not null && existingNode.GetType() == element.NodeType)
+            {
+                if (!element.Equals(existingElement))
+                {
+                    existingNode.Reset();
+                    element.UpdateNode(existingNode);
+                    changed = true;
+                }
+
+                rebuilt.Add(new Entry(element, existingNode));
+                continue;
+            }
+
+            var node = element.CreateNode();
+            node.Attach(_owner);
+            rebuilt.Add(new Entry(element, node));
+            changed = true;
+        }
+
+        var reused = new HashSet<ModifierNode>();
+        foreach (var entry in rebuilt)
+            reused.Add(entry.Node);
+
+        foreach (var old in _items)
+        {
+            if (!reused.Contains(old.Node))
+            {
+                old.Node.Detach();
+                changed = true;
+            }
+        }
+
+        if (!changed)
+            return;
+
+        _items.Clear();
+        _items.AddRange(rebuilt);
+        _owner.InvalidateMeasure();
+    }
 
     public void Draw(DrawScope scope, DrawNext core)
     {
         var next = core;
         for (var i = _items.Count - 1; i >= 0; i--)
         {
-            var modifier = _items[i];
+            var modifier = _items[i].Node;
             var inner = next;
             next = s => modifier.Draw(s, inner);
         }
@@ -67,9 +351,9 @@ public sealed class ModifierChain : IReadOnlyList<ModifierNode>
 
     public T? Find<T>() where T : class
     {
-        foreach (var modifier in _items)
+        foreach (var entry in _items)
         {
-            if (modifier is T match)
+            if (entry.Node is T match)
                 return match;
         }
 
@@ -78,20 +362,27 @@ public sealed class ModifierChain : IReadOnlyList<ModifierNode>
 
     public IEnumerable<T> FindAll<T>() where T : class
     {
-        foreach (var modifier in _items)
+        foreach (var entry in _items)
         {
-            if (modifier is T match)
+            if (entry.Node is T match)
                 yield return match;
         }
     }
 
-    public IEnumerator<ModifierNode> GetEnumerator() => _items.GetEnumerator();
+    public IEnumerator<ModifierNode> GetEnumerator()
+    {
+        foreach (var entry in _items)
+            yield return entry.Node;
+    }
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+    /// <summary>运行时节点 + 生成它的描述符。命令式 <see cref="Add"/> 的描述符为 null。</summary>
+    private readonly record struct Entry(Modifier? Element, ModifierNode Node);
 }
 
-/// <summary>给节点加背景色。绘制在内容之前。</summary>
-public sealed class Background : ModifierNode
+/// <summary>给节点加背景色。绘制在内容之前。运行时节点，对应 Compose 的 DrawModifierNode。</summary>
+public sealed class Background : DrawModifierNode
 {
     public Background(Color color, CornerRadius radius = default)
     {
@@ -110,8 +401,8 @@ public sealed class Background : ModifierNode
     }
 }
 
-/// <summary>给节点加边框。绘制在内容之后。</summary>
-public sealed class Border : ModifierNode
+/// <summary>给节点加边框。绘制在内容之后。运行时节点，对应 Compose 的 DrawModifierNode。</summary>
+public sealed class Border : DrawModifierNode
 {
     public Border(Color color, double width = 1, CornerRadius radius = default)
     {
@@ -133,8 +424,8 @@ public sealed class Border : ModifierNode
     }
 }
 
-/// <summary>给子树加裁剪。绘制时压栈，命中时先检查裁剪矩形。</summary>
-public sealed class Clip : ModifierNode
+/// <summary>给子树加裁剪。绘制时压栈，命中时先检查裁剪矩形。运行时节点，对应 Compose 的 DrawModifierNode。</summary>
+public sealed class Clip : DrawModifierNode
 {
     public Clip(Thickness? insets = null, CornerRadius radius = default)
     {
@@ -169,8 +460,103 @@ public sealed class Clip : ModifierNode
     }
 }
 
+/// <summary>
+/// <see cref="Background"/> 的不可变描述符。声明层用它表达“要一个背景”，
+/// 由 <see cref="ModifierChain.Set"/> 负责创建/更新运行时节点。
+/// </summary>
+public sealed class BackgroundElement : ModifierNodeElement<Background>
+{
+    public BackgroundElement(Color color, CornerRadius radius = default)
+    {
+        Color = color;
+        Radius = radius;
+    }
+
+    public Color Color { get; }
+
+    public CornerRadius Radius { get; }
+
+    protected override Background Create() => new(Color, Radius);
+
+    protected override void Update(Background node)
+    {
+        node.Color = Color;
+        node.Radius = Radius;
+    }
+
+    public override bool Equals(object? obj) =>
+        obj is BackgroundElement other &&
+        other.Color.Equals(Color) &&
+        other.Radius.Equals(Radius);
+
+    public override int GetHashCode() => HashCode.Combine(Color, Radius);
+}
+
+/// <summary><see cref="Border"/> 的不可变描述符。</summary>
+public sealed class BorderElement : ModifierNodeElement<Border>
+{
+    public BorderElement(Color color, double width = 1, CornerRadius radius = default)
+    {
+        Color = color;
+        Width = width;
+        Radius = radius;
+    }
+
+    public Color Color { get; }
+
+    public double Width { get; }
+
+    public CornerRadius Radius { get; }
+
+    protected override Border Create() => new(Color, Width, Radius);
+
+    protected override void Update(Border node)
+    {
+        node.Color = Color;
+        node.Width = Width;
+        node.Radius = Radius;
+    }
+
+    public override bool Equals(object? obj) =>
+        obj is BorderElement other &&
+        other.Color.Equals(Color) &&
+        other.Width.Equals(Width) &&
+        other.Radius.Equals(Radius);
+
+    public override int GetHashCode() => HashCode.Combine(Color, Width, Radius);
+}
+
+/// <summary><see cref="Clip"/> 的不可变描述符。</summary>
+public sealed class ClipElement : ModifierNodeElement<Clip>
+{
+    public ClipElement(Thickness? insets = null, CornerRadius radius = default)
+    {
+        Insets = insets ?? Thickness.Zero;
+        Radius = radius;
+    }
+
+    public Thickness Insets { get; }
+
+    public CornerRadius Radius { get; }
+
+    protected override Clip Create() => new(Insets, Radius);
+
+    protected override void Update(Clip node)
+    {
+        node.Insets = Insets;
+        node.Radius = Radius;
+    }
+
+    public override bool Equals(object? obj) =>
+        obj is ClipElement other &&
+        other.Insets.Equals(Insets) &&
+        other.Radius.Equals(Radius);
+
+    public override int GetHashCode() => HashCode.Combine(Insets, Radius);
+}
+
 /// <summary>焦点链标记。具体 Tab 顺序和键盘分发由 FocusManager 负责。</summary>
-public sealed class Focusable : ModifierNode
+public sealed class Focusable : FocusModifierNode
 {
     public int TabIndex { get; set; }
 
@@ -178,7 +564,7 @@ public sealed class Focusable : ModifierNode
 }
 
 /// <summary>无障碍描述。具体 UIA 暴露由 SemanticsBridge 负责。</summary>
-public sealed class Semantics : ModifierNode
+public sealed class Semantics : SemanticsModifierNode
 {
     public string? Role { get; set; }
 

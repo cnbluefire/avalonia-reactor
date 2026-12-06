@@ -262,10 +262,10 @@ Reactor.Rendering.Avalonia
 
 #### P4 Modifier / Coordinator
 
-- [ ] 不可变 `Modifier` + 可变 `ModifierNode`
-- [ ] Layout / Draw / PointerInput / Semantics 分派
+- [x] 不可变 `Modifier` 描述符 + 可变 `ModifierNode` 运行时（`Host` 挂载生命周期、`Reset`、按描述符相等复用节点）
+- [ ] Layout / Draw / PointerInput / Semantics 分派（`DrawModifierNode` / `PointerInputModifierNode` / `SemanticsModifierNode` / `FocusModifierNode` 基类已落地；`LayoutModifierNode` 仍是预留，Padding/Size 还在 `MeasurePolicy`）
 - [ ] `NodeCoordinator` 链
-- [ ] modifier 顺序/生命周期测试
+- [x] modifier 顺序/生命周期测试
 
 #### P5 语义 / 焦点 / 动画 / 文本
 
@@ -299,3 +299,4 @@ dotnet test
 | 2026-12-06 | P2 内缩/圆角裁剪 | `CompositionClipMapper` 用 `UnsafeAccessor` 写 `CompositionVisual.Clip`，按尺寸/内缩/圆角缓存 `StreamGeometry`；满矩形仍走 `ClipToBounds`；121 个测试通过（含四角不同半径） |
 | 2026-12-06 | P2 层模型判定 | 不引入 `LayerNode`/`OwnedLayer`/`LayerPlanner`/`LayerPlan`；`CompositionNodeVisual` 即层，`CompositionNodeTree` 即规划器；`ReactorRoot`/`LayerHost` 保留旧路径 |
 | 2026-12-06 | P2 变换原点 | `GraphicsLayer.TransformOrigin` 默认中心，`GetTransformMatrix` 用 `T(-pivot)*M*T(pivot)` 烘进矩阵；命中与渲染共用；旧 `CompositionPresenter` 映射相对原点；125 个测试通过 |
+| 2026-12-06 | P4 Modifier 两层模型 | 不可变 `Modifier`/`ModifierNodeElement<T>` 描述符 + 可变 `ModifierNode`（`Host`/`OnAttach`/`OnDetach`/`Reset`）；`ModifierChain.Set` 按描述符相等复用节点；`Element.Modifier` 接入 `NodeFactory`；新增 `DrawModifierNode` 等分派基类；137 个测试通过 |

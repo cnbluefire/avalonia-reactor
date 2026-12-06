@@ -5,7 +5,8 @@
 > `HitTestResult` 路径 + `PointerInputModifierNode` + `Initial/Main/Final` 三趟；
 > `Clickable` 改为 pointer input 手势，hover 用 `Enter/Exit`。下文保留当时的审计原文，
 > 用于说明为什么这样改；P2 已落地 Node 级合成、`LayoutCoordinates`、命中逆变换、
-> `CompositionRoot` 的指针输入接线和内缩/圆角裁剪映射，P4、P5 仍未完成。
+> `CompositionRoot` 的指针输入接线和内缩/圆角裁剪映射。P4 已启动：不可变 `Modifier` 描述符、
+> 可变 `ModifierNode` 生命周期和分派基类已落地；`NodeCoordinator` 链与 P5 仍未完成。
 
 ## 0. 渲染架构决策（2026-12-05 已落地）
 
@@ -201,19 +202,22 @@ Compose 是“测量返回一个 placement 闭包，父节点不直接改子节�
 
 | 概念 | Compose 行为 | 当前实现 | 判定 |
 |---|---|---|---|
-| 链 | 不可变 `Modifier`，`then`/`foldIn`/`foldOut` | 可变 `ModifierChain`（`Modifiers.cs:113`） | 不一致 |
-| 节点 | `Modifier.Node` 有 attach/detach/reset 生命周期 | `ModifierNode` 直接对象 | 部分 |
-| 种类 | Layout / Draw / PointerInput / Semantics / ParentData / Focus / KeyInput / ... | 一个基类 + 虚方法（`Modifiers.cs:97`） | 不一致 |
-| 顺序 | 第一个最外层；layout modifier 包裹内容 | 第一个最外层（`Modifiers.cs:129` 反向折叠） | 基本一致 |
-| Padding | `LayoutModifierNode` | `LayoutBehavior`（`Layout.cs:198`） | 不一致 |
-| Size / FillMax / Offset | `LayoutModifierNode` | `LayoutBehavior`（`Layout.cs:225,256,278`） | 不一致 |
-| Clip | `graphicsLayer`/clip → 层 | Draw modifier + 命中矩形（`Modifiers.cs:246`） | 部分 |
-| Background / Border | `DrawModifierNode` | Draw modifier（`Modifiers.cs:203,223`） | 基本一致 |
-| graphicsLayer | Layout+Draw，创建层 | 标记 | 不一致 |
-| zIndex | `Modifier.zIndex` | `Node.ZIndex`（`Node.cs:65`） | 部分 |
-| pointerInput | `PointerInputModifierNode` | `PointerInput` modifier 只转发（`Modifiers.cs:341`） | 部分 |
+| 链 | 不可变 `Modifier`，`then`/`foldIn`/`foldOut` | 不可变 `Modifier.Then` + 可变 `ModifierChain.Set`；声明层把 `Element.Modifier` 交给它 | 基本一致（无 foldIn/foldOut 的布局折叠） |
+| 节点 | `Modifier.Node` 有 attach/detach/reset 生命周期 | `ModifierNode.Host` + `OnAttach`/`OnDetach`/`Reset`；描述符相等时不重置 | 一致（生命周期已补） |
+| 种类 | Layout / Draw / PointerInput / Semantics / ParentData / Focus / KeyInput / ... | `DrawModifierNode` / `LayoutModifierNode`（预留）/ `PointerInputModifierNode` / `SemanticsModifierNode` / `FocusModifierNode` | 部分（Layout 仍未接入测量） |
+| 顺序 | 第一个最外层；layout modifier 包裹内容 | 第一个最外层（反向折叠） | 基本一致 |
+| 复用 | 描述符更新时复用同一个 `Modifier.Node` | `Set` 同位置同类型保留节点；描述符相等则完全不动，变化时先 `Reset` 再 `Update` | 基本一致 |
+| Padding | `LayoutModifierNode` | `LayoutBehavior` / `MeasurePolicy` | 不一致 |
+| Size / FillMax / Offset | `LayoutModifierNode` | `LayoutBehavior` | 不一致 |
+| Clip | `graphicsLayer`/clip → 层 | Draw modifier + 命中矩形 | 部分 |
+| Background / Border | `DrawModifierNode` | `DrawModifierNode` | 基本一致 |
+| graphicsLayer | Layout+Draw，创建层 | 标记 | 部分（已映射到 CompositionVisual） |
+| zIndex | `Modifier.zIndex` | `Node.ZIndex` | 部分 |
+| pointerInput | `PointerInputModifierNode` | `PointerInputModifierNode` 直接参与命中路径 | 基本一致 |
 
-**一句话：** 我们的 modifier 还是“可变对象 + 虚方法”，Compose 是“不可变链 + 有生命周期的节点 + 按种类分派”。P4 要改。
+**一句话：** modifier 已经分成“不可变 `Modifier` 描述 + 可变 `ModifierNode` 运行时”两层，
+生命周期和描述符复用都补上了；剩余差异主要是 Layout modifier 还没接进测量，以及
+`NodeCoordinator` 链尚未引入。
 
 ---
 
@@ -340,10 +344,12 @@ Compose 是“测量返回一个 placement 闭包，父节点不直接改子节�
 
 ### P4 Modifier/Coordinator
 
-- 不可变 `Modifier` 描述 + 可变 `ModifierNode` 运行时。
-- `LayoutModifierNode` / `DrawModifierNode` / `PointerInputModifierNode` / `SemanticsModifierNode`。
-- `NodeCoordinator` 链，modifier 顺序和坐标转换走链。
-- 验收：`Padding(8).Clickable{}` 与 `Clickable{}.Padding(8)` 的点击区不同；modifier 复用/生命周期测试。
+- [x] 不可变 `Modifier` 描述 + 可变 `ModifierNode` 运行时（`Host`/`OnAttach`/`OnDetach`/`Reset`）。
+- [x] `DrawModifierNode` / `PointerInputModifierNode` / `SemanticsModifierNode` / `FocusModifierNode` 基类；
+  `LayoutModifierNode` 已预留，但 Padding/Size 仍在 `MeasurePolicy`。
+- [ ] `NodeCoordinator` 链，modifier 顺序和坐标转换走链。
+- 验收：modifier 顺序/生命周期/描述符复用测试已完成；`Padding(8).Clickable{}` 与
+  `Clickable{}.Padding(8)` 的点击区差异要等 Layout modifier 接入后再验。
 
 ### P5 语义/焦点/动画/文本
 
