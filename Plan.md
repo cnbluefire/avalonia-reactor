@@ -295,5 +295,5 @@ dotnet test
 | 2026-12-05 | Node → CompositionVisual 渲染架构落地 | 每个 Node 一个主 `CompositionCustomVisual`（后绘制内容用覆盖视觉）；`DrawSelfSections`；`CompositionNodeTree`/`CompositionRoot`；99 个测试通过 |
 | 2026-12-05 | P2 坐标与命中逆变换落地 | 新增 `LayoutCoordinates`；`Node.HitTest` 先逆变换到本地再遍历；指针事件按各节点本地坐标派发；114 个测试通过 |
 | 2026-12-05 | Composition 输入接线 | `CompositionRoot` 接 `InputTranslator` + `PointerInputEventProcessor`；按下捕获、离开清 hover、捕获丢失补 Cancel；115 个测试通过 |
-| 2026-12-06 | P2 内缩/圆角裁剪 | `CompositionClipMapper` 用 `UnsafeAccessor` 写 `CompositionVisual.Clip`，按尺寸/内缩/圆角缓存 `StreamGeometry`；满矩形仍走 `ClipToBounds`；120 个测试通过 |
+| 2026-12-06 | P2 内缩/圆角裁剪 | `CompositionClipMapper` 用 `UnsafeAccessor` 写 `CompositionVisual.Clip`，按尺寸/内缩/圆角缓存 `StreamGeometry`；满矩形仍走 `ClipToBounds`；121 个测试通过（含四角不同半径） |
 | 2026-12-06 | P2 层模型判定 | 不引入 `LayerNode`/`OwnedLayer`/`LayerPlanner`/`LayerPlan`；`CompositionNodeVisual` 即层，`CompositionNodeTree` 即规划器；`ReactorRoot`/`LayerHost` 保留旧路径 |

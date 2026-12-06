@@ -281,6 +281,25 @@ public sealed class CompositionNodeVisualTests
     }
 
     [Fact]
+    public void Update_Supports_Different_Radius_Per_Corner()
+    {
+        var (root, first, _) = BuildColumn();
+        first.Modifiers.Add(new Clip(radius: new CornerRadius(4, 0, 0, 0)));
+
+        var tree = new CompositionNodeTree(TestComposition.Compositor);
+        tree.SetRoot(root);
+        tree.Update();
+
+        var visual = tree.RootVisual!.Children[0].Visual;
+
+        // 只有左上角是圆角；其他三个角保持直角。
+        Assert.False(ClipContains(visual, 1, 1));
+        Assert.True(ClipContains(visual, 19, 1));
+        Assert.True(ClipContains(visual, 19, 9));
+        Assert.True(ClipContains(visual, 1, 9));
+    }
+
+    [Fact]
     public void Update_Maps_Clip_Opacity_Visibility_And_Layer_Transform()
     {
         var (root, first, _) = BuildColumn();
