@@ -7,7 +7,8 @@
 > 用于说明为什么这样改；P2 已落地 Node 级合成、`LayoutCoordinates`、命中逆变换、
 > `CompositionRoot` 的指针输入接线和内缩/圆角裁剪映射。P4 已启动：不可变 `Modifier` 描述符、
 > 可变 `ModifierNode` 生命周期、分派基类和 `LayoutModifierNode` 测量分派已落地，
-> `Padding` / `Size` / `FillMax` / `Offset` modifier 已迁移；`NodeCoordinator` 链与 P5 仍未完成。
+> `Padding` / `Size` / `FillMax` / `Offset` modifier 已迁移；`NodeCoordinator` 链已用于命中和
+> 输入本地化，但渲染侧裁剪/绘制仍按整节点尺寸，P5 未开始。
 
 ## 0. 渲染架构决策（2026-12-05 已落地）
 
@@ -205,12 +206,13 @@ Compose 是“测量返回一个 placement 闭包，父节点不直接改子节�
 |---|---|---|---|
 | 链 | 不可变 `Modifier`，`then`/`foldIn`/`foldOut` | 不可变 `Modifier.Then` + 可变 `ModifierChain.Set`；声明层把 `Element.Modifier` 交给它 | 基本一致（无 foldIn/foldOut 的布局折叠） |
 | 节点 | `Modifier.Node` 有 attach/detach/reset 生命周期 | `ModifierNode.Host` + `OnAttach`/`OnDetach`/`Reset`；描述符相等时不重置 | 一致（生命周期已补） |
-| 种类 | Layout / Draw / PointerInput / Semantics / ParentData / Focus / KeyInput / ... | `DrawModifierNode` / `LayoutModifierNode`（已接测量）/ `PointerInputModifierNode` / `SemanticsModifierNode` / `FocusModifierNode` | 部分（Size/FillMax/Offset 仍是 `MeasurePolicy`） |
+| 种类 | Layout / Draw / PointerInput / Semantics / ParentData / Focus / KeyInput / ... | `DrawModifierNode` / `LayoutModifierNode`（已接测量）/ `PointerInputModifierNode` / `SemanticsModifierNode` / `FocusModifierNode` | 部分（ParentData / KeyInput 等未做） |
 | 顺序 | 第一个最外层；layout modifier 包裹内容 | 第一个最外层（`MeasureWithLayoutModifiers` 从尾到头包裹） | 一致 |
+| 坐标空间 | 每个 layout modifier 一个 `NodeCoordinator`，命中/输入按链转换 | `NodeCoordinator` 链记录 `Size` / `ContentSize` / `ContentOffset`；命中区和输入本地化沿链累计 | 基本一致（仅命中/输入；渲染未走链） |
 | 复用 | 描述符更新时复用同一个 `Modifier.Node` | `Set` 同位置同类型保留节点；描述符相等则完全不动，变化时先 `Reset` 再 `Update` | 基本一致 |
 | Padding | `LayoutModifierNode` | `PaddingModifierNode` + `PaddingElement` | 基本一致（旧 `Padding` MeasurePolicy 仍保留） |
 | Size / FillMax / Offset | `LayoutModifierNode` | `SizeModifierNode` / `FillMaxModifierNode` / `OffsetModifierNode` + 描述符 | 基本一致（旧 MeasurePolicy 包装器仍保留） |
-| Clip | `graphicsLayer`/clip → 层 | Draw modifier + 命中矩形 | 部分 |
+| Clip | `graphicsLayer`/clip → 层 | Draw modifier + 命中按 coordinator 空间；`CompositionClipMapper` 仍按整节点尺寸 | 部分（渲染裁剪与命中空间尚未对齐） |
 | Background / Border | `DrawModifierNode` | `DrawModifierNode` | 基本一致 |
 | graphicsLayer | Layout+Draw，创建层 | 标记 | 部分（已映射到 CompositionVisual） |
 | zIndex | `Modifier.zIndex` | `Node.ZIndex` | 部分 |
@@ -218,7 +220,8 @@ Compose 是“测量返回一个 placement 闭包，父节点不直接改子节�
 
 **一句话：** modifier 已经分成“不可变 `Modifier` 描述 + 可变 `ModifierNode` 运行时”两层，
 生命周期和描述符复用都补上了；Layout modifier 已能包裹内容参与测量（Padding/Size/FillMax/
-Offset 已迁移），剩余差异主要是 `NodeCoordinator` 链尚未引入。
+Offset 已迁移），`NodeCoordinator` 链也已用于命中和输入本地化；剩余差异主要是渲染侧裁剪/绘制
+仍按整节点尺寸，以及 ParentData / KeyInput 等 modifier 种类未做。
 
 ---
 
@@ -351,9 +354,12 @@ Offset 已迁移），剩余差异主要是 `NodeCoordinator` 链尚未引入。
   `MeasureResultPlaceable` 适配摆放，intrinsics 同步折叠；`PaddingModifierNode` / `PaddingElement` 已迁移。
 - [x] Size / FillMax / Offset 迁移到 `LayoutModifierNode`（旧 `MeasurePolicy` 包装器保留兼容）。
 - [x] `TextNode` intrinsic 通过 `Content*Intrinsic*` 钩子经过 modifier 折叠。
-- [ ] `NodeCoordinator` 链，modifier 顺序和坐标转换走链。
-- 验收：modifier 顺序/生命周期/描述符复用/layout modifier 测试已完成；`Padding(8).Clickable{}` 与
-  `Clickable{}.Padding(8)` 的点击区差异要等命中走 `NodeCoordinator` 链后再验。
+- [x] `NodeCoordinator` 链：每个 layout modifier 一层坐标空间，命中按 pointer input 所在空间取
+  矩形和原点，输入派发按 `LocalOffset` / `LocalSize` 本地化。
+- 验收：`Padding(8).Clickable{}` 与 `Clickable{}.Padding(8)` 命中区差异已用测试验证；嵌套
+  padding/offset 的坐标空间和指针本地位置也有测试。
+- 剩余：`CompositionClipMapper` 和 `Background`/`Border` 绘制仍按整节点尺寸，未跟随 modifier
+  顺序；下一步要么把渲染映射到 coordinator 空间，要么进入 P5。
 
 ### P5 语义/焦点/动画/文本
 

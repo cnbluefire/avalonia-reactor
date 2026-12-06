@@ -443,19 +443,18 @@ public sealed class HitPathTracker
         Node root,
         PointerEventPass pass)
     {
-        var target = node.Entry.Node;
         var changes = new List<PointerInputChange>(pointerEvent.Changes.Count);
         foreach (var change in pointerEvent.Changes)
         {
             changes.Add(change.WithPositions(
-                ToNodeLocal(root, target, change.Position),
-                ToNodeLocal(root, target, change.PreviousPosition)));
+                ToEntryLocal(root, node.Entry, change.Position),
+                ToEntryLocal(root, node.Entry, change.PreviousPosition)));
         }
 
         node.Entry.PointerInputNode.OnPointerEvent(
             pointerEvent.WithChanges(changes),
             pass,
-            node.Entry.Node.Size);
+            EntrySize(node.Entry));
     }
 
     /// <summary>
@@ -466,6 +465,20 @@ public sealed class HitPathTracker
         node.Coordinates.WindowToLocal(pointInRoot)
         ?? node.Coordinates.LocalPositionOf(root.Coordinates, pointInRoot)
         ?? pointInRoot;
+
+    /// <summary>
+    /// 先映射到节点本地坐标，再减去 pointer input 自己的 layout modifier 偏移，
+    /// 得到它真正所在坐标空间里的位置。
+    /// </summary>
+    internal static Point ToEntryLocal(Node root, HitTestEntry entry, Point pointInRoot)
+    {
+        var local = ToNodeLocal(root, entry.Node, pointInRoot);
+        return local.Offset(-entry.LocalOffset.X, -entry.LocalOffset.Y);
+    }
+
+    /// <summary>pointer input 看到的尺寸；旧路径没有记录空间尺寸时退回节点尺寸。</summary>
+    internal static Size EntrySize(HitTestEntry entry) =>
+        entry.LocalSize ?? entry.Node.Size;
 
     private static void DispatchCancelNode(PathNode node)
     {
@@ -661,14 +674,15 @@ public sealed class PointerInputEventProcessor
         foreach (var change in pointerEvent.Changes)
         {
             changes.Add(change.WithPositions(
-                HitPathTracker.ToNodeLocal(root, entry.Node, change.Position),
-                HitPathTracker.ToNodeLocal(root, entry.Node, change.PreviousPosition)));
+                HitPathTracker.ToEntryLocal(root, entry, change.Position),
+                HitPathTracker.ToEntryLocal(root, entry, change.PreviousPosition)));
         }
 
+        var size = HitPathTracker.EntrySize(entry);
         var hoverEvent = pointerEvent.WithChanges(changes).WithType(type);
-        entry.PointerInputNode.OnPointerEvent(hoverEvent, PointerEventPass.Initial, entry.Node.Size);
-        entry.PointerInputNode.OnPointerEvent(hoverEvent, PointerEventPass.Main, entry.Node.Size);
-        entry.PointerInputNode.OnPointerEvent(hoverEvent, PointerEventPass.Final, entry.Node.Size);
+        entry.PointerInputNode.OnPointerEvent(hoverEvent, PointerEventPass.Initial, size);
+        entry.PointerInputNode.OnPointerEvent(hoverEvent, PointerEventPass.Main, size);
+        entry.PointerInputNode.OnPointerEvent(hoverEvent, PointerEventPass.Final, size);
     }
 
     private static bool Contains(List<HitTestEntry> entries, PointerInputModifierNode node)

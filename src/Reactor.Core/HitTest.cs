@@ -26,12 +26,23 @@ public sealed class HitTestContext
 /// <summary>
 /// 命中路径上的一项。对应 Compose 的 HitTestResult 元素：
 /// 命中的不是普通 Node，而是挂在 Node 上的一个 PointerInputModifierNode。
+///
+/// <see cref="LocalOffset"/> / <see cref="LocalSize"/> 是这个 pointer input 在
+/// 节点本地坐标里的坐标空间。layout modifier 顺序不同，同一个 pointer input
+/// 会得到不同的空间；输入派发必须用它把事件翻译到正确的本地坐标。
 /// </summary>
 public readonly record struct HitTestEntry(
     Node Node,
     PointerInputModifierNode PointerInputNode,
     int Distance,
-    bool IsInLayer);
+    bool IsInLayer)
+{
+    /// <summary>pointer input 坐标空间原点在节点本地坐标里的偏移。</summary>
+    public Point LocalOffset { get; init; }
+
+    /// <summary>pointer input 坐标空间的尺寸；null 表示沿用节点尺寸。</summary>
+    public Size? LocalSize { get; init; }
+}
 
 /// <summary>
 /// 一条命中路径：从外层节点到内层 pointer input 节点的有序列表。

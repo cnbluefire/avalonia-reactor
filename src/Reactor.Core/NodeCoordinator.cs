@@ -1,0 +1,94 @@
+using System;
+
+namespace Reactor.Core;
+
+/// <summary>
+/// 一个节点内部的一层坐标空间。对应 Compose 的 <c>NodeCoordinator</c>。
+///
+/// 每个 <see cref="LayoutModifierNode"/> 在测量时生成一个 coordinator：
+/// <list type="bullet">
+/// <item><see cref="Size"/> 是这一层的输出尺寸；</item>
+/// <item><see cref="ContentSize"/> 是被包裹的内层尺寸；</item>
+/// <item><see cref="ContentOffset"/> 是内层原点在这一层本地坐标里的偏移；</item>
+/// <item><see cref="Inner"/> / <see cref="Outer"/> 把各层连成链。</item>
+/// </list>
+///
+/// 命中测试和指针事件本地化沿链累计 <see cref="ContentOffset"/>，因此
+/// <c>Padding(8).Clickable{}</c> 与 <c>Clickable{}.Padding(8)</c> 会得到不同的命中区。
+/// 它不是渲染层：每个节点的 <c>CompositionVisual</c> 仍然是唯一的渲染对象。
+/// </summary>
+public sealed class NodeCoordinator
+{
+    internal NodeCoordinator(Node owner, LayoutModifierNode modifier)
+    {
+        Owner = owner ?? throw new ArgumentNullException(nameof(owner));
+        Modifier = modifier ?? throw new ArgumentNullException(nameof(modifier));
+    }
+
+    public Node Owner { get; }
+
+    public LayoutModifierNode Modifier { get; }
+
+    /// <summary>这一层的输出尺寸，也就是外层看到的尺寸。</summary>
+    public Size Size { get; internal set; }
+
+    /// <summary>被这一层包裹的内层尺寸。</summary>
+    public Size ContentSize { get; internal set; }
+
+    /// <summary>
+    /// 内层原点在这一层本地坐标里的偏移。只有摆放完成后才有效，
+    /// 未摆放时返回 (0,0)。
+    /// </summary>
+    public Point ContentOffset => ContentOffsetProvider?.Invoke() ?? Point.Zero;
+
+    /// <summary>外层 coordinator；最外层为 null。</summary>
+    public NodeCoordinator? Outer { get; internal set; }
+
+    /// <summary>内层 coordinator；最内层为 null，表示内层就是节点内容。</summary>
+    public NodeCoordinator? Inner { get; internal set; }
+
+    /// <summary>
+    /// 这一层的原点在节点本地坐标里的位置。等于所有外层 <see cref="ContentOffset"/> 之和。
+    /// </summary>
+    public Point LocalOffsetInNode
+    {
+        get
+        {
+            var offset = Point.Zero;
+            for (var outer = Outer; outer != null; outer = outer.Outer)
+                offset = offset.Offset(outer.ContentOffset.X, outer.ContentOffset.Y);
+            return offset;
+        }
+    }
+
+    /// <summary>内层原点在节点本地坐标里的位置。</summary>
+    public Point ContentOffsetInNode
+    {
+        get
+        {
+            var local = LocalOffsetInNode;
+            var content = ContentOffset;
+            return local.Offset(content.X, content.Y);
+        }
+    }
+
+    /// <summary>把这一层本地坐标映射到节点本地坐标。</summary>
+    public Point LocalToNode(Point local)
+    {
+        var origin = LocalOffsetInNode;
+        return local.Offset(origin.X, origin.Y);
+    }
+
+    /// <summary>把节点本地坐标映射到这一层本地坐标。</summary>
+    public Point NodeToLocal(Point nodeLocal)
+    {
+        var origin = LocalOffsetInNode;
+        return nodeLocal.Offset(-origin.X, -origin.Y);
+    }
+
+    /// <summary>
+    /// 内层偏移由测量/摆放阶段接上；用委托是因为输出 placeable 要等
+    /// modifier 返回 MeasureResult 之后才能创建。
+    /// </summary>
+    internal Func<Point>? ContentOffsetProvider { get; set; }
+}

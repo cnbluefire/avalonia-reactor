@@ -43,6 +43,7 @@ public abstract class Node : Placeable, Measurable
     private bool _isPlaced;
     private bool _isSelfDrawValid;
     private LayoutCoordinates? _coordinates;
+    private NodeCoordinator[] _layoutCoordinators = Array.Empty<NodeCoordinator>();
 
     protected Node(NodeKind kind)
     {
@@ -61,6 +62,13 @@ public abstract class Node : Placeable, Measurable
     public NodeList Children => _children;
 
     public ModifierChain Modifiers { get; }
+
+    /// <summary>
+    /// 最外层 <see cref="LayoutModifierNode"/> 的 coordinator；没有 layout modifier 时为 null。
+    /// 内层 coordinator 从它沿 <see cref="NodeCoordinator.Inner"/> 取得。
+    /// </summary>
+    public NodeCoordinator? OuterCoordinator =>
+        _layoutCoordinators.Length > 0 ? _layoutCoordinators[0] : null;
 
     /// <summary>容器的测量/摆放策略。Compose 的 MeasurePolicy。</summary>
     public MeasurePolicy MeasurePolicy { get; set; } = LeafMeasurePolicy.Instance;
@@ -198,11 +206,26 @@ public abstract class Node : Placeable, Measurable
     {
         var modifiers = Modifiers.FindAll<LayoutModifierNode>().ToArray();
         if (modifiers.Length == 0)
+        {
+            _layoutCoordinators = Array.Empty<NodeCoordinator>();
             return MeasureCore(constraints, scope);
+        }
+
+        var coordinators = new NodeCoordinator[modifiers.Length];
+        for (var i = 0; i < modifiers.Length; i++)
+            coordinators[i] = new NodeCoordinator(this, modifiers[i]);
+
+        for (var i = 0; i < coordinators.Length - 1; i++)
+        {
+            coordinators[i].Inner = coordinators[i + 1];
+            coordinators[i + 1].Outer = coordinators[i];
+        }
+
+        _layoutCoordinators = coordinators;
 
         Measurable content = new ContentMeasurable(this, scope);
         for (var i = modifiers.Length - 1; i >= 0; i--)
-            content = new LayoutModifierMeasurable(modifiers[i], content, this, scope);
+            content = new LayoutModifierMeasurable(modifiers[i], content, this, scope, coordinators[i]);
 
         var placeable = content.Measure(constraints);
         return ((MeasureResultPlaceable)placeable).Result;
@@ -459,8 +482,16 @@ public abstract class Node : Placeable, Measurable
             return false;
 
         var start = path.Count;
-        var hitBounds = GetHitBounds(context);
-        var inBounds = hitBounds.Contains(local);
+        var hitAreas = GetPointerHitAreas(context);
+        var inBounds = false;
+        foreach (var area in hitAreas)
+        {
+            if (area.Bounds.Contains(local))
+            {
+                inBounds = true;
+                break;
+            }
+        }
 
         // Compose 的越界拦截：点在父节点外，但父节点声明 interceptOutOfBoundsChildEvents
         // 时，父节点先“试探性”进入路径；只有子节点真的命中，父节点才保留。
@@ -472,7 +503,7 @@ public abstract class Node : Placeable, Measurable
         // 自己先入路径，再递归子节点，保证路径是“外层 → 内层”。
         var selfHit = (inBounds || intercepting) && IsHitTestVisible && HasPointerInput;
         if (selfHit)
-            AddSelfToPath(path, context);
+            AddSelfToPath(path, context, hitAreas, local, intercepting);
 
         var childHit = false;
         var zSorted = ZSortedChildren;
@@ -480,7 +511,8 @@ public abstract class Node : Placeable, Measurable
         {
             var child = zSorted[i];
 
-            // 子节点收到的是本节点本地坐标。
+            // 子节点收到的是本节点本地坐标。子节点的 RelativePosition 已经包含
+            // layout modifier 摆放内容时的偏移，所以这里不需要再减一次。
             if (!child.HitTestFromParent(context, local, path, result))
                 continue;
 
@@ -513,21 +545,94 @@ public abstract class Node : Placeable, Measurable
     public bool InterceptOutOfBoundsChildEvents =>
         Modifiers.FindAll<PointerInputModifierNode>().Any(p => p.InterceptOutOfBoundsChildEvents);
 
-    private void AddSelfToPath(List<HitTestEntry> path, HitTestContext context)
+    private void AddSelfToPath(
+        List<HitTestEntry> path,
+        HitTestContext context,
+        List<PointerHitArea> areas,
+        Point local,
+        bool intercepting)
     {
-        foreach (var modifier in Modifiers)
+        foreach (var area in areas)
         {
-            if (modifier is PointerInputModifierNode pointerInput)
-                path.Add(new HitTestEntry(this, pointerInput, path.Count, context.IsInLayer));
+            // 越界拦截时父节点暂时无条件进入路径；否则只有指针落在自己的
+            // coordinator 空间里才进入。
+            if (!intercepting && !area.Bounds.Contains(local))
+                continue;
+
+            path.Add(new HitTestEntry(this, area.PointerInput, path.Count, context.IsInLayer)
+            {
+                LocalOffset = area.LocalOffset,
+                LocalSize = area.LocalSize,
+            });
         }
     }
 
+    /// <summary>
+    /// 按 modifier 顺序累计 layout modifier 的坐标空间，给每个 pointer input
+    /// 算出自己的命中矩形和本地原点。第一个 layout modifier 在最外层。
+    /// </summary>
+    private List<PointerHitArea> GetPointerHitAreas(HitTestContext context)
+    {
+        var areas = new List<PointerHitArea>();
+        var offset = Point.Zero;
+        var size = Size;
+        var coordinatorIndex = 0;
+
+        foreach (var modifier in Modifiers)
+        {
+            if (modifier is PointerInputModifierNode pointerInput)
+            {
+                var bounds = new Rect(offset.X, offset.Y, size.Width, size.Height);
+                areas.Add(new PointerHitArea(
+                    pointerInput,
+                    ExpandTouchBounds(bounds, context),
+                    offset,
+                    size));
+                continue;
+            }
+
+            if (modifier is LayoutModifierNode && coordinatorIndex < _layoutCoordinators.Length)
+            {
+                var coordinator = _layoutCoordinators[coordinatorIndex++];
+                var contentOffset = coordinator.ContentOffset;
+                offset = offset.Offset(contentOffset.X, contentOffset.Y);
+                size = coordinator.ContentSize;
+            }
+        }
+
+        return areas;
+    }
+
+    /// <summary>
+    /// 裁剪也按 modifier 顺序取当时的坐标空间：padding 在外时 clip 只裁内容区，
+    /// clip 在外时才裁整个节点。
+    /// </summary>
     private bool IsWithinClips(Point local)
     {
-        foreach (var clip in Modifiers.FindAll<Clip>())
+        var offset = Point.Zero;
+        var size = Size;
+        var coordinatorIndex = 0;
+
+        foreach (var modifier in Modifiers)
         {
-            if (!clip.GetLocalClipRect(this).Contains(local))
-                return false;
+            if (modifier is Clip clip)
+            {
+                var rect = new Rect(0, 0, size.Width, size.Height)
+                    .Deflate(clip.Insets)
+                    .Offset(offset.X, offset.Y);
+                if (!rect.Contains(local))
+                    return false;
+
+                continue;
+            }
+
+            if (modifier is LayoutModifierNode && coordinatorIndex < _layoutCoordinators.Length)
+            {
+                var coordinator = _layoutCoordinators[coordinatorIndex++];
+                var contentOffset = coordinator.ContentOffset;
+                offset = offset.Offset(contentOffset.X, contentOffset.Y);
+                size = coordinator.ContentSize;
+            }
         }
 
         return true;
@@ -537,20 +642,26 @@ public abstract class Node : Placeable, Measurable
     /// 触摸时按最小触摸目标向四周扩展。Compose 只对触摸做这个扩展，
     /// 鼠标命中必须严格落在布局边界内。
     /// </summary>
-    private Rect GetHitBounds(HitTestContext context)
+    private static Rect ExpandTouchBounds(Rect bounds, HitTestContext context)
     {
-        var bounds = new Rect(0, 0, Size.Width, Size.Height);
         if (!context.IsTouchEvent || context.MinimumTouchTargetSize <= 0)
             return bounds;
 
         var width = Math.Max(bounds.Width, context.MinimumTouchTargetSize);
         var height = Math.Max(bounds.Height, context.MinimumTouchTargetSize);
         return new Rect(
-            (bounds.Width - width) / 2,
-            (bounds.Height - height) / 2,
+            bounds.X + (bounds.Width - width) / 2,
+            bounds.Y + (bounds.Height - height) / 2,
             width,
             height);
     }
+
+    /// <summary>一个 pointer input 在节点本地坐标里的命中区与坐标空间。</summary>
+    private readonly record struct PointerHitArea(
+        PointerInputModifierNode PointerInput,
+        Rect Bounds,
+        Point LocalOffset,
+        Size LocalSize);
 
     public T? FindAncestor<T>() where T : class
     {
@@ -645,26 +756,49 @@ public abstract class Node : Placeable, Measurable
         private readonly Measurable _content;
         private readonly Node _owner;
         private readonly MeasureScope _scope;
+        private readonly NodeCoordinator _coordinator;
 
         public LayoutModifierMeasurable(
             LayoutModifierNode modifier,
             Measurable content,
             Node owner,
-            MeasureScope scope)
+            MeasureScope scope,
+            NodeCoordinator coordinator)
         {
             _modifier = modifier;
             _content = content;
             _owner = owner;
             _scope = scope;
+            _coordinator = coordinator;
         }
 
         public object? ParentData => _content.ParentData;
 
-        public Placeable Measure(Constraints constraints) =>
-            new MeasureResultPlaceable(
-                _owner,
-                _scope,
-                _modifier.Measure(_scope, _content, constraints));
+        public Placeable Measure(Constraints constraints)
+        {
+            // 用 RecordingMeasurable 记住 modifier 把内层放在哪里。
+            // 坐标系是“每一层相对自己的外层”，所以命中时可以逐层累加。
+            var recording = new RecordingMeasurable(_content);
+            var result = _modifier.Measure(_scope, recording, constraints);
+            var output = new MeasureResultPlaceable(_owner, _scope, result);
+
+            _coordinator.Size = output.MeasuredSize;
+            _coordinator.ContentSize = recording.Placeable?.MeasuredSize ?? Size.Zero;
+            _coordinator.ContentOffsetProvider = () =>
+            {
+                var content = recording.Placeable;
+                if (content is null)
+                    return Point.Zero;
+
+                var contentOffset = content.PlacementOffset;
+                var outputOffset = output.PlacementOffset;
+                return new Point(
+                    contentOffset.X - outputOffset.X,
+                    contentOffset.Y - outputOffset.Y);
+            };
+
+            return output;
+        }
 
         public double MinIntrinsicWidth(double height) =>
             _modifier.MinIntrinsicWidth(_scope, _content, height);
@@ -677,6 +811,64 @@ public abstract class Node : Placeable, Measurable
 
         public double MaxIntrinsicHeight(double width) =>
             _modifier.MaxIntrinsicHeight(_scope, _content, width);
+    }
+
+    /// <summary>
+    /// 包住内层 measurable，并把它的 placeable 换成会记录摆放偏移的版本。
+    /// layout modifier 仍然只看到普通的 <see cref="Measurable"/>。
+    /// </summary>
+    private sealed class RecordingMeasurable : Measurable
+    {
+        private readonly Measurable _content;
+
+        public RecordingMeasurable(Measurable content)
+        {
+            _content = content;
+        }
+
+        public RecordingPlaceable? Placeable { get; private set; }
+
+        public object? ParentData => _content.ParentData;
+
+        public Placeable Measure(Constraints constraints)
+        {
+            Placeable = new RecordingPlaceable(_content.Measure(constraints));
+            return Placeable;
+        }
+
+        public double MinIntrinsicWidth(double height) => _content.MinIntrinsicWidth(height);
+
+        public double MaxIntrinsicWidth(double height) => _content.MaxIntrinsicWidth(height);
+
+        public double MinIntrinsicHeight(double width) => _content.MinIntrinsicHeight(width);
+
+        public double MaxIntrinsicHeight(double width) => _content.MaxIntrinsicHeight(width);
+    }
+
+    /// <summary>
+    /// 记录内层 placeable 被摆到哪里的包装。坐标是当前摆放上下文的绝对坐标
+    /// （从节点本地原点起算）；<see cref="LayoutModifierMeasurable"/> 再减去本层
+    /// 输出 placeable 的偏移，得到相对本层的 <see cref="NodeCoordinator.ContentOffset"/>。
+    /// </summary>
+    private sealed class RecordingPlaceable : Placeable
+    {
+        private readonly Placeable _inner;
+
+        public RecordingPlaceable(Placeable inner)
+        {
+            _inner = inner;
+            MeasuredSize = inner.MeasuredSize;
+        }
+
+        public Point PlacementOffset { get; private set; }
+
+        public override double Get(AlignmentLine alignmentLine) => _inner.Get(alignmentLine);
+
+        public override void PlaceAt(double x, double y)
+        {
+            PlacementOffset = new Point(x, y);
+            _inner.PlaceAt(x, y);
+        }
     }
 
     /// <summary>
@@ -698,12 +890,18 @@ public abstract class Node : Placeable, Measurable
 
         public MeasureResult Result { get; }
 
+        /// <summary>这个 placeable 被外层摆到的绝对坐标；最外层未摆放时保持 (0,0)。</summary>
+        public Point PlacementOffset { get; private set; }
+
         public override double Get(AlignmentLine alignmentLine) =>
             Result.AlignmentLines.TryGetValue(alignmentLine, out var value) ? value : double.NaN;
 
-        public override void PlaceAt(double x, double y) =>
+        public override void PlaceAt(double x, double y)
+        {
+            PlacementOffset = new Point(x, y);
             Result.PlaceChildren(
                 new PlacementScope(_owner, _scope.Density, _scope.LayoutDirection, x, y));
+        }
     }
 
     /// <summary>节点内容路径（<see cref="MeasureCore"/>）的内在尺寸，供 layout modifier 折叠。</summary>
