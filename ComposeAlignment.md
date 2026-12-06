@@ -143,9 +143,18 @@
 
 ## 4. 合成 / 层模型
 
-> 2026-12-05 注：下表记录审计时状态。Node → CompositionVisual 路径已经落地（见第 0 节），
-> “节点/层关系、层内容、失效粒度、平移/缩放”已有对应实现；`LayerPlanner`/`OwnedLayer`
-> 这一层抽象仍未补，层缓存与内缩/圆角 clip 仍受限。
+> 2026-12-06 注：上表记录审计时的状态。Node → CompositionVisual 路径已经落地（见第 0 节）。
+> 层模型的最终判定：
+>
+> - **不引入** `LayerNode` / `OwnedLayer` / `LayerPlanner` / `LayerPlan`。每个 `Node` 的主
+>   `CompositionNodeVisual` 就是 Compose 意义上的层：它有自己的 `CompositionVisual`
+>   （alpha/transform/clip）、自己的内容快照（失效粒度）和子视觉顺序（z 序）。
+> - `CompositionNodeTree` 承担原计划里 `LayerPlanner` 的职责：按 Node 身份复用视觉、
+>   同步 `ZSortedChildren`、只重录失效的自内容、剪掉已删除节点。
+> - `ReactorRoot` / `LayerHost` 保留为旧的 `Control.Render` 全量重放路径，不再迁移到
+>   `LayerPlan`；新路径是 `CompositionRoot` + `CompositionNodeTree`。
+> - 仍然受限的是位图缓存：`CompositionVisual` 没有公开 cache 入口，
+>   `LayerCachePolicy.Bitmap` 只在旧 `RasterCacheBinder` 路径生效。
 
 | 概念 | Compose 行为 | 当前实现 | 判定 |
 |---|---|---|---|
@@ -161,8 +170,8 @@
 | 坐标 | 子相对父；`LayoutCoordinates` 做转换 | `RelativePosition` + `LayoutCoordinates`；`Position`/`Bounds` 仍是布局坐标 | 基本一致 |
 | 层的记录 | `drawLayer(canvas)` / `RenderNode` | `LayerHost.Render` 重放 `DrawList`（`LayerHost.cs:49`） | 部分（后端形态不同） |
 
-**一句话：** 我们的“层”现在只是后端的一个 `Control` 壳，Core 没有层树；
-Compose 的层是运行时的 `OwnedLayer`，决定缓存、变换、裁剪和失效粒度。P2 要补。
+**一句话：** 层不再是一个独立的 Core 对象；`Node` 的主 `CompositionNodeVisual` 就是层，
+`CompositionNodeTree` 就是层的规划与复用器。剩余差异主要是位图缓存策略和变换原点。
 
 ---
 
@@ -311,11 +320,14 @@ Compose 是“测量返回一个 placement 闭包，父节点不直接改子节�
 
 ### P2 层/合成
 
-- 新增 `LayerNode` / `OwnedLayer` / `LayerPlanner` / `LayerPlan`。
-- `GraphicsLayer` 真正建层，携带 alpha/transform/clip/cache/compositing strategy。
+- ~~新增 `LayerNode` / `OwnedLayer` / `LayerPlanner` / `LayerPlan`。~~
+  最终判定：每个 `Node` 的 `CompositionNodeVisual` 就是层，`CompositionNodeTree` 就是规划器；
+  不再引入独立的层对象。
+- `GraphicsLayer` 直接映射到 `CompositionVisual` 的 alpha/transform；clip 走 `ClipToBounds`
+  或 internal `CompositionVisual.Clip`。
 - `Node` 增加 `LayoutCoordinates`，坐标改相对父；命中做逆变换。（已落地：`Node.Coordinates`，
   `HitTest` 和指针事件本地化都走它。）
-- `ReactorRoot` 按 `LayerPlan` 创建/复用 `LayerHost`，不再全量重放。
+- `ReactorRoot` / `LayerHost` 保留旧路径，不再按 `LayerPlan` 迁移；新路径是 `CompositionRoot`。
 - 验收：改层 alpha/transform 不重录内容；clip 外的点不命中；z 序跨层正确。
 
 ### P3 布局 API

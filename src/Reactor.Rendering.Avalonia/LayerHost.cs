@@ -5,8 +5,11 @@ using Reactor.Core;
 namespace Reactor.Rendering.Avalonia;
 
 /// <summary>
-/// 每个层一个的 Avalonia Control。它只负责在 Render 里重放本层的 DrawList，
-/// 并把 GraphicsLayer 的整体透明度/变换/缓存策略交给 CompositionPresenter。
+/// 旧渲染路径：一个 <see cref="Control"/> 负责在 Render 里重放一份 DrawList，
+/// 并把 GraphicsLayer 的整体透明度/变换/缓存策略交给 <see cref="CompositionPresenter"/>。
+/// 新代码请用 <see cref="CompositionRoot"/> + <see cref="CompositionNodeTree"/>；
+/// 每个 Node 的 <see cref="CompositionNodeVisual"/> 已经承担了“层”的职责，
+/// 不再有 LayerPlan 来创建/复用 LayerHost。
 /// 命中测试不在这里做：IsHitTestVisible 恒为 false。
 /// </summary>
 public sealed class LayerHost : Control
