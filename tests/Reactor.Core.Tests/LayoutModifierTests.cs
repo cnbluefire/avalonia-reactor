@@ -46,6 +46,8 @@ public sealed class LayoutModifierTests
 
         // "hello" 是 5 * 8 = 40 宽、16 高，四边各加 5。
         Assert.Equal(new Size(50, 26), text.Size);
+        Assert.Equal(50, text.MinIntrinsicWidth(double.PositiveInfinity));
+        Assert.Equal(26, text.MinIntrinsicHeight(double.PositiveInfinity));
     }
 
     [Fact]

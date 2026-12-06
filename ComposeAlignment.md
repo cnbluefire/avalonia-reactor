@@ -217,9 +217,8 @@ Compose 是“测量返回一个 placement 闭包，父节点不直接改子节�
 | pointerInput | `PointerInputModifierNode` | `PointerInputModifierNode` 直接参与命中路径 | 基本一致 |
 
 **一句话：** modifier 已经分成“不可变 `Modifier` 描述 + 可变 `ModifierNode` 运行时”两层，
-生命周期和描述符复用都补上了；Layout modifier 已能包裹内容参与测量（Padding 已迁移），
-剩余差异是 Size/FillMax/Offset 仍在 `MeasurePolicy`、`TextNode` 的 intrinsic 覆写绕过
-modifier，以及 `NodeCoordinator` 链尚未引入。
+生命周期和描述符复用都补上了；Layout modifier 已能包裹内容参与测量（Padding/Size/FillMax/
+Offset 已迁移），剩余差异主要是 `NodeCoordinator` 链尚未引入。
 
 ---
 
@@ -351,7 +350,8 @@ modifier，以及 `NodeCoordinator` 链尚未引入。
 - [x] `LayoutModifierNode` 接入测量：`ContentMeasurable` / `LayoutModifierMeasurable` 包裹内容，
   `MeasureResultPlaceable` 适配摆放，intrinsics 同步折叠；`PaddingModifierNode` / `PaddingElement` 已迁移。
 - [x] Size / FillMax / Offset 迁移到 `LayoutModifierNode`（旧 `MeasurePolicy` 包装器保留兼容）。
-- [ ] `TextNode` intrinsic 覆写绕过 modifier；`NodeCoordinator` 链，modifier 顺序和坐标转换走链。
+- [x] `TextNode` intrinsic 通过 `Content*Intrinsic*` 钩子经过 modifier 折叠。
+- [ ] `NodeCoordinator` 链，modifier 顺序和坐标转换走链。
 - 验收：modifier 顺序/生命周期/描述符复用/layout modifier 测试已完成；`Padding(8).Clickable{}` 与
   `Clickable{}.Padding(8)` 的点击区差异要等命中走 `NodeCoordinator` 链后再验。
 

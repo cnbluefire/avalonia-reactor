@@ -266,7 +266,8 @@ Reactor.Rendering.Avalonia
 - [x] `LayoutModifierNode` 测量分派：节点内容经 `ContentMeasurable` / `LayoutModifierMeasurable` 包裹，`MeasureResult` 适配为 `Placeable`；intrinsics 同步折叠
 - [x] `PaddingModifierNode` / `PaddingElement`（约束内缩、尺寸加内边距、内容偏移）
 - [x] `SizeModifierNode` / `SizeElement`、`FillMaxModifierNode` / `FillMaxElement`、`OffsetModifierNode` / `OffsetElement`
-- [ ] 旧 `MeasurePolicy` 包装器（`Padding`/`FixedSize`/`FillMax`/`Offset`）继续保留兼容；`TextNode` 的 intrinsic 覆写暂时绕过 modifier
+- [x] `TextNode` 的 intrinsic 改为 `Content*Intrinsic*` 钩子，经过 layout modifier 折叠
+- [x] 旧 `MeasurePolicy` 包装器（`Padding`/`FixedSize`/`FillMax`/`Offset`）继续保留兼容
 - [x] Draw / PointerInput / Semantics / Focus 分派基类
 - [ ] `NodeCoordinator` 链
 - [x] modifier 顺序/生命周期测试
@@ -307,3 +308,4 @@ dotnet test
 | 2026-12-06 | P4 Modifier 两层模型 | 不可变 `Modifier`/`ModifierNodeElement<T>` 描述符 + 可变 `ModifierNode`（`Host`/`OnAttach`/`OnDetach`/`Reset`）；`ModifierChain.Set` 按描述符相等复用节点；`Element.Modifier` 接入 `NodeFactory`；新增 `DrawModifierNode` 等分派基类；137 个测试通过 |
 | 2026-12-06 | P4 Layout modifier 分派 | `Node` 用 `ContentMeasurable` / `LayoutModifierMeasurable` / `MeasureResultPlaceable` 把内容包进 `LayoutModifierNode` 链，intrinsics 走 `ContentIntrinsicMeasurable` / `LayoutModifierIntrinsicMeasurable`；新增 `PaddingModifierNode` / `PaddingElement`；新增 6 个布局 modifier 测试；143 个测试通过 |
 | 2026-12-06 | P4 Size/FillMax/Offset | 新增 `SizeModifierNode` / `SizeElement`、`FillMaxModifierNode` / `FillMaxElement`、`OffsetModifierNode` / `OffsetElement`；4 个新测试覆盖固定尺寸、固定 intrinsic、填满父约束、纯摆放偏移；147 个测试通过 |
+| 2026-12-06 | P4 intrinsic 折叠 | `TextNode` 不再覆写公开 intrinsic，改为 `Content*Intrinsic*` 钩子，文本 intrinsic 也经过 layout modifier；文本 padding intrinsic 测试补齐；147 个测试通过 |

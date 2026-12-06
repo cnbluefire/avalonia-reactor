@@ -263,6 +263,33 @@ public abstract class Node : Placeable, Measurable
         return measure(content, scope);
     }
 
+    // 节点“内容”的内在尺寸。默认来自 MeasurePolicy；叶子节点（例如 TextNode）
+    // 覆盖这几个方法，就能让 intrinsic 也经过 layout modifier 折叠，而不用在
+    // 公开的 Min/MaxIntrinsicWidth/Height 上另开一条绕过 modifier 的路。
+    internal virtual double ContentMinIntrinsicWidth(
+        MeasureScope scope,
+        IReadOnlyList<IntrinsicMeasurable> children,
+        double height) =>
+        MeasurePolicy.MinIntrinsicWidth(scope, children, height);
+
+    internal virtual double ContentMaxIntrinsicWidth(
+        MeasureScope scope,
+        IReadOnlyList<IntrinsicMeasurable> children,
+        double height) =>
+        MeasurePolicy.MaxIntrinsicWidth(scope, children, height);
+
+    internal virtual double ContentMinIntrinsicHeight(
+        MeasureScope scope,
+        IReadOnlyList<IntrinsicMeasurable> children,
+        double width) =>
+        MeasurePolicy.MinIntrinsicHeight(scope, children, width);
+
+    internal virtual double ContentMaxIntrinsicHeight(
+        MeasureScope scope,
+        IReadOnlyList<IntrinsicMeasurable> children,
+        double width) =>
+        MeasurePolicy.MaxIntrinsicHeight(scope, children, width);
+
     private MeasureScope IntrinsicScope() =>
         _measureScope ?? new MeasureScope(Density.Default, LayoutDirection.Ltr);
 
@@ -699,16 +726,16 @@ public abstract class Node : Placeable, Measurable
         public object? ParentData => _node.ParentData;
 
         public double MinIntrinsicWidth(double height) =>
-            _node.MeasurePolicy.MinIntrinsicWidth(_scope, _children, height);
+            _node.ContentMinIntrinsicWidth(_scope, _children, height);
 
         public double MaxIntrinsicWidth(double height) =>
-            _node.MeasurePolicy.MaxIntrinsicWidth(_scope, _children, height);
+            _node.ContentMaxIntrinsicWidth(_scope, _children, height);
 
         public double MinIntrinsicHeight(double width) =>
-            _node.MeasurePolicy.MinIntrinsicHeight(_scope, _children, width);
+            _node.ContentMinIntrinsicHeight(_scope, _children, width);
 
         public double MaxIntrinsicHeight(double width) =>
-            _node.MeasurePolicy.MaxIntrinsicHeight(_scope, _children, width);
+            _node.ContentMaxIntrinsicHeight(_scope, _children, width);
     }
 
     /// <summary>layout modifier 的内在尺寸折叠层。</summary>
@@ -947,13 +974,25 @@ public sealed class TextNode : Node
             new Dictionary<AlignmentLine, double> { [Baseline] = layout.Baseline });
     }
 
-    public override double MinIntrinsicWidth(double height) => _layout?.Size.Width ?? 0;
+    internal override double ContentMinIntrinsicWidth(
+        MeasureScope scope,
+        IReadOnlyList<IntrinsicMeasurable> children,
+        double height) => _layout?.Size.Width ?? 0;
 
-    public override double MaxIntrinsicWidth(double height) => _layout?.Size.Width ?? 0;
+    internal override double ContentMaxIntrinsicWidth(
+        MeasureScope scope,
+        IReadOnlyList<IntrinsicMeasurable> children,
+        double height) => _layout?.Size.Width ?? 0;
 
-    public override double MinIntrinsicHeight(double width) => _layout?.Size.Height ?? 0;
+    internal override double ContentMinIntrinsicHeight(
+        MeasureScope scope,
+        IReadOnlyList<IntrinsicMeasurable> children,
+        double width) => _layout?.Size.Height ?? 0;
 
-    public override double MaxIntrinsicHeight(double width) => _layout?.Size.Height ?? 0;
+    internal override double ContentMaxIntrinsicHeight(
+        MeasureScope scope,
+        IReadOnlyList<IntrinsicMeasurable> children,
+        double width) => _layout?.Size.Height ?? 0;
 
     protected override void DrawCore(DrawScope scope)
     {
