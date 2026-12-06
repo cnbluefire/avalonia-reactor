@@ -280,7 +280,10 @@ Reactor.Rendering.Avalonia
 
 - [ ] `SemanticsOwner` + 合并 + UIA bridge
 - [ ] `FocusOwner` + 键盘两趟
-- [ ] `FrameClock` + `Animatable` + `Transition`
+- [x] `MonotonicFrameClock` + `WithFrameNanos`
+- [x] `AnimationVector` / `TwoWayConverter` / `Easing` / `TweenSpec`
+- [x] `Animatable`：逐帧推进、`SnapTo` / `Stop` / 取消
+- [ ] `Transition`：状态切换时重定向动画
 - [ ] `TextMeasurer` + `AnnotatedString` 子集
 
 ---
@@ -314,3 +317,4 @@ dotnet test
 | 2026-12-06 | P4 intrinsic 折叠 | `TextNode` 不再覆写公开 intrinsic，改为 `Content*Intrinsic*` 钩子，文本 intrinsic 也经过 layout modifier；文本 padding intrinsic 测试补齐；147 个测试通过 |
 | 2026-12-06 | P4 NodeCoordinator 链 | 每个 layout modifier 生成一层 `NodeCoordinator`（`Size`/`ContentSize`/`ContentOffset`/`Outer`/`Inner`）；`RecordingMeasurable` 记录内层摆放偏移；命中按 pointer input 所在空间取矩形与原点，输入派发按 `LocalOffset`/`LocalSize` 本地化；新增 7 个 coordinator 测试；154 个测试通过 |
 | 2026-12-06 | P4 绘制/裁剪空间 | `DrawScope.SpaceBounds` 随 layout modifier 切换；`Background`/`Border`/`Clip`/`TextNode`/`ImageNode` 使用当前空间；`CompositionClipMapper` 按 clip 空间矩形映射，零内缩的内层 clip 不再退化成整节点裁剪；新增 6 个绘制测试和 3 个渲染裁剪测试；163 个测试通过 |
+| 2026-12-06 | P5 动画底座 | 新增 `MonotonicFrameClock`/`WithFrameNanos`、`AnimationVector` 1D~4D、`TwoWayConverter`、`EasingFunctions`、`TweenSpec`/`VectorizedTweenSpec`、`Animatable`（逐帧推进、`SnapTo`/`Stop`/取消、速度按值/秒）；新增手动帧时钟和 11 个动画测试；174 个测试通过 |
