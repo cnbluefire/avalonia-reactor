@@ -891,12 +891,50 @@ public sealed class OffsetElement : ModifierNodeElement<OffsetModifierNode>
     public override int GetHashCode() => Value.GetHashCode();
 }
 
-/// <summary>焦点链标记。具体 Tab 顺序和键盘分发由 FocusManager 负责。</summary>
+/// <summary>
+/// 焦点链标记。对应 Compose 的 <c>FocusTargetNode</c>；<see cref="FocusOwner"/> 负责
+/// Tab 顺序、焦点路径和键盘两趟派发。
+/// </summary>
 public sealed class Focusable : FocusModifierNode
 {
+    public Focusable()
+    {
+        Requester = new FocusRequester(this);
+    }
+
+    /// <summary>是否允许获得焦点。Compose 的 <c>focusProperties.canFocus</c>。</summary>
+    public bool CanFocus { get; set; } = true;
+
+    /// <summary>一维焦点遍历的排序权重；数值小的在前，相同值保持文档顺序。</summary>
     public int TabIndex { get; set; }
 
+    /// <summary>是否正好是当前焦点目标。等于 <c>FocusState == Active</c>。</summary>
     public bool IsFocused { get; internal set; }
+
+    /// <summary>当前焦点状态；由 <see cref="FocusOwner"/> 维护。</summary>
+    public FocusState FocusState { get; internal set; } = FocusState.Inactive;
+
+    /// <summary>焦点状态变化时触发，参数是变化后的状态。</summary>
+    public event Action<FocusState>? FocusStateChanged;
+
+    /// <summary>请求焦点的句柄；也可以直接调用 <see cref="RequestFocus"/>。</summary>
+    public FocusRequester Requester { get; }
+
+    /// <summary>当前管理它的焦点树；未挂到任何焦点树时为 null。</summary>
+    internal FocusOwner? Owner { get; set; }
+
+    /// <summary>请 <see cref="Owner"/> 把焦点给这个目标。</summary>
+    public bool RequestFocus() => Owner?.RequestFocus(this) == true;
+
+    internal void SetFocusState(FocusState state)
+    {
+        if (FocusState == state)
+            return;
+
+        FocusState = state;
+        IsFocused = state == FocusState.Active;
+        FocusStateChanged?.Invoke(state);
+    }
 }
 
 /// <summary>无障碍描述。具体 UIA 暴露由 SemanticsBridge 负责。</summary>

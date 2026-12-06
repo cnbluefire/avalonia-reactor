@@ -28,6 +28,7 @@ public sealed class CompositionRoot : Control
 
     private Node? _root;
     private CompositionNodeTree? _tree;
+    private FocusOwner? _focusOwner;
 
     public CompositionRoot(ITextShaper textShaper)
     {
@@ -37,17 +38,26 @@ public sealed class CompositionRoot : Control
         // 这个 Control 就是输入表面。渲染仍由 CompositionVisual 完成；
         // 打开命中只是为了让 Avalonia 把指针事件送到 OnPointer*，命中路径由 Core 自己算。
         IsHitTestVisible = true;
+
+        // 键盘事件需要控件自己拿到 Avalonia 焦点；按下时会把焦点拉到这里。
+        Focusable = true;
     }
 
     public Node? Root => _root;
 
     public CompositionNodeTree? Tree => _tree;
 
+    /// <summary>当前根节点对应的焦点树；没有根时为 null。</summary>
+    public FocusOwner? FocusOwner => _focusOwner;
+
     /// <summary>Core 的指针处理器。宿主可以在这里设置 <see cref="PointerInputEventProcessor.Context"/>。</summary>
     public PointerInputEventProcessor InputProcessor => _inputProcessor;
 
     public void SetRoot(Node root)
     {
+        if (!ReferenceEquals(_root, root))
+            _focusOwner = new FocusOwner(root);
+
         _root = root;
 
         if (_tree is not null)
@@ -89,6 +99,9 @@ public sealed class CompositionRoot : Control
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
+
+        // 点中输入表面后，后续键盘事件才会送到这个 Control。
+        Focus();
 
         if (Dispatch(_inputTranslator.TranslateDown(e)))
         {
@@ -150,6 +163,26 @@ public sealed class CompositionRoot : Control
 
     private bool Dispatch(PointerEvent pointerEvent) =>
         _root is not null && _inputProcessor.Process(_root, pointerEvent);
+
+    /// <summary>把 Core 键盘事件交给焦点树；返回 true 表示已消费。</summary>
+    public bool DispatchKey(KeyEvent keyEvent) =>
+        _focusOwner?.DispatchKeyEvent(keyEvent) == true;
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+
+        if (DispatchKey(_inputTranslator.TranslateKey(e, KeyEventType.KeyDown)))
+            e.Handled = true;
+    }
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        base.OnKeyUp(e);
+
+        if (DispatchKey(_inputTranslator.TranslateKey(e, KeyEventType.KeyUp)))
+            e.Handled = true;
+    }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {

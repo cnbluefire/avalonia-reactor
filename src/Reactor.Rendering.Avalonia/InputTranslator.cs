@@ -1,8 +1,10 @@
 using System.Collections.Generic;
 using Avalonia.Input;
 using Reactor.Core;
+using AvaloniaKey = global::Avalonia.Input.Key;
 using AvaloniaMouseButton = global::Avalonia.Input.MouseButton;
 using AvaloniaVisual = global::Avalonia.Visual;
+using CoreKey = Reactor.Core.Key;
 using CorePoint = Reactor.Core.Point;
 
 namespace Reactor.Rendering.Avalonia;
@@ -144,6 +146,32 @@ public sealed class InputTranslator
 
         return result;
     }
+
+    /// <summary>
+    /// 把 Avalonia 的按键映射到 Core 的常用键子集。未覆盖的键返回
+    /// <see cref="CoreKey.Unknown"/>，仍会派发，应用可以按原始文本处理。
+    /// </summary>
+    public static CoreKey MapKey(AvaloniaKey key) => key switch
+    {
+        AvaloniaKey.Tab => CoreKey.Tab,
+        AvaloniaKey.Enter => CoreKey.Enter,
+        AvaloniaKey.Escape => CoreKey.Escape,
+        AvaloniaKey.Space => CoreKey.Space,
+        AvaloniaKey.Back => CoreKey.Backspace,
+        AvaloniaKey.Delete => CoreKey.Delete,
+        AvaloniaKey.Home => CoreKey.Home,
+        AvaloniaKey.End => CoreKey.End,
+        AvaloniaKey.PageUp => CoreKey.PageUp,
+        AvaloniaKey.PageDown => CoreKey.PageDown,
+        AvaloniaKey.Left => CoreKey.Left,
+        AvaloniaKey.Right => CoreKey.Right,
+        AvaloniaKey.Up => CoreKey.Up,
+        AvaloniaKey.Down => CoreKey.Down,
+        _ => CoreKey.Unknown,
+    };
+
+    public KeyEvent TranslateKey(KeyEventArgs e, KeyEventType type) =>
+        new(MapKey(e.Key), type, MapModifiers(e.KeyModifiers));
 
     private PointerEvent Create(
         PointerEventType type,

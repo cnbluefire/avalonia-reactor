@@ -1,0 +1,333 @@
+using System;
+using System.Collections.Generic;
+using Reactor.Core;
+using Xunit;
+
+namespace Reactor.Core.Tests;
+
+public sealed class FocusTests
+{
+    [Fact]
+    public void RequestFocus_Sets_Active_State_And_Path()
+    {
+        var (root, first, second, _) = BuildRow();
+        var firstFocus = AddFocusable(first);
+        var secondFocus = AddFocusable(second);
+
+        var states = new List<FocusState>();
+        firstFocus.FocusStateChanged += states.Add;
+
+        var owner = new FocusOwner(root);
+
+        Assert.True(owner.RequestFocus(firstFocus));
+        Assert.Same(firstFocus, owner.Focused);
+        Assert.True(firstFocus.IsFocused);
+        Assert.Equal(FocusState.Active, firstFocus.FocusState);
+        Assert.Equal(FocusState.Inactive, secondFocus.FocusState);
+        Assert.Equal(new[] { root, first }, owner.ActiveFocusPath);
+
+        Assert.True(owner.RequestFocus(secondFocus));
+        Assert.Same(secondFocus, owner.Focused);
+        Assert.False(firstFocus.IsFocused);
+        Assert.Equal(FocusState.Inactive, firstFocus.FocusState);
+        Assert.Equal(FocusState.Active, secondFocus.FocusState);
+        Assert.Equal(new[] { root, second }, owner.ActiveFocusPath);
+
+        Assert.Equal(new[] { FocusState.Active, FocusState.Inactive }, states);
+    }
+
+    [Fact]
+    public void RequestFocus_Rejects_Hidden_And_NonFocusable_Targets()
+    {
+        var (root, first, second, third) = BuildRow();
+        var firstFocus = AddFocusable(first);
+        var secondFocus = AddFocusable(second);
+        var thirdFocus = AddFocusable(third);
+        thirdFocus.CanFocus = false;
+
+        var owner = new FocusOwner(root);
+        Assert.True(owner.RequestFocus(firstFocus));
+
+        second.IsVisible = false;
+        Assert.False(owner.RequestFocus(secondFocus));
+        Assert.Same(firstFocus, owner.Focused);
+
+        Assert.False(owner.RequestFocus(thirdFocus));
+        Assert.Same(firstFocus, owner.Focused);
+    }
+
+    [Fact]
+    public void MoveFocus_Next_And_Previous_Follow_Document_Order()
+    {
+        var (root, first, second, third) = BuildRow();
+        var firstFocus = AddFocusable(first);
+        var secondFocus = AddFocusable(second);
+        var thirdFocus = AddFocusable(third);
+
+        var owner = new FocusOwner(root);
+        Assert.True(owner.RequestFocus(firstFocus));
+
+        Assert.True(owner.MoveFocus(FocusDirection.Next));
+        Assert.Same(secondFocus, owner.Focused);
+
+        Assert.True(owner.MoveFocus(FocusDirection.Next));
+        Assert.Same(thirdFocus, owner.Focused);
+
+        Assert.False(owner.MoveFocus(FocusDirection.Next));
+
+        Assert.True(owner.MoveFocus(FocusDirection.Previous));
+        Assert.Same(secondFocus, owner.Focused);
+    }
+
+    [Fact]
+    public void Tab_And_Shift_Tab_Move_Focus_When_Not_Consumed()
+    {
+        var (root, first, second, _) = BuildRow();
+        var firstFocus = AddFocusable(first);
+        var secondFocus = AddFocusable(second);
+
+        var owner = new FocusOwner(root);
+        Assert.True(owner.RequestFocus(firstFocus));
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Tab, KeyEventType.KeyDown)));
+        Assert.Same(secondFocus, owner.Focused);
+
+        // KeyUp 不触发遍历。
+        Assert.False(owner.DispatchKeyEvent(new KeyEvent(Key.Tab, KeyEventType.KeyUp)));
+        Assert.Same(secondFocus, owner.Focused);
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(
+            Key.Tab,
+            KeyEventType.KeyDown,
+            KeyboardModifiers.Shift)));
+        Assert.Same(firstFocus, owner.Focused);
+    }
+
+    [Fact]
+    public void Key_Input_Can_Consume_Tab_And_Prevent_Focus_Move()
+    {
+        var (root, first, _, _) = BuildRow();
+        var firstFocus = AddFocusable(first);
+        first.Modifiers.Add(new RecordingKeyInput("first")
+        {
+            Consume = (_, pass) => pass == KeyEventPass.Main,
+        });
+
+        var owner = new FocusOwner(root);
+        Assert.True(owner.RequestFocus(firstFocus));
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Tab, KeyEventType.KeyDown)));
+        Assert.Same(firstFocus, owner.Focused);
+    }
+
+    [Fact]
+    public void MoveFocus_Directional_Uses_Placed_Bounds()
+    {
+        var topLeft = new ContainerNode(new FixedSize(20, 20));
+        var topRight = new ContainerNode(new FixedSize(20, 20));
+        var bottomLeft = new ContainerNode(new FixedSize(20, 20));
+        var bottomRight = new ContainerNode(new FixedSize(20, 20));
+
+        var root = new ContainerNode(new BoxLayout())
+            .Add(topLeft, topRight, bottomLeft, bottomRight);
+
+        root.Measure(Constraints.Loose(200, 200), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        topLeft.Place(new Point(0, 0), new PlacementContext());
+        topRight.Place(new Point(100, 0), new PlacementContext());
+        bottomLeft.Place(new Point(0, 100), new PlacementContext());
+        bottomRight.Place(new Point(100, 100), new PlacementContext());
+
+        var topLeftFocus = AddFocusable(topLeft);
+        var topRightFocus = AddFocusable(topRight);
+        var bottomLeftFocus = AddFocusable(bottomLeft);
+        var bottomRightFocus = AddFocusable(bottomRight);
+
+        var owner = new FocusOwner(root);
+        Assert.True(owner.RequestFocus(topLeftFocus));
+
+        Assert.True(owner.MoveFocus(FocusDirection.Right));
+        Assert.Same(topRightFocus, owner.Focused);
+
+        Assert.True(owner.MoveFocus(FocusDirection.Down));
+        Assert.Same(bottomRightFocus, owner.Focused);
+
+        Assert.True(owner.MoveFocus(FocusDirection.Left));
+        Assert.Same(bottomLeftFocus, owner.Focused);
+
+        Assert.True(owner.MoveFocus(FocusDirection.Up));
+        Assert.Same(topLeftFocus, owner.Focused);
+    }
+
+    [Fact]
+    public void MoveFocus_In_And_Out_Walk_Child_And_Parent_Trees()
+    {
+        var inner = new ContainerNode(new FixedSize(10, 10));
+        var outer = new ContainerNode(new BoxLayout()).Add(inner);
+        var root = new ContainerNode(new BoxLayout()).Add(outer);
+
+        root.Measure(Constraints.Loose(100, 100), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var outerFocus = AddFocusable(outer);
+        var innerFocus = AddFocusable(inner);
+
+        var owner = new FocusOwner(root);
+        Assert.True(owner.RequestFocus(outerFocus));
+
+        Assert.True(owner.MoveFocus(FocusDirection.In));
+        Assert.Same(innerFocus, owner.Focused);
+
+        Assert.True(owner.MoveFocus(FocusDirection.Out));
+        Assert.Same(outerFocus, owner.Focused);
+    }
+
+    [Fact]
+    public void Key_Events_Dispatch_Initial_Root_To_Leaf_And_Main_Back()
+    {
+        var leaf = new ContainerNode(new FixedSize(10, 10));
+        var middle = new ContainerNode(new BoxLayout()).Add(leaf);
+        var root = new ContainerNode(new BoxLayout()).Add(middle);
+
+        root.Measure(Constraints.Loose(100, 100), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var log = new List<string>();
+        root.Modifiers.Add(new RecordingKeyInput("root", log));
+        middle.Modifiers.Add(new RecordingKeyInput("middle", log));
+        leaf.Modifiers.Add(new RecordingKeyInput("leaf", log));
+        var leafFocus = AddFocusable(leaf);
+
+        var owner = new FocusOwner(root);
+        Assert.True(owner.RequestFocus(leafFocus));
+
+        Assert.False(owner.DispatchKeyEvent(new KeyEvent(Key.Enter, KeyEventType.KeyDown)));
+
+        Assert.Equal(
+            new[]
+            {
+                "root:Initial",
+                "middle:Initial",
+                "leaf:Initial",
+                "leaf:Main",
+                "middle:Main",
+                "root:Main",
+            },
+            log);
+    }
+
+    [Fact]
+    public void Key_Event_Consumption_Stops_Both_Passes()
+    {
+        var leaf = new ContainerNode(new FixedSize(10, 10));
+        var middle = new ContainerNode(new BoxLayout()).Add(leaf);
+        var root = new ContainerNode(new BoxLayout()).Add(middle);
+
+        root.Measure(Constraints.Loose(100, 100), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var log = new List<string>();
+        root.Modifiers.Add(new RecordingKeyInput("root", log));
+        middle.Modifiers.Add(new RecordingKeyInput("middle", log)
+        {
+            Consume = (_, pass) => pass == KeyEventPass.Initial,
+        });
+        leaf.Modifiers.Add(new RecordingKeyInput("leaf", log));
+        var leafFocus = AddFocusable(leaf);
+
+        var owner = new FocusOwner(root);
+        Assert.True(owner.RequestFocus(leafFocus));
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Enter, KeyEventType.KeyDown)));
+        Assert.Equal(new[] { "root:Initial", "middle:Initial" }, log);
+    }
+
+    [Fact]
+    public void FocusRequester_Requests_Focus_For_Its_Target()
+    {
+        var (root, first, _, _) = BuildRow();
+        var firstFocus = AddFocusable(first);
+        var owner = new FocusOwner(root);
+
+        Assert.True(firstFocus.Requester.RequestFocus());
+        Assert.Same(firstFocus, owner.Focused);
+    }
+
+    [Fact]
+    public void Removing_Focused_Node_Clears_Stale_Focus()
+    {
+        var (root, first, second, _) = BuildRow();
+        var firstFocus = AddFocusable(first);
+        var secondFocus = AddFocusable(second);
+
+        var owner = new FocusOwner(root);
+        Assert.True(owner.RequestFocus(firstFocus));
+
+        root.Children.Remove(first);
+
+        // 下一次焦点操作会先重建焦点树，旧目标失效后自动清除。
+        Assert.True(owner.MoveFocus(FocusDirection.Next));
+        Assert.Same(secondFocus, owner.Focused);
+        Assert.Equal(FocusState.Inactive, firstFocus.FocusState);
+    }
+
+    [Fact]
+    public void ClearFocus_Deactivates_All_Targets()
+    {
+        var (root, first, second, _) = BuildRow();
+        var firstFocus = AddFocusable(first);
+        var secondFocus = AddFocusable(second);
+
+        var owner = new FocusOwner(root);
+        Assert.True(owner.RequestFocus(firstFocus));
+
+        owner.ClearFocus();
+
+        Assert.False(owner.HasFocus);
+        Assert.Equal(FocusState.Inactive, firstFocus.FocusState);
+        Assert.Equal(FocusState.Inactive, secondFocus.FocusState);
+        Assert.Empty(owner.ActiveFocusPath);
+    }
+
+    private static (ContainerNode Root, ContainerNode First, ContainerNode Second, ContainerNode Third)
+        BuildRow()
+    {
+        var first = new ContainerNode(new FixedSize(20, 20));
+        var second = new ContainerNode(new FixedSize(20, 20));
+        var third = new ContainerNode(new FixedSize(20, 20));
+        var root = new ContainerNode(new RowLayout());
+        root.Add(first, second, third);
+
+        root.Measure(Constraints.Tight(120, 20), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+        return (root, first, second, third);
+    }
+
+    private static Focusable AddFocusable(Node node)
+    {
+        var focusable = new Focusable();
+        node.Modifiers.Add(focusable);
+        return focusable;
+    }
+
+    private sealed class RecordingKeyInput : KeyInputModifierNode
+    {
+        private readonly string _name;
+        private readonly List<string> _log;
+
+        public RecordingKeyInput(string name, List<string>? log = null)
+        {
+            _name = name;
+            _log = log ?? new List<string>();
+        }
+
+        public Func<KeyEvent, KeyEventPass, bool>? Consume { get; set; }
+
+        public override bool OnKeyEvent(KeyEvent keyEvent, KeyEventPass pass)
+        {
+            _log.Add($"{_name}:{pass}");
+            return Consume?.Invoke(keyEvent, pass) == true;
+        }
+    }
+}

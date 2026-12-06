@@ -279,7 +279,8 @@ Reactor.Rendering.Avalonia
 #### P5 语义 / 焦点 / 动画 / 文本
 
 - [ ] `SemanticsOwner` + 合并 + UIA bridge
-- [ ] `FocusOwner` + 键盘两趟
+- [x] `FocusOwner` + 键盘两趟（Tab 遍历、方向移动、失效清理、Avalonia 键盘接线）
+- [ ] 焦点补齐：focus transaction / `In`/`Out` 完整语义 / focus group 与 properties / 声明式 `FocusRequester` modifier
 - [x] `MonotonicFrameClock` + `WithFrameNanos`
 - [x] `AnimationVector` / `TwoWayConverter` / `Easing` / `TweenSpec`
 - [x] `Animatable`：逐帧推进、`SnapTo` / `Stop` / 取消
@@ -319,3 +320,4 @@ dotnet test
 | 2026-12-06 | P4 绘制/裁剪空间 | `DrawScope.SpaceBounds` 随 layout modifier 切换；`Background`/`Border`/`Clip`/`TextNode`/`ImageNode` 使用当前空间；`CompositionClipMapper` 按 clip 空间矩形映射，零内缩的内层 clip 不再退化成整节点裁剪；新增 6 个绘制测试和 3 个渲染裁剪测试；163 个测试通过 |
 | 2026-12-06 | P5 动画底座 | 新增 `MonotonicFrameClock`/`WithFrameNanos`、`AnimationVector` 1D~4D、`TwoWayConverter`、`EasingFunctions`、`TweenSpec`/`VectorizedTweenSpec`、`Animatable`（逐帧推进、`SnapTo`/`Stop`/取消、速度按值/秒）；新增手动帧时钟和 11 个动画测试；174 个测试通过 |
 | 2026-12-06 | P5 Transition | 新增 `Transition<S>` / `TransitionAnimationState<T,V>`：状态切换从当前值重定向、目标值不变时跳过、全部动画完成后结算 `State`；用代号丢弃旧动画完成回调；新增 6 个测试；180 个测试通过 |
+| 2026-12-06 | P5 焦点/键盘 | 新增 `FocusOwner`/`FocusState`/`FocusDirection`/`FocusRequester`/`KeyEvent`/`KeyInputModifierNode`；`Focusable` 扩为 `CanFocus`/`FocusState`/回调/`Requester`，焦点目标移除或隐藏后自动清理；键盘 Initial/Main 两趟 + Tab 默认遍历；`CompositionRoot` 接 `FocusOwner`、`DispatchKey`、指针按下抢 Avalonia 焦点；新增 12 个焦点测试、2 个按键映射测试和 1 个宿主 Tab 测试；203 个测试通过 |

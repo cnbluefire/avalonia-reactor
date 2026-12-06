@@ -10,7 +10,7 @@
 > `Padding` / `Size` / `FillMax` / `Offset` modifier 已迁移；`NodeCoordinator` 链同时驱动
 > 命中、输入本地化和绘制/裁剪空间。单视觉模型下 clip 作用域仍有边界；P5 已开始，动画底座
 > `MonotonicFrameClock` / `AnimationVector` / `TweenSpec` / `Animatable` / `Transition` 已落地，
-> 语义/焦点/文本未开始。
+> `FocusOwner` + 键盘两趟与 Avalonia 键盘接线也已落地；语义/文本未开始。
 
 ## 0. 渲染架构决策（2026-12-05 已落地）
 
@@ -254,8 +254,8 @@ Offset 已迁移），`NodeCoordinator` 链同时驱动命中和绘制空间；�
 | Snapshot 状态 | `Snapshot`/`mutableStateOf`；measure/draw 读取时观察失效 | 无；`UseState` 只在声明层 | 缺失 |
 | 语义树 | `SemanticsNode` + `SemanticsConfiguration` + merging + `SemanticsOwner` | `Semantics` 只有 Role/Name/Value（`Modifiers.cs:321`） | 不一致 |
 | 语义合并 | `mergeDescendants` / `clearAndSetSemantics` | 无 | 缺失 |
-| 焦点 | `FocusOwner` / `FocusTargetNode` / `FocusRequester` / `focusGroup` / `focusProperties` | `Focusable` 只有 TabIndex（`Modifiers.cs:313`） | 不一致 |
-| 键盘 | `KeyInputModifierNode`，pre/post 两趟 | 无 | 缺失 |
+| 焦点 | `FocusOwner` / `FocusTargetNode` / `FocusRequester` / `focusGroup` / `focusProperties` | `FocusOwner` + `Focusable`（`CanFocus`/`FocusState`/回调/`Requester`）+ 方向移动；focus group/properties 和声明式 requester 未做 | 部分对齐 |
+| 键盘 | `KeyInputModifierNode`，pre/post 两趟 | `KeyInputModifierNode` + `FocusOwner.DispatchKeyEvent` 的 Initial/Main 两趟 + Tab 默认遍历 | 基本对齐 |
 | 动画 | `MonotonicFrameClock` / `withFrameNanos` / `Animatable` / `Transition` | `MonotonicFrameClock`、`AnimationVector`、`TwoWayConverter`、`Easing`、`TweenSpec`、`Animatable`、`Transition<S>` | 基本对齐（`Transition` 用显式 `SetTargetState` 代替 snapshot 观察） |
 | 文本 | `AnnotatedString` / `SpanStyle` / `ParagraphStyle` / `TextLayoutResult` / placeholders | `TextStyle` + `ITextLayout` 子集 | 部分 |
 | 手势 | tap/doubleTap/longPress/drag/transform/scroll | 只有 click | 缺失 |
@@ -372,7 +372,10 @@ Offset 已迁移），`NodeCoordinator` 链同时驱动命中和绘制空间；�
 ### P5 语义/焦点/动画/文本
 
 - `SemanticsOwner` + 合并 + UIA bridge。
-- `FocusOwner` + 键盘两趟 + focus group/properties。
+- `FocusOwner` + 键盘两趟：已完成。焦点目标按父子路径收集，支持 `RequestFocus` /
+  `ClearFocus` / Tab 与 Shift+Tab / 四方向几何移动 / `In`/`Out`；键盘 Initial 从根到焦点、
+  Main 从焦点回根。尚未对齐：焦点事务、`focusGroup` / `focusProperties`、声明式
+  `FocusRequester` modifier，以及更完整的二维方向评分。
 - `FrameClock` + `Animatable` + `Transition`：已完成；`Transition` 的状态切换用显式
   `SetTargetState`，因为 C# 侧还没有 Compose 的 snapshot 状态观察。
 - `TextMeasurer` + `AnnotatedString` 子集。

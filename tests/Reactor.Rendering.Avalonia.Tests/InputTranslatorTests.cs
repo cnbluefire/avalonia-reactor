@@ -1,7 +1,9 @@
 using Avalonia.Input;
 using Reactor.Core;
 using Xunit;
+using AvaloniaKey = global::Avalonia.Input.Key;
 using AvaloniaMouseButton = global::Avalonia.Input.MouseButton;
+using CoreKey = Reactor.Core.Key;
 
 namespace Reactor.Rendering.Avalonia.Tests;
 
@@ -36,5 +38,21 @@ public sealed class InputTranslatorTests
 
         Assert.Equal(3, point.X);
         Assert.Equal(4, point.Y);
+    }
+
+    [Theory]
+    [InlineData(AvaloniaKey.Tab, CoreKey.Tab)]
+    [InlineData(AvaloniaKey.Enter, CoreKey.Enter)]
+    [InlineData(AvaloniaKey.Escape, CoreKey.Escape)]
+    [InlineData(AvaloniaKey.Space, CoreKey.Space)]
+    [InlineData(AvaloniaKey.Back, CoreKey.Backspace)]
+    [InlineData(AvaloniaKey.Left, CoreKey.Left)]
+    [InlineData(AvaloniaKey.Right, CoreKey.Right)]
+    [InlineData(AvaloniaKey.Up, CoreKey.Up)]
+    [InlineData(AvaloniaKey.Down, CoreKey.Down)]
+    [InlineData(AvaloniaKey.F1, CoreKey.Unknown)]
+    public void MapKey_Maps_Avalonia_To_Core(AvaloniaKey source, CoreKey expected)
+    {
+        Assert.Equal(expected, InputTranslator.MapKey(source));
     }
 }

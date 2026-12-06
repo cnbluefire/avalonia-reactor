@@ -63,8 +63,9 @@ internal sealed class ManualFrameClock : MonotonicFrameClock
     ///
     /// <see cref="Animatable{T,V}"/> 的续体可能在线程池上恢复，而不是在
     /// <see cref="Advance"/> 的调用栈内同步执行；所以测试不能推进后立刻断言。
-    /// 这里等到循环重新挂在下一帧（<see cref="PendingCount"/> &gt; 0），
-    /// 或调用方给出的条件成立（例如动画任务结束、<c>Transition</c> 已结算）。
+    /// 多路动画同帧推进时，第一路续体可能先重新挂起、第二路还没恢复；
+    /// 因此不能“看到任意等待者就返回”，而要等等待者数量稳定下来：
+    /// 每一路要么重新挂到下一帧，要么已经结束（由调用方条件体现）。
     /// </summary>
     public async Task AdvanceAsync(long deltaNanos, Func<bool> isSettled)
     {
@@ -73,10 +74,26 @@ internal sealed class ManualFrameClock : MonotonicFrameClock
 
         Advance(deltaNanos);
 
-        for (var i = 0; i < 200; i++)
+        const int stablePolls = 25;
+        var lastPending = -1;
+        var stable = 0;
+
+        for (var i = 0; i < 1000; i++)
         {
-            if (isSettled() || _waiters.Count > 0)
+            if (isSettled())
                 return;
+
+            var pending = _waiters.Count;
+            if (pending > 0 && pending == lastPending)
+            {
+                if (++stable >= stablePolls)
+                    return;
+            }
+            else
+            {
+                stable = 0;
+                lastPending = pending;
+            }
 
             await Task.Delay(1).ConfigureAwait(false);
         }

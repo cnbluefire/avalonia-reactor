@@ -30,4 +30,34 @@ public sealed class CompositionRootTests
         // 未挂到视觉树时没有合成器，不应创建视觉树；测量/摆放仍必须工作。
         Assert.Null(control.Tree);
     }
+
+    [Fact]
+    public void Routes_Tab_To_FocusOwner_After_Root_Is_Laid_Out()
+    {
+        var first = new ContainerNode(new FixedSize(20, 20));
+        var second = new ContainerNode(new FixedSize(20, 20));
+        var root = new ContainerNode(new RowLayout());
+        root.Add(first, second);
+
+        var firstFocus = new Focusable();
+        var secondFocus = new Focusable();
+        first.Modifiers.Add(firstFocus);
+        second.Modifiers.Add(secondFocus);
+
+        var control = new CompositionRoot(new AvaloniaTextShaper())
+        {
+            Width = 40,
+            Height = 20,
+        };
+
+        control.SetRoot(root);
+        control.Measure(new global::Avalonia.Size(40, 20));
+        control.Arrange(new global::Avalonia.Rect(0, 0, 40, 20));
+
+        Assert.NotNull(control.FocusOwner);
+        Assert.True(control.FocusOwner!.RequestFocus(firstFocus));
+
+        Assert.True(control.DispatchKey(new KeyEvent(Key.Tab, KeyEventType.KeyDown)));
+        Assert.Same(secondFocus, control.FocusOwner.Focused);
+    }
 }
