@@ -16,7 +16,8 @@ namespace Reactor.Rendering.Avalonia;
 /// <list type="bullet">
 /// <item>这一层自己的内容由 <see cref="NodeContentHandler"/> 画，内容来自 <see cref="Node.DrawSelfSections"/> 的快照；</item>
 /// <item>子节点是它的 <c>CompositionVisual.Children</c>，按 <see cref="Node.ZSortedChildren"/> 排；</item>
-/// <item>Size / Offset / Opacity / ClipToBounds 从 Node 和 GraphicsLayer 同步。</item>
+/// <item>Size / Offset / Opacity / ClipToBounds 从 Node 和 GraphicsLayer 同步；</item>
+/// <item>内缩/圆角裁剪另外写到 <c>CompositionVisual.Clip</c>，由 <see cref="CompositionClipMapper"/> 负责。</item>
 /// </list>
 ///
 /// 如果 modifier 在内容之后继续画（例如 Border），这些指令不能留在主视觉里——
@@ -35,6 +36,7 @@ public sealed class CompositionNodeVisual
     private NodeContentHandler? _overlayHandler;
     private CompositionCustomVisual? _overlayVisual;
     private bool _hasOverlayContent;
+    private readonly CompositionClipCache _clipCache = new();
 
     internal CompositionNodeVisual(Compositor compositor, Node node)
     {
@@ -60,13 +62,17 @@ public sealed class CompositionNodeVisual
     internal void UpdateVisual()
     {
         var layer = _node.Modifiers.Find<GraphicsLayer>();
+        var clip = _node.Modifiers.Find<Clip>();
         var opacity = _node.Opacity * (layer?.Opacity ?? 1);
 
         Visual.Visible = _node.IsVisible;
         Visual.Opacity = (float)Math.Clamp(opacity, 0, 1);
-        Visual.ClipToBounds = _node.Modifiers.Find<Clip>() is not null;
+        Visual.ClipToBounds = clip is not null;
         Visual.Size = new AvaloniaVector(_node.Size.Width, _node.Size.Height);
         Visual.Offset = new AvaloniaVector3D(_node.RelativePosition.X, _node.RelativePosition.Y, 0);
+
+        // 内缩/圆角裁剪落在本地坐标 (0,0,size) 里；矩形满裁剪交给 ClipToBounds 快路径。
+        CompositionClipMapper.Apply(Visual, clip, _node.Size, _clipCache);
 
         if (layer is null)
             CompositionTransformMapper.Reset(Visual);

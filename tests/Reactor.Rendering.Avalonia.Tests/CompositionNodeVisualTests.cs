@@ -1,4 +1,7 @@
 using System.Numerics;
+using System.Reflection;
+using Avalonia.Platform;
+using Avalonia.Rendering.Composition;
 using Reactor.Core;
 using Xunit;
 
@@ -162,6 +165,122 @@ public sealed class CompositionNodeVisualTests
     }
 
     [Fact]
+    public void Update_Maps_Inset_Clip_To_Local_Geometry()
+    {
+        var (root, first, _) = BuildColumn();
+        first.Modifiers.Add(new Clip(Thickness.All(2)));
+
+        var tree = new CompositionNodeTree(TestComposition.Compositor);
+        tree.SetRoot(root);
+        tree.Update();
+
+        var visual = tree.RootVisual!.Children[0].Visual;
+        Assert.True(visual.ClipToBounds);
+
+        var bounds = GetClipBounds(visual);
+        Assert.NotNull(bounds);
+
+        // 本地坐标 (0,0,20,10) 向内收 2，得到 (2,2,16,6)。
+        Assert.Equal(2, bounds.Value.X, 3);
+        Assert.Equal(2, bounds.Value.Y, 3);
+        Assert.Equal(16, bounds.Value.Width, 3);
+        Assert.Equal(6, bounds.Value.Height, 3);
+
+        Assert.True(ClipContains(visual, 3, 3));
+        Assert.False(ClipContains(visual, 1, 1));
+    }
+
+    [Fact]
+    public void Update_Maps_Rounded_Clip_And_Cuts_Corners()
+    {
+        var (root, first, _) = BuildColumn();
+        first.Modifiers.Add(new Clip(radius: CornerRadius.All(4)));
+
+        var tree = new CompositionNodeTree(TestComposition.Compositor);
+        tree.SetRoot(root);
+        tree.Update();
+
+        var visual = tree.RootVisual!.Children[0].Visual;
+        Assert.NotNull(GetClipBounds(visual));
+
+        // 四个角被圆弧切掉：左上角附近在圆外，中心在圆内。
+        Assert.False(ClipContains(visual, 1, 1));
+        Assert.True(ClipContains(visual, 10, 5));
+        Assert.True(ClipContains(visual, 2.5, 2.5));
+    }
+
+    [Fact]
+    public void Update_Reuses_Clip_Geometry_Until_Clip_Changes()
+    {
+        var (root, first, _) = BuildColumn();
+        var clip = new Clip(Thickness.All(2));
+        first.Modifiers.Add(clip);
+
+        var tree = new CompositionNodeTree(TestComposition.Compositor);
+        tree.SetRoot(root);
+        tree.Update();
+
+        var visual = tree.RootVisual!.Children[0].Visual;
+        var firstGeometry = CompositionClipMapper.GetClipIdentity(visual);
+        Assert.NotNull(firstGeometry);
+
+        tree.Update();
+        Assert.Same(firstGeometry, CompositionClipMapper.GetClipIdentity(visual));
+
+        clip.Insets = Thickness.All(3);
+        tree.Update();
+
+        var updated = CompositionClipMapper.GetClipIdentity(visual);
+        Assert.NotNull(updated);
+        Assert.NotSame(firstGeometry, updated);
+        Assert.Equal(3, GetClipBounds(visual)!.Value.X, 3);
+    }
+
+    [Fact]
+    public void Update_Clears_Clip_Geometry_When_Clip_Becomes_Full_Or_Is_Removed()
+    {
+        var (root, first, _) = BuildColumn();
+        var clip = new Clip(Thickness.All(2), CornerRadius.All(3));
+        first.Modifiers.Add(clip);
+
+        var tree = new CompositionNodeTree(TestComposition.Compositor);
+        tree.SetRoot(root);
+        tree.Update();
+
+        var visual = tree.RootVisual!.Children[0].Visual;
+        Assert.NotNull(GetClipBounds(visual));
+
+        // 内缩和圆角都归零后，矩形 bool 裁剪已经足够，显式几何应被清空。
+        clip.Insets = Thickness.Zero;
+        clip.Radius = CornerRadius.Zero;
+        tree.Update();
+
+        Assert.Null(GetClipBounds(visual));
+        Assert.True(visual.ClipToBounds);
+
+        first.Modifiers.Remove(clip);
+        tree.Update();
+
+        Assert.Null(GetClipBounds(visual));
+        Assert.False(visual.ClipToBounds);
+    }
+
+    [Fact]
+    public void Update_Clip_With_Empty_Rect_Contains_No_Point()
+    {
+        var (root, first, _) = BuildColumn();
+        first.Modifiers.Add(new Clip(Thickness.All(100)));
+
+        var tree = new CompositionNodeTree(TestComposition.Compositor);
+        tree.SetRoot(root);
+        tree.Update();
+
+        var visual = tree.RootVisual!.Children[0].Visual;
+        Assert.NotNull(GetClipBounds(visual));
+        Assert.False(ClipContains(visual, 10, 5));
+    }
+
+    [Fact]
     public void Update_Maps_Clip_Opacity_Visibility_And_Layer_Transform()
     {
         var (root, first, _) = BuildColumn();
@@ -188,6 +307,42 @@ public sealed class CompositionNodeVisualTests
         tree.Update();
         Assert.False(visual.Visible);
     }
+
+    private static (double X, double Y, double Width, double Height)? GetClipBounds(
+        CompositionVisual visual)
+    {
+        var geometry = CompositionClipMapper.GetClipIdentity(visual);
+        if (geometry is null)
+            return null;
+
+        var rect = (global::Avalonia.Rect)ClipBoundsProperty.GetValue(geometry)!;
+        return (rect.X, rect.Y, rect.Width, rect.Height);
+    }
+
+    private static bool ClipContains(CompositionVisual visual, double x, double y)
+    {
+        var geometry = CompositionClipMapper.GetClipIdentity(visual);
+        return geometry is not null &&
+            (bool)ClipContainsMethod.Invoke(
+                geometry,
+                new object[] { new global::Avalonia.Point(x, y) })!;
+    }
+
+    /// <summary>
+    /// Avalonia 的引用程序集把 <see cref="IGeometryImpl"/> 成员剥成 internal，
+    /// 编译期不能直接调用；运行时实现程序集里它们是 public，所以测试用反射读取。
+    /// </summary>
+    private static readonly PropertyInfo ClipBoundsProperty =
+        typeof(IGeometryImpl).GetProperty(
+            "Bounds",
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+        ?? throw new NotSupportedException("IGeometryImpl.Bounds 缺失。");
+
+    private static readonly MethodInfo ClipContainsMethod =
+        typeof(IGeometryImpl).GetMethod(
+            "FillContains",
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+        ?? throw new NotSupportedException("IGeometryImpl.FillContains 缺失。");
 
     private static (ContainerNode Root, ContainerNode First, ContainerNode Second) BuildColumn()
     {

@@ -4,8 +4,8 @@
 > `MeasurePolicy` / `Measurable` / `Placeable` / `MeasureResult`；命中改为
 > `HitTestResult` 路径 + `PointerInputModifierNode` + `Initial/Main/Final` 三趟；
 > `Clickable` 改为 pointer input 手势，hover 用 `Enter/Exit`。下文保留当时的审计原文，
-> 用于说明为什么这样改；P2 已落地 Node 级合成、`LayoutCoordinates`、命中逆变换和
-> `CompositionRoot` 的指针输入接线，P4、P5 仍未完成。
+> 用于说明为什么这样改；P2 已落地 Node 级合成、`LayoutCoordinates`、命中逆变换、
+> `CompositionRoot` 的指针输入接线和内缩/圆角裁剪映射，P4、P5 仍未完成。
 
 ## 0. 渲染架构决策（2026-12-05 已落地）
 
@@ -34,17 +34,22 @@
 | `LayoutNode` + `NodeCoordinator` 上的 `OwnedLayer` | 每个 `Node` 一个主 `CompositionCustomVisual`，必要时加一个覆盖视觉 | 层粒度比 Compose 更细；Compose 只在 clip/alpha/graphicsLayer 等需要时建层，我们总是每 Node 一个主视觉 |
 | `OwnedLayer.drawLayer` 记录子树 | `Node.DrawSelfSections` 把自身内容切成子节点下/上两层，子节点各自记录 | 输出顺序对齐 Compose；重绘粒度更细，这是明确接受的差异 |
 | `GraphicsLayer` 属性 | `CompositionVisual` 的 `Opacity` / `Offset` / `Translation` / `Scale` / `RotationAngle` | 没有公开任意仿射入口；切变矩阵明确抛 `NotSupportedException` |
-| 层 clip / shape | `CompositionVisual.ClipToBounds` | 仅布尔矩形裁剪；内缩和圆角 clip 暂未映射 |
+| 层 clip / shape | `CompositionVisual.ClipToBounds` + `CompositionVisual.Clip` | 满矩形裁剪走 `ClipToBounds` 快路径；内缩/四角圆角走 `Clip`（`UnsafeAccessor` 访问 internal 属性，`StreamGeometry` 构造本地坐标圆角矩形） |
 | `RenderNode` 缓存 | 暂无 | CompositionVisual 没有公开 bitmap cache 入口；`LayerCachePolicy.Bitmap` 仍只在旧 `RasterCacheBinder` 路径生效 |
 
 ### 已知边界
 
-- Avalonia 12.2.1 的 `CompositionVisual.Clip` 和 `TransformMatrix` 是 internal，
-  不能直接表达内缩/圆角 clip 和任意矩阵。
+- Avalonia 12.2.1 的 `CompositionVisual.Clip` 和 `TransformMatrix` 是 internal。clip 已按批准方案用
+  `UnsafeAccessor` 映射：`CompositionClipMapper` 把内缩/四角圆角构造成 `StreamGeometry`，再取 internal 的
+  `Geometry.PlatformImpl` 写入 `CompositionVisual.Clip`。引用程序集把 `IGeometryImpl` 成员剥成 internal，
+  生产代码只把它交给 `set_Clip`，测试用反射读取边界和 `FillContains`。该方案版本敏感，升级 Avalonia 时
+  必须重新验证；`TransformMatrix` 仍未使用。
 - `ImmediateDrawingContext` 的公开绘制原语不完整；`ImmediateDrawingContextAdapter`
   用内部的 `PlatformDrawingContext` 把它桥接回 `DrawingContext`，从而复用现有 `DrawReplay`。
   该桥是版本相关的受控依赖，缺失时明确抛异常。
 - `CompositionCustomVisualHandler.OnRender` 可能不在 UI 线程执行，因此只允许读不可变快照。
+- `Clip` 的内缩/圆角已经映射到渲染；命中测试仍用 `Clip.GetLocalClipRect` 的内缩矩形，
+  圆角只切渲染、不切命中。圆角外、矩形内的点目前仍可能命中。
 - `GraphicsLayer.Transform` 的变换原点固定为节点左上角 `(0,0)`，和当前
   `CompositionTransformMapper` 写 `AnchorPoint = (0,0)` 一致；Compose 默认原点在中心，
   暂时没有 `TransformOrigin` 字段，做旋转动画前需要补上。
