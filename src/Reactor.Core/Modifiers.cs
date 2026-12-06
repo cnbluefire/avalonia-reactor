@@ -371,10 +371,45 @@ public sealed class ModifierChain : IReadOnlyList<ModifierNode>
         {
             var modifier = _items[i].Node;
             var inner = next;
+
+            if (modifier is LayoutModifierNode layout)
+            {
+                next = s => DrawWithLayoutSpace(s, layout, inner);
+                continue;
+            }
+
             next = s => modifier.Draw(s, inner);
         }
 
         next(scope);
+    }
+
+    /// <summary>
+    /// 穿过 layout modifier 时，把内层绘制切到它的内容空间。
+    /// modifier 自己的绘制（如果它同时覆写了 <see cref="ModifierNode.Draw"/>）
+    /// 仍留在外层空间，只有 <c>next</c> 看到内容空间。
+    /// </summary>
+    private void DrawWithLayoutSpace(DrawScope scope, LayoutModifierNode modifier, DrawNext inner)
+    {
+        var coordinator = _owner.FindLayoutCoordinator(modifier);
+        if (coordinator is null)
+        {
+            modifier.Draw(scope, inner);
+            return;
+        }
+
+        modifier.Draw(scope, s =>
+        {
+            var previous = s.PushLayoutSpace(coordinator.ContentOffset, coordinator.ContentSize);
+            try
+            {
+                inner(s);
+            }
+            finally
+            {
+                s.PopLayoutSpace(previous);
+            }
+        });
     }
 
     public T? Find<T>() where T : class
@@ -424,7 +459,7 @@ public sealed class Background : DrawModifierNode
 
     public override void Draw(DrawScope scope, DrawNext next)
     {
-        scope.Fill(scope.Node.Bounds, Radius, Color);
+        scope.Fill(scope.SpaceBounds, Radius, Color);
         next(scope);
     }
 }
@@ -448,7 +483,7 @@ public sealed class Border : DrawModifierNode
     public override void Draw(DrawScope scope, DrawNext next)
     {
         next(scope);
-        scope.Stroke(scope.Node.Bounds, Radius, Color, Width);
+        scope.Stroke(scope.SpaceBounds, Radius, Color, Width);
     }
 }
 
@@ -465,18 +500,39 @@ public sealed class Clip : DrawModifierNode
 
     public CornerRadius Radius { get; set; }
 
-    public Rect GetClipRect(Node node) => node.Bounds.Deflate(Insets);
-
     /// <summary>
-    /// 命中用的本地裁剪矩形。Compose 的层裁剪在本地坐标里做，
-    /// 所以这里从 (0,0) 起算，而不是用绝对 Bounds。
+    /// 裁剪所在的 layout 空间在节点本地坐标里的矩形（不扣 <see cref="Insets"/>）。
+    /// clip 前面的 layout modifier 会把空间推进到内容区；没有 layout modifier 时就是整个节点。
     /// </summary>
-    public Rect GetLocalClipRect(Node node) =>
-        new Rect(0, 0, node.Size.Width, node.Size.Height).Deflate(Insets);
+    public Rect GetSpaceBounds(Node node)
+    {
+        var offset = Point.Zero;
+        var size = node.Size;
+        var coordinator = node.OuterCoordinator;
+
+        foreach (var modifier in node.Modifiers)
+        {
+            if (ReferenceEquals(modifier, this))
+                break;
+
+            if (modifier is not LayoutModifierNode)
+                continue;
+
+            if (coordinator is null)
+                break;
+
+            var contentOffset = coordinator.ContentOffset;
+            offset = offset.Offset(contentOffset.X, contentOffset.Y);
+            size = coordinator.ContentSize;
+            coordinator = coordinator.Inner;
+        }
+
+        return new Rect(offset.X, offset.Y, size.Width, size.Height);
+    }
 
     public override void Draw(DrawScope scope, DrawNext next)
     {
-        scope.PushClip(GetClipRect(scope.Node), Radius);
+        scope.PushClip(scope.SpaceBounds.Deflate(Insets), Radius);
         try
         {
             next(scope);

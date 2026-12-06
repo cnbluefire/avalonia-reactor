@@ -70,6 +70,28 @@ public abstract class Node : Placeable, Measurable
     public NodeCoordinator? OuterCoordinator =>
         _layoutCoordinators.Length > 0 ? _layoutCoordinators[0] : null;
 
+    /// <summary>
+    /// 找到某个 layout modifier 对应的 coordinator。链上的 coordinator 与
+    /// <see cref="ModifierChain"/> 里 layout modifier 的出现顺序一一对应。
+    /// 只用于绘制阶段切换 layout 空间；未测量时返回 null。
+    /// </summary>
+    internal NodeCoordinator? FindLayoutCoordinator(LayoutModifierNode modifier)
+    {
+        var index = 0;
+        foreach (var candidate in Modifiers)
+        {
+            if (candidate is not LayoutModifierNode layout)
+                continue;
+
+            if (ReferenceEquals(layout, modifier))
+                return index < _layoutCoordinators.Length ? _layoutCoordinators[index] : null;
+
+            index++;
+        }
+
+        return null;
+    }
+
     /// <summary>容器的测量/摆放策略。Compose 的 MeasurePolicy。</summary>
     public MeasurePolicy MeasurePolicy { get; set; } = LeafMeasurePolicy.Instance;
 
@@ -605,34 +627,14 @@ public abstract class Node : Placeable, Measurable
 
     /// <summary>
     /// 裁剪也按 modifier 顺序取当时的坐标空间：padding 在外时 clip 只裁内容区，
-    /// clip 在外时才裁整个节点。
+    /// clip 在外时才裁整个节点。空间计算和绘制共用 <see cref="Clip.GetSpaceBounds"/>。
     /// </summary>
     private bool IsWithinClips(Point local)
     {
-        var offset = Point.Zero;
-        var size = Size;
-        var coordinatorIndex = 0;
-
-        foreach (var modifier in Modifiers)
+        foreach (var clip in Modifiers.FindAll<Clip>())
         {
-            if (modifier is Clip clip)
-            {
-                var rect = new Rect(0, 0, size.Width, size.Height)
-                    .Deflate(clip.Insets)
-                    .Offset(offset.X, offset.Y);
-                if (!rect.Contains(local))
-                    return false;
-
-                continue;
-            }
-
-            if (modifier is LayoutModifierNode && coordinatorIndex < _layoutCoordinators.Length)
-            {
-                var coordinator = _layoutCoordinators[coordinatorIndex++];
-                var contentOffset = coordinator.ContentOffset;
-                offset = offset.Offset(contentOffset.X, contentOffset.Y);
-                size = coordinator.ContentSize;
-            }
+            if (!clip.GetSpaceBounds(this).Deflate(clip.Insets).Contains(local))
+                return false;
         }
 
         return true;
@@ -1198,7 +1200,7 @@ public sealed class TextNode : Node
             GetLayout(Constraints.Loose(_maxWidth, double.PositiveInfinity));
 
         if (_layout != null)
-            scope.Text(_layout, Position, _style.Color);
+            scope.Text(_layout, scope.SpaceOrigin, _style.Color);
     }
 }
 
@@ -1231,5 +1233,5 @@ public sealed class ImageNode : Node
     }
 
     protected override void DrawCore(DrawScope scope) =>
-        scope.Image(Image, Bounds);
+        scope.Image(Image, scope.SpaceBounds);
 }

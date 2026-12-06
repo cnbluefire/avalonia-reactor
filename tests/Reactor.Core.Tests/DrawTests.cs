@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Reactor.Core;
 using Xunit;
@@ -172,6 +173,109 @@ public sealed class DrawTests
     }
 
     [Fact]
+    public void Draw_Background_Follows_Padding_Order()
+    {
+        var outer = Box(20, 10);
+        outer.Modifiers.Add(new Background(Color.FromRgb(1, 2, 3)));
+        outer.Modifiers.Add(new PaddingModifierNode(Thickness.All(8)));
+
+        var inner = Box(20, 10);
+        inner.Modifiers.Add(new PaddingModifierNode(Thickness.All(8)));
+        inner.Modifiers.Add(new Background(Color.FromRgb(1, 2, 3)));
+
+        Layout(outer);
+        Layout(inner);
+
+        var outerFill = Assert.IsType<FillRoundedRectOp>(
+            Assert.Single(RecordSelf(outer)));
+        var innerFill = Assert.IsType<FillRoundedRectOp>(
+            Assert.Single(RecordSelf(inner)));
+
+        // background 在外画整个 36x26；padding 在外时 background 只画内容区 20x10。
+        Assert.Equal(outer.Bounds, outerFill.Rect);
+        Assert.Equal(new Rect(8, 8, 20, 10), innerFill.Rect);
+    }
+
+    [Fact]
+    public void Draw_Clip_Follows_Padding_Order()
+    {
+        var outer = Box(20, 10);
+        outer.Modifiers.Add(new Clip(Thickness.All(2)));
+        outer.Modifiers.Add(new PaddingModifierNode(Thickness.All(8)));
+
+        var inner = Box(20, 10);
+        inner.Modifiers.Add(new PaddingModifierNode(Thickness.All(8)));
+        inner.Modifiers.Add(new Clip(Thickness.All(2)));
+
+        Layout(outer);
+        Layout(inner);
+
+        var outerClip = Assert.IsType<PushClipOp>(RecordSelf(outer)[0]);
+        var innerClip = Assert.IsType<PushClipOp>(RecordSelf(inner)[0]);
+
+        // clip 在外：(0,0,36,26) 内缩 2；padding 在外：内容区 (8,8,20,10) 内缩 2。
+        Assert.Equal(new Rect(2, 2, 32, 22), outerClip.Rect);
+        Assert.Equal(new Rect(10, 10, 16, 6), innerClip.Rect);
+    }
+
+    [Fact]
+    public void Draw_Border_Restores_Outer_Space_After_Padding()
+    {
+        var outer = Box(20, 10);
+        outer.Modifiers.Add(new Border(Color.FromRgb(9, 9, 9)));
+        outer.Modifiers.Add(new PaddingModifierNode(Thickness.All(8)));
+
+        var inner = Box(20, 10);
+        inner.Modifiers.Add(new PaddingModifierNode(Thickness.All(8)));
+        inner.Modifiers.Add(new Border(Color.FromRgb(9, 9, 9)));
+
+        Layout(outer);
+        Layout(inner);
+
+        var outerStroke = Assert.IsType<StrokeRoundedRectOp>(
+            Assert.Single(RecordSelf(outer)));
+        var innerStroke = Assert.IsType<StrokeRoundedRectOp>(
+            Assert.Single(RecordSelf(inner)));
+
+        // border 在内容之后画：外层 border 要恢复外层空间再描边。
+        Assert.Equal(outer.Bounds, outerStroke.Rect);
+        Assert.Equal(new Rect(8, 8, 20, 10), innerStroke.Rect);
+    }
+
+    [Fact]
+    public void Nested_Layout_Modifiers_Accumulate_In_Draw_Space()
+    {
+        var node = Box(20, 10);
+        node.Modifiers.Add(new PaddingModifierNode(Thickness.All(8)));
+        node.Modifiers.Add(new OffsetModifierNode(new Point(3, 4)));
+        node.Modifiers.Add(new Background(Color.FromRgb(1, 2, 3)));
+
+        Layout(node);
+
+        var fill = Assert.IsType<FillRoundedRectOp>(
+            Assert.Single(RecordSelf(node)));
+
+        // padding 把内容放到 (8,8)，offset 再挪 (3,4)：background 画在 (11,12)。
+        Assert.Equal(new Rect(11, 12, 20, 10), fill.Rect);
+    }
+
+    [Fact]
+    public void Padding_Offsets_Leaf_Content_Drawing()
+    {
+        var shaper = new FixedTextShaper();
+        var text = new TextNode(shaper, "hi", TextStyle.Default);
+        text.Modifiers.Add(new PaddingModifierNode(Thickness.All(8)));
+
+        text.Measure(Constraints.Loose(200, 200), new MeasureContext { TextShaper = shaper });
+        text.Place(Point.Zero, new PlacementContext());
+
+        var op = Assert.IsType<DrawTextOp>(Assert.Single(RecordSelf(text)));
+
+        // 文本内容在 padding 的内容空间里，原点从 (0,0) 移到 (8,8)。
+        Assert.Equal(new Point(8, 8), op.Origin);
+    }
+
+    [Fact]
     public void Draw_Text_Op_Holds_TextLayout_Not_Glyphs()
     {
         var shaper = new FixedTextShaper();
@@ -234,5 +338,21 @@ public sealed class DrawTests
         layout.Draw(context, new Point(1, 2), Color.FromRgb(1, 2, 3));
 
         Assert.Equal(1, context.Count);
+    }
+
+    private static Node Box(double width, double height) =>
+        new ContainerNode(new BoxLayout()).Add(new FixedNode(new Size(width, height)));
+
+    private static void Layout(Node node)
+    {
+        node.Measure(Constraints.Loose(200, 200), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+    }
+
+    private static IReadOnlyList<DrawOp> RecordSelf(Node node)
+    {
+        var list = new DrawList();
+        node.DrawSelf(list, new DrawContext());
+        return list.Ops;
     }
 }

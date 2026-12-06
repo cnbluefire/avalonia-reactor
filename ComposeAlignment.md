@@ -7,8 +7,8 @@
 > 用于说明为什么这样改；P2 已落地 Node 级合成、`LayoutCoordinates`、命中逆变换、
 > `CompositionRoot` 的指针输入接线和内缩/圆角裁剪映射。P4 已启动：不可变 `Modifier` 描述符、
 > 可变 `ModifierNode` 生命周期、分派基类和 `LayoutModifierNode` 测量分派已落地，
-> `Padding` / `Size` / `FillMax` / `Offset` modifier 已迁移；`NodeCoordinator` 链已用于命中和
-> 输入本地化，但渲染侧裁剪/绘制仍按整节点尺寸，P5 未开始。
+> `Padding` / `Size` / `FillMax` / `Offset` modifier 已迁移；`NodeCoordinator` 链同时驱动
+> 命中、输入本地化和绘制/裁剪空间。单视觉模型下 clip 作用域仍有边界，P5 未开始。
 
 ## 0. 渲染架构决策（2026-12-05 已落地）
 
@@ -212,16 +212,16 @@ Compose 是“测量返回一个 placement 闭包，父节点不直接改子节�
 | 复用 | 描述符更新时复用同一个 `Modifier.Node` | `Set` 同位置同类型保留节点；描述符相等则完全不动，变化时先 `Reset` 再 `Update` | 基本一致 |
 | Padding | `LayoutModifierNode` | `PaddingModifierNode` + `PaddingElement` | 基本一致（旧 `Padding` MeasurePolicy 仍保留） |
 | Size / FillMax / Offset | `LayoutModifierNode` | `SizeModifierNode` / `FillMaxModifierNode` / `OffsetModifierNode` + 描述符 | 基本一致（旧 MeasurePolicy 包装器仍保留） |
-| Clip | `graphicsLayer`/clip → 层 | Draw modifier + 命中按 coordinator 空间；`CompositionClipMapper` 仍按整节点尺寸 | 部分（渲染裁剪与命中空间尚未对齐） |
-| Background / Border | `DrawModifierNode` | `DrawModifierNode` | 基本一致 |
+| Clip | `graphicsLayer`/clip → 层 | Draw modifier + 命中/绘制按 coordinator 空间；`CompositionVisual.Clip` 按 clip 空间矩形映射 | 基本一致（单视觉下 clip 作用域仍有限制） |
+| Background / Border | `DrawModifierNode` | `DrawModifierNode`，按当前 layout 空间绘制 | 一致（受单视觉 clip 作用域限制） |
 | graphicsLayer | Layout+Draw，创建层 | 标记 | 部分（已映射到 CompositionVisual） |
 | zIndex | `Modifier.zIndex` | `Node.ZIndex` | 部分 |
 | pointerInput | `PointerInputModifierNode` | `PointerInputModifierNode` 直接参与命中路径 | 基本一致 |
 
 **一句话：** modifier 已经分成“不可变 `Modifier` 描述 + 可变 `ModifierNode` 运行时”两层，
 生命周期和描述符复用都补上了；Layout modifier 已能包裹内容参与测量（Padding/Size/FillMax/
-Offset 已迁移），`NodeCoordinator` 链也已用于命中和输入本地化；剩余差异主要是渲染侧裁剪/绘制
-仍按整节点尺寸，以及 ParentData / KeyInput 等 modifier 种类未做。
+Offset 已迁移），`NodeCoordinator` 链同时驱动命中和绘制空间；剩余差异主要是单视觉下的 clip
+作用域，以及 ParentData / KeyInput 等 modifier 种类未做。
 
 ---
 
@@ -231,6 +231,7 @@ Offset 已迁移），`NodeCoordinator` 链也已用于命中和输入本地化�
 |---|---|---|---|
 | 模式 | 即时 `DrawScope` + `drawContent()` 递归 | 保留式 `DrawList` + 7 原语（`Drawing.cs:55,71`） | **架构冲突，需决策** |
 | drawBehind | `DrawModifierNode` | `Background`/`Border` 近似 | 部分 |
+| 绘制空间 | 每条 draw modifier 在它所在 coordinator 的本地空间里画 | `DrawScope.SpaceBounds` 随 modifier 链切换；`DrawCore` 在内容空间 | 基本一致 |
 | drawWithContent | `ContentDrawScope`，决定内容画在哪 | 无 | 缺失 |
 | drawWithCache | 缓存 draw lambda | `DrawList` 重放近似 | 部分 |
 | 原语 | line/rect/roundRect/circle/oval/arc/path/image/text/points + transform/clip/layer | 7 原语 + push/pop | 子集 |
@@ -356,10 +357,15 @@ Offset 已迁移），`NodeCoordinator` 链也已用于命中和输入本地化�
 - [x] `TextNode` intrinsic 通过 `Content*Intrinsic*` 钩子经过 modifier 折叠。
 - [x] `NodeCoordinator` 链：每个 layout modifier 一层坐标空间，命中按 pointer input 所在空间取
   矩形和原点，输入派发按 `LocalOffset` / `LocalSize` 本地化。
+- [x] 绘制/裁剪跟随 coordinator 空间：`DrawScope.SpaceBounds` 在穿过 layout modifier 时切换；
+  `Background` / `Border` / `Clip` / `TextNode` / `ImageNode` 都用当前空间，
+  `CompositionClipMapper` 按 clip 所在空间的矩形映射裁剪。
 - 验收：`Padding(8).Clickable{}` 与 `Clickable{}.Padding(8)` 命中区差异已用测试验证；嵌套
-  padding/offset 的坐标空间和指针本地位置也有测试。
-- 剩余：`CompositionClipMapper` 和 `Background`/`Border` 绘制仍按整节点尺寸，未跟随 modifier
-  顺序；下一步要么把渲染映射到 coordinator 空间，要么进入 P5。
+  padding/offset 的坐标空间和指针本地位置也有测试；绘制测试覆盖 background/border/clip 的顺序、
+  嵌套空间累计和叶子文本偏移。
+- 剩余（单视觉限制）：`CompositionVisual.Clip` 作用于整个节点视觉，clip 之前的 draw modifier
+  也会被一并裁剪；多个 clip 只有最外层会作用到子视觉。要完全对齐 Compose 的 clip 作用域，
+  需要按 clip 拆子视觉/层，这与“每个 Node 一个主视觉”的当前层模型冲突，暂不做。
 
 ### P5 语义/焦点/动画/文本
 

@@ -120,17 +120,25 @@ public sealed class DrawList
 
 /// <summary>
 /// 绘制阶段的唯一入口。它只暴露 7 个原语和一对 push/pop 栈操作。
+///
+/// 绘制坐标是根坐标；<see cref="SpaceOrigin"/> / <see cref="SpaceBounds"/> 表示
+/// 当前 modifier 所在的 layout 空间。链穿过 <see cref="LayoutModifierNode"/> 时
+/// 会推进到它的内容空间，所以 <c>padding(8).background()</c> 画内容区，
+/// <c>background().padding(8)</c> 画整个节点。
 /// </summary>
 public sealed class DrawScope
 {
     private readonly DrawList _list;
     private int _depth;
+    private Point _spaceOffset;
+    private Size _spaceSize;
 
     internal DrawScope(Node node, DrawList list, DrawContext context)
     {
         Node = node;
         _list = list;
         Context = context;
+        _spaceSize = node.Size;
     }
 
     public Node Node { get; }
@@ -140,6 +148,33 @@ public sealed class DrawScope
     public DrawList List => _list;
 
     public int Depth => _depth;
+
+    /// <summary>当前 layout 空间原点在根坐标系里的位置。</summary>
+    public Point SpaceOrigin =>
+        new(Node.Position.X + _spaceOffset.X, Node.Position.Y + _spaceOffset.Y);
+
+    /// <summary>当前 layout 空间在根坐标系里的矩形。</summary>
+    public Rect SpaceBounds =>
+        new(SpaceOrigin.X, SpaceOrigin.Y, _spaceSize.Width, _spaceSize.Height);
+
+    /// <summary>当前 layout 空间的尺寸。</summary>
+    public Size SpaceSize => _spaceSize;
+
+    /// <summary>进入一层 layout modifier 的内容空间；返回进入前的状态。</summary>
+    internal DrawSpaceState PushLayoutSpace(Point offset, Size size)
+    {
+        var previous = new DrawSpaceState(_spaceOffset, _spaceSize);
+        _spaceOffset = _spaceOffset.Offset(offset.X, offset.Y);
+        _spaceSize = size;
+        return previous;
+    }
+
+    /// <summary>恢复到进入 layout modifier 之前的空间。</summary>
+    internal void PopLayoutSpace(DrawSpaceState state)
+    {
+        _spaceOffset = state.Offset;
+        _spaceSize = state.Size;
+    }
 
     public void Fill(Rect rect, CornerRadius radius, Color color) =>
         _list.Add(new FillRoundedRectOp(rect, radius, color));
@@ -186,6 +221,9 @@ public sealed class DrawScope
             throw new InvalidOperationException($"Draw stack is not balanced: {_depth} unclosed push(es).");
     }
 }
+
+/// <summary><see cref="DrawScope"/> 进入 layout modifier 内容空间前的保存点。</summary>
+internal readonly record struct DrawSpaceState(Point Offset, Size Size);
 
 /// <summary>绘制阶段传给节点的上下文。</summary>
 public sealed class DrawContext

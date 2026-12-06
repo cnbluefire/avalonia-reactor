@@ -1,3 +1,4 @@
+using System;
 using System.Numerics;
 using System.Reflection;
 using Avalonia.Platform;
@@ -300,6 +301,84 @@ public sealed class CompositionNodeVisualTests
     }
 
     [Fact]
+    public void Update_Clip_Inside_Padding_Clips_Content_Rect()
+    {
+        var node = BuildPaddedNode(n =>
+        {
+            n.Modifiers.Add(new PaddingModifierNode(Thickness.All(4)));
+            n.Modifiers.Add(new Clip(Thickness.All(2)));
+        });
+
+        var tree = new CompositionNodeTree(TestComposition.Compositor);
+        tree.SetRoot(node);
+        tree.Update();
+
+        var visual = tree.RootVisual!.Visual;
+        var bounds = GetClipBounds(visual);
+
+        // 节点 28x18，内容区在 (4,4,20,10)；内缩 2 后是 (6,6,16,6)。
+        Assert.NotNull(bounds);
+        Assert.Equal(6, bounds.Value.X, 3);
+        Assert.Equal(6, bounds.Value.Y, 3);
+        Assert.Equal(16, bounds.Value.Width, 3);
+        Assert.Equal(6, bounds.Value.Height, 3);
+
+        Assert.True(ClipContains(visual, 7, 7));
+        Assert.False(ClipContains(visual, 5, 5));
+    }
+
+    [Fact]
+    public void Update_Clip_Outside_Padding_Clips_Full_Node()
+    {
+        var node = BuildPaddedNode(n =>
+        {
+            n.Modifiers.Add(new Clip(Thickness.All(2)));
+            n.Modifiers.Add(new PaddingModifierNode(Thickness.All(4)));
+        });
+
+        var tree = new CompositionNodeTree(TestComposition.Compositor);
+        tree.SetRoot(node);
+        tree.Update();
+
+        var visual = tree.RootVisual!.Visual;
+        var bounds = GetClipBounds(visual);
+
+        // clip 在外：先裁整个 (0,0,28,18)，再内缩 2。
+        Assert.NotNull(bounds);
+        Assert.Equal(2, bounds.Value.X, 3);
+        Assert.Equal(2, bounds.Value.Y, 3);
+        Assert.Equal(24, bounds.Value.Width, 3);
+        Assert.Equal(14, bounds.Value.Height, 3);
+    }
+
+    [Fact]
+    public void Update_Zero_Inset_Clip_Inside_Padding_Does_Not_Fall_Back_To_ClipToBounds()
+    {
+        var node = BuildPaddedNode(n =>
+        {
+            n.Modifiers.Add(new PaddingModifierNode(Thickness.All(4)));
+            n.Modifiers.Add(new Clip());
+        });
+
+        var tree = new CompositionNodeTree(TestComposition.Compositor);
+        tree.SetRoot(node);
+        tree.Update();
+
+        var visual = tree.RootVisual!.Visual;
+        var bounds = GetClipBounds(visual);
+
+        // 没有内缩/圆角也不能退化成整节点裁剪：内容区仍要显式裁剪。
+        Assert.NotNull(bounds);
+        Assert.Equal(4, bounds.Value.X, 3);
+        Assert.Equal(4, bounds.Value.Y, 3);
+        Assert.Equal(20, bounds.Value.Width, 3);
+        Assert.Equal(10, bounds.Value.Height, 3);
+
+        Assert.True(ClipContains(visual, 5, 5));
+        Assert.False(ClipContains(visual, 1, 1));
+    }
+
+    [Fact]
     public void Update_Maps_Clip_Opacity_Visibility_And_Layer_Transform()
     {
         var (root, first, _) = BuildColumn();
@@ -420,6 +499,18 @@ public sealed class CompositionNodeVisualTests
         root.Place(Point.Zero, new PlacementContext());
 
         return (root, first, second);
+    }
+
+    /// <summary>内容 20x10 的 Box；先配置 modifier 再测量，便于验证内容空间。</summary>
+    private static Node BuildPaddedNode(Action<Node> configure)
+    {
+        var node = new ContainerNode(new BoxLayout())
+            .Add(new ContainerNode(new FixedSize(20, 10)));
+
+        configure(node);
+        node.Measure(Constraints.Loose(100, 100), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+        return node;
     }
 
     /// <summary>只统计本节点自身内容被重录的次数，不产生绘制指令。</summary>

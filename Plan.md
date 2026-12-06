@@ -269,10 +269,12 @@ Reactor.Rendering.Avalonia
 - [x] `TextNode` 的 intrinsic 改为 `Content*Intrinsic*` 钩子，经过 layout modifier 折叠
 - [x] 旧 `MeasurePolicy` 包装器（`Padding`/`FixedSize`/`FillMax`/`Offset`）继续保留兼容
 - [x] Draw / PointerInput / Semantics / Focus 分派基类
-- [x] `NodeCoordinator` 链：每个 layout modifier 一层坐标空间，命中/输入沿链累计 `ContentOffset`（渲染层不变）
+- [x] `NodeCoordinator` 链：每个 layout modifier 一层坐标空间，命中/输入沿链累计 `ContentOffset`
+- [x] 绘制/裁剪跟随 coordinator 空间：`DrawScope.SpaceBounds` 在穿过 layout modifier 时切换；`Background` / `Border` / `Clip` / `TextNode` / `ImageNode` 都使用当前空间；`CompositionClipMapper` 按 clip 空间矩形映射
 - [x] modifier 顺序/生命周期测试
 - [x] layout modifier 测试（紧约束内缩、尺寸加内边距、叶子包裹、intrinsic、最外层优先、描述符复用）
-- [x] `NodeCoordinator` 测试（`Padding(8).Clickable{}` 与 `Clickable{}.Padding(8)` 命中区不同、嵌套坐标空间、输入本地化）
+- [x] `NodeCoordinator` 测试（`Padding(8).Clickable{}` 与 `Clickable{}.Padding(8)` 命中区不同、嵌套坐标空间、输入本地化、clip 顺序）
+- [ ] 单视觉 clip 作用域：clip 之前的 draw modifier 仍会被 `CompositionVisual.Clip` 一并裁剪，多个 clip 只有最外层作用于子视觉；完全对齐需要按 clip 拆子视觉，与当前单主视觉层模型冲突
 
 #### P5 语义 / 焦点 / 动画 / 文本
 
@@ -311,3 +313,4 @@ dotnet test
 | 2026-12-06 | P4 Size/FillMax/Offset | 新增 `SizeModifierNode` / `SizeElement`、`FillMaxModifierNode` / `FillMaxElement`、`OffsetModifierNode` / `OffsetElement`；4 个新测试覆盖固定尺寸、固定 intrinsic、填满父约束、纯摆放偏移；147 个测试通过 |
 | 2026-12-06 | P4 intrinsic 折叠 | `TextNode` 不再覆写公开 intrinsic，改为 `Content*Intrinsic*` 钩子，文本 intrinsic 也经过 layout modifier；文本 padding intrinsic 测试补齐；147 个测试通过 |
 | 2026-12-06 | P4 NodeCoordinator 链 | 每个 layout modifier 生成一层 `NodeCoordinator`（`Size`/`ContentSize`/`ContentOffset`/`Outer`/`Inner`）；`RecordingMeasurable` 记录内层摆放偏移；命中按 pointer input 所在空间取矩形与原点，输入派发按 `LocalOffset`/`LocalSize` 本地化；新增 7 个 coordinator 测试；154 个测试通过 |
+| 2026-12-06 | P4 绘制/裁剪空间 | `DrawScope.SpaceBounds` 随 layout modifier 切换；`Background`/`Border`/`Clip`/`TextNode`/`ImageNode` 使用当前空间；`CompositionClipMapper` 按 clip 空间矩形映射，零内缩的内层 clip 不再退化成整节点裁剪；新增 6 个绘制测试和 3 个渲染裁剪测试；163 个测试通过 |

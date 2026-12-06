@@ -126,6 +126,30 @@ public sealed class NodeCoordinatorTests
     }
 
     [Fact]
+    public void Clip_Follows_Padding_Order_In_Hit_Test()
+    {
+        var clipInner = BoxWithContent();
+        clipInner.Modifiers.Add(new RecordingPointerInput());
+        clipInner.Modifiers.Add(new PaddingModifierNode(Thickness.All(8)));
+        clipInner.Modifiers.Add(new Clip());
+
+        var clipOuter = BoxWithContent();
+        clipOuter.Modifiers.Add(new Clip());
+        clipOuter.Modifiers.Add(new RecordingPointerInput());
+        clipOuter.Modifiers.Add(new PaddingModifierNode(Thickness.All(8)));
+
+        Layout(clipInner);
+        Layout(clipOuter);
+
+        // 指针命中区都是整个节点；clip 在 padding 之后时，内边距上的点被内容区裁剪掉。
+        Assert.Empty(clipInner.HitTest(new Point(4, 4)).Paths);
+        Assert.Single(clipInner.HitTest(new Point(10, 10)).Paths);
+
+        // clip 在 padding 之前时，整个节点都在裁剪范围内。
+        Assert.Single(clipOuter.HitTest(new Point(4, 4)).Paths);
+    }
+
+    [Fact]
     public void Pointer_Event_Is_Localized_To_PointerInput_Coordinate_Space()
     {
         var pointerInput = new RecordingPointerInput();

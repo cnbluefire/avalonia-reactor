@@ -71,8 +71,12 @@ public sealed class CompositionNodeVisual
         Visual.Size = new AvaloniaVector(_node.Size.Width, _node.Size.Height);
         Visual.Offset = new AvaloniaVector3D(_node.RelativePosition.X, _node.RelativePosition.Y, 0);
 
-        // 内缩/圆角裁剪落在本地坐标 (0,0,size) 里；矩形满裁剪交给 ClipToBounds 快路径。
-        CompositionClipMapper.Apply(Visual, clip, _node.Size, _clipCache);
+        // 裁剪落在这个 clip 所在的 layout 空间里；padding 在 clip 前面时只裁内容区。
+        // 矩形满裁剪仍交给 ClipToBounds 快路径。
+        var clipSpace = clip is null
+            ? default
+            : clip.GetSpaceBounds(_node);
+        CompositionClipMapper.Apply(Visual, clip, clipSpace, _node.Size, _clipCache);
 
         if (layer is null)
             CompositionTransformMapper.Reset(Visual);

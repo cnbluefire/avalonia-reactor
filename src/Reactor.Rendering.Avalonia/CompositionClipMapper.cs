@@ -8,6 +8,7 @@ using Reactor.Core;
 using AvaloniaPoint = Avalonia.Point;
 using AvaloniaSize = Avalonia.Size;
 using CoreCornerRadius = Reactor.Core.CornerRadius;
+using CoreRect = Reactor.Core.Rect;
 using CoreSize = Reactor.Core.Size;
 using CoreThickness = Reactor.Core.Thickness;
 
@@ -16,12 +17,13 @@ namespace Reactor.Rendering.Avalonia;
 /// <summary>
 /// 把 Core 的 <see cref="Clip"/> 映射到 <see cref="CompositionVisual.Clip"/>。
 ///
-/// <see cref="Clip"/> 是“节点本地坐标里的一个矩形，四角可以不同圆角”：
+/// <see cref="Clip"/> 是“某个 layout 空间里的一个矩形，四角可以不同圆角”：
 /// <list type="bullet">
-/// <item>内缩 <see cref="Clip.Insets"/> 给出矩形；</item>
-/// <item><see cref="Clip.Radius"/> 给出四个角的半径；</item>
-/// <item>矩形始终从本地坐标 <c>(0,0)</c> 起算，因为合成视觉自己的原点是节点左上角。</item>
+/// <item><see cref="Clip.GetSpaceBounds"/> 给出这个空间在节点本地坐标里的矩形；</item>
+/// <item>内缩 <see cref="Clip.Insets"/> 和 <see cref="Clip.Radius"/> 在该矩形上生效；</item>
+/// <item>坐标是节点本地坐标，因为合成视觉自己的原点是节点左上角。</item>
 /// </list>
+/// 因此 <c>padding(8).clip()</c> 只裁内容区，<c>clip().padding(8)</c> 裁整个节点。
 ///
 /// Avalonia 12.2.1 没有公开的几何 clip 属性：<c>CompositionVisual.Clip</c> 是 internal，
 /// 类型是公开的 <see cref="IGeometryImpl"/>。这里按已批准的方案用 <see cref="UnsafeAccessor"/>
@@ -39,34 +41,40 @@ internal static class CompositionClipMapper
 
     /// <summary>
     /// 同步一个节点的裁剪。
-    /// 没有 <see cref="Clip"/>、或裁剪恰好等于整个节点矩形时，清空显式几何，
+    /// 没有 <see cref="Clip"/>、或裁剪恰好覆盖整个节点矩形且没有内缩/圆角时，清空显式几何，
     /// 交给 <see cref="CompositionVisual.ClipToBounds"/>（矩形快路径）。
     /// </summary>
     internal static void Apply(
         CompositionVisual visual,
         Clip? clip,
-        CoreSize size,
+        CoreRect clipSpace,
+        CoreSize nodeSize,
         CompositionClipCache cache)
     {
-        if (clip is null || IsFullBounds(clip))
+        if (clip is null || IsFullNodeBounds(clip, clipSpace, nodeSize))
         {
             cache.Clear();
             SetClipCore(visual, null);
             return;
         }
 
-        SetClipCore(visual, cache.Get(clip, size));
+        SetClipCore(visual, cache.Get(clip, clipSpace));
     }
 
-    private static bool IsFullBounds(Clip clip) =>
-        clip.Insets == CoreThickness.Zero && clip.Radius == CoreCornerRadius.Zero;
+    private static bool IsFullNodeBounds(Clip clip, CoreRect space, CoreSize nodeSize) =>
+        clip.Insets == CoreThickness.Zero &&
+        clip.Radius == CoreCornerRadius.Zero &&
+        space.X <= 0 &&
+        space.Y <= 0 &&
+        space.Right >= nodeSize.Width &&
+        space.Bottom >= nodeSize.Height;
 
-    internal static IGeometryImpl CreateGeometry(Clip clip, CoreSize size)
+    internal static IGeometryImpl CreateGeometry(Clip clip, CoreRect space)
     {
-        var left = clip.Insets.Left;
-        var top = clip.Insets.Top;
-        var width = Math.Max(0, size.Width - clip.Insets.Left - clip.Insets.Right);
-        var height = Math.Max(0, size.Height - clip.Insets.Top - clip.Insets.Bottom);
+        var left = space.X + clip.Insets.Left;
+        var top = space.Y + clip.Insets.Top;
+        var width = Math.Max(0, space.Width - clip.Insets.Left - clip.Insets.Right);
+        var height = Math.Max(0, space.Height - clip.Insets.Top - clip.Insets.Bottom);
 
         var radius = NormalizeRadii(width, height, clip.Radius);
 
@@ -207,21 +215,21 @@ internal static class CompositionClipMapper
 }
 
 /// <summary>
-/// 单个节点视觉的裁剪缓存。裁剪几何只由“尺寸 + 内缩 + 圆角”决定；
+/// 单个节点视觉的裁剪缓存。裁剪几何只由“空间矩形 + 内缩 + 圆角”决定；
 /// 这三者不变时复用同一个 <see cref="IGeometryImpl"/>，避免每帧重建路径。
 /// </summary>
 internal sealed class CompositionClipCache
 {
     private bool _hasState;
-    private CoreSize _size;
+    private CoreRect _space;
     private CoreThickness _insets;
     private CoreCornerRadius _radius;
     private IGeometryImpl? _geometry;
 
-    public IGeometryImpl? Get(Clip clip, CoreSize size)
+    public IGeometryImpl? Get(Clip clip, CoreRect space)
     {
         if (_hasState &&
-            _size == size &&
+            _space == space &&
             _insets == clip.Insets &&
             _radius == clip.Radius)
         {
@@ -229,10 +237,10 @@ internal sealed class CompositionClipCache
         }
 
         _hasState = true;
-        _size = size;
+        _space = space;
         _insets = clip.Insets;
         _radius = clip.Radius;
-        _geometry = CompositionClipMapper.CreateGeometry(clip, size);
+        _geometry = CompositionClipMapper.CreateGeometry(clip, space);
         return _geometry;
     }
 
