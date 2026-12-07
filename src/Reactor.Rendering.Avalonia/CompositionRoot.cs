@@ -32,6 +32,7 @@ public sealed class CompositionRoot : Control
     private CompositionNodeTree? _tree;
     private FocusOwner? _focusOwner;
     private SemanticsOwner? _semanticsOwner;
+    private AvaloniaFrameClock? _frameClock;
 
     public CompositionRoot(ITextShaper textShaper)
     {
@@ -56,6 +57,13 @@ public sealed class CompositionRoot : Control
 
     /// <summary>当前根节点对应的语义树；排列后刷新，供 UIA 桥接层读取。</summary>
     public SemanticsOwner? SemanticsOwner => _semanticsOwner;
+
+    /// <summary>
+    /// 驱动 <see cref="Animatable{T,V}"/> / <see cref="Transition{S}"/> 的帧时钟。
+    /// 第一次取用时创建，真正请求帧时才要求宿主已经挂到窗口上。
+    /// </summary>
+    public MonotonicFrameClock FrameClock =>
+        _frameClock ??= new AvaloniaFrameClock(new TopLevelFrameScheduler(this));
 
     /// <summary>Core 的指针处理器。宿主可以在这里设置 <see cref="PointerInputEventProcessor.Context"/>。</summary>
     public PointerInputEventProcessor InputProcessor => _inputProcessor;

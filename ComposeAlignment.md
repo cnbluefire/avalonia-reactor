@@ -11,7 +11,8 @@
 > 命中、输入本地化和绘制/裁剪空间。单视觉模型下 clip 作用域仍有边界；P5 已开始，动画底座
 > `MonotonicFrameClock` / `AnimationVector` / `TweenSpec` / `Animatable` / `Transition` 已落地，
 > `FocusOwner` + 键盘两趟与 Avalonia 键盘接线也已落地；语义树的 `SemanticsOwner` + 合并已完成，
-> UIA bridge 的基础映射（角色/名称/状态/Invoke/SetFocus）也已接上；文本仍未开始。
+> UIA bridge 的基础映射（角色/名称/状态/Invoke/SetFocus）也已接上，生产帧时钟
+> `AvaloniaFrameClock` 已基于 `TopLevel.RequestAnimationFrame` 实现；文本仍未开始。
 
 ## 0. 渲染架构决策（2026-12-05 已落地）
 
@@ -257,7 +258,7 @@ Offset 已迁移），`NodeCoordinator` 链同时驱动命中和绘制空间；�
 | 语义合并 | `mergeDescendants` / `clearAndSetSemantics` | 同语义；合并节点在合并树里成为叶子，重复且无策略的属性报错 | 基本对齐 |
 | 焦点 | `FocusOwner` / `FocusTargetNode` / `FocusRequester` / `focusGroup` / `focusProperties` | `FocusOwner` + `Focusable`（`CanFocus`/`FocusState`/回调/`Requester`）+ 方向移动；focus group/properties 和声明式 requester 未做 | 部分对齐 |
 | 键盘 | `KeyInputModifierNode`，pre/post 两趟 | `KeyInputModifierNode` + `FocusOwner.DispatchKeyEvent` 的 Initial/Main 两趟 + Tab 默认遍历 | 基本对齐 |
-| 动画 | `MonotonicFrameClock` / `withFrameNanos` / `Animatable` / `Transition` | `MonotonicFrameClock`、`AnimationVector`、`TwoWayConverter`、`Easing`、`TweenSpec`、`Animatable`、`Transition<S>` | 基本对齐（`Transition` 用显式 `SetTargetState` 代替 snapshot 观察） |
+| 动画 | `MonotonicFrameClock` / `withFrameNanos` / `Animatable` / `Transition` | `MonotonicFrameClock`、`AnimationVector`、`TwoWayConverter`、`Easing`、`TweenSpec`、`Animatable`、`Transition<S>`；生产时钟 `AvaloniaFrameClock` 基于 `TopLevel.RequestAnimationFrame` | 基本对齐（`Transition` 用显式 `SetTargetState` 代替 snapshot 观察） |
 | 文本 | `AnnotatedString` / `SpanStyle` / `ParagraphStyle` / `TextLayoutResult` / placeholders | `TextStyle` + `ITextLayout` 子集 | 部分 |
 | 手势 | tap/doubleTap/longPress/drag/transform/scroll | 只有 click | 缺失 |
 | 嵌套滚动 | `NestedScrollConnection` | 无 | 缺失 |
@@ -387,6 +388,11 @@ Offset 已迁移），`NodeCoordinator` 链同时驱动命中和绘制空间；�
   `FocusRequester` modifier，以及更完整的二维方向评分。
 - `FrameClock` + `Animatable` + `Transition`：已完成；`Transition` 的状态切换用显式
   `SetTargetState`，因为 C# 侧还没有 Compose 的 snapshot 状态观察。
+- 生产帧时钟：已完成。`AvaloniaFrameClock` 通过 `IFrameScheduler` 抽象“下一帧”，
+  生产实现用 `TopLevel.RequestAnimationFrame`，同一帧唤醒全部等待者、时间戳单调钳制、
+  支持取消与 `Dispose`；`CompositionRoot.FrameClock` 延迟创建，首次请求时要求已挂窗口。
+  与 Compose 的差异：帧回调要求 Avalonia UI 线程，尚未接入 Compose 的 recomposer 式
+  失效调度（语义/布局刷新仍由宿主显式触发）。
 - `TextMeasurer` + `AnnotatedString` 子集。
 
 ---

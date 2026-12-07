@@ -287,6 +287,7 @@ Reactor.Rendering.Avalonia
 - [x] `AnimationVector` / `TwoWayConverter` / `Easing` / `TweenSpec`
 - [x] `Animatable`：逐帧推进、`SnapTo` / `Stop` / 取消
 - [x] `Transition`：状态切换时从当前值重定向动画，全部完成后结算 `State`
+- [x] 生产帧时钟：`AvaloniaFrameClock` + `IFrameScheduler`，基于 `TopLevel.RequestAnimationFrame`
 - [ ] `TextMeasurer` + `AnnotatedString` 子集
 
 ---
@@ -325,3 +326,4 @@ dotnet test
 | 2026-12-06 | P5 焦点/键盘 | 新增 `FocusOwner`/`FocusState`/`FocusDirection`/`FocusRequester`/`KeyEvent`/`KeyInputModifierNode`；`Focusable` 扩为 `CanFocus`/`FocusState`/回调/`Requester`，焦点目标移除或隐藏后自动清理；键盘 Initial/Main 两趟 + Tab 默认遍历；`CompositionRoot` 接 `FocusOwner`、`DispatchKey`、指针按下抢 Avalonia 焦点；新增 12 个焦点测试、2 个按键映射测试和 1 个宿主 Tab 测试；203 个测试通过 |
 | 2026-12-06 | P5 语义树 | 新增 `SemanticsPropertyKey<T>`/`SemanticsConfiguration`/`SemanticsNode`/`SemanticsOwner`；实现未合并树、合并树、`mergeDescendants`、`clearAndSetSemantics`、每键合并策略和稳定节点 ID；`Semantics` 改为配置式并提供 Name/Value/Role/合并标记；`Focusable`/`Clickable`/`TextNode` 自动贡献语义；`CompositionRoot` 在排列后刷新语义快照；新增 10 个 Core 语义测试和 1 个宿主测试；214 个测试通过 |
 | 2026-12-07 | P5 UIA bridge | 新增 Core `ISemanticsBridge` 与 `SemanticsOwner.AddBridge`/`RemoveBridge`（挂接即推送、重复挂接去重）；`FocusOwner.FocusChanged` 让焦点变化直接刷新语义；新增 `AvaloniaSemanticsBridge`/`SemanticsAutomationPeer`/`SemanticsNodePeer`/`SemanticsFormatting`，子 peer 以宿主 `CompositionRoot` 为 Owner 复用屏幕坐标换算，按稳定语义 ID 缓存；角色、名称、AutomationId（TestTag）、启用/焦点状态、`IInvokeProvider`、`SetFocus` 已映射；新增 3 个 Core 桥接测试、1 个焦点事件测试和 5 个渲染 peer 测试；223 个测试通过 |
+| 2026-12-07 | P5 生产帧时钟 | 新增 `IFrameScheduler`、`TopLevelFrameScheduler`、`AvaloniaFrameClock`：同一帧唤醒全部等待者、只在有等待者时请求 `TopLevel.RequestAnimationFrame`、时间戳单调钳制、支持取消与 `Dispose`；`CompositionRoot.FrameClock` 延迟创建，首次请求帧时要求已挂到窗口；新增 7 个调度测试；230 个测试通过 |
