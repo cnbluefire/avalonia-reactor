@@ -1,8 +1,11 @@
 using System.Collections.Generic;
+using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Automation.Provider;
 using Reactor.Core;
 using Xunit;
+using AvaloniaExpandCollapseState = Avalonia.Automation.ExpandCollapseState;
+using AvaloniaToggleState = Avalonia.Automation.Provider.ToggleState;
 
 namespace Reactor.Rendering.Avalonia.Tests;
 
@@ -155,6 +158,155 @@ public sealed class SemanticsBridgeTests
         Assert.Equal(new[] { "first", "renamed" }, names);
     }
 
+    [Fact]
+    public void Toggle_Provider_Reports_State_And_Invokes_Action()
+    {
+        var clicks = 0;
+        var checkBox = new ContainerNode(new FixedSize(20, 20));
+        checkBox.Modifiers.Add(new Clickable(() => clicks++));
+        checkBox.Modifiers.Add(new Semantics
+        {
+            Role = SemanticsRole.CheckBox,
+            Name = "Wi-Fi",
+            MergeDescendants = true,
+            ToggleableState = Reactor.Core.ToggleableState.On,
+        });
+
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(checkBox);
+
+        var control = Arrange(root, 40, 40);
+        var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
+        var child = Assert.Single(peer.GetChildren());
+
+        var toggle = Assert.IsAssignableFrom<IToggleProvider>(child.GetProvider<IToggleProvider>());
+        Assert.Equal(AvaloniaToggleState.On, toggle.ToggleState);
+
+        // toggleable 的语义动作来自 OnClick；Toggle 应该走同一个动作。
+        toggle.Toggle();
+        Assert.Equal(1, clicks);
+    }
+
+    [Fact]
+    public void SelectionItem_Provider_Reports_Selected_State()
+    {
+        var list = new ContainerNode(new ColumnLayout());
+        list.Modifiers.Add(new Semantics { Name = "list" });
+
+        var item = new ContainerNode(new FixedSize(20, 20));
+        var itemSemantics = new Semantics { Name = "item" };
+        itemSemantics.Configuration.Set(SemanticsProperties.Selected, true);
+        item.Modifiers.Add(itemSemantics);
+        list.Add(item);
+
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(list);
+
+        var control = Arrange(root, 40, 40);
+        var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
+        var listPeer = Assert.Single(peer.GetChildren());
+        var itemPeer = Assert.Single(listPeer.GetChildren());
+
+        var selection = Assert.IsAssignableFrom<ISelectionItemProvider>(
+            itemPeer.GetProvider<ISelectionItemProvider>());
+
+        Assert.True(selection.IsSelected);
+
+        // 当前语义没有 CollectionInfo/ISelectionProvider，容器保持为 null。
+        Assert.Null(selection.SelectionContainer);
+    }
+
+    [Fact]
+    public void Expand_Provider_Uses_State_And_Actions()
+    {
+        var calls = new List<string>();
+        var details = new ContainerNode(new FixedSize(20, 20));
+        var semantics = new Semantics { Name = "details" };
+        semantics.Configuration.Set(SemanticsProperties.Expanded, false);
+        semantics.Configuration.Set(SemanticsProperties.OnExpand, () => calls.Add("expand"));
+        semantics.Configuration.Set(SemanticsProperties.OnCollapse, () => calls.Add("collapse"));
+        details.Modifiers.Add(semantics);
+
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(details);
+
+        var control = Arrange(root, 40, 40);
+        var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
+        var child = Assert.Single(peer.GetChildren());
+
+        var expand = Assert.IsAssignableFrom<IExpandCollapseProvider>(
+            child.GetProvider<IExpandCollapseProvider>());
+
+        Assert.Equal(AvaloniaExpandCollapseState.Collapsed, expand.ExpandCollapseState);
+        Assert.False(expand.ShowsMenu);
+
+        expand.Expand();
+        expand.Collapse();
+        Assert.Equal(new[] { "expand", "collapse" }, calls);
+    }
+
+    [Fact]
+    public void Property_Changed_Events_Follow_Semantics_Updates()
+    {
+        var first = new ContainerNode(new FixedSize(20, 20));
+        var firstSemantics = new Semantics { Name = "first" };
+        first.Modifiers.Add(firstSemantics);
+
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(first);
+
+        var control = Arrange(root, 40, 40);
+        var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
+        var child = Assert.Single(peer.GetChildren());
+
+        var changes = new List<AutomationPropertyChangedEventArgs>();
+        child.PropertyChanged += (_, args) => changes.Add(args);
+
+        var structureChanges = 0;
+        child.ChildrenChanged += (_, _) => structureChanges++;
+
+        firstSemantics.Name = "renamed";
+        Rearrange(control, 40, 40);
+
+        var change = Assert.Single(changes);
+        Assert.Same(AutomationElementIdentifiers.NameProperty, change.Property);
+        Assert.Equal("first", change.OldValue);
+        Assert.Equal("renamed", change.NewValue);
+
+        // 只改属性、子节点集合没变，不应该重发结构事件。
+        Assert.Equal(0, structureChanges);
+    }
+
+    [Fact]
+    public void Removed_Semantics_Node_Detaches_And_Evicts_Peer()
+    {
+        var first = new ContainerNode(new FixedSize(20, 20));
+        first.Modifiers.Add(new Semantics { Name = "first" });
+        var second = new ContainerNode(new FixedSize(20, 20));
+        second.Modifiers.Add(new Semantics { Name = "second" });
+
+        var root = new ContainerNode(new RowLayout());
+        root.Add(first, second);
+
+        var control = Arrange(root, 40, 20);
+        var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
+        var children = peer.GetChildren();
+
+        Assert.Equal(2, children.Count);
+        Assert.Equal(2, control.SemanticsBridge.PeerCount);
+
+        var secondPeer = children[1];
+        Assert.Same(peer, secondPeer.GetParent());
+
+        root.Children.Remove(second);
+        Rearrange(control, 40, 20);
+
+        // 删除后立即断开父链并释放缓存，不等下一次 GetChildren。
+        Assert.Null(secondPeer.GetParent());
+        Assert.Equal(1, control.SemanticsBridge.PeerCount);
+        Assert.Single(peer.GetChildren());
+    }
+
     private static CompositionRoot Arrange(Node root, double width, double height)
     {
         var control = new CompositionRoot(new FixedTextShaper())
@@ -167,6 +319,13 @@ public sealed class SemanticsBridgeTests
         control.Measure(new global::Avalonia.Size(width, height));
         control.Arrange(new global::Avalonia.Rect(0, 0, width, height));
         return control;
+    }
+
+    private static void Rearrange(CompositionRoot control, double width, double height)
+    {
+        control.InvalidateMeasure();
+        control.Measure(new global::Avalonia.Size(width, height));
+        control.Arrange(new global::Avalonia.Rect(0, 0, width, height));
     }
 
     /// <summary>固定尺寸文本，避免测试依赖 Avalonia 字体系统。</summary>

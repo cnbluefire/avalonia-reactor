@@ -280,8 +280,9 @@ Reactor.Rendering.Avalonia
 
 - [x] `SemanticsOwner` + 合并（`mergeDescendants` / `clearAndSetSemantics`）
 - [x] UIA bridge：`ISemanticsBridge` + Avalonia `ControlAutomationPeer` 子 peer、角色/名称/状态/Invoke/SetFocus 映射
-- [ ] UIA 补齐：语义节点移除后的 peer 回收、Scroll/Selection/Expand 等 provider、实时属性变化事件
-- [ ] `FocusOwner` + 键盘两趟（Tab 遍历、方向移动、失效清理、Avalonia 键盘接线）
+- [x] UIA 补齐（一）：节点移除后 peer 回收并断开父链、`Toggle`/`SelectionItem`/`ExpandCollapse` provider、名称/状态/标题/ID/边界/开关/选中/展开的增量属性事件
+- [ ] UIA 补齐（二）：`Scroll` provider、`ISelectionProvider` 选择容器（需要 `CollectionInfo`/`CollectionItemInfo` 与多选动作）
+- [x] `FocusOwner` + 键盘两趟（Tab 遍历、方向移动、失效清理、Avalonia 键盘接线）
 - [ ] 焦点补齐：focus transaction / `In`/`Out` 完整语义 / focus group 与 properties / 声明式 `FocusRequester` modifier
 - [x] `MonotonicFrameClock` + `WithFrameNanos`
 - [x] `AnimationVector` / `TwoWayConverter` / `Easing` / `TweenSpec`
@@ -329,3 +330,4 @@ dotnet test
 | 2026-12-07 | P5 UIA bridge | 新增 Core `ISemanticsBridge` 与 `SemanticsOwner.AddBridge`/`RemoveBridge`（挂接即推送、重复挂接去重）；`FocusOwner.FocusChanged` 让焦点变化直接刷新语义；新增 `AvaloniaSemanticsBridge`/`SemanticsAutomationPeer`/`SemanticsNodePeer`/`SemanticsFormatting`，子 peer 以宿主 `CompositionRoot` 为 Owner 复用屏幕坐标换算，按稳定语义 ID 缓存；角色、名称、AutomationId（TestTag）、启用/焦点状态、`IInvokeProvider`、`SetFocus` 已映射；新增 3 个 Core 桥接测试、1 个焦点事件测试和 5 个渲染 peer 测试；223 个测试通过 |
 | 2026-12-07 | P5 生产帧时钟 | 新增 `IFrameScheduler`、`TopLevelFrameScheduler`、`AvaloniaFrameClock`：同一帧唤醒全部等待者、只在有等待者时请求 `TopLevel.RequestAnimationFrame`、时间戳单调钳制、支持取消与 `Dispose`；`CompositionRoot.FrameClock` 延迟创建，首次请求帧时要求已挂到窗口；新增 7 个调度测试；230 个测试通过 |
 | 2026-12-07 | P5 文本测量 | 新增 `AnnotatedString`/`AnnotatedRange<T>`/`SpanStyle`/`ParagraphStyle`/`TextDecoration`/`TextMeasurer`/`TextLayoutResult`；span 按字符层叠、`SubSequence` 裁剪平移、Builder 嵌套样式；`TextNode` 改用 `TextMeasurer` 并支持 `AnnotatedText`；新增 `IAnnotatedTextShaper`，Avalonia 后端用 `TextLayout + GenericTextRunProperties` 映射 span，纯文本仍走 `FormattedText`；新增 13 个 Core 文本测试；243 个测试通过 |
+| 2026-12-07 | P5 UIA 补齐（一） | 新增 `ToggleableState` 枚举和 `ToggleableState`/`Expanded`/`OnExpand`/`OnCollapse` 语义键（前两者与 Compose 一样无合并策略）；`SemanticsNodePeer` 实现 `IToggleProvider`/`ISelectionItemProvider`/`IExpandCollapseProvider`，开关动作复用 `OnClick`；新增 `SemanticsPeerSnapshot` 比较前后快照并只对变化的名称/状态/标题/ID/边界/开关/选中/展开发 `RaisePropertyChangedEvent`；子节点集合不变时不再重发结构事件；语义节点删除时释放 peer 并断开父链；新增 2 个 Core 语义测试和 5 个渲染 peer 测试；250 个测试通过 |

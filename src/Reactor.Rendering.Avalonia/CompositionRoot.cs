@@ -58,6 +58,9 @@ public sealed class CompositionRoot : Control
     /// <summary>当前根节点对应的语义树；排列后刷新，供 UIA 桥接层读取。</summary>
     public SemanticsOwner? SemanticsOwner => _semanticsOwner;
 
+    /// <summary>UIA 桥接层；测试用它检查 peer 缓存是否随语义树回收。</summary>
+    internal AvaloniaSemanticsBridge SemanticsBridge => _semanticsBridge;
+
     /// <summary>
     /// 驱动 <see cref="Animatable{T,V}"/> / <see cref="Transition{S}"/> 的帧时钟。
     /// 第一次取用时创建，真正请求帧时才要求宿主已经挂到窗口上。

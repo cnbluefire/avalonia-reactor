@@ -995,6 +995,34 @@ public sealed class Semantics : SemanticsModifierNode
         set => Configuration.IsMergingSemanticsOfDescendants = value;
     }
 
+    /// <summary>开关/复选状态；映射到 <see cref="SemanticsProperties.ToggleableState"/>。</summary>
+    public ToggleableState? ToggleableState
+    {
+        get => Configuration.TryGet(SemanticsProperties.ToggleableState, out var value)
+            ? value
+            : null;
+        set
+        {
+            if (value.HasValue)
+                Configuration.Set(SemanticsProperties.ToggleableState, value.Value);
+            else
+                Configuration.Remove(SemanticsProperties.ToggleableState);
+        }
+    }
+
+    /// <summary>展开状态；映射到 <see cref="SemanticsProperties.Expanded"/>。</summary>
+    public bool? Expanded
+    {
+        get => Configuration.TryGet(SemanticsProperties.Expanded, out var value) ? value : null;
+        set
+        {
+            if (value.HasValue)
+                Configuration.Set(SemanticsProperties.Expanded, value.Value);
+            else
+                Configuration.Remove(SemanticsProperties.Expanded);
+        }
+    }
+
     /// <summary>对应 Compose 的 <c>clearAndSetSemantics { }</c>。</summary>
     public bool ClearAndSetSemantics
     {

@@ -19,6 +19,17 @@ public enum SemanticsRole
 }
 
 /// <summary>
+/// 开关/复选状态。对应 Compose 的 <c>ToggleableState</c>。
+/// <see cref="Indeterminate"/> 用于“部分选中”的三态复选框。
+/// </summary>
+public enum ToggleableState
+{
+    Off,
+    On,
+    Indeterminate,
+}
+
+/// <summary>
 /// 语义属性的键。对应 Compose 的 <c>SemanticsPropertyKey&lt;T&gt;</c>。
 ///
 /// 合并语义树时，同一个键在父子节点上都存在，就用这个键的合并策略算出一个值。
@@ -110,6 +121,28 @@ public static class SemanticsProperties
     /// <summary>是否处于选中状态。容器优先。</summary>
     public static readonly SemanticsPropertyKey<bool> Selected =
         new("Selected", (parent, child) => parent);
+
+    /// <summary>
+    /// 开关/复选状态。对应 Compose 的 <c>ToggleableState</c>。
+    /// Compose 没有给这个键合并策略；父子都设置时合并会报错，而不是静默取一个值。
+    /// </summary>
+    public static readonly SemanticsPropertyKey<ToggleableState> ToggleableState =
+        new("ToggleableState");
+
+    /// <summary>
+    /// 展开状态。对应 Compose 的 <c>Expanded</c>；同样没有合并策略。
+    /// 只有声明了它的节点才会向 UIA 暴露 <c>IExpandCollapseProvider</c>。
+    /// </summary>
+    public static readonly SemanticsPropertyKey<bool> Expanded =
+        new("Expanded");
+
+    /// <summary>展开动作；UIA 的 Expand 调用它。容器优先。</summary>
+    public static readonly SemanticsPropertyKey<Action> OnExpand =
+        new("OnExpand", (parent, child) => parent ?? child);
+
+    /// <summary>折叠动作；UIA 的 Collapse 调用它。容器优先。</summary>
+    public static readonly SemanticsPropertyKey<Action> OnCollapse =
+        new("OnCollapse", (parent, child) => parent ?? child);
 
     /// <summary>是否可获得焦点。容器优先。</summary>
     public static readonly SemanticsPropertyKey<bool> Focusable =

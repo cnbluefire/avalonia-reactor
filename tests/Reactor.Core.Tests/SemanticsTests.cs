@@ -179,6 +179,62 @@ public sealed class SemanticsTests
     }
 
     [Fact]
+    public void Toggle_And_Expanded_Surface_From_Merged_Node()
+    {
+        var label = new TextNode(Shaper, "Wi-Fi", TextStyle.Default);
+        var checkBox = new ContainerNode(new BoxLayout());
+        checkBox.Add(label);
+        checkBox.Modifiers.Add(new Semantics
+        {
+            Role = SemanticsRole.Switch,
+            Name = "Wi-Fi",
+            MergeDescendants = true,
+            ToggleableState = Reactor.Core.ToggleableState.On,
+            Expanded = false,
+        });
+
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(checkBox);
+        Layout(root);
+
+        var merged = Assert.Single(new SemanticsOwner(root).Root.Children);
+
+        Assert.Equal(
+            Reactor.Core.ToggleableState.On,
+            merged.Config.Get(SemanticsProperties.ToggleableState));
+
+        // false 也是有值，必须用 TryGet 区分“未设置”和“设为 false”。
+        Assert.True(merged.Config.TryGet(SemanticsProperties.Expanded, out var expanded));
+        Assert.False(expanded);
+    }
+
+    [Fact]
+    public void Duplicate_ToggleableState_In_Merge_Throws()
+    {
+        var child = new ContainerNode(new FixedSize(10, 10));
+        child.Modifiers.Add(new Semantics
+        {
+            ToggleableState = Reactor.Core.ToggleableState.On,
+        });
+
+        var container = new ContainerNode(new BoxLayout());
+        container.Add(child);
+        container.Modifiers.Add(new Semantics
+        {
+            MergeDescendants = true,
+            ToggleableState = Reactor.Core.ToggleableState.Off,
+        });
+
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(container);
+        Layout(root);
+
+        // Compose 没有给 ToggleableState 合并策略，重复时应该报错而不是静默取值。
+        var error = Assert.Throws<InvalidOperationException>(() => new SemanticsOwner(root));
+        Assert.Contains(nameof(SemanticsProperties.ToggleableState), error.Message);
+    }
+
+    [Fact]
     public void Duplicate_Property_Without_Merge_Policy_Throws()
     {
         var custom = new SemanticsPropertyKey<int>("Custom");
