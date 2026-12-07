@@ -1172,6 +1172,12 @@ public sealed class TextNode : Node
 
     public ITextLayout? LastLayout => _result?.Layout;
 
+    /// <summary>
+    /// 最近一次测量的完整结果；未测量时为 null。
+    /// 需要 offset ↔ 坐标、行索引等查询时从这里进，而不是只看 <see cref="LastLayout"/>。
+    /// </summary>
+    public TextLayoutResult? LastTextResult => _result;
+
     private void InvalidateLayout()
     {
         _result = null;

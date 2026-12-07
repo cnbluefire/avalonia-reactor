@@ -261,7 +261,7 @@ Offset 已迁移），`NodeCoordinator` 链同时驱动命中和绘制空间；�
 | 焦点 | `FocusOwner` / `FocusTargetNode` / `FocusRequester` / `focusGroup` / `focusProperties` | `FocusOwner` + `Focusable`（`CanFocus`/`FocusState`/回调/`Requester`）+ 方向移动；focus group/properties 和声明式 requester 未做 | 部分对齐 |
 | 键盘 | `KeyInputModifierNode`，pre/post 两趟 | `KeyInputModifierNode` + `FocusOwner.DispatchKeyEvent` 的 Initial/Main 两趟 + Tab 默认遍历 | 基本对齐 |
 | 动画 | `MonotonicFrameClock` / `withFrameNanos` / `Animatable` / `Transition` | `MonotonicFrameClock`、`AnimationVector`、`TwoWayConverter`、`Easing`、`TweenSpec`、`Animatable`、`Transition<S>`；生产时钟 `AvaloniaFrameClock` 基于 `TopLevel.RequestAnimationFrame` | 基本对齐（`Transition` 用显式 `SetTargetState` 代替 snapshot 观察） |
-| 文本 | `AnnotatedString` / `SpanStyle` / `ParagraphStyle` / `TextLayoutResult` / placeholders | `AnnotatedString` + `SpanStyle`（颜色/字体/字号/字重/字形/背景/装饰）+ 整段 `ParagraphStyle` + `TextMeasurer` 缓存；`TextNode.AnnotatedText`；Avalonia 后端按 run 映射 | 部分对齐（逐段段落样式、offset 查询、占位符未做） |
+| 文本 | `AnnotatedString` / `SpanStyle` / `ParagraphStyle` / `TextLayoutResult` / placeholders | `AnnotatedString` + `SpanStyle`（颜色/字体/字号/字重/字形/背景/装饰）+ 整段 `ParagraphStyle` + `TextMeasurer` 缓存；`TextNode.AnnotatedText`；Avalonia 后端按 run 映射；`ITextLayoutQuery` 提供 `TextLayoutResult` 的 offset ↔ 坐标、行索引、行度量、光标矩形、字符包围盒查询 | 部分对齐（逐段段落样式、逐 run `letterSpacing`/`baselineShift`、占位符、BiDi/RTL、word boundary、范围框未做） |
 | 手势 | tap/doubleTap/longPress/drag/transform/scroll | 只有 click | 缺失 |
 | 嵌套滚动 | `NestedScrollConnection` | 无 | 缺失 |
 
@@ -405,9 +405,22 @@ Offset 已迁移），`NodeCoordinator` 链同时驱动命中和绘制空间；�
   Builder 支持嵌套 `WithStyle`，`SubSequence` 裁剪并平移 span；`TextMeasurer` 按
   (text, style, width, direction, density) 做 LRU 缓存。Avalonia 后端对带 span 的文本
   用 `TextLayout` + `GenericTextRunProperties`，纯文本仍走 `FormattedText`。
-  未对齐：分段 `ParagraphStyle`、offset ↔ 坐标/行索引、逐 run `letterSpacing` 与
-  `baselineShift`、`TextDecoration` 之外的装饰细节、占位符；这些在 Core 里显式抛错或
-  不暴露，避免设了没效果。
+- 文本查询（补齐一）：已完成。Core 新增可选能力 `ITextLayoutQuery`，`TextLayoutResult`
+  暴露 Compose `TextLayoutResult` 的查询子集：`LineCount`、`GetLineStart/End/Top/Bottom/
+  Baseline/Left/Right`、`GetLineForOffset`、`GetLineForVerticalPosition`、
+  `GetHorizontalPosition`、`GetOffsetForPosition`、`GetBoundingBox`、`GetCursorRect`。
+  后端只实现 `ITextLayout` 时，查询抛 `NotSupportedException`，不返回假坐标。
+  纯文本为了不增加每次测量的整形成本，第一次查询时才按与 `FormattedText` 相同的
+  `WrapWithOverflow` 和零 `letterSpacing` 惰性构建查询用 `TextLayout`；带 span 的文本
+  复用整形时的 `TextLayout`。空文本按 1 行、零高度处理（Avalonia 不产生行，Compose
+  报告 1 行）。`GetLineEnd(visibleEnd: true)` 去掉换行符与尾随空白；
+  `GetOffsetForPosition` 在纵向超出末行时返回文本长度，与 Compose 的 Android 实现一致。
+  未对齐：`didOverflowWidth/Height`、`hasVisualOverflow`（当前没有 maxHeight 入口）、
+  `isLineEllipsized`、`getWordBoundary`、`getRangeForRect`、`getPathForRange`、
+  `fillBoundingBoxes` / 选择范围框；末行尾随空白按文档契约裁剪（Android 实现会保留）。
+  RTL/BiDi 仍不支持：`ITextShaper` 没有方向参数，`TextMeasurer` 遇到
+  `LayoutDirection.Rtl` 直接抛 `NotSupportedException`；`TextNode` 目前固定 LTR。
+  逐段 `ParagraphStyle`、逐 run `letterSpacing` / `baselineShift`、占位符仍未做。
 
 ---
 

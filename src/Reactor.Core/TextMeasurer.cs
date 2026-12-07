@@ -5,10 +5,10 @@ namespace Reactor.Core;
 
 /// <summary>
 /// 一次文本测量的结果。对应 Compose 的 <c>TextLayoutResult</c> 子集：
-/// 只暴露文本、样式、尺寸、首行基线和后端布局对象。
+/// 文本、样式、尺寸、首/末行基线，以及 offset ↔ 坐标、行索引等查询。
 ///
-/// Compose 还提供 offset ↔ 坐标、行索引、溢出等查询；当前后端没有这些信息，
-/// 所以不在这里伪造，等 <see cref="ITextLayout"/> 扩展后再加。
+/// 查询由后端的 <see cref="ITextLayoutQuery"/> 回答；后端只实现 <see cref="ITextLayout"/>
+/// 时，查询会抛 <see cref="NotSupportedException"/>，不会返回假坐标。
 /// </summary>
 public sealed class TextLayoutResult
 {
@@ -44,6 +44,63 @@ public sealed class TextLayoutResult
     public Size Size => Layout.Size;
 
     public double FirstBaseline => Layout.Baseline;
+
+    /// <summary>文本长度（UTF-16 代码单元数）。</summary>
+    public int TextLength => Text.Length;
+
+    /// <summary>最后一行基线；空文本时和 <see cref="FirstBaseline"/> 一样取第 0 行。</summary>
+    public double LastBaseline => GetLineBaseline(LineCount - 1);
+
+    /// <summary>行数。空文本也按 1 行处理。</summary>
+    public int LineCount => Query.LineCount;
+
+    /// <summary>行首 offset（包含）。</summary>
+    public int GetLineStart(int lineIndex) => Query.GetLineStart(lineIndex);
+
+    /// <summary>行尾 offset（不包含）；<paramref name="visibleEnd"/> 语义见 <see cref="ITextLayoutQuery"/>。</summary>
+    public int GetLineEnd(int lineIndex, bool visibleEnd = false) =>
+        Query.GetLineEnd(lineIndex, visibleEnd);
+
+    /// <summary>行顶 y 坐标。</summary>
+    public double GetLineTop(int lineIndex) => Query.GetLineTop(lineIndex);
+
+    /// <summary>行底 y 坐标。</summary>
+    public double GetLineBottom(int lineIndex) => Query.GetLineBottom(lineIndex);
+
+    /// <summary>行基线 y 坐标。</summary>
+    public double GetLineBaseline(int lineIndex) => Query.GetLineBaseline(lineIndex);
+
+    /// <summary>行左边界 x 坐标。</summary>
+    public double GetLineLeft(int lineIndex) => Query.GetLineLeft(lineIndex);
+
+    /// <summary>行右边界 x 坐标。</summary>
+    public double GetLineRight(int lineIndex) => Query.GetLineRight(lineIndex);
+
+    /// <summary>offset 所在行；越界时按 Compose 规则夹到首行/末行。</summary>
+    public int GetLineForOffset(int offset) => Query.GetLineForOffset(offset);
+
+    /// <summary>最接近给定纵向坐标的行。</summary>
+    public int GetLineForVerticalPosition(double vertical) =>
+        Query.GetLineForVerticalPosition(vertical);
+
+    /// <summary>offset 处插入字符时的水平位置。</summary>
+    public double GetHorizontalPosition(int offset, bool usePrimaryDirection = true) =>
+        Query.GetHorizontalPosition(offset, usePrimaryDirection);
+
+    /// <summary>最接近给定布局坐标的字符 offset。</summary>
+    public int GetOffsetForPosition(Point position) => Query.GetOffsetForPosition(position);
+
+    /// <summary>offset 处字符的包围盒；文本末尾返回光标矩形。</summary>
+    public Rect GetBoundingBox(int offset) => Query.GetBoundingBox(offset);
+
+    /// <summary>offset 处光标矩形，宽度为 0。</summary>
+    public Rect GetCursorRect(int offset) => Query.GetCursorRect(offset);
+
+    private ITextLayoutQuery Query =>
+        Layout as ITextLayoutQuery
+        ?? throw new NotSupportedException(
+            $"文本后端 {Layout.GetType().Name} 不支持 offset/坐标/行查询；" +
+            $"请实现 {nameof(ITextLayoutQuery)}。");
 
     public override string ToString() =>
         $"TextLayoutResult(\"{Text.Text}\", {Size.Width:0.##}x{Size.Height:0.##})";
@@ -88,6 +145,15 @@ public sealed class TextMeasurer
 
         if (double.IsNaN(maxWidth) || maxWidth < 0)
             maxWidth = 0;
+
+        // ITextShaper 目前没有方向参数，Avalonia 后端固定 LTR。与其静默返回
+        // “看起来是 LTR”的结果，不如把未实现的 RTL/BiDi 明确暴露出来。
+        if (layoutDirection == LayoutDirection.Rtl)
+        {
+            throw new NotSupportedException(
+                "当前文本后端只支持 LTR 整形；RTL/BiDi 尚未实现，" +
+                "需要先让 ITextShaper 接收 LayoutDirection。");
+        }
 
         var key = new MeasureKey(text, style, maxWidth, layoutDirection, density ?? Density.Default);
 
