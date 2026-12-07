@@ -106,11 +106,8 @@ public sealed class DrawReplay
             throw new NotSupportedException(
                 "DrawTextOp requires an AvaloniaTextLayout created by AvaloniaTextShaper.");
 
-        // 常见情况下绘制颜色等于整形时的颜色，直接复用内嵌画刷，避免每帧重设。
-        if (!layout.Color.Equals(op.Color))
-            layout.FormattedText.SetForegroundBrush(new ImmutableSolidColorBrush(ToAvalonia(op.Color)));
-
-        context.DrawText(layout.FormattedText, ToAvalonia(op.Origin));
+        // 纯文本在颜色变化时复用内嵌画刷；带 span 的文本颜色已烘进 run。
+        layout.DrawTo(context, ToAvalonia(op.Origin), op.Color);
     }
 
     private ImmutableSolidColorBrush Brush(CoreColor color)

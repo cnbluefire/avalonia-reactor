@@ -12,7 +12,8 @@
 > `MonotonicFrameClock` / `AnimationVector` / `TweenSpec` / `Animatable` / `Transition` 已落地，
 > `FocusOwner` + 键盘两趟与 Avalonia 键盘接线也已落地；语义树的 `SemanticsOwner` + 合并已完成，
 > UIA bridge 的基础映射（角色/名称/状态/Invoke/SetFocus）也已接上，生产帧时钟
-> `AvaloniaFrameClock` 已基于 `TopLevel.RequestAnimationFrame` 实现；文本仍未开始。
+> `AvaloniaFrameClock` 已基于 `TopLevel.RequestAnimationFrame` 实现；文本的
+> `AnnotatedString` / `TextMeasurer` 子集已开始，Avalonia 后端支持逐 run 样式。
 
 ## 0. 渲染架构决策（2026-12-05 已落地）
 
@@ -259,7 +260,7 @@ Offset 已迁移），`NodeCoordinator` 链同时驱动命中和绘制空间；�
 | 焦点 | `FocusOwner` / `FocusTargetNode` / `FocusRequester` / `focusGroup` / `focusProperties` | `FocusOwner` + `Focusable`（`CanFocus`/`FocusState`/回调/`Requester`）+ 方向移动；focus group/properties 和声明式 requester 未做 | 部分对齐 |
 | 键盘 | `KeyInputModifierNode`，pre/post 两趟 | `KeyInputModifierNode` + `FocusOwner.DispatchKeyEvent` 的 Initial/Main 两趟 + Tab 默认遍历 | 基本对齐 |
 | 动画 | `MonotonicFrameClock` / `withFrameNanos` / `Animatable` / `Transition` | `MonotonicFrameClock`、`AnimationVector`、`TwoWayConverter`、`Easing`、`TweenSpec`、`Animatable`、`Transition<S>`；生产时钟 `AvaloniaFrameClock` 基于 `TopLevel.RequestAnimationFrame` | 基本对齐（`Transition` 用显式 `SetTargetState` 代替 snapshot 观察） |
-| 文本 | `AnnotatedString` / `SpanStyle` / `ParagraphStyle` / `TextLayoutResult` / placeholders | `TextStyle` + `ITextLayout` 子集 | 部分 |
+| 文本 | `AnnotatedString` / `SpanStyle` / `ParagraphStyle` / `TextLayoutResult` / placeholders | `AnnotatedString` + `SpanStyle`（颜色/字体/字号/字重/字形/背景/装饰）+ 整段 `ParagraphStyle` + `TextMeasurer` 缓存；`TextNode.AnnotatedText`；Avalonia 后端按 run 映射 | 部分对齐（逐段段落样式、offset 查询、占位符未做） |
 | 手势 | tap/doubleTap/longPress/drag/transform/scroll | 只有 click | 缺失 |
 | 嵌套滚动 | `NestedScrollConnection` | 无 | 缺失 |
 
@@ -393,7 +394,13 @@ Offset 已迁移），`NodeCoordinator` 链同时驱动命中和绘制空间；�
   支持取消与 `Dispose`；`CompositionRoot.FrameClock` 延迟创建，首次请求时要求已挂窗口。
   与 Compose 的差异：帧回调要求 Avalonia UI 线程，尚未接入 Compose 的 recomposer 式
   失效调度（语义/布局刷新仍由宿主显式触发）。
-- `TextMeasurer` + `AnnotatedString` 子集。
+- 文本测量：已完成子集。`AnnotatedString` 是不可变值对象，`SpanStyle` 按字符层叠，
+  Builder 支持嵌套 `WithStyle`，`SubSequence` 裁剪并平移 span；`TextMeasurer` 按
+  (text, style, width, direction, density) 做 LRU 缓存。Avalonia 后端对带 span 的文本
+  用 `TextLayout` + `GenericTextRunProperties`，纯文本仍走 `FormattedText`。
+  未对齐：分段 `ParagraphStyle`、offset ↔ 坐标/行索引、逐 run `letterSpacing` 与
+  `baselineShift`、`TextDecoration` 之外的装饰细节、占位符；这些在 Core 里显式抛错或
+  不暴露，避免设了没效果。
 
 ---
 

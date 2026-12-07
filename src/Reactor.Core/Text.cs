@@ -81,3 +81,15 @@ public interface ITextShaper
 {
     ITextLayout Create(string text, TextStyle style, double maxWidth);
 }
+
+/// <summary>
+/// 支持逐段样式的文本整形入口。对应 Compose 里 <c>TextMeasurer</c> 调用的
+/// <c>MultiParagraph</c> 构造路径。
+///
+/// 只有能真正把 span 映射到后端 run 的 shaper 才实现它；<see cref="TextMeasurer"/>
+/// 遇到带 span 的文本而 shaper 没实现时会报错，而不是静默丢掉样式。
+/// </summary>
+public interface IAnnotatedTextShaper : ITextShaper
+{
+    ITextLayout Create(AnnotatedString text, TextStyle style, double maxWidth);
+}

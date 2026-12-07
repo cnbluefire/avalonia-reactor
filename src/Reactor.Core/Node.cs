@@ -1080,33 +1080,63 @@ public sealed class ContainerNode : Node
     }
 }
 
-/// <summary>文本节点。它只持有 ITextLayout，不做整形。</summary>
+/// <summary>
+/// 文本节点。它只持有 <see cref="TextMeasurer"/> 的结果，不做整形。
+/// <see cref="Text"/> 是纯文本快捷入口；需要逐段样式时用 <see cref="AnnotatedText"/>。
+/// </summary>
 public sealed class TextNode : Node
 {
-    private readonly ITextShaper _shaper;
-    private string _text;
+    private readonly TextMeasurer _measurer;
+    private AnnotatedString _text;
     private TextStyle _style;
     private double _maxWidth;
-    private ITextLayout? _layout;
-    private double _layoutMaxWidth = double.NaN;
+    private TextLayoutResult? _result;
 
     public static readonly HorizontalAlignmentLine Baseline = new();
 
     public TextNode(ITextShaper shaper, string text, TextStyle style, double maxWidth = double.PositiveInfinity)
+        : this(shaper, new AnnotatedString(text), style, maxWidth)
+    {
+    }
+
+    public TextNode(
+        ITextShaper shaper,
+        AnnotatedString text,
+        TextStyle style,
+        double maxWidth = double.PositiveInfinity)
         : base(NodeKind.Text)
     {
-        _shaper = shaper;
-        _text = text;
+        ArgumentNullException.ThrowIfNull(shaper);
+        _measurer = new TextMeasurer(shaper);
+        _text = text ?? throw new ArgumentNullException(nameof(text));
         _style = style;
         _maxWidth = maxWidth;
     }
 
     public string Text
     {
+        get => _text.Text;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+
+            if (_text.Text == value && _text.SpanStyles.Count == 0 && _text.ParagraphStyles.Count == 0)
+                return;
+
+            _text = new AnnotatedString(value);
+            InvalidateLayout();
+        }
+    }
+
+    /// <summary>带 span 样式的文本；赋值会整体替换纯文本和样式范围。</summary>
+    public AnnotatedString AnnotatedText
+    {
         get => _text;
         set
         {
-            if (_text == value)
+            ArgumentNullException.ThrowIfNull(value);
+
+            if (_text.Equals(value))
                 return;
 
             _text = value;
@@ -1140,67 +1170,63 @@ public sealed class TextNode : Node
         }
     }
 
-    public ITextLayout? LastLayout => _layout;
+    public ITextLayout? LastLayout => _result?.Layout;
 
     private void InvalidateLayout()
     {
-        _layout = null;
-        _layoutMaxWidth = double.NaN;
+        _result = null;
         InvalidateMeasure();
     }
 
-    private ITextLayout GetLayout(Constraints constraints)
+    private TextLayoutResult GetLayout(Constraints constraints)
     {
         var maxWidth = Math.Min(constraints.MaxWidth, _maxWidth);
         if (double.IsNaN(maxWidth) || maxWidth < 0)
             maxWidth = 0;
 
-        if (_layout != null && _layoutMaxWidth.Equals(maxWidth))
-            return _layout;
-
-        _layout = _shaper.Create(_text, _style, maxWidth);
-        _layoutMaxWidth = maxWidth;
-        return _layout;
+        // TextMeasurer 自己按 (text, style, width) 缓存，这里不做二次缓存。
+        _result = _measurer.Measure(_text, _style, maxWidth);
+        return _result;
     }
 
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
-        var layout = GetLayout(constraints);
-        var size = constraints.Constrain(layout.Size);
+        var result = GetLayout(constraints);
+        var size = constraints.Constrain(result.Size);
         return scope.Layout(
             size.Width,
             size.Height,
             _ => { },
-            new Dictionary<AlignmentLine, double> { [Baseline] = layout.Baseline });
+            new Dictionary<AlignmentLine, double> { [Baseline] = result.FirstBaseline });
     }
 
     internal override double ContentMinIntrinsicWidth(
         MeasureScope scope,
         IReadOnlyList<IntrinsicMeasurable> children,
-        double height) => _layout?.Size.Width ?? 0;
+        double height) => _result?.Size.Width ?? 0;
 
     internal override double ContentMaxIntrinsicWidth(
         MeasureScope scope,
         IReadOnlyList<IntrinsicMeasurable> children,
-        double height) => _layout?.Size.Width ?? 0;
+        double height) => _result?.Size.Width ?? 0;
 
     internal override double ContentMinIntrinsicHeight(
         MeasureScope scope,
         IReadOnlyList<IntrinsicMeasurable> children,
-        double width) => _layout?.Size.Height ?? 0;
+        double width) => _result?.Size.Height ?? 0;
 
     internal override double ContentMaxIntrinsicHeight(
         MeasureScope scope,
         IReadOnlyList<IntrinsicMeasurable> children,
-        double width) => _layout?.Size.Height ?? 0;
+        double width) => _result?.Size.Height ?? 0;
 
     protected override void DrawCore(DrawScope scope)
     {
-        if (_layout == null)
+        if (_result == null)
             GetLayout(Constraints.Loose(_maxWidth, double.PositiveInfinity));
 
-        if (_layout != null)
-            scope.Text(_layout, scope.SpaceOrigin, _style.Color);
+        if (_result != null)
+            scope.Text(_result.Layout, scope.SpaceOrigin, _style.Color);
     }
 }
 
