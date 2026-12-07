@@ -67,9 +67,20 @@ public sealed class AvaloniaTextShaper : ITextShaper, IAnnotatedTextShaper
         if (text.SpanStyles.Count == 0 && text.ParagraphStyles.Count == 0)
             return Create(text.Text, style, maxWidth);
 
-        var paragraph = text.ParagraphStyles.Count == 1
-            ? text.ParagraphStyles[0].Item
-            : default;
+        // TextMeasurer 会在调用前把 ParagraphStyle 归一化、拆成单段并合并进 TextStyle；
+        // 走到这里还带范围样式，只可能是直接调用后端。此时只接受覆盖整段文本的单段样式。
+        var paragraph = default(ParagraphStyle);
+        if (text.ParagraphStyles.Count == 1 &&
+            text.ParagraphStyles[0].Start == 0 &&
+            text.ParagraphStyles[0].End == text.Length)
+        {
+            paragraph = text.ParagraphStyles[0].Item;
+        }
+        else if (text.ParagraphStyles.Count > 0)
+        {
+            throw new NotSupportedException(
+                "AvaloniaTextShaper 只整形单段文本；多段 ParagraphStyle 请通过 TextMeasurer 拆分。");
+        }
 
         var alignment = paragraph.TextAlign ?? style.Alignment;
         var lineHeight = paragraph.LineHeight ?? style.LineHeight;

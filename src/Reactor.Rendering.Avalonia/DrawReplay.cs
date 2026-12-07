@@ -102,12 +102,43 @@ public sealed class DrawReplay
 
     private static void DrawText(DrawingContext context, DrawTextOp op)
     {
-        if (op.Layout is not AvaloniaTextLayout layout)
-            throw new NotSupportedException(
-                "DrawTextOp requires an AvaloniaTextLayout created by AvaloniaTextShaper.");
+        if (op.Layout is AvaloniaTextLayout layout)
+        {
+            // 纯文本在颜色变化时复用内嵌画刷；带 span 的文本颜色已烘进 run。
+            layout.DrawTo(context, ToAvalonia(op.Origin), op.Color);
+            return;
+        }
 
-        // 纯文本在颜色变化时复用内嵌画刷；带 span 的文本颜色已烘进 run。
-        layout.DrawTo(context, ToAvalonia(op.Origin), op.Color);
+        // 多段文本等 Core 侧布局只认 ITextDrawingContext；
+        // 用一个薄适配器把它转回 DrawingContext，避免 Core 认识 Avalonia 类型。
+        op.Layout.Draw(new TextDrawingContext(context), op.Origin, op.Color);
+    }
+
+    /// <summary>
+    /// 把 <see cref="DrawingContext"/> 暴露成 Core 的 <see cref="ITextDrawingContext"/>。
+    /// 只有 Avalonia 后端产生的单段布局能真正画到画布上；
+    /// 其他实现会明确报错，而不是静默跳过。
+    /// </summary>
+    private sealed class TextDrawingContext : ITextDrawingContext
+    {
+        private readonly DrawingContext _context;
+
+        public TextDrawingContext(DrawingContext context) => _context = context;
+
+        public void DrawTextLayout(ITextLayout layout, Point origin, CoreColor color)
+        {
+            if (layout is not AvaloniaTextLayout avaloniaLayout)
+            {
+                throw new NotSupportedException(
+                    "ITextDrawingContext 需要 AvaloniaTextLayout 才能绘制；" +
+                    $"收到 {layout.GetType().Name}。");
+            }
+
+            avaloniaLayout.DrawTo(
+                _context,
+                new AvaloniaPoint(origin.X, origin.Y),
+                color);
+        }
     }
 
     private ImmutableSolidColorBrush Brush(CoreColor color)

@@ -196,34 +196,72 @@ public sealed class TextMeasurer
         LayoutDirection layoutDirection,
         Density density)
     {
-        // 当前子集只支持整段段落样式；分段需要后端按段拆分 TextLayout。
-        if (text.ParagraphStyles.Count > 1 ||
-            (text.ParagraphStyles.Count == 1 &&
-             (text.ParagraphStyles[0].Start != 0 || text.ParagraphStyles[0].End != text.Length)))
-        {
-            throw new NotSupportedException(
-                "AnnotatedString 子集只支持覆盖整段文本的 ParagraphStyle。");
-        }
+        // 和 Compose 一样：先把可嵌套的 ParagraphStyle 范围压成首尾相接的段落，
+        // 每段把段落字段合并进 TextStyle 后单独整形，再纵向堆叠。
+        //
+        // 默认段落样式故意保持“未指定”：我们的 TextStyle.Alignment 是非空枚举，
+        // 无法区分“用户显式设为 Left”和“没有设过”。如果把 Left 当成显式默认值，
+        // 嵌套的内层段落（未指定 TextAlign）会反过来覆盖外层的 Center，与 Compose 不同。
+        // 未指定字段在 CreateParagraph 里回退到基础 TextStyle。
+        var defaultParagraphStyle = new ParagraphStyle(
+            TextAlign: null,
+            LineHeight: style.LineHeight > 0 ? style.LineHeight : null);
+        var ranges = text.NormalizedParagraphStyles(defaultParagraphStyle);
 
         ITextLayout layout;
 
-        if (text.SpanStyles.Count == 0 && text.ParagraphStyles.Count == 0)
+        if (ranges.Count == 1)
         {
-            // 没有 span 时保持旧路径，后端可以用更轻的 FormattedText。
-            layout = _shaper.Create(text.Text, style, maxWidth);
-        }
-        else if (_shaper is IAnnotatedTextShaper annotated)
-        {
-            layout = annotated.Create(text, style, maxWidth);
+            layout = CreateParagraph(text, ranges[0], style, maxWidth);
         }
         else
         {
-            throw new NotSupportedException(
-                $"文本后端 {_shaper.GetType().Name} 不支持带 span 的 AnnotatedString；" +
-                $"请实现 {nameof(IAnnotatedTextShaper)}。");
+            var chunks = new List<MultiParagraphLayout.ParagraphChunk>(ranges.Count);
+
+            foreach (var range in ranges)
+            {
+                chunks.Add(new MultiParagraphLayout.ParagraphChunk(
+                    range.Start,
+                    range.End,
+                    CreateParagraph(text, range, style, maxWidth)));
+            }
+
+            layout = new MultiParagraphLayout(chunks, text.Length);
         }
 
         return new TextLayoutResult(text, style, layout, maxWidth, layoutDirection, density);
+    }
+
+    /// <summary>
+    /// 整形一个已归一化的段落：丢掉段落范围样式（已经合并进 <paramref name="style"/>），
+    /// 只把 span 样式和该段子串交给后端。
+    /// </summary>
+    private ITextLayout CreateParagraph(
+        AnnotatedString text,
+        AnnotatedRange<ParagraphStyle> range,
+        TextStyle style,
+        double maxWidth)
+    {
+        var content = text.SubSequenceWithoutParagraphStyles(range.Start, range.End);
+
+        var paragraphStyle = style with
+        {
+            Alignment = range.Item.TextAlign ?? style.Alignment,
+            LineHeight = range.Item.LineHeight ?? style.LineHeight,
+        };
+
+        if (content.SpanStyles.Count == 0)
+        {
+            // 没有 span 时保持旧路径，后端可以用更轻的 FormattedText。
+            return _shaper.Create(content.Text, paragraphStyle, maxWidth);
+        }
+
+        if (_shaper is IAnnotatedTextShaper annotated)
+            return annotated.Create(content, paragraphStyle, maxWidth);
+
+        throw new NotSupportedException(
+            $"文本后端 {_shaper.GetType().Name} 不支持带 span 的 AnnotatedString；" +
+            $"请实现 {nameof(IAnnotatedTextShaper)}。");
     }
 
     private readonly record struct MeasureKey(

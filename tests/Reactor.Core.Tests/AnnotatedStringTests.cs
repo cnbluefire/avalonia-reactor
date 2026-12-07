@@ -167,16 +167,18 @@ public sealed class AnnotatedStringTests
     }
 
     [Fact]
-    public void TextMeasurer_Rejects_Partial_Paragraph_Style()
+    public void TextMeasurer_Splits_Partial_Paragraph_Style()
     {
         var shaper = new RecordingAnnotatedShaper();
         var measurer = new TextMeasurer(shaper);
         var text = new AnnotatedString("hello")
             .WithParagraphStyle(new ParagraphStyle(TextAlign: TextAlignment.Center), 1, 3);
 
-        Assert.Throws<NotSupportedException>(() =>
-            measurer.Measure(text, TextStyle.Default, 100));
+        var result = measurer.Measure(text, TextStyle.Default, 100);
 
+        // "h" / "el" / "lo" 三段，各 16 高；最宽 20。
+        Assert.Equal(new Size(20, 48), result.Size);
+        Assert.Equal(3, shaper.PlainCreateCount);
         Assert.Equal(0, shaper.AnnotatedCreateCount);
     }
 
@@ -191,7 +193,7 @@ public sealed class AnnotatedStringTests
 
         Assert.Equal(new Size(50, 16), node.Size);
         Assert.Same(annotated, node.AnnotatedText);
-        Assert.Same(annotated, shaper.LastAnnotated);
+        Assert.Equal(annotated, shaper.LastAnnotated);
 
         node.Text = "hey";
 

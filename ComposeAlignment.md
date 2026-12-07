@@ -261,7 +261,7 @@ Offset 已迁移），`NodeCoordinator` 链同时驱动命中和绘制空间；�
 | 焦点 | `FocusOwner` / `FocusTargetNode` / `FocusRequester` / `focusGroup` / `focusProperties` | `FocusOwner` + `Focusable`（`CanFocus`/`FocusState`/回调/`Requester`）+ 方向移动；focus group/properties 和声明式 requester 未做 | 部分对齐 |
 | 键盘 | `KeyInputModifierNode`，pre/post 两趟 | `KeyInputModifierNode` + `FocusOwner.DispatchKeyEvent` 的 Initial/Main 两趟 + Tab 默认遍历 | 基本对齐 |
 | 动画 | `MonotonicFrameClock` / `withFrameNanos` / `Animatable` / `Transition` | `MonotonicFrameClock`、`AnimationVector`、`TwoWayConverter`、`Easing`、`TweenSpec`、`Animatable`、`Transition<S>`；生产时钟 `AvaloniaFrameClock` 基于 `TopLevel.RequestAnimationFrame` | 基本对齐（`Transition` 用显式 `SetTargetState` 代替 snapshot 观察） |
-| 文本 | `AnnotatedString` / `SpanStyle` / `ParagraphStyle` / `TextLayoutResult` / placeholders | `AnnotatedString` + `SpanStyle`（颜色/字体/字号/字重/字形/背景/装饰）+ 整段 `ParagraphStyle` + `TextMeasurer` 缓存；`TextNode.AnnotatedText`；Avalonia 后端按 run 映射；`ITextLayoutQuery` 提供 `TextLayoutResult` 的 offset ↔ 坐标、行索引、行度量、光标矩形、字符包围盒查询 | 部分对齐（逐段段落样式、逐 run `letterSpacing`/`baselineShift`、占位符、BiDi/RTL、word boundary、范围框未做） |
+| 文本 | `AnnotatedString` / `SpanStyle` / `ParagraphStyle` / `TextLayoutResult` / placeholders | `AnnotatedString` + `SpanStyle`（颜色/字体/字号/字重/字形/背景/装饰）+ 逐段 `ParagraphStyle`（部分重叠校验、缺口/嵌套/完全重合归一化、逐段整形、`MultiParagraphLayout` 纵向堆叠）+ `TextMeasurer` 缓存；`TextNode.AnnotatedText`；Avalonia 后端按 run 映射；`ITextLayoutQuery` 提供 `TextLayoutResult` 的 offset ↔ 坐标、行索引、行度量、光标矩形、字符包围盒查询 | 部分对齐（逐 run `letterSpacing`/`baselineShift`、占位符、BiDi/RTL、word boundary、范围框未做） |
 | 手势 | tap/doubleTap/longPress/drag/transform/scroll | 只有 click | 缺失 |
 | 嵌套滚动 | `NestedScrollConnection` | 无 | 缺失 |
 
@@ -420,7 +420,19 @@ Offset 已迁移），`NodeCoordinator` 链同时驱动命中和绘制空间；�
   `fillBoundingBoxes` / 选择范围框；末行尾随空白按文档契约裁剪（Android 实现会保留）。
   RTL/BiDi 仍不支持：`ITextShaper` 没有方向参数，`TextMeasurer` 遇到
   `LayoutDirection.Rtl` 直接抛 `NotSupportedException`；`TextNode` 目前固定 LTR。
-  逐段 `ParagraphStyle`、逐 run `letterSpacing` / `baselineShift`、占位符仍未做。
+- 文本逐段样式（补齐二）：已完成。`AnnotatedString` 构造时按 Compose 规则拒绝
+  部分重叠的 `ParagraphStyle`（允许相邻、嵌套、完全重合）；`NormalizedParagraphStyles`
+  把范围压成首尾相接、覆盖全文的段落，缺口填默认样式、嵌套逐字段合并、完全重合合并。
+  `TextMeasurer` 对每段做 `SubSequenceWithoutParagraphStyles`（span 裁剪平移），把段落字段
+  合并进 `TextStyle` 后单独整形，再用 `MultiParagraphLayout` 纵向堆叠；行号、offset、
+  光标矩形和字符包围盒都通过“全局 → 段内”映射回答，绘制时按段顶边平移原点。
+  与 Compose 一致：段边界本身会产生额外断行，所以把相邻段落切在 `\n` 上时会多出一条
+  空行（Compose 文档也提示这一点）。差异：默认段落的 `TextAlign`/`LineHeight` 在归一化
+  结果里保持“未指定”，由 `CreateParagraph` 回退到基础 `TextStyle`；这是因为我们的
+  `TextStyle.Alignment` 是非空枚举，无法区分“显式 Left”和“未设置”。零长度段落会保留，
+  但 Avalonia 空文本布局高度为 0，不像 Android 那样给一条行高。
+  逐 run `letterSpacing` / `baselineShift`、占位符、BiDi/RTL、word boundary、
+  `getPathForRange` / `getRangeForRect` / 选择范围框仍未做。
 
 ---
 
