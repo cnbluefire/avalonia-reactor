@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Rendering.Composition;
@@ -25,6 +26,7 @@ public sealed class CompositionRoot : Control
     private readonly DrawContext _drawContext = new();
     private readonly InputTranslator _inputTranslator;
     private readonly PointerInputEventProcessor _inputProcessor = new();
+    private readonly AvaloniaSemanticsBridge _semanticsBridge;
 
     private Node? _root;
     private CompositionNodeTree? _tree;
@@ -35,6 +37,7 @@ public sealed class CompositionRoot : Control
     {
         _measureContext = new MeasureContext { TextShaper = textShaper };
         _inputTranslator = new InputTranslator(this);
+        _semanticsBridge = new AvaloniaSemanticsBridge(this);
 
         // 这个 Control 就是输入表面。渲染仍由 CompositionVisual 完成；
         // 打开命中只是为了让 Avalonia 把指针事件送到 OnPointer*，命中路径由 Core 自己算。
@@ -61,8 +64,16 @@ public sealed class CompositionRoot : Control
     {
         if (!ReferenceEquals(_root, root))
         {
+            if (_focusOwner is not null)
+                _focusOwner.FocusChanged -= OnFocusChanged;
+
+            _semanticsOwner?.RemoveBridge(_semanticsBridge);
+
             _focusOwner = new FocusOwner(root);
+            _focusOwner.FocusChanged += OnFocusChanged;
+
             _semanticsOwner = new SemanticsOwner(root);
+            _semanticsOwner.AddBridge(_semanticsBridge);
         }
 
         _root = root;
@@ -174,6 +185,13 @@ public sealed class CompositionRoot : Control
 
     private bool Dispatch(PointerEvent pointerEvent) =>
         _root is not null && _inputProcessor.Process(_root, pointerEvent);
+
+    /// <summary>焦点变化后刷新语义树，让 UIA 的 Focused 属性跟上。</summary>
+    private void OnFocusChanged(Focusable? focused) => _semanticsOwner?.Update();
+
+    /// <summary>UIA 从这个 peer 进入语义树；子 peer 在 <see cref="AvaloniaSemanticsBridge"/> 里构建。</summary>
+    protected override AutomationPeer OnCreateAutomationPeer() =>
+        new SemanticsAutomationPeer(this, _semanticsBridge);
 
     /// <summary>把 Core 键盘事件交给焦点树；返回 true 表示已消费。</summary>
     public bool DispatchKey(KeyEvent keyEvent) =>

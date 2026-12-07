@@ -290,6 +290,30 @@ public sealed class FocusTests
         Assert.Empty(owner.ActiveFocusPath);
     }
 
+    [Fact]
+    public void FocusChanged_Reports_Target_Transitions()
+    {
+        var (root, first, second, _) = BuildRow();
+        var firstFocus = AddFocusable(first);
+        var secondFocus = AddFocusable(second);
+
+        var owner = new FocusOwner(root);
+        var changes = new List<Focusable?>();
+        owner.FocusChanged += changes.Add;
+
+        Assert.True(owner.RequestFocus(firstFocus));
+        Assert.True(owner.RequestFocus(secondFocus));
+
+        // 同一目标重复请求不重复发事件。
+        Assert.True(owner.RequestFocus(secondFocus));
+        owner.ClearFocus();
+
+        // 已经没有焦点时再 Clear 也不发事件。
+        owner.ClearFocus();
+
+        Assert.Equal(new Focusable?[] { firstFocus, secondFocus, null }, changes);
+    }
+
     private static (ContainerNode Root, ContainerNode First, ContainerNode Second, ContainerNode Third)
         BuildRow()
     {

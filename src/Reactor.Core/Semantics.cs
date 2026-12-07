@@ -304,6 +304,16 @@ public sealed class SemanticsNode
 }
 
 /// <summary>
+/// 平台无障碍桥接。对应 Compose 通过 <c>AccessibilityDelegate</c> 暴露语义树的做法。
+/// Core 只定义接口并推送最新语义树；具体 UIA/NSAccessibility 实现放在渲染项目。
+/// </summary>
+public interface ISemanticsBridge
+{
+    /// <summary>语义树重建后调用；实现应同步到平台原生无障碍节点。</summary>
+    void OnSemanticsChanged(SemanticsOwner owner);
+}
+
+/// <summary>
 /// 从布局树构建语义树的所有者。对应 Compose 的 <c>SemanticsOwner</c>。
 ///
 /// 它同时维护两棵树：
@@ -320,6 +330,7 @@ public sealed class SemanticsOwner
     private readonly Node _root;
     private readonly Dictionary<Node, int> _ids = new();
     private readonly Dictionary<int, SemanticsNode> _mergedById = new();
+    private readonly List<ISemanticsBridge> _bridges = new();
     private int _nextId = 1;
 
     public SemanticsOwner(Node root)
@@ -344,6 +355,25 @@ public sealed class SemanticsOwner
     public SemanticsNode? FindById(int id) =>
         _mergedById.TryGetValue(id, out var node) ? node : null;
 
+    /// <summary>挂接平台桥接；挂上后立即推送当前语义树。</summary>
+    public void AddBridge(ISemanticsBridge bridge)
+    {
+        ArgumentNullException.ThrowIfNull(bridge);
+
+        if (_bridges.Contains(bridge))
+            return;
+
+        _bridges.Add(bridge);
+        bridge.OnSemanticsChanged(this);
+    }
+
+    /// <summary>摘掉平台桥接，之后的更新不再推送。</summary>
+    public bool RemoveBridge(ISemanticsBridge bridge)
+    {
+        ArgumentNullException.ThrowIfNull(bridge);
+        return _bridges.Remove(bridge);
+    }
+
     /// <summary>从当前布局树重建两棵语义树。</summary>
     public void Update()
     {
@@ -366,6 +396,9 @@ public sealed class SemanticsOwner
 
         AllNodes = all;
         SemanticsChanged?.Invoke();
+
+        foreach (var bridge in _bridges)
+            bridge.OnSemanticsChanged(this);
     }
 
     private void CollectUnmerged(Node node, SemanticsNode nearest)

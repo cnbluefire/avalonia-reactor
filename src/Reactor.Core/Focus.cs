@@ -163,6 +163,12 @@ public sealed class FocusOwner
 
     public bool HasFocus => Focused is not null;
 
+    /// <summary>
+    /// 焦点目标变化时触发；参数是新目标，没有焦点时为 null。
+    /// 语义树等派生状态可以订阅它，避免每次轮询焦点。
+    /// </summary>
+    public event Action<Focusable?>? FocusChanged;
+
     /// <summary>当前活动焦点路径，根在前、焦点目标在后。</summary>
     public IReadOnlyList<Node> ActiveFocusPath
     {
@@ -308,10 +314,15 @@ public sealed class FocusOwner
 
     private void ClearFocusCore()
     {
+        var hadFocus = Focused is not null;
+
         foreach (var target in _targets)
             target.SetFocusState(FocusState.Inactive);
 
         Focused = null;
+
+        if (hadFocus)
+            FocusChanged?.Invoke(null);
     }
 
     private void CollectTargets(Node node)
@@ -341,6 +352,10 @@ public sealed class FocusOwner
         if (path is null)
             return false;
 
+        // 焦点没有变化时不重复发事件，避免无谓的语义树刷新。
+        if (ReferenceEquals(Focused, target))
+            return true;
+
         Focused = target;
 
         var pathNodes = new HashSet<Node>(path);
@@ -363,6 +378,7 @@ public sealed class FocusOwner
             }
         }
 
+        FocusChanged?.Invoke(target);
         return true;
     }
 

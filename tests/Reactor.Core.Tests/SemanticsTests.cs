@@ -239,6 +239,96 @@ public sealed class SemanticsTests
         Assert.Equal(20, node.BoundsInRoot.Width, 3);
     }
 
+    [Fact]
+    public void Bridge_Receives_Immediate_And_Subsequent_Updates()
+    {
+        var text = new TextNode(Shaper, "bridge", TextStyle.Default);
+        text.Modifiers.Add(new Semantics { Name = "bridge" });
+
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(text);
+        Layout(root);
+
+        var bridge = new RecordingBridge();
+        var owner = new SemanticsOwner(root);
+
+        // 构造时已经 Update 过一次，但那时还没有 bridge；AddBridge 要立即补推一次。
+        Assert.Equal(0, bridge.Count);
+        owner.AddBridge(bridge);
+        Assert.Equal(1, bridge.Count);
+        Assert.Same(owner.Root, bridge.LastRoot);
+
+        owner.Update();
+        Assert.Equal(2, bridge.Count);
+
+        // 同一个 bridge 重复挂接不应重复推送。
+        owner.AddBridge(bridge);
+        Assert.Equal(2, bridge.Count);
+    }
+
+    [Fact]
+    public void Removed_Bridge_Stops_Receiving_Updates()
+    {
+        var text = new TextNode(Shaper, "bridge", TextStyle.Default);
+        text.Modifiers.Add(new Semantics { Name = "bridge" });
+
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(text);
+        Layout(root);
+
+        var bridge = new RecordingBridge();
+        var owner = new SemanticsOwner(root);
+        owner.AddBridge(bridge);
+        Assert.Equal(1, bridge.Count);
+
+        Assert.True(owner.RemoveBridge(bridge));
+        owner.Update();
+        Assert.Equal(1, bridge.Count);
+
+        // 重复摘掉返回 false，不报错。
+        Assert.False(owner.RemoveBridge(bridge));
+    }
+
+    [Fact]
+    public void Bridge_Sees_Merged_Tree_After_Update()
+    {
+        var text = new TextNode(Shaper, "OK", TextStyle.Default);
+        var button = new ContainerNode(new BoxLayout());
+        button.Add(text);
+        button.Modifiers.Add(new Semantics
+        {
+            Role = SemanticsRole.Button,
+            Name = "Confirm",
+            MergeDescendants = true,
+        });
+
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(button);
+        Layout(root);
+
+        var bridge = new RecordingBridge();
+        var owner = new SemanticsOwner(root);
+        owner.AddBridge(bridge);
+
+        var merged = Assert.Single(bridge.LastRoot!.Children);
+        Assert.Same(button, merged.LayoutNode);
+        Assert.Equal(SemanticsRole.Button, merged.Config.Get(SemanticsProperties.Role));
+        Assert.Empty(merged.Children);
+    }
+
+    private sealed class RecordingBridge : ISemanticsBridge
+    {
+        public int Count { get; private set; }
+
+        public SemanticsNode? LastRoot { get; private set; }
+
+        public void OnSemanticsChanged(SemanticsOwner owner)
+        {
+            Count++;
+            LastRoot = owner.Root;
+        }
+    }
+
     private static void Layout(
         Node root,
         Constraints? constraints = null)
