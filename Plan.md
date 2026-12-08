@@ -247,7 +247,7 @@ Reactor.Rendering.Avalonia
 - [x] `GraphicsLayer.TransformOrigin` 默认节点中心，枢轴烘进有效矩阵，渲染和命中共用；`CompositionPresenter` 旧路径映射到相对 `RenderTransformOrigin`
 - [x] 决定不引入 `LayerNode` / `OwnedLayer` / `LayerPlanner` / `LayerPlan`：每个 `Node` 的主 `CompositionNodeVisual` 就是层，`CompositionNodeTree` 已负责复用/排序/失效/剪枝
 - [x] 内缩/圆角 clip 映射到 `CompositionVisual.Clip`（`UnsafeAccessor` + `StreamGeometry` 圆角矩形）
-- [ ] 位图缓存映射到 `CompositionVisual`（当前仅在旧 `RasterCacheBinder` 路径生效）
+- [ ] 位图缓存映射到 `CompositionVisual`（**阻塞，已决定不做**：Avalonia 12.2.1 的 `CompositionVisual.CacheMode` 及 `CompositionCacheMode` / `CompositionBitmapCache` / `ServerCompositionBitmapCache` 全为 internal，没有公开工厂；只能靠反射构造内部 server 对象，超出已批准的 `Clip` / `PlatformImpl` 私有访问范围。`LayerCachePolicy.Bitmap` 继续只在旧 `RasterCacheBinder`（`Visual.CacheMode`）路径生效）
 - [x] `LayoutCoordinates` + 相对坐标 + 命中逆变换
 - [x] `CompositionRoot` 指针输入接线：`InputTranslator` + `PointerInputEventProcessor`，按下捕获、离开清 hover
 - [x] 决定 `ReactorRoot` / `LayerHost` 保留为旧 `Control.Render` 路径，不再按 `LayerPlan` 迁移；新路径是 `CompositionRoot`

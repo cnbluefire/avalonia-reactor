@@ -44,7 +44,7 @@
 | `OwnedLayer.drawLayer` 记录子树 | `Node.DrawSelfSections` 把自身内容切成子节点下/上两层，子节点各自记录 | 输出顺序对齐 Compose；重绘粒度更细，这是明确接受的差异 |
 | `GraphicsLayer` 属性 | `CompositionVisual` 的 `Opacity` / `Offset` / `Translation` / `Scale` / `RotationAngle` | 没有公开任意仿射入口；切变矩阵明确抛 `NotSupportedException` |
 | 层 clip / shape | `CompositionVisual.ClipToBounds` + `CompositionVisual.Clip` | 满矩形裁剪走 `ClipToBounds` 快路径；内缩/四角圆角走 `Clip`（`UnsafeAccessor` 访问 internal 属性，`StreamGeometry` 构造本地坐标圆角矩形） |
-| `RenderNode` 缓存 | 暂无 | CompositionVisual 没有公开 bitmap cache 入口；`LayerCachePolicy.Bitmap` 仍只在旧 `RasterCacheBinder` 路径生效 |
+| `RenderNode` 缓存 | 暂无（阻塞） | Avalonia 12.2.1 的 `CompositionVisual.CacheMode` 与 `CompositionCacheMode` / `CompositionBitmapCache` / `ServerCompositionBitmapCache` 都是 internal，没有公开工厂；已决定不做私有 API 反射桥。`LayerCachePolicy.Bitmap` 仍只在旧 `RasterCacheBinder`（`Visual.CacheMode`）路径生效 |
 
 ### 已知边界
 
@@ -163,8 +163,9 @@
 >   同步 `ZSortedChildren`、只重录失效的自内容、剪掉已删除节点。
 > - `ReactorRoot` / `LayerHost` 保留为旧的 `Control.Render` 全量重放路径，不再迁移到
 >   `LayerPlan`；新路径是 `CompositionRoot` + `CompositionNodeTree`。
-> - 仍然受限的是位图缓存：`CompositionVisual` 没有公开 cache 入口，
->   `LayerCachePolicy.Bitmap` 只在旧 `RasterCacheBinder` 路径生效。
+> - 位图缓存明确阻塞：`CompositionVisual.CacheMode` 及其类型链在 Avalonia 12.2.1 里全为
+>   internal，没有公开工厂；已决定不为此新增私有 API 反射桥，`LayerCachePolicy.Bitmap`
+>   只在旧 `RasterCacheBinder`（`Visual.CacheMode`）路径生效。
 
 | 概念 | Compose 行为 | 当前实现 | 判定 |
 |---|---|---|---|
@@ -174,7 +175,7 @@
 | 层内容 | `OwnedLayer` 记录该子树的 draw | 全树一个 `DrawList`，`Node.Draw` 直接追加（`Node.cs:114`） | 不一致 |
 | 层顺序 | 父层按 `zIndex` 排子层 | 单 `DrawList` 内按节点 z 排 | 不一致（没有层树） |
 | 失效粒度 | 内容变只重录该层；变换只改层属性 | 每次 `Render` 全量重走 `Node.Draw`（`ReactorRoot.cs:67`） | 不一致 |
-| 缓存策略 | `RenderNode`/`GraphicsLayer` 缓存；`CompositingStrategy` | `LayerCachePolicy.Bitmap` → Avalonia `BitmapCache` | 部分 |
+| 缓存策略 | `RenderNode`/`GraphicsLayer` 缓存；`CompositingStrategy` | 旧 Control 路径 `LayerCachePolicy.Bitmap` → Avalonia `BitmapCache`；Composition 路径不缓存 | 阻塞（Composition 缓存 API 非公开） |
 | 平移/缩放 | 层属性在合成期应用 | `CompositionTransformMapper` 写到 `CompositionVisual`；枢轴烘进矩阵；命中用同一矩阵的逆 | 部分（切变未覆盖） |
 | z 序 | `zSortedChildren` | `PaintOrder`（`Node.cs:135`） | 基本一致 |
 | 坐标 | 子相对父；`LayoutCoordinates` 做转换 | `RelativePosition` + `LayoutCoordinates`；`Position`/`Bounds` 仍是布局坐标 | 基本一致 |
