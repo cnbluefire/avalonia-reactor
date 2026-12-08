@@ -156,6 +156,27 @@ public sealed class ReconcilerTests
         Assert.Equal(Color.FromRgb(4, 5, 6), background.Color);
     }
 
+    [Fact]
+    public void Focus_Modifiers_Are_Applied_To_Node()
+    {
+        var reconciler = new Reconciler(new NodeFactory(new FixedTextShaper()));
+        var requester = new FocusRequester();
+        var element = new ContainerElement
+        {
+            Modifier = Modifier.Empty
+                .FocusRequester(requester)
+                .FocusGroup()
+                .FocusProperties(properties => properties.CanFocus = false),
+        };
+
+        var node = reconciler.Reconcile(null, element);
+
+        var requesterNode = Assert.Single(node.Modifiers.OfType<FocusRequesterModifierNode>());
+        Assert.Same(requester, requesterNode.Requester);
+        Assert.Single(node.Modifiers.OfType<FocusGroupNode>());
+        Assert.Single(node.Modifiers.OfType<FocusPropertiesModifierNode>());
+    }
+
     private sealed class StateComponent : Component
     {
         public Action<int>? Set;

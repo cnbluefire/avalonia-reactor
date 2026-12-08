@@ -14,10 +14,10 @@ public enum FocusDirection
     Left,
     Right,
 
-    /// <summary>进入当前节点的子焦点树。</summary>
+    /// <summary>进入当前节点的子焦点树。对应 Compose 的 <c>Enter</c>。</summary>
     In,
 
-    /// <summary>退到当前节点的父焦点树。</summary>
+    /// <summary>退到当前节点的父焦点树。对应 Compose 的 <c>Exit</c>。</summary>
     Out,
 }
 
@@ -115,19 +115,119 @@ public abstract class KeyInputModifierNode : ModifierNode
 }
 
 /// <summary>
+/// 焦点属性。对应 Compose 的 <c>FocusProperties</c>。
+///
+/// 它只描述“这个焦点目标想怎么参与焦点搜索”，不持有焦点本身：
+/// <list type="bullet">
+/// <item><see cref="CanFocus"/> 对应 <c>canFocus</c>；</item>
+/// <item><see cref="Next"/> / <see cref="Previous"/> / <see cref="Up"/> 等对应同名属性，
+/// 值为 <see cref="FocusRequester.Default"/> 时沿用默认搜索，为
+/// <see cref="FocusRequester.Cancel"/> 时阻止该方向继续移动；</item>
+/// <item><see cref="Enter"/> / <see cref="Exit"/> 对应 Compose 已弃用的
+/// <c>enter</c> / <c>exit</c> lambda，接收触发方向并返回目标句柄。</item>
+/// </list>
+///
+/// 默认值就是“什么都不改”：可聚焦、所有方向走默认搜索。
+/// </summary>
+public sealed class FocusProperties
+{
+    public bool CanFocus { get; set; } = true;
+
+    public FocusRequester Next { get; set; } = FocusRequester.Default;
+
+    public FocusRequester Previous { get; set; } = FocusRequester.Default;
+
+    public FocusRequester Up { get; set; } = FocusRequester.Default;
+
+    public FocusRequester Down { get; set; } = FocusRequester.Default;
+
+    public FocusRequester Left { get; set; } = FocusRequester.Default;
+
+    public FocusRequester Right { get; set; } = FocusRequester.Default;
+
+    /// <summary>进入子焦点树时的自定义目标；null 表示默认行为。</summary>
+    public Func<FocusDirection, FocusRequester>? Enter { get; set; }
+
+    /// <summary>退出当前焦点树时的自定义目标；null 表示默认行为。</summary>
+    public Func<FocusDirection, FocusRequester>? Exit { get; set; }
+}
+
+/// <summary>
 /// 焦点请求句柄。对应 Compose 的 <c>FocusRequester</c>。
 ///
-/// 它只是目标 <see cref="Focusable"/> 的引用；真正的焦点树归
-/// <see cref="FocusOwner"/> 管理。声明式绑定还没有独立的 requester modifier，
-/// 当前可以直接从运行时 <see cref="Focusable.Requester"/> 取得。
+/// 两种绑定方式：
+/// <list type="bullet">
+/// <item>直接指向一个 <see cref="Focusable"/>（命令式代码和 <see cref="Focusable.Requester"/> 使用）；</item>
+/// <item>通过 <see cref="FocusRequesterModifierNode"/> 绑到某个节点的子树，请求时找子树里
+/// 第一个可聚焦目标（声明层使用）。</item>
+/// </list>
+///
+/// <see cref="Default"/> 和 <see cref="Cancel"/> 是 <see cref="FocusProperties"/> 里的占位值，
+/// 不能直接调用 <see cref="RequestFocus"/>，和 Compose 的 <c>check</c> 一致。
 /// </summary>
 public sealed class FocusRequester
 {
+    private readonly List<FocusRequesterModifierNode> _nodes = new();
+
     public FocusRequester(Focusable? target = null) => Target = target;
+
+    /// <summary>默认句柄：表示“这个方向沿用默认焦点搜索”。</summary>
+    public static FocusRequester Default { get; } = new();
+
+    /// <summary>取消句柄：表示“阻止这个方向的焦点移动”。</summary>
+    public static FocusRequester Cancel { get; } = new();
 
     public Focusable? Target { get; set; }
 
-    public bool RequestFocus() => Target?.RequestFocus() == true;
+    internal void AddNode(FocusRequesterModifierNode node)
+    {
+        if (!_nodes.Contains(node))
+            _nodes.Add(node);
+    }
+
+    internal void RemoveNode(FocusRequesterModifierNode node) => _nodes.Remove(node);
+
+    /// <summary>请求焦点；返回 true 表示至少一个绑定目标接受了请求。</summary>
+    public bool RequestFocus()
+    {
+        if (ReferenceEquals(this, Default) || ReferenceEquals(this, Cancel))
+        {
+            throw new InvalidOperationException(
+                "FocusRequester.Default/Cancel 是占位句柄，不能直接请求焦点。");
+        }
+
+        if (Target is not null)
+            return Target.RequestFocus();
+
+        foreach (var node in _nodes)
+        {
+            if (node.RequestFocus())
+                return true;
+        }
+
+        return false;
+    }
+}
+
+/// <summary>
+/// 一次焦点事务。对应 Compose 的 <c>FocusTransaction</c>。
+///
+/// 事务把一次操作里的多次焦点变化合并到提交时：只派发最终的
+/// <see cref="FocusOwner.FocusChanged"/> 和焦点事件，避免中间状态被观察到。
+/// 每次 <see cref="FocusOwner.RequestFocus(Node)"/> 等公开操作都会自动开一个事务；
+/// 需要把多步操作合并时，可以显式 <c>using var tx = owner.BeginTransaction();</c>。
+/// </summary>
+public sealed class FocusTransaction : IDisposable
+{
+    private readonly FocusOwner _owner;
+
+    internal FocusTransaction(FocusOwner owner) => _owner = owner;
+
+    internal bool IsCompleted { get; set; }
+
+    public void Commit() => _owner.EndTransaction(this);
+
+    public void Dispose() => Commit();
 }
 
 /// <summary>
@@ -137,7 +237,10 @@ public sealed class FocusRequester
 /// <list type="bullet">
 /// <item>从根节点收集所有 <see cref="Focusable"/>，建立活动焦点路径；</item>
 /// <item>处理 <see cref="RequestFocus(Focusable)"/> / <see cref="MoveFocus"/> / <see cref="ClearFocus"/>；</item>
+/// <item>读取 <see cref="FocusPropertiesModifierNode"/> 的覆盖，处理方向跳转和 <c>canFocus</c>；</item>
+/// <item>用 <see cref="FocusGroupNode"/> 做组优先的二维搜索；</item>
 /// <item>维护每个焦点目标的 <see cref="FocusState"/> 和焦点变化回调；</item>
+/// <item>在事务提交时派发 <see cref="FocusEventModifierNode"/> 的聚合状态；</item>
 /// <item>把键盘事件沿焦点路径做 Initial / Main 两趟派发；</item>
 /// <item>默认处理 Tab / Shift+Tab 的焦点移动。</item>
 /// </list>
@@ -149,6 +252,9 @@ public sealed class FocusOwner
 {
     private readonly Node _root;
     private readonly List<Focusable> _targets = new();
+    private int _transactionDepth;
+    private bool _commitPending;
+    private Focusable? _notifiedFocus;
 
     public FocusOwner(Node root)
     {
@@ -166,6 +272,7 @@ public sealed class FocusOwner
     /// <summary>
     /// 焦点目标变化时触发；参数是新目标，没有焦点时为 null。
     /// 语义树等派生状态可以订阅它，避免每次轮询焦点。
+    /// 事件在事务提交时派发，因此一次操作里只看到最终目标。
     /// </summary>
     public event Action<Focusable?>? FocusChanged;
 
@@ -181,15 +288,23 @@ public sealed class FocusOwner
         }
     }
 
+    /// <summary>开始一个焦点事务；最外层事务提交时才真正派发事件。</summary>
+    public FocusTransaction BeginTransaction()
+    {
+        _transactionDepth++;
+        return new FocusTransaction(this);
+    }
+
     /// <summary>请求把焦点给某个节点的第一个焦点目标。</summary>
     public bool RequestFocus(Node node)
     {
         ArgumentNullException.ThrowIfNull(node);
+        using var transaction = BeginTransaction();
         RebuildTargets();
 
         foreach (var target in _targets)
         {
-            if (ReferenceEquals(target.Host, node) && target.CanFocus)
+            if (ReferenceEquals(target.Host, node) && CanFocus(target))
                 return SetFocus(target);
         }
 
@@ -200,9 +315,10 @@ public sealed class FocusOwner
     public bool RequestFocus(Focusable target)
     {
         ArgumentNullException.ThrowIfNull(target);
+        using var transaction = BeginTransaction();
         RebuildTargets();
 
-        if (!target.CanFocus || !_targets.Contains(target))
+        if (!CanFocus(target) || !_targets.Contains(target))
             return false;
 
         return SetFocus(target);
@@ -211,28 +327,34 @@ public sealed class FocusOwner
     /// <summary>清除焦点，所有焦点目标回到 <see cref="FocusState.Inactive"/>。</summary>
     public void ClearFocus()
     {
+        using var transaction = BeginTransaction();
         RebuildTargets();
         ClearFocusCore();
     }
 
     /// <summary>
     /// 按方向移动焦点。Next/Previous 使用 TabIndex 后文档顺序（稳定排序），
-    /// Up/Down/Left/Right 使用已摆放节点的几何中心，In/Out 进入子焦点树或退回父焦点树。
+    /// Up/Down/Left/Right 使用已摆放节点的几何中心并优先留在当前焦点组，
+    /// In/Out 进入子焦点树或退回父焦点树。
+    ///
+    /// 移动前会读取当前目标的 <see cref="FocusProperties"/>；自定义目标优先于默认搜索，
+    /// <see cref="FocusRequester.Cancel"/> 会直接阻止该方向。
     /// </summary>
     public bool MoveFocus(FocusDirection direction)
     {
+        using var transaction = BeginTransaction();
         RebuildTargets();
 
         var ordered = _targets
-            .Where(target => target.CanFocus && target.Host is { IsPlaced: true })
+            .Where(target => CanFocus(target) && target.Host is { IsPlaced: true })
             .OrderBy(target => target.TabIndex)
             .ToList();
 
-        if (ordered.Count == 0)
-            return false;
-
         if (Focused is null)
         {
+            if (ordered.Count == 0)
+                return false;
+
             return direction switch
             {
                 FocusDirection.Previous => SetFocus(ordered[^1]),
@@ -240,6 +362,13 @@ public sealed class FocusOwner
                 _ => SetFocus(ordered[0]),
             };
         }
+
+        // 先看当前目标的 FocusProperties 是否覆盖了这个方向。
+        if (TryMoveByProperties(direction) is { } overridden)
+            return overridden;
+
+        if (ordered.Count == 0)
+            return false;
 
         if (direction is FocusDirection.Next or FocusDirection.Previous)
             return MoveLinear(ordered, direction == FocusDirection.Next);
@@ -288,6 +417,36 @@ public sealed class FocusOwner
                    : FocusDirection.Next);
     }
 
+    internal void EndTransaction(FocusTransaction transaction)
+    {
+        if (transaction.IsCompleted)
+            return;
+
+        transaction.IsCompleted = true;
+        if (_transactionDepth <= 0)
+            return;
+
+        _transactionDepth--;
+        if (_transactionDepth == 0)
+            Commit();
+    }
+
+    private void Commit()
+    {
+        if (!_commitPending)
+            return;
+
+        _commitPending = false;
+
+        if (!ReferenceEquals(_notifiedFocus, Focused))
+        {
+            _notifiedFocus = Focused;
+            FocusChanged?.Invoke(Focused);
+        }
+
+        DispatchFocusEvents(_root);
+    }
+
     private void RebuildTargets()
     {
         var previous = _targets.ToArray();
@@ -307,8 +466,9 @@ public sealed class FocusOwner
                 target.SetFocusState(FocusState.Inactive);
         }
 
-        // 焦点目标被移除、隐藏或改成不可聚焦后，旧焦点自动失效。
-        if (Focused is not null && (!Focused.CanFocus || !_targets.Contains(Focused)))
+        // 焦点目标被移除、隐藏、改成不可聚焦，或 focusProperties.canFocus = false 后，
+        // 旧焦点自动失效。
+        if (Focused is not null && (!CanFocus(Focused) || !_targets.Contains(Focused)))
             ClearFocusCore();
     }
 
@@ -322,7 +482,7 @@ public sealed class FocusOwner
         Focused = null;
 
         if (hadFocus)
-            FocusChanged?.Invoke(null);
+            _commitPending = true;
     }
 
     private void CollectTargets(Node node)
@@ -357,6 +517,7 @@ public sealed class FocusOwner
             return true;
 
         Focused = target;
+        _commitPending = true;
 
         var pathNodes = new HashSet<Node>(path);
         foreach (var candidate in _targets)
@@ -378,8 +539,115 @@ public sealed class FocusOwner
             }
         }
 
-        FocusChanged?.Invoke(target);
         return true;
+    }
+
+    /// <summary>
+    /// 读取当前目标的 <see cref="FocusProperties"/> 并执行方向覆盖。
+    /// 返回 null 表示“没有覆盖，走默认搜索”；true/false 表示已经处理完。
+    /// </summary>
+    private bool? TryMoveByProperties(FocusDirection direction)
+    {
+        if (Focused?.Host is not { } focusedNode)
+            return null;
+
+        var properties = GetEffectiveProperties(focusedNode);
+
+        if (direction is FocusDirection.In or FocusDirection.Out)
+        {
+            var selector = direction == FocusDirection.In
+                ? properties.Enter
+                : properties.Exit;
+
+            if (selector is null)
+                return null;
+
+            return ResolveRequester(selector(direction));
+        }
+
+        var requester = direction switch
+        {
+            FocusDirection.Next => properties.Next,
+            FocusDirection.Previous => properties.Previous,
+            FocusDirection.Up => properties.Up,
+            FocusDirection.Down => properties.Down,
+            FocusDirection.Left => properties.Left,
+            FocusDirection.Right => properties.Right,
+            _ => FocusRequester.Default,
+        };
+
+        return ResolveRequester(requester);
+    }
+
+    private static bool? ResolveRequester(FocusRequester requester)
+    {
+        if (ReferenceEquals(requester, FocusRequester.Default))
+            return null;
+
+        if (ReferenceEquals(requester, FocusRequester.Cancel))
+            return false;
+
+        // 自定义目标失败时不回退默认搜索，和 Compose 的自定义焦点顺序一致。
+        return requester.RequestFocus();
+    }
+
+    /// <summary>
+    /// 计算某个焦点目标的有效属性。沿目标向上收集
+    /// <see cref="FocusPropertiesModifierNode"/>，外层覆盖内层。
+    ///
+    /// Compose 只把属性作用到“第一个焦点目标子节点”；这里用
+    /// <see cref="FirstFocusTargetNode"/> 做同样的过滤，避免同一组属性误作用到多个兄弟目标。
+    /// </summary>
+    private FocusProperties GetEffectiveProperties(Node targetNode)
+    {
+        var properties = new FocusProperties();
+
+        for (var node = targetNode; node is not null; node = node.Parent)
+        {
+            if (!ReferenceEquals(FirstFocusTargetNode(node), targetNode))
+                continue;
+
+            // 同一节点内后加的 modifier 在内层，先应用；外层的覆盖内层的。
+            for (var i = node.Modifiers.Count - 1; i >= 0; i--)
+            {
+                if (node.Modifiers[i] is FocusPropertiesModifierNode modifier)
+                    modifier.ApplyFocusProperties(properties);
+            }
+        }
+
+        return properties;
+    }
+
+    private bool CanFocus(Focusable target)
+    {
+        if (!target.CanFocus)
+            return false;
+
+        if (target.Host is not { IsVisible: true } host)
+            return false;
+
+        return GetEffectiveProperties(host).CanFocus;
+    }
+
+    private static Node? FirstFocusTargetNode(Node node)
+    {
+        if (!node.IsVisible)
+            return null;
+
+        foreach (var modifier in node.Modifiers)
+        {
+            if (modifier is Focusable)
+                return node;
+        }
+
+        foreach (var child in node.Children)
+        {
+            var found = FirstFocusTargetNode(child);
+            if (found is not null)
+                return found;
+        }
+
+        return null;
     }
 
     private bool MoveLinear(IReadOnlyList<Focusable> ordered, bool next)
@@ -409,14 +677,41 @@ public sealed class FocusOwner
         if (Focused?.Host is not { IsPlaced: true } current)
             return false;
 
+        var currentGroup = NearestGroupAncestor(current);
+
+        // 先只在同一焦点组内找，找不到再放开到整棵树，对应 Compose 的组优先遍历。
+        // 当前目标不在任何组里时不做组过滤，所有候选一视同仁。
+        var best = FindDirectional(
+            candidates,
+            current,
+            direction,
+            currentGroup,
+            sameGroupOnly: currentGroup is not null);
+
+        if (best is null && currentGroup is not null)
+            best = FindDirectional(candidates, current, direction, currentGroup, sameGroupOnly: false);
+
+        return best is not null && SetFocus(best);
+    }
+
+    private static Focusable? FindDirectional(
+        IReadOnlyList<Focusable> candidates,
+        Node current,
+        FocusDirection direction,
+        Node? currentGroup,
+        bool sameGroupOnly)
+    {
         var currentCenter = Center(current.Bounds);
         Focusable? best = null;
         var bestScore = double.PositiveInfinity;
 
         foreach (var candidate in candidates)
         {
-            if (ReferenceEquals(candidate, Focused) ||
-                candidate.Host is not { IsPlaced: true } node)
+            if (candidate.Host is not { IsPlaced: true } node)
+                continue;
+
+            if (sameGroupOnly &&
+                !ReferenceEquals(NearestGroupAncestor(node), currentGroup))
             {
                 continue;
             }
@@ -458,7 +753,7 @@ public sealed class FocusOwner
             }
         }
 
-        return best is not null && SetFocus(best);
+        return best;
     }
 
     private bool MoveInOut(bool intoChildren)
@@ -476,7 +771,7 @@ public sealed class FocusOwner
         {
             foreach (var modifier in parent.Modifiers)
             {
-                if (modifier is Focusable { CanFocus: true } focusable)
+                if (modifier is Focusable focusable && CanFocus(focusable))
                     return SetFocus(focusable);
             }
         }
@@ -493,7 +788,7 @@ public sealed class FocusOwner
         {
             foreach (var modifier in root.Modifiers)
             {
-                if (modifier is Focusable { CanFocus: true } focusable)
+                if (modifier is Focusable focusable && CanFocus(focusable))
                     return focusable;
             }
         }
@@ -551,6 +846,69 @@ public sealed class FocusOwner
 
         path.Reverse();
         return path;
+    }
+
+    /// <summary>最近的焦点组祖先；当前节点自己不算，和 Compose 的组边界一致。</summary>
+    private static Node? NearestGroupAncestor(Node node)
+    {
+        for (var parent = node.Parent; parent is not null; parent = parent.Parent)
+        {
+            if (HasFocusGroup(parent))
+                return parent;
+        }
+
+        return null;
+    }
+
+    private static bool HasFocusGroup(Node node)
+    {
+        foreach (var modifier in node.Modifiers)
+        {
+            if (modifier is FocusGroupNode)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 派发焦点事件。每个 <see cref="FocusEventModifierNode"/> 只在自己的聚合状态变化时
+    /// 收到一次通知；聚合状态取自己或子树里第一个非 Inactive 的焦点目标。
+    /// </summary>
+    private static void DispatchFocusEvents(Node node)
+    {
+        var state = AggregateFocusState(node);
+
+        foreach (var modifier in node.Modifiers)
+        {
+            if (modifier is FocusEventModifierNode focusEvent &&
+                focusEvent.LastDispatchedState != state)
+            {
+                focusEvent.LastDispatchedState = state;
+                focusEvent.OnFocusEvent(state);
+            }
+        }
+
+        foreach (var child in node.Children)
+            DispatchFocusEvents(child);
+    }
+
+    private static FocusState AggregateFocusState(Node node)
+    {
+        foreach (var modifier in node.Modifiers)
+        {
+            if (modifier is Focusable focusable && focusable.FocusState != FocusState.Inactive)
+                return focusable.FocusState;
+        }
+
+        foreach (var child in node.Children)
+        {
+            var state = AggregateFocusState(child);
+            if (state != FocusState.Inactive)
+                return state;
+        }
+
+        return FocusState.Inactive;
     }
 
     private static Point Center(Rect rect) =>

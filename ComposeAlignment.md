@@ -258,7 +258,7 @@ Offset 已迁移），`NodeCoordinator` 链同时驱动命中和绘制空间；�
 | Snapshot 状态 | `Snapshot`/`mutableStateOf`；measure/draw 读取时观察失效 | 无；`UseState` 只在声明层 | 缺失 |
 | 语义树 | `SemanticsNode` + `SemanticsConfiguration` + merging + `SemanticsOwner` | `SemanticsOwner` + 未合并/合并两棵树；属性键、每键合并策略、稳定 ID；`Focusable`/`Clickable`/`TextNode` 自动贡献语义；`ISemanticsBridge` 把合并树推给平台；Avalonia 侧按稳定 ID 缓存 peer，删除时回收，暴露 Invoke/Toggle/SelectionItem/ExpandCollapse/Scroll/Selection provider 与增量属性事件 | 基本对齐（UIA 的 Scroll/选择容器已补；`CollectionInfo` 在 UIA 没有 grid provider，只能映射控件类型；`SelectionMode` 与多选动作是扩展） |
 | 语义合并 | `mergeDescendants` / `clearAndSetSemantics` | 同语义；合并节点在合并树里成为叶子，重复且无策略的属性报错 | 基本对齐 |
-| 焦点 | `FocusOwner` / `FocusTargetNode` / `FocusRequester` / `focusGroup` / `focusProperties` | `FocusOwner` + `Focusable`（`CanFocus`/`FocusState`/回调/`Requester`）+ 方向移动；focus group/properties 和声明式 requester 未做 | 部分对齐 |
+| 焦点 | `FocusOwner` / `FocusTargetNode` / `FocusRequester` / `focusGroup` / `focusProperties` / `FocusEventModifierNode` | `FocusOwner` + `Focusable` + `FocusProperties`（`CanFocus`/方向覆盖/`Enter`/`Exit`）+ `FocusGroupNode` 组优先搜索 + `FocusRequesterModifierNode` 子树绑定 + `FocusTransaction` 提交时派发聚合焦点事件；声明层提供 `FocusModifiers` 链式入口 | 基本对齐（`Start`/`End` 方向、焦点恢复、`captureFocus`/`freeFocus`、`Focusability.SystemDefined` 未做） |
 | 键盘 | `KeyInputModifierNode`，pre/post 两趟 | `KeyInputModifierNode` + `FocusOwner.DispatchKeyEvent` 的 Initial/Main 两趟 + Tab 默认遍历 | 基本对齐 |
 | 动画 | `MonotonicFrameClock` / `withFrameNanos` / `Animatable` / `Transition` | `MonotonicFrameClock`、`AnimationVector`、`TwoWayConverter`、`Easing`、`TweenSpec`、`Animatable`、`Transition<S>`；生产时钟 `AvaloniaFrameClock` 基于 `TopLevel.RequestAnimationFrame` | 基本对齐（`Transition` 用显式 `SetTargetState` 代替 snapshot 观察） |
 | 文本 | `AnnotatedString` / `SpanStyle` / `ParagraphStyle` / `TextLayoutResult` / placeholders | `AnnotatedString` + `SpanStyle`（颜色/字体/字号/字重/字形/背景/装饰/`letterSpacing`/`baselineShift`）+ 逐段 `ParagraphStyle`（部分重叠校验、归一化、逐段整形、`MultiParagraphLayout` 纵向堆叠）+ `InlineTextContent`/`Placeholder` + `TextMeasurer` 缓存；`TextNode.AnnotatedText`；Avalonia 后端按 run 映射，逐 run 字距/基线走自定义 `ITextSource`；`ITextLayoutQuery`/`ITextLayoutRangeQuery` 提供 offset ↔ 坐标、行度量、word boundary、范围包围盒/路径/矩形覆盖；`LayoutDirection` 贯通到后端 | 基本对齐（预整形 run 的混合方向 BiDi 级别、占位符 `TextCenter`、选择框逐字形轮廓仍有近似） |
@@ -400,8 +400,22 @@ Offset 已迁移），`NodeCoordinator` 链同时驱动命中和绘制空间；�
   另外 `ToggleableState` / `Expanded` 和 Compose 一样没有合并策略，父子重复会报错。
 - `FocusOwner` + 键盘两趟：已完成。焦点目标按父子路径收集，支持 `RequestFocus` /
   `ClearFocus` / Tab 与 Shift+Tab / 四方向几何移动 / `In`/`Out`；键盘 Initial 从根到焦点、
-  Main 从焦点回根。尚未对齐：焦点事务、`focusGroup` / `focusProperties`、声明式
-  `FocusRequester` modifier，以及更完整的二维方向评分。
+  Main 从焦点回根。
+- 焦点补齐：已完成。新增 `FocusProperties`（`CanFocus`、`Next`/`Previous`/`Up`/`Down`/
+  `Left`/`Right`、`Enter`/`Exit`）与 `FocusPropertiesModifierNode`，`FocusOwner` 沿目标向上
+  读取有效属性，外层覆盖内层；和 Compose 一样只作用到“第一个焦点目标子节点”，避免同一组
+  属性误作用到多个兄弟目标。`FocusRequester` 增加 `Default`/`Cancel` 占位值，
+  `FocusRequesterModifierNode` 把句柄绑到子树并请求第一个可聚焦目标；`FocusGroupNode`
+  让二维搜索优先留在当前组；`FocusTransaction` 把一次操作里的多次焦点变化合并到提交时，
+  `FocusChanged` 与 `FocusEventModifierNode` 的子树聚合状态只在提交时派发。
+  声明层通过 `Modifier.Empty.FocusRequester(...).FocusGroup().FocusProperties(...)` 使用。
+  尚未对齐：Compose 的 `start`/`end`（需要 `LayoutDirection`）、`focusRect`、
+  `captureFocus`/`freeFocus`、焦点保存/恢复、`Focusability.SystemDefined` 的输入模式判定；
+  `FocusProperties.Enter`/`Exit` 接收的是当前 `In`/`Out` 方向，而不是触发进入/退出的原始方向；
+  非焦点组容器上的 `onEnter`/`onExit` 边界拦截未做（当前从焦点目标自己的有效属性读取），
+  焦点组只影响二维搜索的优先级和 `In`/`Out` 的默认子/父遍历；UIA 的
+  `SemanticsProperties.Focusable` 仍按 `Focusable` modifier 是否存在上报，没有读取
+  `focusProperties.canFocus`。
 - `FrameClock` + `Animatable` + `Transition`：已完成；`Transition` 的状态切换用显式
   `SetTargetState`，因为 C# 侧还没有 Compose 的 snapshot 状态观察。
 - 生产帧时钟：已完成。`AvaloniaFrameClock` 通过 `IFrameScheduler` 抽象“下一帧”，

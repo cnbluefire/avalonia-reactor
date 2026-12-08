@@ -940,6 +940,246 @@ public sealed class Focusable : FocusModifierNode
 }
 
 /// <summary>
+/// 焦点属性修饰。对应 Compose 的 <c>FocusPropertiesModifierNode</c>：
+/// 它把一个 <see cref="Action{FocusProperties}"/> 作用到下方的焦点目标上，
+/// 由 <see cref="FocusOwner"/> 在搜索焦点时读取。
+///
+/// 名字里的 Properties 表示“焦点属性”，Node 表示它是运行时 modifier 节点；
+/// 它本身不持有焦点，只改变目标的可聚焦性和方向跳转。
+/// </summary>
+public sealed class FocusPropertiesModifierNode : FocusModifierNode
+{
+    public FocusPropertiesModifierNode(Action<FocusProperties> scope)
+    {
+        Scope = scope ?? throw new ArgumentNullException(nameof(scope));
+    }
+
+    /// <summary>把属性写进传入的 <see cref="FocusProperties"/>；后应用的覆盖先应用的。</summary>
+    public Action<FocusProperties> Scope { get; set; }
+
+    public void ApplyFocusProperties(FocusProperties properties) => Scope(properties);
+}
+
+/// <summary>
+/// 焦点组标记。对应 Compose 的 <c>Modifier.focusGroup()</c>。
+///
+/// 它只标记“这是一个焦点组”，让 <see cref="FocusOwner"/> 在做二维方向搜索时
+/// 优先留在同一组内；组本身是否可聚焦仍由 <see cref="Focusable"/> 决定。
+/// </summary>
+public sealed class FocusGroupNode : FocusModifierNode
+{
+}
+
+/// <summary>
+/// 焦点请求绑定。对应 Compose 的 <c>FocusRequesterModifierNode</c>：
+/// 把 <see cref="FocusRequester"/> 绑到当前节点的子树，请求时找子树里第一个可聚焦目标。
+/// </summary>
+public sealed class FocusRequesterModifierNode : FocusModifierNode
+{
+    private FocusRequester _requester;
+
+    public FocusRequesterModifierNode(FocusRequester requester)
+    {
+        _requester = requester ?? throw new ArgumentNullException(nameof(requester));
+    }
+
+    /// <summary>绑定的请求句柄；更新时自动从旧句柄注销、向新句柄注册。</summary>
+    public FocusRequester Requester
+    {
+        get => _requester;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (ReferenceEquals(_requester, value))
+                return;
+
+            if (Host is not null)
+                _requester.RemoveNode(this);
+
+            _requester = value;
+
+            if (Host is not null)
+                _requester.AddNode(this);
+        }
+    }
+
+    protected override void OnAttach()
+    {
+        base.OnAttach();
+        _requester.AddNode(this);
+    }
+
+    protected override void OnDetach()
+    {
+        _requester.RemoveNode(this);
+        base.OnDetach();
+    }
+
+    /// <summary>在当前子树里按文档顺序请求第一个可聚焦目标。</summary>
+    internal bool RequestFocus()
+    {
+        if (Host is null)
+            return false;
+
+        return RequestFocusInSubtree(Host);
+    }
+
+    private static bool RequestFocusInSubtree(Node node)
+    {
+        if (!node.IsVisible)
+            return false;
+
+        foreach (var modifier in node.Modifiers)
+        {
+            if (modifier is Focusable focusable && focusable.RequestFocus())
+                return true;
+        }
+
+        foreach (var child in node.Children)
+        {
+            if (RequestFocusInSubtree(child))
+                return true;
+        }
+
+        return false;
+    }
+}
+
+/// <summary>
+/// 焦点事件观察者。对应 Compose 的 <c>FocusEventModifierNode</c>：
+/// 当子树里的聚合焦点状态变化时收到一次 <see cref="OnFocusEvent"/>。
+///
+/// 聚合状态取“自己或子树里第一个非 Inactive 的焦点目标”：祖先容器因此也能
+/// 知道“我的子树里有焦点”，而不需要自己变成焦点目标。
+/// </summary>
+public abstract class FocusEventModifierNode : FocusModifierNode
+{
+    /// <summary>上一次派发出去的状态；由 <see cref="FocusOwner"/> 维护，避免重复通知。</summary>
+    internal FocusState LastDispatchedState { get; set; } = FocusState.Inactive;
+
+    public abstract void OnFocusEvent(FocusState focusState);
+}
+
+/// <summary>用委托实现的 <see cref="FocusEventModifierNode"/>，方便声明层直接挂回调。</summary>
+public sealed class FocusEventNode : FocusEventModifierNode
+{
+    public FocusEventNode(Action<FocusState> handler)
+    {
+        Handler = handler ?? throw new ArgumentNullException(nameof(handler));
+    }
+
+    public Action<FocusState> Handler { get; set; }
+
+    public override void OnFocusEvent(FocusState focusState) => Handler(focusState);
+}
+
+/// <summary><see cref="FocusPropertiesModifierNode"/> 的不可变描述符。</summary>
+public sealed class FocusPropertiesElement : ModifierNodeElement<FocusPropertiesModifierNode>
+{
+    private readonly Action<FocusProperties> _scope;
+
+    public FocusPropertiesElement(Action<FocusProperties> scope)
+    {
+        _scope = scope ?? throw new ArgumentNullException(nameof(scope));
+    }
+
+    protected override FocusPropertiesModifierNode Create() => new(_scope);
+
+    protected override void Update(FocusPropertiesModifierNode node) => node.Scope = _scope;
+
+    public override bool Equals(object? obj) =>
+        obj is FocusPropertiesElement other && Equals(other._scope, _scope);
+
+    public override int GetHashCode() => _scope.GetHashCode();
+}
+
+/// <summary><see cref="FocusGroupNode"/> 的不可变描述符；本身没有参数。</summary>
+public sealed class FocusGroupElement : ModifierNodeElement<FocusGroupNode>
+{
+    public static readonly FocusGroupElement Instance = new();
+
+    private FocusGroupElement()
+    {
+    }
+
+    protected override FocusGroupNode Create() => new();
+
+    protected override void Update(FocusGroupNode node)
+    {
+    }
+
+    public override bool Equals(object? obj) => obj is FocusGroupElement;
+
+    public override int GetHashCode() => 0;
+}
+
+/// <summary><see cref="FocusRequesterModifierNode"/> 的不可变描述符。</summary>
+public sealed class FocusRequesterElement : ModifierNodeElement<FocusRequesterModifierNode>
+{
+    public FocusRequesterElement(FocusRequester requester)
+    {
+        Requester = requester ?? throw new ArgumentNullException(nameof(requester));
+    }
+
+    public FocusRequester Requester { get; }
+
+    protected override FocusRequesterModifierNode Create() => new(Requester);
+
+    protected override void Update(FocusRequesterModifierNode node) => node.Requester = Requester;
+
+    public override bool Equals(object? obj) =>
+        obj is FocusRequesterElement other && ReferenceEquals(other.Requester, Requester);
+
+    public override int GetHashCode() => Requester.GetHashCode();
+}
+
+/// <summary><see cref="FocusEventNode"/> 的不可变描述符。</summary>
+public sealed class FocusEventElement : ModifierNodeElement<FocusEventNode>
+{
+    public FocusEventElement(Action<FocusState> handler)
+    {
+        Handler = handler ?? throw new ArgumentNullException(nameof(handler));
+    }
+
+    public Action<FocusState> Handler { get; }
+
+    protected override FocusEventNode Create() => new(Handler);
+
+    protected override void Update(FocusEventNode node) => node.Handler = Handler;
+
+    public override bool Equals(object? obj) =>
+        obj is FocusEventElement other && Equals(other.Handler, Handler);
+
+    public override int GetHashCode() => Handler.GetHashCode();
+}
+
+/// <summary>
+/// 焦点 modifier 的链式入口，对应 Compose 的 <c>Modifier.focusRequester</c> /
+/// <c>focusProperties</c> / <c>focusGroup</c> / <c>onFocusChanged</c>。
+/// 声明层把 <see cref="Modifier"/> 交给 <see cref="Element.Modifier"/> 即可。
+/// </summary>
+public static class FocusModifiers
+{
+    /// <summary>把请求句柄绑到当前节点子树。</summary>
+    public static Modifier FocusRequester(this Modifier modifier, FocusRequester requester) =>
+        modifier.Then(new FocusRequesterElement(requester));
+
+    /// <summary>设置焦点属性；作用到下方第一个焦点目标。</summary>
+    public static Modifier FocusProperties(
+        this Modifier modifier,
+        Action<FocusProperties> scope) =>
+        modifier.Then(new FocusPropertiesElement(scope));
+
+    /// <summary>把当前节点标记为焦点组。</summary>
+    public static Modifier FocusGroup(this Modifier modifier) =>
+        modifier.Then(FocusGroupElement.Instance);
+
+    /// <summary>观察子树聚合焦点状态变化。</summary>
+    public static Modifier OnFocusEvent(this Modifier modifier, Action<FocusState> handler) =>
+        modifier.Then(new FocusEventElement(handler));
+}
+
+/// <summary>
 /// 无障碍描述。对应 Compose 的 <c>Modifier.semantics { }</c>。
 /// 具体 UIA 暴露由桥接层读取 <see cref="SemanticsOwner"/> 完成。
 ///

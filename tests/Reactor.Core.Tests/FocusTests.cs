@@ -314,6 +314,233 @@ public sealed class FocusTests
         Assert.Equal(new Focusable?[] { firstFocus, secondFocus, null }, changes);
     }
 
+    [Fact]
+    public void FocusProperties_CanFocus_False_Rejects_And_Clears_Focus()
+    {
+        var (root, first, second, _) = BuildRow();
+        var firstFocus = AddFocusable(first);
+        var secondFocus = AddFocusable(second);
+
+        first.Modifiers.Add(new FocusPropertiesModifierNode(properties => properties.CanFocus = false));
+
+        var owner = new FocusOwner(root);
+
+        Assert.False(owner.RequestFocus(firstFocus));
+        Assert.True(owner.RequestFocus(secondFocus));
+        Assert.Same(secondFocus, owner.Focused);
+
+        // 已聚焦目标改成不可聚焦后，下一次焦点操作重建目标表时会自动清除焦点。
+        second.Modifiers.Add(new FocusPropertiesModifierNode(properties => properties.CanFocus = false));
+
+        Assert.False(owner.MoveFocus(FocusDirection.Next));
+        Assert.False(owner.HasFocus);
+    }
+
+    [Fact]
+    public void FocusProperties_Next_Overrides_Default_Order()
+    {
+        var (root, first, second, third) = BuildRow();
+        var firstFocus = AddFocusable(first);
+        AddFocusable(second);
+        var thirdFocus = AddFocusable(third);
+
+        // 默认 Next 会去 second；显式指向 third 后必须优先使用自定义目标。
+        first.Modifiers.Add(new FocusPropertiesModifierNode(
+            properties => properties.Next = thirdFocus.Requester));
+
+        var owner = new FocusOwner(root);
+        Assert.True(owner.RequestFocus(firstFocus));
+
+        Assert.True(owner.MoveFocus(FocusDirection.Next));
+        Assert.Same(thirdFocus, owner.Focused);
+    }
+
+    [Fact]
+    public void FocusProperties_Cancel_Blocks_Move()
+    {
+        var (root, first, second, _) = BuildRow();
+        var firstFocus = AddFocusable(first);
+        AddFocusable(second);
+
+        first.Modifiers.Add(new FocusPropertiesModifierNode(
+            properties => properties.Next = FocusRequester.Cancel));
+
+        var owner = new FocusOwner(root);
+        Assert.True(owner.RequestFocus(firstFocus));
+
+        Assert.False(owner.MoveFocus(FocusDirection.Next));
+        Assert.Same(firstFocus, owner.Focused);
+    }
+
+    [Fact]
+    public void FocusProperties_Enter_And_Exit_Redirect()
+    {
+        var inner = new ContainerNode(new FixedSize(10, 10));
+        var outer = new ContainerNode(new BoxLayout()).Add(inner);
+        var outside = new ContainerNode(new FixedSize(10, 10));
+        var root = new ContainerNode(new BoxLayout()).Add(outer, outside);
+
+        root.Measure(Constraints.Loose(200, 200), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var outerFocus = AddFocusable(outer);
+        var innerFocus = AddFocusable(inner);
+        var outsideFocus = AddFocusable(outside);
+
+        outer.Modifiers.Add(new FocusPropertiesModifierNode(
+            properties => properties.Enter = _ => outsideFocus.Requester));
+        inner.Modifiers.Add(new FocusPropertiesModifierNode(
+            properties => properties.Exit = _ => outsideFocus.Requester));
+
+        var owner = new FocusOwner(root);
+
+        Assert.True(owner.RequestFocus(outerFocus));
+        Assert.True(owner.MoveFocus(FocusDirection.In));
+        Assert.Same(outsideFocus, owner.Focused);
+
+        Assert.True(owner.RequestFocus(innerFocus));
+        Assert.True(owner.MoveFocus(FocusDirection.Out));
+        Assert.Same(outsideFocus, owner.Focused);
+    }
+
+    [Fact]
+    public void FocusProperties_On_Ancestor_Applies_To_First_Target_Only()
+    {
+        var first = new ContainerNode(new FixedSize(20, 20));
+        var second = new ContainerNode(new FixedSize(20, 20));
+        var wrapper = new ContainerNode(new BoxLayout()).Add(first, second);
+        var root = new ContainerNode(new BoxLayout()).Add(wrapper);
+
+        root.Measure(Constraints.Loose(200, 200), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var firstFocus = AddFocusable(first);
+        var secondFocus = AddFocusable(second);
+
+        // 和 Compose 一样，父节点上的 focusProperties 只作用于第一个焦点目标子节点。
+        wrapper.Modifiers.Add(new FocusPropertiesModifierNode(properties => properties.CanFocus = false));
+
+        var owner = new FocusOwner(root);
+
+        Assert.False(owner.RequestFocus(firstFocus));
+        Assert.True(owner.RequestFocus(secondFocus));
+        Assert.Same(secondFocus, owner.Focused);
+    }
+
+    [Fact]
+    public void FocusRequesterModifier_Requests_First_Target_In_Subtree()
+    {
+        var inner = new ContainerNode(new FixedSize(10, 10));
+        var wrapper = new ContainerNode(new BoxLayout()).Add(inner);
+        var root = new ContainerNode(new BoxLayout()).Add(wrapper);
+
+        root.Measure(Constraints.Loose(100, 100), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var innerFocus = AddFocusable(inner);
+        var requester = new FocusRequester();
+        wrapper.Modifiers.Add(new FocusRequesterModifierNode(requester));
+
+        var owner = new FocusOwner(root);
+
+        Assert.True(requester.RequestFocus());
+        Assert.Same(innerFocus, owner.Focused);
+    }
+
+    [Fact]
+    public void FocusGroup_Prefers_Items_In_Same_Group_Directionally()
+    {
+        var a1 = new ContainerNode(new FixedSize(20, 20));
+        var a2 = new ContainerNode(new FixedSize(20, 20));
+        var b1 = new ContainerNode(new FixedSize(20, 20));
+        var b2 = new ContainerNode(new FixedSize(20, 20));
+
+        var groupA = new ContainerNode(new BoxLayout()).Add(a1, a2);
+        var groupB = new ContainerNode(new BoxLayout()).Add(b1, b2);
+        var root = new ContainerNode(new BoxLayout()).Add(groupA, groupB);
+
+        groupA.Modifiers.Add(new FocusGroupNode());
+        groupB.Modifiers.Add(new FocusGroupNode());
+
+        root.Measure(Constraints.Loose(400, 200), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        a1.Place(new Point(0, 0), new PlacementContext());
+        a2.Place(new Point(300, 0), new PlacementContext());
+        b1.Place(new Point(0, 100), new PlacementContext());
+        b2.Place(new Point(50, 100), new PlacementContext());
+
+        var a1Focus = AddFocusable(a1);
+        var a2Focus = AddFocusable(a2);
+        AddFocusable(b1);
+        AddFocusable(b2);
+
+        var owner = new FocusOwner(root);
+        Assert.True(owner.RequestFocus(a1Focus));
+
+        // b2 几何上更近，但它属于另一个焦点组；组优先应选择 a2。
+        Assert.True(owner.MoveFocus(FocusDirection.Right));
+        Assert.Same(a2Focus, owner.Focused);
+    }
+
+    [Fact]
+    public void FocusEventNode_Receives_Aggregated_State_Changes()
+    {
+        var (root, first, second, _) = BuildRow();
+        var firstFocus = AddFocusable(first);
+        var secondFocus = AddFocusable(second);
+
+        var rootStates = new List<FocusState>();
+        var firstStates = new List<FocusState>();
+        var secondStates = new List<FocusState>();
+        root.Modifiers.Add(new FocusEventNode(rootStates.Add));
+        first.Modifiers.Add(new FocusEventNode(firstStates.Add));
+        second.Modifiers.Add(new FocusEventNode(secondStates.Add));
+
+        var owner = new FocusOwner(root);
+
+        Assert.True(owner.RequestFocus(firstFocus));
+        Assert.Equal(new[] { FocusState.Active }, rootStates);
+        Assert.Equal(new[] { FocusState.Active }, firstStates);
+
+        Assert.True(owner.RequestFocus(secondFocus));
+
+        // 根节点的聚合状态仍然是 Active，不需要重复通知。
+        Assert.Equal(new[] { FocusState.Active }, rootStates);
+        Assert.Equal(new[] { FocusState.Active, FocusState.Inactive }, firstStates);
+        Assert.Equal(new[] { FocusState.Active }, secondStates);
+
+        owner.ClearFocus();
+
+        Assert.Equal(new[] { FocusState.Active, FocusState.Inactive }, rootStates);
+        Assert.Equal(new[] { FocusState.Active, FocusState.Inactive }, secondStates);
+    }
+
+    [Fact]
+    public void FocusTransaction_Batches_Intermediate_Focus_Changes()
+    {
+        var (root, first, second, _) = BuildRow();
+        var firstFocus = AddFocusable(first);
+        var secondFocus = AddFocusable(second);
+
+        var rootStates = new List<FocusState>();
+        root.Modifiers.Add(new FocusEventNode(rootStates.Add));
+
+        var owner = new FocusOwner(root);
+        var changes = new List<Focusable?>();
+        owner.FocusChanged += changes.Add;
+
+        using (var transaction = owner.BeginTransaction())
+        {
+            Assert.True(owner.RequestFocus(firstFocus));
+            Assert.True(owner.RequestFocus(secondFocus));
+        }
+
+        Assert.Same(secondFocus, owner.Focused);
+        Assert.Equal(new Focusable?[] { secondFocus }, changes);
+        Assert.Equal(new[] { FocusState.Active }, rootStates);
+    }
+
     private static (ContainerNode Root, ContainerNode First, ContainerNode Second, ContainerNode Third)
         BuildRow()
     {
