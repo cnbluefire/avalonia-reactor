@@ -29,14 +29,51 @@ namespace Reactor.Rendering.Avalonia;
 /// </summary>
 public sealed class AvaloniaTextShaper : ITextShaper, IAnnotatedTextShaper
 {
-    public ITextLayout Create(string text, TextStyle style, double maxWidth)
+    public ITextLayout Create(string text, TextStyle style, double maxWidth) =>
+        Create(text, style, maxWidth, LayoutDirection.Ltr);
+
+    public ITextLayout Create(
+        string text,
+        TextStyle style,
+        double maxWidth,
+        LayoutDirection layoutDirection)
     {
+        ArgumentNullException.ThrowIfNull(text);
+
+        var flowDirection = Map(layoutDirection);
+
+        // FormattedText 没有字距/基线位移入口。只要用到它们，就统一走 TextLayout，
+        // 保证绘制和查询使用同一份整形结果。
+        if (style.LetterSpacing != 0 || style.BaselineShift != 0)
+        {
+            var layout = style.BaselineShift != 0
+                ? CreateCustomTextLayout(
+                    new AnnotatedString(text),
+                    style,
+                    maxWidth,
+                    layoutDirection,
+                    Map(style.Alignment),
+                    style.LineHeight)
+                : CreateTextLayout(
+                    text,
+                    style,
+                    maxWidth,
+                    Map(style.Alignment),
+                    style.LineHeight,
+                    Map(style.Wrapping),
+                    style.LetterSpacing,
+                    flowDirection,
+                    Array.Empty<ValueSpan<TextRunProperties>>());
+
+            return new AvaloniaTextLayout(layout, style.Color, text.Length, text, hasStyleOverrides: true);
+        }
+
         var typeface = CreateTypeface(style.FontFamily, style.Weight, style.Style);
 
         var formatted = new FormattedText(
             text,
             CultureInfo.CurrentCulture,
-            FlowDirection.LeftToRight,
+            flowDirection,
             typeface,
             style.FontSize,
             new SolidColorBrush(ToAvalonia(style.Color)))
@@ -56,16 +93,28 @@ public sealed class AvaloniaTextShaper : ITextShaper, IAnnotatedTextShaper
             formatted,
             style.Color,
             text.Length,
-            () => CreatePlainQueryLayout(text, style, maxWidth));
+            text,
+            () => CreatePlainQueryLayout(text, style, maxWidth, layoutDirection));
     }
 
-    public ITextLayout Create(AnnotatedString text, TextStyle style, double maxWidth)
+    public ITextLayout Create(AnnotatedString text, TextStyle style, double maxWidth) =>
+        Create(text, style, maxWidth, LayoutDirection.Ltr);
+
+    public ITextLayout Create(
+        AnnotatedString text,
+        TextStyle style,
+        double maxWidth,
+        LayoutDirection layoutDirection)
     {
         ArgumentNullException.ThrowIfNull(text);
 
-        // 没有 span 时保持和纯文本完全相同的路径。
-        if (text.SpanStyles.Count == 0 && text.ParagraphStyles.Count == 0)
-            return Create(text.Text, style, maxWidth);
+        // 没有 span、段落样式和行内内容时保持和纯文本完全相同的路径。
+        if (text.SpanStyles.Count == 0 &&
+            text.ParagraphStyles.Count == 0 &&
+            text.InlineContents.Count == 0)
+        {
+            return Create(text.Text, style, maxWidth, layoutDirection);
+        }
 
         // TextMeasurer 会在调用前把 ParagraphStyle 归一化、拆成单段并合并进 TextStyle；
         // 走到这里还带范围样式，只可能是直接调用后端。此时只接受覆盖整段文本的单段样式。
@@ -84,6 +133,25 @@ public sealed class AvaloniaTextShaper : ITextShaper, IAnnotatedTextShaper
 
         var alignment = paragraph.TextAlign ?? style.Alignment;
         var lineHeight = paragraph.LineHeight ?? style.LineHeight;
+        var flowDirection = Map(layoutDirection);
+
+        if (RequiresCustomSource(text, style))
+        {
+            var customLayout = CreateCustomTextLayout(
+                text,
+                style,
+                maxWidth,
+                layoutDirection,
+                Map(alignment),
+                lineHeight);
+
+            return new AvaloniaTextLayout(
+                customLayout,
+                style.Color,
+                text.Length,
+                text.Text,
+                hasStyleOverrides: true);
+        }
 
         var overrides = BuildRunOverrides(text, style);
 
@@ -95,9 +163,33 @@ public sealed class AvaloniaTextShaper : ITextShaper, IAnnotatedTextShaper
             lineHeight,
             Map(style.Wrapping),
             style.LetterSpacing,
+            flowDirection,
             overrides);
 
-        return new AvaloniaTextLayout(textLayout, style.Color, text.Length, hasStyleOverrides: true);
+        return new AvaloniaTextLayout(
+            textLayout,
+            style.Color,
+            text.Length,
+            text.Text,
+            hasStyleOverrides: true);
+    }
+
+    /// <summary>
+    /// 逐 run 字距/基线位移、或行内内容存在时，Avalonia 的字符串构造重载不够用，
+    /// 必须自己提供 <see cref="ITextSource"/>。
+    /// </summary>
+    private static bool RequiresCustomSource(AnnotatedString text, TextStyle style)
+    {
+        if (text.InlineContents.Count > 0 || style.BaselineShift != 0)
+            return true;
+
+        foreach (var span in text.SpanStyles)
+        {
+            if (span.Item.LetterSpacing.HasValue || span.Item.BaselineShift.HasValue)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -106,7 +198,11 @@ public sealed class AvaloniaTextShaper : ITextShaper, IAnnotatedTextShaper
     /// <see cref="AvaloniaTextWrapping.WrapWithOverflow"/>，且没有 letterSpacing 入口，
     /// 所以这里显式传 0，避免查询结果和实际绘制不一致。
     /// </summary>
-    private static TextLayout CreatePlainQueryLayout(string text, TextStyle style, double maxWidth) =>
+    private static TextLayout CreatePlainQueryLayout(
+        string text,
+        TextStyle style,
+        double maxWidth,
+        LayoutDirection layoutDirection) =>
         CreateTextLayout(
             text,
             style,
@@ -115,6 +211,7 @@ public sealed class AvaloniaTextShaper : ITextShaper, IAnnotatedTextShaper
             style.LineHeight,
             AvaloniaTextWrapping.WrapWithOverflow,
             letterSpacing: 0,
+            Map(layoutDirection),
             Array.Empty<ValueSpan<TextRunProperties>>());
 
     private static TextLayout CreateTextLayout(
@@ -125,6 +222,7 @@ public sealed class AvaloniaTextShaper : ITextShaper, IAnnotatedTextShaper
         double lineHeight,
         AvaloniaTextWrapping wrapping,
         double letterSpacing,
+        FlowDirection flowDirection,
         IReadOnlyList<ValueSpan<TextRunProperties>> overrides)
     {
         var typeface = CreateTypeface(style.FontFamily, style.Weight, style.Style);
@@ -139,7 +237,7 @@ public sealed class AvaloniaTextShaper : ITextShaper, IAnnotatedTextShaper
             wrapping,
             textTrimming: null,
             textDecorations: null,
-            flowDirection: FlowDirection.LeftToRight,
+            flowDirection: flowDirection,
             maxWidth: NormalizeWidth(maxWidth),
             maxHeight: double.PositiveInfinity,
             lineHeight: lineHeight > 0 ? lineHeight : double.NaN,
@@ -147,6 +245,42 @@ public sealed class AvaloniaTextShaper : ITextShaper, IAnnotatedTextShaper
             maxLines: 0,
             fontFeatures: null,
             textStyleOverrides: overrides);
+    }
+
+    /// <summary>
+    /// 用自定义 <see cref="ITextSource"/> 构造布局：普通 run 交给 Avalonia 正常整形，
+    /// 带逐 run 字距/基线位移的 run 预整形，行内内容变成固定尺寸的
+    /// <see cref="DrawableTextRun"/>。
+    /// </summary>
+    private static TextLayout CreateCustomTextLayout(
+        AnnotatedString text,
+        TextStyle style,
+        double maxWidth,
+        LayoutDirection layoutDirection,
+        AvaloniaTextAlignment alignment,
+        double lineHeight)
+    {
+        var runProperties = CreateRunProperties(default, style);
+        var paragraphProperties = new GenericTextParagraphProperties(
+            Map(layoutDirection),
+            alignment,
+            firstLineInParagraph: true,
+            alwaysCollapsible: false,
+            runProperties,
+            Map(style.Wrapping),
+            lineHeight > 0 ? lineHeight : double.NaN,
+            indent: 0,
+            letterSpacing: style.LetterSpacing);
+
+        var source = new StyledTextSource(text, style, layoutDirection);
+
+        return new TextLayout(
+            source,
+            paragraphProperties,
+            textTrimming: null,
+            maxWidth: NormalizeWidth(maxWidth),
+            maxHeight: double.PositiveInfinity,
+            maxLines: 0);
     }
 
     private static IReadOnlyList<ValueSpan<TextRunProperties>> BuildRunOverrides(
@@ -193,7 +327,219 @@ public sealed class AvaloniaTextShaper : ITextShaper, IAnnotatedTextShaper
         return overrides;
     }
 
-    private static TextRunProperties CreateRunProperties(SpanStyle span, TextStyle baseStyle)
+    /// <summary>
+    /// 把文本按“样式边界 + 行内内容边界”切成 run。普通 run 交给 Avalonia 整形；
+    /// 逐 run 字距/基线位移的 run 预整形；行内内容变成固定尺寸的 DrawableTextRun。
+    /// </summary>
+    private sealed class StyledTextSource : ITextSource
+    {
+        private readonly string _text;
+        private readonly TextStyle _baseStyle;
+        private readonly LayoutDirection _direction;
+        private readonly List<RunSegment> _segments = new();
+
+        public StyledTextSource(AnnotatedString text, TextStyle baseStyle, LayoutDirection direction)
+        {
+            _text = text.Text;
+            _baseStyle = baseStyle;
+            _direction = direction;
+            Build(text);
+        }
+
+        public TextRun? GetTextRun(int textSourceIndex)
+        {
+            if (textSourceIndex < 0 || textSourceIndex >= _text.Length)
+                return null;
+
+            foreach (var segment in _segments)
+            {
+                if (textSourceIndex >= segment.Start && textSourceIndex < segment.End)
+                    return BuildRun(segment, textSourceIndex);
+            }
+
+            return null;
+        }
+
+        private void Build(AnnotatedString text)
+        {
+            var effective = new SpanStyle?[_text.Length];
+            foreach (var span in text.SpanStyles)
+            {
+                for (var i = span.Start; i < span.End && i < effective.Length; i++)
+                {
+                    effective[i] = effective[i] is { } existing
+                        ? existing.Merge(span.Item)
+                        : span.Item;
+                }
+            }
+
+            var inline = new InlineTextContent?[_text.Length];
+            foreach (var range in text.InlineContents)
+            {
+                for (var i = range.Start; i < range.End && i < inline.Length; i++)
+                    inline[i] = range.Item;
+            }
+
+            var start = 0;
+            while (start < _text.Length)
+            {
+                if (inline[start] is { } content)
+                {
+                    var end = Math.Min(_text.Length, start + content.AlternateText.Length);
+                    _segments.Add(new RunSegment(start, end, null, content));
+                    start = end;
+                    continue;
+                }
+
+                var spanStyle = effective[start];
+                var next = start + 1;
+
+                while (next < _text.Length &&
+                       inline[next] is null &&
+                       Nullable.Equals(effective[next], spanStyle))
+                {
+                    next++;
+                }
+
+                _segments.Add(new RunSegment(start, next, spanStyle, null));
+                start = next;
+            }
+        }
+
+        private TextRun BuildRun(RunSegment segment, int start)
+        {
+            if (segment.Inline is { } content)
+            {
+                var placeholderProperties = CreateRunProperties(
+                    default,
+                    _baseStyle,
+                    Map(content.Placeholder.VerticalAlign));
+
+                return new PlaceholderTextRun(
+                    _text.AsMemory(start, segment.End - start),
+                    placeholderProperties,
+                    content.Placeholder);
+            }
+
+            var span = segment.Span ?? default;
+            var properties = CreateRunProperties(span, _baseStyle);
+            var letterSpacing = span.LetterSpacing ?? _baseStyle.LetterSpacing;
+            var baselineShift = span.BaselineShift ?? _baseStyle.BaselineShift;
+
+            // 字距和基础样式一致时继续让 Avalonia 整形，保留字体回退/BiDi。
+            if (letterSpacing == _baseStyle.LetterSpacing && baselineShift == 0)
+                return new TextCharacters(_text.AsMemory(start, segment.End - start), properties);
+
+            var shaped = ShapeRun(start, segment.End - start, span, letterSpacing);
+
+            return baselineShift == 0
+                ? shaped
+                : new BaselineShiftedTextRun(shaped, baselineShift);
+        }
+
+        private ShapedTextRun ShapeRun(
+            int start,
+            int length,
+            SpanStyle span,
+            double letterSpacing)
+        {
+            var typeface = CreateTypeface(
+                span.FontFamily ?? _baseStyle.FontFamily,
+                span.Weight ?? _baseStyle.Weight,
+                span.Style ?? _baseStyle.Style);
+
+            var bidiLevel = GuessBidiLevel(_text.AsSpan(start, length), _direction);
+            var options = new TextShaperOptions(
+                typeface.GlyphTypeface,
+                span.FontSize ?? _baseStyle.FontSize,
+                bidiLevel,
+                CultureInfo.CurrentCulture,
+                incrementalTabWidth: 0,
+                letterSpacing: letterSpacing,
+                fontFeatures: null);
+
+            var buffer = TextShaper.Current.ShapeText(_text.AsMemory(start, length), options);
+            return new ShapedTextRun(buffer, CreateRunProperties(span, _baseStyle));
+        }
+
+        private readonly record struct RunSegment(
+            int Start,
+            int End,
+            SpanStyle? Span,
+            InlineTextContent? Inline);
+    }
+
+    /// <summary>
+    /// 固定尺寸的行内占位框。文本布局只负责量它、给它留位置；
+    /// 框里的内容由上层从 AnnotatedString.InlineContents 读取后自行绘制。
+    /// </summary>
+    private sealed class PlaceholderTextRun : DrawableTextRun
+    {
+        private readonly global::Avalonia.Size _size;
+
+        public PlaceholderTextRun(
+            ReadOnlyMemory<char> text,
+            TextRunProperties properties,
+            Placeholder placeholder)
+        {
+            Text = text;
+            Properties = properties;
+            _size = new global::Avalonia.Size(placeholder.Width, placeholder.Height);
+        }
+
+        public override int Length => Text.Length;
+
+        public override ReadOnlyMemory<char> Text { get; }
+
+        public override TextRunProperties Properties { get; }
+
+        public override global::Avalonia.Size Size => _size;
+
+        // 占位框的“基线”取底边；再配合 BaselineAlignment 控制它在行内的位置。
+        public override double Baseline => _size.Height;
+
+        public override void Draw(DrawingContext drawingContext, global::Avalonia.Point origin)
+        {
+        }
+    }
+
+    /// <summary>
+    /// 带基线位移的 run。Avalonia 没有任意像素的 BaselineShift，
+    /// 这里通过抬高/降低 run 的 Baseline 来改变 TextLine 计算出的绘制原点。
+    ///
+    /// 代价：它不是 ShapedTextRun，Avalonia 的换行拆分只认 ShapedTextRun，
+    /// 所以单个位移 run 不能被从中间拆开；Avalonia 的行度量仍按默认字体计算，
+    /// 位移后的字形可能超出原行框，而不是把行高撑大。
+    /// </summary>
+    private sealed class BaselineShiftedTextRun : DrawableTextRun
+    {
+        private readonly ShapedTextRun _inner;
+        private readonly double _shift;
+
+        public BaselineShiftedTextRun(ShapedTextRun inner, double shift)
+        {
+            _inner = inner;
+            _shift = shift;
+        }
+
+        public override int Length => _inner.Length;
+
+        public override ReadOnlyMemory<char> Text => _inner.Text;
+
+        public override TextRunProperties Properties => _inner.Properties;
+
+        public override global::Avalonia.Size Size => _inner.Size;
+
+        public override double Baseline => _inner.Baseline + _shift;
+
+        public override void Draw(DrawingContext drawingContext, global::Avalonia.Point origin) =>
+            _inner.Draw(drawingContext, origin);
+    }
+
+    private static TextRunProperties CreateRunProperties(
+        SpanStyle span,
+        TextStyle baseStyle,
+        BaselineAlignment baselineAlignment = BaselineAlignment.Baseline)
     {
         var typeface = CreateTypeface(
             span.FontFamily ?? baseStyle.FontFamily,
@@ -217,7 +563,10 @@ public sealed class AvaloniaTextShaper : ITextShaper, IAnnotatedTextShaper
             span.FontSize ?? baseStyle.FontSize,
             decorations,
             foreground,
-            background);
+            background,
+            fontFeatures: null,
+            cultureInfo: null,
+            baselineAlignment: baselineAlignment);
     }
 
     private static Typeface CreateTypeface(string family, CoreFontWeight weight, CoreFontStyle style) =>
@@ -228,6 +577,57 @@ public sealed class AvaloniaTextShaper : ITextShaper, IAnnotatedTextShaper
 
     private static double NormalizeWidth(double maxWidth) =>
         !double.IsInfinity(maxWidth) && maxWidth > 0 ? maxWidth : double.PositiveInfinity;
+
+    private static FlowDirection Map(LayoutDirection direction) =>
+        direction == LayoutDirection.Rtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+
+    /// <summary>
+    /// 把占位内容的垂直对齐翻译成 Avalonia 的 <see cref="BaselineAlignment"/>。
+    /// Avalonia 没有“相对相邻文字中心”的精确值，<see cref="PlaceholderVerticalAlign.TextCenter"/>
+    /// 只能近似成整行中心；这是公开枚举和基线对齐模型不完全对齐的已知偏差。
+    /// </summary>
+    private static BaselineAlignment Map(PlaceholderVerticalAlign alignment) => alignment switch
+    {
+        PlaceholderVerticalAlign.AboveBaseline => BaselineAlignment.Baseline,
+        PlaceholderVerticalAlign.Top => BaselineAlignment.Top,
+        PlaceholderVerticalAlign.Bottom => BaselineAlignment.Bottom,
+        PlaceholderVerticalAlign.Center => BaselineAlignment.Center,
+        PlaceholderVerticalAlign.TextTop => BaselineAlignment.TextTop,
+        PlaceholderVerticalAlign.TextBottom => BaselineAlignment.TextBottom,
+        PlaceholderVerticalAlign.TextCenter => BaselineAlignment.Center,
+        _ => BaselineAlignment.Baseline,
+    };
+
+    /// <summary>
+    /// 预整形 run 时估计 BiDi 级别。Avalonia 的完整 BiDi 算法只在它自己整形字符串时运行；
+    /// 我们为了逐 run 字距/基线位移不得不预整形，只能按整体段落方向给 0/1。
+    /// 这是已知限制：混合方向的单个样式 run 可能得到不完美的视觉顺序。
+    /// </summary>
+    private static sbyte GuessBidiLevel(ReadOnlySpan<char> text, LayoutDirection direction)
+    {
+        if (direction == LayoutDirection.Rtl)
+            return 1;
+
+        // 段落 LTR 时，若整段都是强 RTL 字符，给奇数级别，至少让纯 RTL run 不被反向绘制。
+        var hasRtl = false;
+        var hasLtr = false;
+
+        foreach (var ch in text)
+        {
+            if (ch >= '\u0590' && ch <= '\u08FF' ||
+                ch >= '\uFB1D' && ch <= '\uFDFF' ||
+                ch >= '\uFE70' && ch <= '\uFEFF')
+            {
+                hasRtl = true;
+            }
+            else if (char.IsLetter(ch))
+            {
+                hasLtr = true;
+            }
+        }
+
+        return hasRtl && !hasLtr ? (sbyte)1 : (sbyte)0;
+    }
 
     private static AvaloniaFontStyle Map(CoreFontStyle style) => style switch
     {
@@ -267,10 +667,11 @@ public sealed class AvaloniaTextShaper : ITextShaper, IAnnotatedTextShaper
 /// <see cref="TextLayout"/>；纯文本在第一次查询时才按相同的断行参数构建查询用
 /// <see cref="TextLayout"/>，避免没人查询时多整形一遍。
 /// </summary>
-public sealed class AvaloniaTextLayout : ITextLayout, ITextLayoutQuery
+public sealed class AvaloniaTextLayout : ITextLayout, ITextLayoutRangeQuery
 {
     private readonly FormattedText? _formattedText;
     private readonly Func<TextLayout>? _queryLayoutFactory;
+    private readonly string _text;
     private readonly int _textLength;
     private readonly bool _hasStyleOverrides;
     private TextLayout? _textLayout;
@@ -279,19 +680,27 @@ public sealed class AvaloniaTextLayout : ITextLayout, ITextLayoutQuery
         FormattedText formattedText,
         CoreColor color,
         int textLength,
+        string text,
         Func<TextLayout> queryLayoutFactory)
     {
         _formattedText = formattedText;
         Color = color;
         _textLength = textLength;
+        _text = text;
         _queryLayoutFactory = queryLayoutFactory;
     }
 
-    internal AvaloniaTextLayout(TextLayout textLayout, CoreColor color, int textLength, bool hasStyleOverrides)
+    internal AvaloniaTextLayout(
+        TextLayout textLayout,
+        CoreColor color,
+        int textLength,
+        string text,
+        bool hasStyleOverrides)
     {
         _textLayout = textLayout;
         Color = color;
         _textLength = textLength;
+        _text = text;
         _hasStyleOverrides = hasStyleOverrides;
     }
 
@@ -431,7 +840,9 @@ public sealed class AvaloniaTextLayout : ITextLayout, ITextLayoutQuery
     {
         ValidateOffset(offset);
 
-        // 当前后端只整形 LTR；usePrimaryDirection 只在 BiDi 方向切换点才有区别。
+        // Avalonia 的 HitTestTextPosition 已经按行的实际方向返回插入点；
+        // usePrimaryDirection 只有在 BiDi 方向切换点才可能影响上游算法，
+        // 这里交给后端返回视觉位置，Core 不重新排序。
         return QueryLayout.HitTestTextPosition(offset).X;
     }
 
@@ -462,19 +873,30 @@ public sealed class AvaloniaTextLayout : ITextLayout, ITextLayoutQuery
             return GetCursorRect(offset);
 
         var line = GetLineForOffset(offset);
-        var left = GetHorizontalPosition(offset, usePrimaryDirection: true);
-        var lineEnd = GetLineEnd(line);
+        var textLine = LineOrNull(line);
 
-        // offset 位于行尾（换行符或软换行的最后一个字符）时，右边取行右边界；
-        // 否则取下一个字符的插入点。对应 Compose getBoundingBox 的 upstream 处理。
-        var right = offset >= lineEnd - 1
-            ? GetLineRight(line)
-            : GetHorizontalPosition(offset + 1, usePrimaryDirection: true);
+        if (textLine is null)
+            return GetCursorRect(offset);
 
-        var top = GetLineTop(line);
-        var bottom = GetLineBottom(line);
+        var lineStart = textLine.FirstTextSourceIndex;
+        var lineEnd = lineStart + textLine.Length;
 
-        return new Rect(left, top, Math.Max(0, right - left), Math.Max(0, bottom - top));
+        // 行尾换行符/软换行位置本身没有字符宽度，返回零宽光标。
+        if (offset < lineStart || offset >= lineEnd)
+            return GetCursorRect(offset);
+
+        var bounds = textLine.GetTextBounds(offset, Math.Min(1, lineEnd - offset));
+        if (bounds.Count == 0)
+            return GetCursorRect(offset);
+
+        var rect = bounds[0].Rectangle;
+        var result = new Rect(
+            rect.X + textLine.Start,
+            GetLineTop(line) + rect.Y,
+            rect.Width,
+            rect.Height);
+
+        return result.Width > 0 && result.Height > 0 ? result : GetCursorRect(offset);
     }
 
     public Rect GetCursorRect(int offset)
@@ -489,6 +911,108 @@ public sealed class AvaloniaTextLayout : ITextLayout, ITextLayoutQuery
         // 光标宽度不在这里计算：左右边界都等于插入点 x，调用方按需加宽。
         return new Rect(x, top, 0, Math.Max(0, bottom - top));
     }
+
+    // ---- ITextLayoutRangeQuery -------------------------------------------
+
+    public TextRange GetWordBoundary(int offset)
+    {
+        ValidateOffset(offset);
+
+        if (_textLength == 0)
+            return TextRange.Zero;
+
+        // 单词边界按 UTF-16 代码单元返回；offset 落在哪个 segment 内就取哪个，
+        // offset == 文本长度时取最后一个 segment（Compose 也把末尾归到最后一个单词）。
+        var probe = Math.Clamp(offset, 0, _textLength - 1);
+        var enumerator = new global::Avalonia.Media.TextFormatting.Unicode.WordBreakEnumerator(
+            _text.AsSpan());
+
+        var last = TextRange.Zero;
+
+        while (enumerator.MoveNext(out var segment))
+        {
+            var start = segment.Offset;
+            var end = start + segment.Length;
+            last = new TextRange(start, end);
+
+            if (probe >= start && probe < end)
+                return last;
+
+            if (offset == _textLength && end == _textLength)
+                return last;
+        }
+
+        return last;
+    }
+
+    public IReadOnlyList<Rect> FillBoundingBoxes(TextRange range, bool clip = true)
+    {
+        range = range.Normalized;
+        ValidateOffset(range.Min);
+        ValidateOffset(range.Max);
+
+        if (range.Collapsed || _textLength == 0)
+            return Array.Empty<Rect>();
+
+        var boxes = new List<Rect>();
+        var lines = QueryLayout.TextLines;
+
+        for (var lineIndex = GetLineForOffset(range.Min); lineIndex < lines.Count; lineIndex++)
+        {
+            var line = lines[lineIndex];
+            var lineStart = line.FirstTextSourceIndex;
+            var lineEnd = lineStart + line.Length;
+
+            if (lineStart >= range.Max)
+                break;
+
+            if (lineEnd <= range.Min)
+                continue;
+
+            var from = Math.Max(range.Min, lineStart);
+            var to = Math.Min(range.Max, lineEnd);
+
+            if (to <= from)
+                continue;
+
+            var top = GetLineTop(lineIndex);
+
+            // GetTextBounds 按视觉顺序返回每一段方向一致的矩形，已经处理了 BiDi 重排；
+            // 它的坐标以行左边缘为原点，这里补上行的对齐偏移和纵向位置。
+            foreach (var bounds in line.GetTextBounds(from, to - from))
+            {
+                var rect = bounds.Rectangle;
+                var box = new Rect(
+                    rect.X + line.Start,
+                    top + rect.Y,
+                    rect.Width,
+                    rect.Height);
+
+                if (box.Width > 0 && box.Height > 0)
+                    boxes.Add(box);
+            }
+        }
+
+        var merged = TextRangeGeometry.MergeBoundingBoxes(boxes);
+
+        if (!clip)
+            return merged;
+
+        var layoutBounds = new Rect(0, 0, Size.Width, Size.Height);
+        var clipped = new List<Rect>(merged.Count);
+
+        foreach (var box in merged)
+        {
+            var intersection = box.Intersect(layoutBounds);
+            if (!intersection.IsEmpty)
+                clipped.Add(intersection);
+        }
+
+        return clipped;
+    }
+
+    public IPath GetPathForRange(TextRange range) =>
+        new RectPath(FillBoundingBoxes(range));
 
     private TextLayout QueryLayout => _textLayout ??= _queryLayoutFactory!();
 

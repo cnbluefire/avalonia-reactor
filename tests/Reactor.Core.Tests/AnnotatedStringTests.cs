@@ -204,6 +204,87 @@ public sealed class AnnotatedStringTests
         Assert.Equal(1, shaper.PlainCreateCount);
     }
 
+    [Fact]
+    public void Span_Merge_Covers_LetterSpacing_And_BaselineShift()
+    {
+        var merged = new SpanStyle(LetterSpacing: 1, BaselineShift: 2)
+            .Merge(new SpanStyle(LetterSpacing: 3));
+
+        Assert.Equal(3, merged.LetterSpacing);
+        Assert.Equal(2, merged.BaselineShift);
+    }
+
+    [Fact]
+    public void Builder_Records_Inline_Content_And_Clipping_Keeps_Alternate_Text_In_Sync()
+    {
+        var placeholder = new Placeholder(24, 16, PlaceholderVerticalAlign.Center);
+
+        var text = new AnnotatedString.Builder()
+            .Append("a")
+            .AppendInlineContent("IMG", placeholder)
+            .Append("b")
+            .ToAnnotatedString();
+
+        Assert.Equal("aIMGb", text.Text);
+        var inline = Assert.Single(text.InlineContents);
+        Assert.Equal(new TextRange(1, 4), new TextRange(inline.Start, inline.End));
+        Assert.Equal("IMG", inline.Item.AlternateText);
+        Assert.Equal(placeholder, inline.Item.Placeholder);
+
+        var sub = text.SubSequence(2, 5);
+
+        Assert.Equal("MGb", sub.Text);
+        var clipped = Assert.Single(sub.InlineContents);
+        Assert.Equal(new TextRange(0, 2), new TextRange(clipped.Start, clipped.End));
+        Assert.Equal("MG", clipped.Item.AlternateText);
+        Assert.Equal(placeholder, clipped.Item.Placeholder);
+    }
+
+    [Fact]
+    public void Inline_Content_Range_Must_Match_Alternate_Text_And_Not_Overlap()
+    {
+        var placeholder = new Placeholder(10, 10);
+        var content = new InlineTextContent("X", placeholder);
+
+        var text = new AnnotatedString("abc");
+        Assert.Throws<ArgumentException>(() => text.WithInlineContent(content, 0, 2));
+
+        var withInline = text.WithInlineContent(content, 1, 2);
+        Assert.Throws<ArgumentException>(() =>
+            withInline.WithInlineContent(new InlineTextContent("Y", placeholder), 1, 2));
+    }
+
+    [Fact]
+    public void Equality_Covers_Inline_Content()
+    {
+        var placeholder = new Placeholder(10, 10);
+        var first = new AnnotatedString("ab").WithInlineContent(
+            new InlineTextContent("a", placeholder), 0, 1);
+        var same = new AnnotatedString("ab").WithInlineContent(
+            new InlineTextContent("a", placeholder), 0, 1);
+        var different = new AnnotatedString("ab").WithInlineContent(
+            new InlineTextContent("a", new Placeholder(20, 10)), 0, 1);
+
+        Assert.Equal(first, same);
+        Assert.NotEqual(first, different);
+    }
+
+    [Fact]
+    public void TextMeasurer_Passes_Layout_Direction_And_Caches_Per_Direction()
+    {
+        var shaper = new DirectionRecordingShaper();
+        var measurer = new TextMeasurer(shaper);
+        var text = new AnnotatedString("abc");
+
+        var rtl = measurer.Measure(text, TextStyle.Default, 100, LayoutDirection.Rtl);
+        var ltr = measurer.Measure(text, TextStyle.Default, 100);
+
+        Assert.Equal(LayoutDirection.Rtl, rtl.LayoutDirection);
+        Assert.Equal(LayoutDirection.Ltr, ltr.LayoutDirection);
+        Assert.Equal(LayoutDirection.Ltr, shaper.LastDirection);
+        Assert.Equal(2, shaper.CallCount);
+    }
+
     private sealed class RecordingAnnotatedShaper : IAnnotatedTextShaper
     {
         public int AnnotatedCreateCount { get; private set; }
@@ -223,6 +304,30 @@ public sealed class AnnotatedStringTests
             AnnotatedCreateCount++;
             LastAnnotated = text;
             return new TestLayout(text.Text);
+        }
+    }
+
+    private sealed class DirectionRecordingShaper : ITextShaper
+    {
+        public int CallCount { get; private set; }
+
+        public LayoutDirection LastDirection { get; private set; }
+
+        public ITextLayout Create(string text, TextStyle style, double maxWidth)
+        {
+            CallCount++;
+            return new TestLayout(text);
+        }
+
+        public ITextLayout Create(
+            string text,
+            TextStyle style,
+            double maxWidth,
+            LayoutDirection layoutDirection)
+        {
+            CallCount++;
+            LastDirection = layoutDirection;
+            return new TestLayout(text);
         }
     }
 

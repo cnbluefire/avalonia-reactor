@@ -261,7 +261,7 @@ Offset 已迁移），`NodeCoordinator` 链同时驱动命中和绘制空间；�
 | 焦点 | `FocusOwner` / `FocusTargetNode` / `FocusRequester` / `focusGroup` / `focusProperties` | `FocusOwner` + `Focusable`（`CanFocus`/`FocusState`/回调/`Requester`）+ 方向移动；focus group/properties 和声明式 requester 未做 | 部分对齐 |
 | 键盘 | `KeyInputModifierNode`，pre/post 两趟 | `KeyInputModifierNode` + `FocusOwner.DispatchKeyEvent` 的 Initial/Main 两趟 + Tab 默认遍历 | 基本对齐 |
 | 动画 | `MonotonicFrameClock` / `withFrameNanos` / `Animatable` / `Transition` | `MonotonicFrameClock`、`AnimationVector`、`TwoWayConverter`、`Easing`、`TweenSpec`、`Animatable`、`Transition<S>`；生产时钟 `AvaloniaFrameClock` 基于 `TopLevel.RequestAnimationFrame` | 基本对齐（`Transition` 用显式 `SetTargetState` 代替 snapshot 观察） |
-| 文本 | `AnnotatedString` / `SpanStyle` / `ParagraphStyle` / `TextLayoutResult` / placeholders | `AnnotatedString` + `SpanStyle`（颜色/字体/字号/字重/字形/背景/装饰）+ 逐段 `ParagraphStyle`（部分重叠校验、缺口/嵌套/完全重合归一化、逐段整形、`MultiParagraphLayout` 纵向堆叠）+ `TextMeasurer` 缓存；`TextNode.AnnotatedText`；Avalonia 后端按 run 映射；`ITextLayoutQuery` 提供 `TextLayoutResult` 的 offset ↔ 坐标、行索引、行度量、光标矩形、字符包围盒查询 | 部分对齐（逐 run `letterSpacing`/`baselineShift`、占位符、BiDi/RTL、word boundary、范围框未做） |
+| 文本 | `AnnotatedString` / `SpanStyle` / `ParagraphStyle` / `TextLayoutResult` / placeholders | `AnnotatedString` + `SpanStyle`（颜色/字体/字号/字重/字形/背景/装饰/`letterSpacing`/`baselineShift`）+ 逐段 `ParagraphStyle`（部分重叠校验、归一化、逐段整形、`MultiParagraphLayout` 纵向堆叠）+ `InlineTextContent`/`Placeholder` + `TextMeasurer` 缓存；`TextNode.AnnotatedText`；Avalonia 后端按 run 映射，逐 run 字距/基线走自定义 `ITextSource`；`ITextLayoutQuery`/`ITextLayoutRangeQuery` 提供 offset ↔ 坐标、行度量、word boundary、范围包围盒/路径/矩形覆盖；`LayoutDirection` 贯通到后端 | 基本对齐（预整形 run 的混合方向 BiDi 级别、占位符 `TextCenter`、选择框逐字形轮廓仍有近似） |
 | 手势 | tap/doubleTap/longPress/drag/transform/scroll | 只有 click | 缺失 |
 | 嵌套滚动 | `NestedScrollConnection` | 无 | 缺失 |
 
@@ -416,10 +416,13 @@ Offset 已迁移），`NodeCoordinator` 链同时驱动命中和绘制空间；�
   报告 1 行）。`GetLineEnd(visibleEnd: true)` 去掉换行符与尾随空白；
   `GetOffsetForPosition` 在纵向超出末行时返回文本长度，与 Compose 的 Android 实现一致。
   未对齐：`didOverflowWidth/Height`、`hasVisualOverflow`（当前没有 maxHeight 入口）、
-  `isLineEllipsized`、`getWordBoundary`、`getRangeForRect`、`getPathForRange`、
-  `fillBoundingBoxes` / 选择范围框；末行尾随空白按文档契约裁剪（Android 实现会保留）。
-  RTL/BiDi 仍不支持：`ITextShaper` 没有方向参数，`TextMeasurer` 遇到
-  `LayoutDirection.Rtl` 直接抛 `NotSupportedException`；`TextNode` 目前固定 LTR。
+  `isLineEllipsized`；末行尾随空白按文档契约裁剪（Android 实现会保留）。
+  RTL/BiDi 已贯通：`ITextShaper` / `IAnnotatedTextShaper` 增加方向重载，
+  `TextNode` 把 `MeasureScope.LayoutDirection` 传给 `TextMeasurer`，Avalonia 后端转成
+  `FlowDirection`；矩阵和范围包围盒用 `TextLine.GetTextBounds` 取得 BiDi 重排后的视觉段。
+  已知限制：`TextAlignment` 只有物理 `Left/Center/Right/Justify`，没有 Compose 的
+  `Start/End`；默认 `Left` 在 RTL 下不会自动变成右边对齐。预整形 run 的 BiDi 级别只能
+  按段落方向估计，混合方向的单个样式 run 可能得不到完整的视觉顺序。
 - 文本逐段样式（补齐二）：已完成。`AnnotatedString` 构造时按 Compose 规则拒绝
   部分重叠的 `ParagraphStyle`（允许相邻、嵌套、完全重合）；`NormalizedParagraphStyles`
   把范围压成首尾相接、覆盖全文的段落，缺口填默认样式、嵌套逐字段合并、完全重合合并。
@@ -431,8 +434,33 @@ Offset 已迁移），`NodeCoordinator` 链同时驱动命中和绘制空间；�
   结果里保持“未指定”，由 `CreateParagraph` 回退到基础 `TextStyle`；这是因为我们的
   `TextStyle.Alignment` 是非空枚举，无法区分“显式 Left”和“未设置”。零长度段落会保留，
   但 Avalonia 空文本布局高度为 0，不像 Android 那样给一条行高。
-  逐 run `letterSpacing` / `baselineShift`、占位符、BiDi/RTL、word boundary、
-  `getPathForRange` / `getRangeForRect` / 选择范围框仍未做。
+- 逐 run 字距/基线位移：已完成模型和 Avalonia 兑现路径。`SpanStyle` 增加
+  `LetterSpacing`/`BaselineShift`，`TextStyle` 增加 `BaselineShift`；两者都按“span 覆盖
+  基础样式”合并。Avalonia 的公开 `TextRunProperties` 没有逐 run 字距/位移字段，所以
+  后端在需要时改用自定义 `ITextSource`：普通 run 仍返回 `TextCharacters` 交给 Avalonia
+  正常整形（保留字体回退与 BiDi），需要不同字距/基线位移的 run 用
+  `TextShaperOptions.LetterSpacing` 预整形，基线位移通过包装
+  `DrawableTextRun` 的 `Baseline` 实现。限制：预整形 run 不参与 Avalonia 字体回退；
+  带基线位移的包装 run 不是 `ShapedTextRun`，因此不能被换行算法从中间拆开；
+  Avalonia 的行高仍按默认字体度量计算，位移后的字形可能超出原行框，不会自动撑高行高。
+- 行内占位符：已完成 Core 模型和布局占位。`InlineTextContent` 由替代文本 +
+  `Placeholder`（宽、高、`PlaceholderVerticalAlign`）组成；`AnnotatedString` 保存
+  `InlineContents`，Builder 提供 `AppendInlineContent`，`SubSequence` 会同步裁剪替代文本，
+  构造时校验范围长度等于替代文本长度且范围不重叠。Avalonia 后端把占位段变成固定尺寸的
+  `DrawableTextRun`，布局会为它预留空间，但不绘制框内容；真正的子内容由上层读取
+  `InlineContents` 后自行绘制。限制：Avalonia `TextLayout` 没有原生 inline object，
+  `PlaceholderVerticalAlign.TextCenter` 只能近似成整行 `Center`；占位框高度不参与
+  Avalonia 的行高计算，比默认字体行高更高的占位框可能溢出所在行。
+- 范围查询与选择框：已完成。新增 `ITextLayoutRangeQuery`（继承
+  `ITextLayoutQuery`）和 `TextRange`/`TextGranularity`/`TextInclusionStrategy`。
+  `GetWordBoundary` 在 Avalonia 后端使用 `WordBreakEnumerator` 的 UAX #29 分段；
+  `FillBoundingBoxes` 用每行 `TextLine.GetTextBounds` 得到按视觉顺序排列、已处理 BiDi
+  的矩形，再按“先上后下、同一行从左到右”合并；`GetPathForRange` 返回 Core 的
+  `RectPath`，`DrawReplay` 把它翻译成 `RectangleGeometry`/`GeometryGroup`；
+  `GetRangeForRect` 由后端无关的 `TextRangeGeometry` 按字符或单词逐个测试包围盒。
+  `MultiParagraphLayout` 会把范围查询拆到各段并把 y 坐标平移。限制：选择路径是矩形
+  选区轮廓，不是 Compose 某些后端可提供的逐字形轮廓；相邻选区按矩形合并，不追踪
+  BiDi 行的非连续视觉段。
 
 ---
 

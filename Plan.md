@@ -291,8 +291,7 @@ Reactor.Rendering.Avalonia
 - [x] 生产帧时钟：`AvaloniaFrameClock` + `IFrameScheduler`，基于 `TopLevel.RequestAnimationFrame`
 - [x] `TextMeasurer` + `AnnotatedString` 子集（span 样式、LRU 缓存、Avalonia run 映射）
 - [x] 文本补齐（一）：`ITextLayoutQuery` + `TextLayoutResult` 查询门面（offset ↔ 坐标、行索引、行度量、光标矩形、字符包围盒）；纯文本惰性查询布局；RTL 显式拒绝
-- [x] 文本补齐（二）：逐段 `ParagraphStyle`（部分重叠校验、缺口/嵌套/完全重合归一化、每段合并进 `TextStyle` 后单独整形、`MultiParagraphLayout` 纵向堆叠、全局行号/offset 映射、逐段绘制原点平移）
-- [ ] 文本补齐（三）：逐 run `letterSpacing` / `baselineShift`、占位符、BiDi/方向查询、word boundary、`getPathForRange` / `getRangeForRect` / 选择范围框
+- [x] 文本补齐（二）：逐段 `ParagraphStyle`（部分重叠校验、缺口/嵌套/完全重合归一化、每段合并进 `TextStyle` 后单独整形、`MultiParagraphLayout` 纵向堆叠、全局行号/offset 映射、逐段绘制原点平移）；逐 run `letterSpacing` / `baselineShift`（自定义 `ITextSource` + 预整形）；`InlineTextContent` / `Placeholder` 行内占位框；`LayoutDirection` 贯通 `TextNode` → `TextMeasurer` → 后端，RTL/BiDi 查询；`ITextLayoutRangeQuery` + word boundary、`FillBoundingBoxes`、`GetPathForRange`（`RectPath`）、`GetRangeForRect` 与选择范围框
 
 ---
 
@@ -335,3 +334,4 @@ dotnet test
 | 2026-12-07 | P5 UIA 补齐（一） | 新增 `ToggleableState` 枚举和 `ToggleableState`/`Expanded`/`OnExpand`/`OnCollapse` 语义键（前两者与 Compose 一样无合并策略）；`SemanticsNodePeer` 实现 `IToggleProvider`/`ISelectionItemProvider`/`IExpandCollapseProvider`，开关动作复用 `OnClick`；新增 `SemanticsPeerSnapshot` 比较前后快照并只对变化的名称/状态/标题/ID/边界/开关/选中/展开发 `RaisePropertyChangedEvent`；子节点集合不变时不再重发结构事件；语义节点删除时释放 peer 并断开父链；新增 2 个 Core 语义测试和 5 个渲染 peer 测试；250 个测试通过 |
 | 2026-12-07 | P5 文本补齐（一） | 新增 Core `ITextLayoutQuery` 可选能力与 `TextLayoutResult` 查询门面：行数/行首尾/行度量/`GetLineForOffset`/`GetLineForVerticalPosition`/`GetHorizontalPosition`/`GetOffsetForPosition`/`GetBoundingBox`/`GetCursorRect`；后端不支持查询时抛 `NotSupportedException`；`TextNode.LastTextResult` 暴露完整结果；Avalonia 后端带 span 文本复用整形 `TextLayout`，纯文本首次查询时按 `WrapWithOverflow` + 零 `letterSpacing` 惰性建查询布局；`TextMeasurer` 显式拒绝 RTL/BiDi；新增 10 个 Core 查询测试；260 个测试通过 |
 | 2026-12-07 | P5 文本补齐（二） | 新增 `AnnotatedString.NormalizedParagraphStyles`（缺口填默认、嵌套逐字段合并、完全重合合并）和构造时的部分重叠校验；`SubSequenceWithoutParagraphStyles` 按段裁剪 span；`TextMeasurer` 把每段 `ParagraphStyle` 合并进 `TextStyle` 后单独整形；新增 Core `MultiParagraphLayout` 纵向堆叠各段并把全局行号/offset 映射到段内，绘制时按段顶边平移原点；`DrawReplay` 通过 `ITextDrawingContext` 适配器绘制多段布局；Avalonia 后端拒绝直接整形多段范围；新增 7 个 Core 逐段测试；267 个测试通过 |
+| 2026-12-08 | P5 文本补齐（二）收尾 | `SpanStyle`/`TextStyle` 增加逐 run `letterSpacing`/`baselineShift`；`InlineTextContent`/`Placeholder`/`PlaceholderVerticalAlign` 进入 Core，Builder/裁剪/等值/校验齐全；`ITextShaper`/`IAnnotatedTextShaper` 增加方向重载，`TextMeasurer`/`TextNode` 透传 `LayoutDirection`；新增 `TextRange`/`TextGranularity`/`TextInclusionStrategy`/`TextRangeGeometry`/`ITextLayoutRangeQuery`，提供 word boundary、范围包围盒、范围路径和矩形覆盖范围；Avalonia 后端用自定义 `ITextSource` 预整形逐 run 字距/基线、`DrawableTextRun` 占位框、`TextLine.GetTextBounds` 处理 BiDi 查询；`RectPath` 由 `DrawReplay` 翻译成 Avalonia 几何；新增 11 个 Core 文本/范围测试和 1 个 `RectPath` 重放测试；279 个测试通过 |

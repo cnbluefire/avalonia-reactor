@@ -30,9 +30,13 @@ public readonly record struct AnnotatedRange<T>(T Item, int Start, int End)
 /// 字符级样式覆盖。对应 Compose 的 <c>SpanStyle</c> 子集。
 ///
 /// 字段是“可选覆盖”：null 表示继承基础 <see cref="TextStyle"/>。
-/// 当前子集只包含 Avalonia 能按 run 生效的部分：颜色、字体、字号、字重、字形、
-/// 背景色和装饰。Compose 的 <c>letterSpacing</c> / <c>baselineShift</c> /
-/// <c>shadow</c> 等没有逐 run 后端支持，暂不放进这个类型，避免“设了但没效果”。
+/// 当前子集包含颜色、字体、字号、字重、字形、背景色、装饰，以及
+/// <see cref="LetterSpacing"/> / <see cref="BaselineShift"/>。
+///
+/// 说明：Avalonia 的 <c>TextRunProperties</c> 没有逐 run 的字距/基线位移字段；
+/// 后端通过自定义 <c>ITextSource</c>、逐 run 预整形来兑现这两个属性。
+/// 代价是带字距或基线位移的 run 不参与字体回退，且不能被再拆分；
+/// 详见 <c>ComposeAlignment.md</c>。
 /// </summary>
 public readonly record struct SpanStyle(
     Color? Color = null,
@@ -41,7 +45,9 @@ public readonly record struct SpanStyle(
     FontWeight? Weight = null,
     FontStyle? Style = null,
     Color? Background = null,
-    TextDecoration? Decoration = null)
+    TextDecoration? Decoration = null,
+    double? LetterSpacing = null,
+    double? BaselineShift = null)
 {
     /// <summary>
     /// 把 <paramref name="other"/> 合并进来；<paramref name="other"/> 里非 null 的字段优先。
@@ -54,7 +60,9 @@ public readonly record struct SpanStyle(
         other.Weight ?? Weight,
         other.Style ?? Style,
         other.Background ?? Background,
-        other.Decoration ?? Decoration);
+        other.Decoration ?? Decoration,
+        other.LetterSpacing ?? LetterSpacing,
+        other.BaselineShift ?? BaselineShift);
 }
 
 /// <summary>
@@ -86,22 +94,28 @@ public sealed class AnnotatedString : IEquatable<AnnotatedString>
     private static readonly IReadOnlyList<AnnotatedRange<ParagraphStyle>> NoParagraphs =
         Array.Empty<AnnotatedRange<ParagraphStyle>>();
 
+    private static readonly IReadOnlyList<AnnotatedRange<InlineTextContent>> NoInlineContents =
+        Array.Empty<AnnotatedRange<InlineTextContent>>();
+
     public static readonly AnnotatedString Empty = new(string.Empty);
 
     public AnnotatedString(string text)
-        : this(text, NoSpans, NoParagraphs)
+        : this(text, NoSpans, NoParagraphs, NoInlineContents)
     {
     }
 
     private AnnotatedString(
         string text,
         IReadOnlyList<AnnotatedRange<SpanStyle>> spanStyles,
-        IReadOnlyList<AnnotatedRange<ParagraphStyle>> paragraphStyles)
+        IReadOnlyList<AnnotatedRange<ParagraphStyle>> paragraphStyles,
+        IReadOnlyList<AnnotatedRange<InlineTextContent>> inlineContents)
     {
         Text = text ?? throw new ArgumentNullException(nameof(text));
         SpanStyles = spanStyles;
         ParagraphStyles = paragraphStyles;
+        InlineContents = inlineContents;
         ValidateParagraphStyles(paragraphStyles);
+        ValidateInlineContents(inlineContents, text.Length);
     }
 
     public string Text { get; }
@@ -111,6 +125,12 @@ public sealed class AnnotatedString : IEquatable<AnnotatedString>
     public IReadOnlyList<AnnotatedRange<SpanStyle>> SpanStyles { get; }
 
     public IReadOnlyList<AnnotatedRange<ParagraphStyle>> ParagraphStyles { get; }
+
+    /// <summary>
+    /// 被行内内容替换的文本范围。对应 Compose <c>appendInlineContent</c> 留下的注解；
+    /// 范围长度等于 <see cref="InlineTextContent.AlternateText"/> 的长度。
+    /// </summary>
+    public IReadOnlyList<AnnotatedRange<InlineTextContent>> InlineContents { get; }
 
     /// <summary>截取子串，并把与新区间相交的 span 平移、裁剪到新坐标。</summary>
     public AnnotatedString SubSequence(int start, int end)
@@ -138,7 +158,8 @@ public sealed class AnnotatedString : IEquatable<AnnotatedString>
         return new AnnotatedString(
             Text.Substring(start, end - start),
             spans,
-            paragraphs);
+            paragraphs,
+            ClipInlineContents(start, end));
     }
 
     /// <summary>
@@ -162,7 +183,35 @@ public sealed class AnnotatedString : IEquatable<AnnotatedString>
         return new AnnotatedString(
             Text.Substring(start, end - start),
             spans,
-            NoParagraphs);
+            NoParagraphs,
+            ClipInlineContents(start, end));
+    }
+
+    private List<AnnotatedRange<InlineTextContent>> ClipInlineContents(int start, int end)
+    {
+        var result = new List<AnnotatedRange<InlineTextContent>>();
+
+        foreach (var inline in InlineContents)
+        {
+            var from = Math.Max(inline.Start, start);
+            var to = Math.Min(inline.End, end);
+            if (to <= from)
+                continue;
+
+            // 替代文本跟着范围一起裁剪，保证 InlineTextContent.AlternateText
+            // 始终和它覆盖的文本片段一致。
+            var alternateStart = from - inline.Start;
+            var alternateText = inline.Item.AlternateText.Substring(
+                alternateStart,
+                to - from);
+
+            result.Add(new AnnotatedRange<InlineTextContent>(
+                inline.Item with { AlternateText = alternateText },
+                from - start,
+                to - start));
+        }
+
+        return result;
     }
 
     /// <summary>
@@ -315,7 +364,7 @@ public sealed class AnnotatedString : IEquatable<AnnotatedString>
             new(style, start, end),
         };
 
-        return new AnnotatedString(Text, spans, ParagraphStyles);
+        return new AnnotatedString(Text, spans, ParagraphStyles, InlineContents);
     }
 
     /// <summary>在 [start, end) 上追加一段段落样式；返回新实例。</summary>
@@ -334,7 +383,34 @@ public sealed class AnnotatedString : IEquatable<AnnotatedString>
             new(style, start, end),
         };
 
-        return new AnnotatedString(Text, SpanStyles, paragraphs);
+        return new AnnotatedString(Text, SpanStyles, paragraphs, InlineContents);
+    }
+
+    /// <summary>
+    /// 在 [start, end) 上登记一段行内内容。范围长度必须等于
+    /// <paramref name="content"/> 的替代文本长度；返回新实例。
+    /// </summary>
+    public AnnotatedString WithInlineContent(
+        InlineTextContent content,
+        int start,
+        int end)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ValidateRange(start, end, Length);
+
+        if (end - start != content.AlternateText.Length)
+        {
+            throw new ArgumentException(
+                "行内内容范围长度必须等于替代文本长度。",
+                nameof(end));
+        }
+
+        var inlineContents = new List<AnnotatedRange<InlineTextContent>>(InlineContents)
+        {
+            new(content, start, end),
+        };
+
+        return new AnnotatedString(Text, SpanStyles, ParagraphStyles, inlineContents);
     }
 
     public static AnnotatedString operator +(AnnotatedString left, string right)
@@ -353,7 +429,8 @@ public sealed class AnnotatedString : IEquatable<AnnotatedString>
         other is not null &&
         Text == other.Text &&
         SpanStyles.SequenceEqual(other.SpanStyles) &&
-        ParagraphStyles.SequenceEqual(other.ParagraphStyles);
+        ParagraphStyles.SequenceEqual(other.ParagraphStyles) &&
+        InlineContents.SequenceEqual(other.InlineContents);
 
     public override bool Equals(object? obj) => obj is AnnotatedString other && Equals(other);
 
@@ -415,6 +492,51 @@ public sealed class AnnotatedString : IEquatable<AnnotatedString>
     }
 
     /// <summary>
+    /// 行内内容范围必须落在文本内，且长度等于替代文本长度。
+    /// 范围之间允许相邻，不允许重叠；出现重叠时布局无法决定谁优先，直接报错。
+    /// </summary>
+    private static void ValidateInlineContents(
+        IReadOnlyList<AnnotatedRange<InlineTextContent>> inlineContents,
+        int textLength)
+    {
+        if (inlineContents.Count == 0)
+            return;
+
+        var sorted = inlineContents
+            .OrderBy(range => range.Start)
+            .ThenBy(range => range.End)
+            .ToList();
+
+        var previousEnd = -1;
+        foreach (var range in sorted)
+        {
+            if (range.Start < 0 || range.End < range.Start || range.End > textLength)
+            {
+                throw new ArgumentException(
+                    $"行内内容范围 [{range.Start}, {range.End}) 非法。",
+                    nameof(inlineContents));
+            }
+
+            if (range.End - range.Start != range.Item.AlternateText.Length)
+            {
+                throw new ArgumentException(
+                    $"行内内容范围 [{range.Start}, {range.End}) 长度与替代文本 " +
+                    $"\"{range.Item.AlternateText}\" 不一致。",
+                    nameof(inlineContents));
+            }
+
+            if (range.Start < previousEnd)
+            {
+                throw new ArgumentException(
+                    $"行内内容范围不允许重叠：[{range.Start}, {range.End})。",
+                    nameof(inlineContents));
+            }
+
+            previousEnd = range.End;
+        }
+    }
+
+    /// <summary>
     /// 逐段构建 <see cref="AnnotatedString"/>。对应 Compose 的 <c>AnnotatedString.Builder</c>。
     /// 用 <see cref="WithStyle"/> 包住一段 append，等价于 Compose 的 <c>withStyle { }</c>。
     /// </summary>
@@ -423,6 +545,7 @@ public sealed class AnnotatedString : IEquatable<AnnotatedString>
         private readonly StringBuilder _text = new();
         private readonly List<AnnotatedRange<SpanStyle>> _spanStyles = new();
         private readonly List<AnnotatedRange<ParagraphStyle>> _paragraphStyles = new();
+        private readonly List<AnnotatedRange<InlineTextContent>> _inlineContents = new();
         private readonly Stack<(int Start, SpanStyle Style)> _spanStack = new();
 
         public int Length => _text.Length;
@@ -458,8 +581,38 @@ public sealed class AnnotatedString : IEquatable<AnnotatedString>
                     paragraph.End + offset));
             }
 
+            foreach (var inline in text.InlineContents)
+            {
+                _inlineContents.Add(new AnnotatedRange<InlineTextContent>(
+                    inline.Item,
+                    inline.Start + offset,
+                    inline.End + offset));
+            }
+
             return this;
         }
+
+        /// <summary>
+        /// 追加一段行内内容：把替代文本写进字符串，并登记它占用的范围。
+        /// 对应 Compose 的 <c>appendInlineContent</c>。
+        /// </summary>
+        public Builder AppendInlineContent(InlineTextContent content)
+        {
+            ArgumentNullException.ThrowIfNull(content);
+
+            var start = _text.Length;
+            _text.Append(content.AlternateText);
+            _inlineContents.Add(new AnnotatedRange<InlineTextContent>(
+                content,
+                start,
+                _text.Length));
+
+            return this;
+        }
+
+        /// <summary>追加行内内容并显式指定替代文本；替代文本会原样写进字符串。</summary>
+        public Builder AppendInlineContent(string alternateText, Placeholder placeholder) =>
+            AppendInlineContent(new InlineTextContent(alternateText, placeholder));
 
         public void PushStyle(SpanStyle style) => _spanStack.Push((_text.Length, style));
 
@@ -501,12 +654,31 @@ public sealed class AnnotatedString : IEquatable<AnnotatedString>
                 Validate(start, end),
                 end));
 
+        public void AddInlineContent(InlineTextContent content, int start, int end)
+        {
+            ArgumentNullException.ThrowIfNull(content);
+            Validate(start, end);
+
+            if (end - start != content.AlternateText.Length)
+            {
+                throw new ArgumentException(
+                    "行内内容范围长度必须等于替代文本长度。",
+                    nameof(end));
+            }
+
+            _inlineContents.Add(new AnnotatedRange<InlineTextContent>(content, start, end));
+        }
+
         public AnnotatedString ToAnnotatedString()
         {
             if (_spanStack.Count > 0)
                 throw new InvalidOperationException("还有未弹出的 span 样式；请成对调用 PushStyle / Pop。");
 
-            return new AnnotatedString(_text.ToString(), _spanStyles, _paragraphStyles);
+            return new AnnotatedString(
+                _text.ToString(),
+                _spanStyles,
+                _paragraphStyles,
+                _inlineContents);
         }
 
         private int Validate(int start, int end)

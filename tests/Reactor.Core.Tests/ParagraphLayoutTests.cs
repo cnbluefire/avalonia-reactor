@@ -163,6 +163,25 @@ public sealed class ParagraphLayoutTests
         Assert.Equal(new Point(5, 23), context.Origins[1]);
     }
 
+    [Fact]
+    public void Composite_Range_Query_Maps_Boxes_Across_Paragraphs()
+    {
+        var result = MeasureTwoParagraphs("abcd");
+
+        Assert.Equal(new TextRange(0, 2), result.GetWordBoundary(0));
+        Assert.Equal(new TextRange(2, 4), result.GetWordBoundary(2));
+
+        var boxes = result.GetBoundingBoxesForRange(1, 3, clip: false);
+
+        Assert.Equal(2, boxes.Count);
+        Assert.Equal(new Rect(10, 0, 10, 16), boxes[0]);
+        Assert.Equal(new Rect(0, 16, 10, 16), boxes[1]);
+
+        var path = Assert.IsType<RectPath>(result.GetPathForRange(1, 3));
+        Assert.Equal(2, path.Rects.Count);
+        Assert.Equal(new Rect(0, 0, 20, 32), path.Bounds);
+    }
+
     private static TextLayoutResult MeasureTwoParagraphs(string text)
     {
         var shaper = new RecordingShaper();
@@ -221,7 +240,7 @@ public sealed class ParagraphLayoutTests
     /// 固定 10px 字符、16px 行高、12px 基线的单段布局。
     /// 行尾换行会多出一条空行，和 Avalonia 的 TextLayout 行为一致。
     /// </summary>
-    private sealed class SyntheticLayout : ITextLayout, ITextLayoutQuery
+    private sealed class SyntheticLayout : ITextLayout, ITextLayoutRangeQuery
     {
         private const double CharWidth = 10;
         private const double LineHeight = 16;
@@ -367,6 +386,64 @@ public sealed class ParagraphLayoutTests
                 GetLineTop(lineIndex),
                 0,
                 LineHeight);
+        }
+
+        // ---- ITextLayoutRangeQuery ---------------------------------------
+
+        public TextRange GetWordBoundary(int offset)
+        {
+            if (_textLength == 0)
+                return TextRange.Zero;
+
+            var probe = Math.Clamp(offset, 0, _textLength - 1);
+            var line = _lines[GetLineForOffset(probe)];
+            var visibleEnd = line.Start + line.VisibleLength;
+
+            if (probe >= visibleEnd)
+                return new TextRange(visibleEnd, line.Start + line.Length);
+
+            return new TextRange(line.Start, visibleEnd);
+        }
+
+        public IReadOnlyList<Rect> FillBoundingBoxes(TextRange range, bool clip = true)
+        {
+            range = range.Normalized;
+
+            if (range.Collapsed)
+                return Array.Empty<Rect>();
+
+            var boxes = new List<Rect>();
+
+            for (var i = 0; i < _lines.Count; i++)
+            {
+                var line = _lines[i];
+                var from = Math.Max(range.Min, line.Start);
+                var to = Math.Min(range.Max, line.Start + line.VisibleLength);
+
+                if (to <= from)
+                    continue;
+
+                var left = (from - line.Start) * CharWidth;
+                var right = (to - line.Start) * CharWidth;
+                boxes.Add(new Rect(left, GetLineTop(i), right - left, LineHeight));
+            }
+
+            var merged = TextRangeGeometry.MergeBoundingBoxes(boxes);
+
+            if (!clip)
+                return merged;
+
+            var layoutBounds = new Rect(0, 0, Size.Width, Size.Height);
+            var clipped = new List<Rect>(merged.Count);
+
+            foreach (var box in merged)
+            {
+                var intersection = box.Intersect(layoutBounds);
+                if (!intersection.IsEmpty)
+                    clipped.Add(intersection);
+            }
+
+            return clipped;
         }
 
         private readonly record struct Line(int Start, int Length, int NewLineLength)

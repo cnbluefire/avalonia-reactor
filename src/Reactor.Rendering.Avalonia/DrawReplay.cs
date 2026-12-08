@@ -65,12 +65,21 @@ public sealed class DrawReplay
                         break;
 
                     case DrawPathOp path:
-                        if (path.Path is not AvaloniaPath avaloniaPath)
-                            throw new NotSupportedException(
-                                "DrawPathOp requires an AvaloniaPath created by Reactor.Rendering.Avalonia.");
+                        if (path.Path is AvaloniaPath avaloniaPath)
+                        {
+                            context.DrawGeometry(Brush(path.Color), null, avaloniaPath.Geometry);
+                            break;
+                        }
 
-                        context.DrawGeometry(Brush(path.Color), null, avaloniaPath.Geometry);
-                        break;
+                        if (path.Path is RectPath rectPath)
+                        {
+                            context.DrawGeometry(Brush(path.Color), null, ToGeometry(rectPath));
+                            break;
+                        }
+
+                        throw new NotSupportedException(
+                            "DrawPathOp requires the path to be created by Reactor.Rendering.Avalonia " +
+                            "or a Core RectPath (for text selection).");
 
                     case PushClipOp clip:
                         pushed.Push(context.PushClip(ToRoundedRect(clip.Rect, clip.Radius)));
@@ -162,6 +171,26 @@ public sealed class DrawReplay
                 radius.TopRight,
                 radius.BottomRight,
                 radius.BottomLeft));
+
+    /// <summary>
+    /// 把 Core 生成的矩形选区路径翻译成 Avalonia 几何。多个矩形用 NonZero 填充规则，
+    /// 相邻/重叠的选区不会因为偶数次覆盖而出现空洞。
+    /// </summary>
+    private static Geometry ToGeometry(RectPath path)
+    {
+        if (path.Rects.Count == 1)
+            return new RectangleGeometry(ToAvalonia(path.Rects[0]));
+
+        var group = new GeometryGroup { FillRule = FillRule.NonZero };
+
+        foreach (var rect in path.Rects)
+        {
+            if (rect.Width > 0 && rect.Height > 0)
+                group.Children.Add(new RectangleGeometry(ToAvalonia(rect)));
+        }
+
+        return group;
+    }
 
     private static AvaloniaRect ToAvalonia(CoreRect rect) =>
         new(rect.X, rect.Y, rect.Width, rect.Height);

@@ -1091,6 +1091,7 @@ public sealed class TextNode : Node
     private TextStyle _style;
     private double _maxWidth;
     private TextLayoutResult? _result;
+    private LayoutDirection _layoutDirection = LayoutDirection.Ltr;
 
     public static readonly HorizontalAlignmentLine Baseline = new();
 
@@ -1184,20 +1185,22 @@ public sealed class TextNode : Node
         InvalidateMeasure();
     }
 
-    private TextLayoutResult GetLayout(Constraints constraints)
+    private TextLayoutResult GetLayout(Constraints constraints, LayoutDirection layoutDirection)
     {
         var maxWidth = Math.Min(constraints.MaxWidth, _maxWidth);
         if (double.IsNaN(maxWidth) || maxWidth < 0)
             maxWidth = 0;
 
-        // TextMeasurer 自己按 (text, style, width) 缓存，这里不做二次缓存。
-        _result = _measurer.Measure(_text, _style, maxWidth);
+        _layoutDirection = layoutDirection;
+
+        // TextMeasurer 自己按 (text, style, width, direction) 缓存，这里不做二次缓存。
+        _result = _measurer.Measure(_text, _style, maxWidth, layoutDirection);
         return _result;
     }
 
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
-        var result = GetLayout(constraints);
+        var result = GetLayout(constraints, scope.LayoutDirection);
         var size = constraints.Constrain(result.Size);
         return scope.Layout(
             size.Width,
@@ -1229,7 +1232,7 @@ public sealed class TextNode : Node
     protected override void DrawCore(DrawScope scope)
     {
         if (_result == null)
-            GetLayout(Constraints.Loose(_maxWidth, double.PositiveInfinity));
+            GetLayout(Constraints.Loose(_maxWidth, double.PositiveInfinity), _layoutDirection);
 
         if (_result != null)
             scope.Text(_result.Layout, scope.SpaceOrigin, _style.Color);

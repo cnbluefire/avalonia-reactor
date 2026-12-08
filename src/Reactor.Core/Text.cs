@@ -43,7 +43,8 @@ public readonly record struct TextStyle(
     TextAlignment Alignment = TextAlignment.Left,
     TextWrapping Wrapping = TextWrapping.NoWrap,
     double LineHeight = 0,
-    double LetterSpacing = 0)
+    double LetterSpacing = 0,
+    double BaselineShift = 0)
 {
     public static TextStyle Default => new("Segoe UI", 14, Color: Color.Hex(0xFFFFFFFF));
 
@@ -142,6 +143,46 @@ public interface ITextLayoutQuery
 }
 
 /// <summary>
+/// 文本范围查询能力。对应 Compose <c>TextLayoutResult</c> 里“范围 → 几何 / 几何 → 范围”
+/// 的一组查询：单词边界、范围包围盒、范围路径、矩形覆盖范围。
+///
+/// 它和 <see cref="ITextLayoutQuery"/> 分开，是为了让只实现单点查询的后端保持兼容；
+/// 只实现单点查询时，范围查询会明确抛 <see cref="NotSupportedException"/>。
+/// </summary>
+public interface ITextLayoutRangeQuery : ITextLayoutQuery
+{
+    /// <summary>
+    /// 返回包含 <paramref name="offset"/> 的单词范围，规则与 Compose
+    /// <c>getWordBoundary</c> 一致：空格、标点等非单词字符各自成段。
+    /// </summary>
+    TextRange GetWordBoundary(int offset);
+
+    /// <summary>
+    /// 返回覆盖 <paramref name="range"/> 的包围盒。多行和 BiDi 文本会拆成多个连续段，
+    /// 顺序为先从上到下、同一行内再从左到右。
+    /// <paramref name="clip"/> 为 true 时把盒裁剪到布局矩形内。
+    /// </summary>
+    IReadOnlyList<Rect> FillBoundingBoxes(TextRange range, bool clip = true);
+
+    /// <summary>
+    /// 返回覆盖 <paramref name="range"/> 的矩形选区路径。默认由包围盒拼成；
+    /// 后端可以覆盖为更精确的几何。
+    /// </summary>
+    IPath GetPathForRange(TextRange range) =>
+        new RectPath(FillBoundingBoxes(range));
+
+    /// <summary>
+    /// 返回落在 <paramref name="rect"/> 内、按 <paramref name="granularity"/> 切分后的文本范围。
+    /// 默认实现逐个候选段测试包围盒，和后端无关；没有命中时返回 <see cref="TextRange.Zero"/>。
+    /// </summary>
+    TextRange GetRangeForRect(
+        Rect rect,
+        TextGranularity granularity,
+        TextInclusionStrategy inclusion) =>
+        TextRangeGeometry.GetRangeForRect(this, rect, granularity, inclusion);
+}
+
+/// <summary>
 /// 后端文本绘制入口。Avalonia 实现负责把 ITextLayout 翻译成 FormattedText.Draw。
 /// </summary>
 public interface ITextDrawingContext
@@ -155,6 +196,20 @@ public interface ITextDrawingContext
 public interface ITextShaper
 {
     ITextLayout Create(string text, TextStyle style, double maxWidth);
+
+    /// <summary>
+    /// 带方向的整形重载。默认只支持 LTR；后端需要显式覆盖才能接到
+    /// <see cref="LayoutDirection.Rtl"/>，避免静默返回“看起来是 LTR”的布局。
+    /// </summary>
+    ITextLayout Create(
+        string text,
+        TextStyle style,
+        double maxWidth,
+        LayoutDirection layoutDirection) =>
+        layoutDirection == LayoutDirection.Ltr
+            ? Create(text, style, maxWidth)
+            : throw new NotSupportedException(
+                $"文本后端 {GetType().Name} 还不支持 RTL/BiDi（默认只支持 LTR）；请覆盖四参数 Create。");
 }
 
 /// <summary>
@@ -167,4 +222,14 @@ public interface ITextShaper
 public interface IAnnotatedTextShaper : ITextShaper
 {
     ITextLayout Create(AnnotatedString text, TextStyle style, double maxWidth);
+
+    ITextLayout Create(
+        AnnotatedString text,
+        TextStyle style,
+        double maxWidth,
+        LayoutDirection layoutDirection) =>
+        layoutDirection == LayoutDirection.Ltr
+            ? Create(text, style, maxWidth)
+            : throw new NotSupportedException(
+                $"文本后端 {GetType().Name} 还不支持 RTL/BiDi（默认只支持 LTR）；请覆盖四参数 Create。");
 }

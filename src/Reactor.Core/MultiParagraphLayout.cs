@@ -17,7 +17,7 @@ namespace Reactor.Core;
 /// 它不解析字形、不决定断行；这些都留在每个单段 <see cref="ITextLayout"/> 里。
 /// 单段文本不会走到这里，<see cref="TextMeasurer"/> 会直接返回那一段的布局。
 /// </summary>
-internal sealed class MultiParagraphLayout : ITextLayout, ITextLayoutQuery
+internal sealed class MultiParagraphLayout : ITextLayout, ITextLayoutRangeQuery
 {
     /// <summary>一段文本和它的单段整形结果；Start/End 是原文本中的全局范围。</summary>
     internal readonly record struct ParagraphChunk(int Start, int End, ITextLayout Layout);
@@ -27,6 +27,7 @@ internal sealed class MultiParagraphLayout : ITextLayout, ITextLayoutQuery
     private readonly Size _size;
     private readonly int _lineCount;
     private readonly bool _queryable;
+    private readonly bool _rangeQueryable;
 
     internal MultiParagraphLayout(IReadOnlyList<ParagraphChunk> chunks, int textLength)
     {
@@ -42,6 +43,7 @@ internal sealed class MultiParagraphLayout : ITextLayout, ITextLayoutQuery
         var width = 0.0;
         var startLine = 0;
         var queryable = true;
+        var rangeQueryable = true;
 
         for (var i = 0; i < chunks.Count; i++)
         {
@@ -60,6 +62,9 @@ internal sealed class MultiParagraphLayout : ITextLayout, ITextLayoutQuery
                 lineCount = 0;
             }
 
+            if (chunk.Layout is not ITextLayoutRangeQuery)
+                rangeQueryable = false;
+
             _chunks[i] = new PlacedChunk(
                 chunk,
                 top,
@@ -75,6 +80,7 @@ internal sealed class MultiParagraphLayout : ITextLayout, ITextLayoutQuery
         _size = new Size(width, top);
         _lineCount = startLine;
         _queryable = queryable;
+        _rangeQueryable = rangeQueryable;
     }
 
     public Size Size => _size;
@@ -241,6 +247,84 @@ internal sealed class MultiParagraphLayout : ITextLayout, ITextLayoutQuery
         return Translate(QueryOf(chunk).GetCursorRect(local), chunk.Top);
     }
 
+    // ---- ITextLayoutRangeQuery -------------------------------------------
+
+    public TextRange GetWordBoundary(int offset)
+    {
+        EnsureRangeQueryable();
+        ValidateOffset(offset);
+
+        var chunk = offset >= _textLength ? _chunks[^1] : FindChunkAtOffset(offset);
+        var local = Math.Clamp(
+            offset - chunk.Source.Start,
+            0,
+            chunk.Source.End - chunk.Source.Start);
+
+        var word = RangeQueryOf(chunk).GetWordBoundary(local).Normalized;
+
+        var start = Math.Clamp(
+            chunk.Source.Start + word.Min,
+            chunk.Source.Start,
+            chunk.Source.End);
+        var end = Math.Clamp(
+            chunk.Source.Start + word.Max,
+            chunk.Source.Start,
+            chunk.Source.End);
+
+        return new TextRange(start, end);
+    }
+
+    public IReadOnlyList<Rect> FillBoundingBoxes(TextRange range, bool clip = true)
+    {
+        EnsureRangeQueryable();
+
+        range = range.Normalized;
+        ValidateOffset(range.Min);
+        ValidateOffset(range.Max);
+
+        if (range.Collapsed)
+            return Array.Empty<Rect>();
+
+        var boxes = new List<Rect>();
+
+        foreach (var chunk in _chunks)
+        {
+            var from = Math.Max(chunk.Source.Start, range.Min);
+            var to = Math.Min(chunk.Source.End, range.Max);
+
+            if (to <= from)
+                continue;
+
+            var localRange = new TextRange(from - chunk.Source.Start, to - chunk.Source.Start);
+
+            foreach (var box in RangeQueryOf(chunk).FillBoundingBoxes(localRange, clip: false))
+            {
+                boxes.Add(new Rect(
+                    box.X,
+                    box.Y + chunk.Top,
+                    box.Width,
+                    box.Height));
+            }
+        }
+
+        var merged = TextRangeGeometry.MergeBoundingBoxes(boxes);
+
+        if (!clip)
+            return merged;
+
+        var layoutBounds = new Rect(0, 0, _size.Width, _size.Height);
+        var clipped = new List<Rect>(merged.Count);
+
+        foreach (var box in merged)
+        {
+            var intersection = box.Intersect(layoutBounds);
+            if (!intersection.IsEmpty)
+                clipped.Add(intersection);
+        }
+
+        return clipped;
+    }
+
     // ---- 查找与映射 -------------------------------------------------------
 
     private (PlacedChunk Chunk, int LocalLine) FindLine(int lineIndex)
@@ -323,10 +407,27 @@ internal sealed class MultiParagraphLayout : ITextLayout, ITextLayoutQuery
         }
     }
 
+    private void EnsureRangeQueryable()
+    {
+        EnsureQueryable();
+
+        if (!_rangeQueryable)
+        {
+            throw new NotSupportedException(
+                "多段文本中至少有一段的后端不支持 ITextLayoutRangeQuery；" +
+                "无法回答单词边界或范围几何查询。");
+        }
+    }
+
     private static ITextLayoutQuery QueryOf(PlacedChunk chunk) =>
         chunk.Source.Layout as ITextLayoutQuery
         ?? throw new NotSupportedException(
             $"段落布局 {chunk.Source.Layout.GetType().Name} 不支持 {nameof(ITextLayoutQuery)}。");
+
+    private static ITextLayoutRangeQuery RangeQueryOf(PlacedChunk chunk) =>
+        chunk.Source.Layout as ITextLayoutRangeQuery
+        ?? throw new NotSupportedException(
+            $"段落布局 {chunk.Source.Layout.GetType().Name} 不支持 {nameof(ITextLayoutRangeQuery)}。");
 
     /// <summary>一段在纵向上的落位结果：顶/底边、起始行号和行数。</summary>
     private readonly record struct PlacedChunk(

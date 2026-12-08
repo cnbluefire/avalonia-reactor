@@ -96,11 +96,42 @@ public sealed class TextLayoutResult
     /// <summary>offset 处光标矩形，宽度为 0。</summary>
     public Rect GetCursorRect(int offset) => Query.GetCursorRect(offset);
 
+    /// <summary>包含 offset 的单词范围。</summary>
+    public TextRange GetWordBoundary(int offset) => RangeQuery.GetWordBoundary(offset);
+
+    /// <summary>覆盖 range 的包围盒；多行/BiDi 会拆成多段。</summary>
+    public IReadOnlyList<Rect> FillBoundingBoxes(TextRange range, bool clip = true) =>
+        RangeQuery.FillBoundingBoxes(range, clip);
+
+    /// <summary>覆盖 [start, end) 的包围盒，等价于 <see cref="FillBoundingBoxes"/>。</summary>
+    public IReadOnlyList<Rect> GetBoundingBoxesForRange(int start, int end, bool clip = true) =>
+        RangeQuery.FillBoundingBoxes(new TextRange(start, end), clip);
+
+    /// <summary>覆盖 range 的矩形选区路径。</summary>
+    public IPath GetPathForRange(TextRange range) => RangeQuery.GetPathForRange(range);
+
+    /// <summary>覆盖 [start, end) 的矩形选区路径。</summary>
+    public IPath GetPathForRange(int start, int end) =>
+        RangeQuery.GetPathForRange(new TextRange(start, end));
+
+    /// <summary>按字符/单词粒度返回落在 rect 内的文本范围。</summary>
+    public TextRange GetRangeForRect(
+        Rect rect,
+        TextGranularity granularity,
+        TextInclusionStrategy inclusion) =>
+        RangeQuery.GetRangeForRect(rect, granularity, inclusion);
+
     private ITextLayoutQuery Query =>
         Layout as ITextLayoutQuery
         ?? throw new NotSupportedException(
             $"文本后端 {Layout.GetType().Name} 不支持 offset/坐标/行查询；" +
             $"请实现 {nameof(ITextLayoutQuery)}。");
+
+    private ITextLayoutRangeQuery RangeQuery =>
+        Layout as ITextLayoutRangeQuery
+        ?? throw new NotSupportedException(
+            $"文本后端 {Layout.GetType().Name} 不支持范围几何查询；" +
+            $"请实现 {nameof(ITextLayoutRangeQuery)}。");
 
     public override string ToString() =>
         $"TextLayoutResult(\"{Text.Text}\", {Size.Width:0.##}x{Size.Height:0.##})";
@@ -145,15 +176,6 @@ public sealed class TextMeasurer
 
         if (double.IsNaN(maxWidth) || maxWidth < 0)
             maxWidth = 0;
-
-        // ITextShaper 目前没有方向参数，Avalonia 后端固定 LTR。与其静默返回
-        // “看起来是 LTR”的结果，不如把未实现的 RTL/BiDi 明确暴露出来。
-        if (layoutDirection == LayoutDirection.Rtl)
-        {
-            throw new NotSupportedException(
-                "当前文本后端只支持 LTR 整形；RTL/BiDi 尚未实现，" +
-                "需要先让 ITextShaper 接收 LayoutDirection。");
-        }
 
         var key = new MeasureKey(text, style, maxWidth, layoutDirection, density ?? Density.Default);
 
@@ -212,7 +234,7 @@ public sealed class TextMeasurer
 
         if (ranges.Count == 1)
         {
-            layout = CreateParagraph(text, ranges[0], style, maxWidth);
+            layout = CreateParagraph(text, ranges[0], style, maxWidth, layoutDirection);
         }
         else
         {
@@ -223,7 +245,7 @@ public sealed class TextMeasurer
                 chunks.Add(new MultiParagraphLayout.ParagraphChunk(
                     range.Start,
                     range.End,
-                    CreateParagraph(text, range, style, maxWidth)));
+                    CreateParagraph(text, range, style, maxWidth, layoutDirection)));
             }
 
             layout = new MultiParagraphLayout(chunks, text.Length);
@@ -240,7 +262,8 @@ public sealed class TextMeasurer
         AnnotatedString text,
         AnnotatedRange<ParagraphStyle> range,
         TextStyle style,
-        double maxWidth)
+        double maxWidth,
+        LayoutDirection layoutDirection)
     {
         var content = text.SubSequenceWithoutParagraphStyles(range.Start, range.End);
 
@@ -250,17 +273,17 @@ public sealed class TextMeasurer
             LineHeight = range.Item.LineHeight ?? style.LineHeight,
         };
 
-        if (content.SpanStyles.Count == 0)
+        if (content.SpanStyles.Count == 0 && content.InlineContents.Count == 0)
         {
-            // 没有 span 时保持旧路径，后端可以用更轻的 FormattedText。
-            return _shaper.Create(content.Text, paragraphStyle, maxWidth);
+            // 没有 span/行内内容时保持旧路径，后端可以用更轻的 FormattedText。
+            return _shaper.Create(content.Text, paragraphStyle, maxWidth, layoutDirection);
         }
 
         if (_shaper is IAnnotatedTextShaper annotated)
-            return annotated.Create(content, paragraphStyle, maxWidth);
+            return annotated.Create(content, paragraphStyle, maxWidth, layoutDirection);
 
         throw new NotSupportedException(
-            $"文本后端 {_shaper.GetType().Name} 不支持带 span 的 AnnotatedString；" +
+            $"文本后端 {_shaper.GetType().Name} 不支持带 span 或行内内容的 AnnotatedString；" +
             $"请实现 {nameof(IAnnotatedTextShaper)}。");
     }
 

@@ -37,6 +37,8 @@ public readonly record struct Rect(double X, double Y, double Width, double Heig
     public double Right => X + Width;
     public double Bottom => Y + Height;
 
+    public Point Center => new(X + Width / 2, Y + Height / 2);
+
     public bool IsEmpty => Width <= 0 || Height <= 0;
 
     /// <summary>半开区间：右/下边界不算命中，相邻兄弟不会在边缘重复命中。</summary>

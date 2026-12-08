@@ -16,6 +16,49 @@ public interface IPath
     Rect Bounds { get; }
 }
 
+/// <summary>
+/// 由若干矩形拼成的路径。对应 Compose <c>getPathForRange</c> 返回的选区路径：
+/// 它描述的是“选中区域”的轮廓，不是字形轮廓。
+///
+/// 放在 Core 里，这样 Core 的文本查询不需要知道 Avalonia 几何类型；
+/// 渲染后端可以在重放 <see cref="DrawPathOp"/> 时把它翻译成自己的几何。
+/// </summary>
+public sealed class RectPath : IPath
+{
+    public RectPath(IReadOnlyList<Rect> rects)
+    {
+        ArgumentNullException.ThrowIfNull(rects);
+
+        var copy = new Rect[rects.Count];
+        var bounds = Rect.Empty;
+        var hasBounds = false;
+
+        for (var i = 0; i < rects.Count; i++)
+        {
+            copy[i] = rects[i];
+
+            if (rects[i].Width <= 0 || rects[i].Height <= 0)
+                continue;
+
+            bounds = hasBounds
+                ? Rect.FromLTRB(
+                    Math.Min(bounds.Left, rects[i].Left),
+                    Math.Min(bounds.Top, rects[i].Top),
+                    Math.Max(bounds.Right, rects[i].Right),
+                    Math.Max(bounds.Bottom, rects[i].Bottom))
+                : rects[i];
+            hasBounds = true;
+        }
+
+        Rects = copy;
+        Bounds = hasBounds ? bounds : Rect.Empty;
+    }
+
+    public IReadOnlyList<Rect> Rects { get; }
+
+    public Rect Bounds { get; }
+}
+
 /// <summary>层的缓存策略。</summary>
 public enum LayerCachePolicy
 {

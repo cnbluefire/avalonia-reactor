@@ -35,4 +35,43 @@ public sealed class DrawReplayTests
         Assert.InRange(pixel.B, 63, 65);
         Assert.InRange(pixel.A, 255, 255);
     }
+
+    [Fact]
+    public void Replay_Draws_Core_RectPath()
+    {
+        var node = new RectPathNode();
+        node.Measure(Constraints.Tight(16, 16), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+
+        var list = new DrawList();
+        node.Draw(list, new DrawContext());
+
+        using var target = new global::Avalonia.Media.Imaging.RenderTargetBitmap(
+            new global::Avalonia.PixelSize(16, 16));
+
+        using (var context = target.CreateDrawingContext())
+        {
+            new DrawReplay().Replay(context, list);
+        }
+
+        var inside = PixelReader.Read(target, 4, 8);
+        var outside = PixelReader.Read(target, 12, 8);
+
+        Assert.InRange(inside.G, 127, 129);
+        Assert.InRange(inside.A, 255, 255);
+        Assert.Equal(0, outside.A);
+    }
+
+    private sealed class RectPathNode : Node
+    {
+        public RectPathNode()
+            : base(NodeKind.Path)
+        {
+        }
+
+        protected override void DrawCore(DrawScope scope) =>
+            scope.Path(
+                new RectPath(new[] { new Rect(0, 0, 8, 16) }),
+                Color.FromRgb(0, 128, 64));
+    }
 }

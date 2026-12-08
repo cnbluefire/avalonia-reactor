@@ -130,6 +130,72 @@ public sealed class TextQueryTests
     }
 
     [Fact]
+    public void Word_Boundary_Uses_Backend_Segmentation()
+    {
+        var result = Measure(Layout);
+
+        Assert.Equal(new TextRange(0, 4), result.GetWordBoundary(2));
+        Assert.Equal(new TextRange(4, 5), result.GetWordBoundary(4));
+        Assert.Equal(new TextRange(5, 7), result.GetWordBoundary(5));
+        Assert.Equal(new TextRange(5, 7), result.GetWordBoundary(7));
+    }
+
+    [Fact]
+    public void Range_Boxes_Split_Across_Lines_And_Merge_Same_Line()
+    {
+        var result = Measure(Layout);
+
+        var boxes = result.GetBoundingBoxesForRange(2, 6, clip: false);
+
+        Assert.Equal(2, boxes.Count);
+        Assert.Equal(new Rect(20, 0, 20, 20), boxes[0]);
+        Assert.Equal(new Rect(0, 20, 10, 20), boxes[1]);
+    }
+
+    [Fact]
+    public void Range_Path_Is_A_RectPath_With_Union_Bounds()
+    {
+        var result = Measure(Layout);
+
+        var path = Assert.IsType<RectPath>(result.GetPathForRange(2, 6));
+
+        Assert.Equal(2, path.Rects.Count);
+        Assert.Equal(new Rect(0, 0, 40, 40), path.Bounds);
+    }
+
+    [Fact]
+    public void Range_For_Rect_Uses_Character_And_Word_Granularity()
+    {
+        var result = Measure(Layout);
+
+        // 只覆盖第 1、2 个字符的中间区域，相邻字符不应被包含。
+        var characters = result.GetRangeForRect(
+            new Rect(12, 0, 16, 20),
+            TextGranularity.Character,
+            TextInclusionStrategy.AnyOverlap);
+
+        Assert.Equal(new TextRange(1, 3), characters);
+
+        // 单词粒度下，覆盖 "abcd" 的矩形返回整个单词。
+        var words = result.GetRangeForRect(
+            new Rect(0, 0, 40, 20),
+            TextGranularity.Word,
+            TextInclusionStrategy.AnyOverlap);
+
+        Assert.Equal(new TextRange(0, 4), words);
+    }
+
+    [Fact]
+    public void Range_Query_Throws_When_Backend_Only_Implements_Point_Query()
+    {
+        var measurer = new TextMeasurer(new StubShaper(new PlainLayout()));
+        var result = measurer.Measure(new AnnotatedString(Sample), TextStyle.Default, 100);
+
+        var error = Assert.Throws<NotSupportedException>(() => result.GetWordBoundary(0));
+        Assert.Contains(nameof(ITextLayoutRangeQuery), error.Message);
+    }
+
+    [Fact]
     public void Query_Throws_When_Backend_Cannot_Answer()
     {
         var measurer = new TextMeasurer(new StubShaper(new PlainLayout()));
@@ -197,7 +263,7 @@ public sealed class TextQueryTests
     /// 固定 10px 字符、20px 行高、15px 基线的查询布局。
     /// 行数据由构造参数给出，所有坐标都按字符宽度线性计算，便于断言。
     /// </summary>
-    private sealed class QueryTextLayout : ITextLayout, ITextLayoutQuery
+    private sealed class QueryTextLayout : ITextLayout, ITextLayoutRangeQuery
     {
         private readonly IReadOnlyList<QueryLine> _lines;
         private readonly double _charWidth;
@@ -321,6 +387,65 @@ public sealed class TextQueryTests
         {
             var line = GetLineForOffset(offset);
             return new Rect(GetHorizontalPosition(offset), GetLineTop(line), 0, _lineHeight);
+        }
+
+        // ---- ITextLayoutRangeQuery ---------------------------------------
+
+        public TextRange GetWordBoundary(int offset)
+        {
+            if (TextLength == 0)
+                return TextRange.Zero;
+
+            var probe = Math.Clamp(offset, 0, TextLength - 1);
+            var line = _lines[GetLineForOffset(probe)];
+            var visibleEnd = line.Start + line.VisibleLength;
+
+            // 可见字符当成一个单词；换行符单独成段。
+            if (probe >= visibleEnd)
+                return new TextRange(visibleEnd, line.Start + line.Length);
+
+            return new TextRange(line.Start, visibleEnd);
+        }
+
+        public IReadOnlyList<Rect> FillBoundingBoxes(TextRange range, bool clip = true)
+        {
+            range = range.Normalized;
+
+            if (range.Collapsed)
+                return Array.Empty<Rect>();
+
+            var boxes = new List<Rect>();
+
+            for (var i = 0; i < _lines.Count; i++)
+            {
+                var line = _lines[i];
+                var from = Math.Max(range.Min, line.Start);
+                var to = Math.Min(range.Max, line.Start + line.VisibleLength);
+
+                if (to <= from)
+                    continue;
+
+                var left = (from - line.Start) * _charWidth;
+                var right = (to - line.Start) * _charWidth;
+                boxes.Add(new Rect(left, GetLineTop(i), right - left, _lineHeight));
+            }
+
+            var merged = TextRangeGeometry.MergeBoundingBoxes(boxes);
+
+            if (!clip)
+                return merged;
+
+            var layoutBounds = new Rect(0, 0, Size.Width, Size.Height);
+            var clipped = new List<Rect>(merged.Count);
+
+            foreach (var box in merged)
+            {
+                var intersection = box.Intersect(layoutBounds);
+                if (!intersection.IsEmpty)
+                    clipped.Add(intersection);
+            }
+
+            return clipped;
         }
 
         private double MaxWidth()
