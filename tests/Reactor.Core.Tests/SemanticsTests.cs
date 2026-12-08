@@ -372,6 +372,153 @@ public sealed class SemanticsTests
         Assert.Empty(merged.Children);
     }
 
+    [Fact]
+    public void Scroll_Collection_And_Selection_Properties_Are_Exposed()
+    {
+        var horizontal = new ScrollAxisRange(() => 10, () => 100, reverseScrolling: true);
+        var vertical = new ScrollAxisRange(() => 5, () => 50);
+        ScrollByAction scrollBy = (_, _) => true;
+        ScrollToIndexAction scrollToIndex = _ => true;
+        Action add = () => { };
+        Action remove = () => { };
+
+        var node = new ContainerNode(new FixedSize(20, 20));
+        node.Modifiers.Add(new Semantics
+        {
+            HorizontalScrollAxisRange = horizontal,
+            VerticalScrollAxisRange = vertical,
+            ScrollBy = scrollBy,
+            ScrollToIndex = scrollToIndex,
+            CollectionInfo = new CollectionInfo(10, 2),
+            CollectionItemInfo = new CollectionItemInfo(1, 1, 0, 1),
+            SelectableGroup = true,
+            SelectionMode = Reactor.Core.SelectionMode.Multiple,
+            OnAddToSelection = add,
+            OnRemoveFromSelection = remove,
+        });
+
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(node);
+        Layout(root);
+
+        var merged = Assert.Single(new SemanticsOwner(root).Root.Children);
+
+        Assert.Same(horizontal, merged.Config.Get(SemanticsProperties.HorizontalScrollAxisRange));
+        Assert.Equal(10f, horizontal.Value);
+        Assert.True(horizontal.ReverseScrolling);
+        Assert.Same(vertical, merged.Config.Get(SemanticsProperties.VerticalScrollAxisRange));
+        Assert.Same(scrollBy, merged.Config.Get(SemanticsProperties.ScrollBy));
+        Assert.Same(scrollToIndex, merged.Config.Get(SemanticsProperties.ScrollToIndex));
+        Assert.Equal(new CollectionInfo(10, 2), merged.Config.Get(SemanticsProperties.CollectionInfo));
+        Assert.Equal(
+            new CollectionItemInfo(1, 1, 0, 1),
+            merged.Config.Get(SemanticsProperties.CollectionItemInfo));
+        Assert.True(merged.Config.Get(SemanticsProperties.SelectableGroup));
+        Assert.Equal(
+            Reactor.Core.SelectionMode.Multiple,
+            merged.Config.Get(SemanticsProperties.SelectionMode));
+        Assert.Same(add, merged.Config.Get(SemanticsProperties.OnAddToSelection));
+        Assert.Same(remove, merged.Config.Get(SemanticsProperties.OnRemoveFromSelection));
+    }
+
+    [Fact]
+    public void ScrollBy_Parent_Action_Wins_During_Merge()
+    {
+        var childCalled = false;
+        var parentCalled = false;
+
+        var child = new ContainerNode(new FixedSize(10, 10));
+        child.Modifiers.Add(new Semantics
+        {
+            ScrollBy = (_, _) =>
+            {
+                childCalled = true;
+                return true;
+            },
+        });
+
+        var parent = new ContainerNode(new BoxLayout());
+        parent.Add(child);
+        parent.Modifiers.Add(new Semantics
+        {
+            MergeDescendants = true,
+            ScrollBy = (_, _) =>
+            {
+                parentCalled = true;
+                return true;
+            },
+        });
+
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(parent);
+        Layout(root);
+
+        var merged = Assert.Single(new SemanticsOwner(root).Root.Children);
+        var action = merged.Config.Get(SemanticsProperties.ScrollBy);
+
+        Assert.NotNull(action);
+        Assert.True(action!(0, 0));
+        Assert.True(parentCalled);
+        Assert.False(childCalled);
+    }
+
+    [Fact]
+    public void Duplicate_CollectionInfo_In_Merge_Throws()
+    {
+        var child = new ContainerNode(new FixedSize(10, 10));
+        child.Modifiers.Add(new Semantics
+        {
+            CollectionInfo = new CollectionInfo(1, 1),
+        });
+
+        var parent = new ContainerNode(new BoxLayout());
+        parent.Add(child);
+        parent.Modifiers.Add(new Semantics
+        {
+            MergeDescendants = true,
+            CollectionInfo = new CollectionInfo(2, 1),
+        });
+
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(parent);
+        Layout(root);
+
+        // CollectionInfo 没有显式合并策略，父子重复时应该报错而不是静默取一个值。
+        var error = Assert.Throws<InvalidOperationException>(() => new SemanticsOwner(root));
+        Assert.Contains(nameof(SemanticsProperties.CollectionInfo), error.Message);
+    }
+
+    [Fact]
+    public void SelectableGroup_Or_Merges_And_SelectionMode_Parent_Wins()
+    {
+        var child = new ContainerNode(new FixedSize(10, 10));
+        child.Modifiers.Add(new Semantics
+        {
+            SelectableGroup = false,
+            SelectionMode = Reactor.Core.SelectionMode.Single,
+        });
+
+        var parent = new ContainerNode(new BoxLayout());
+        parent.Add(child);
+        parent.Modifiers.Add(new Semantics
+        {
+            MergeDescendants = true,
+            SelectableGroup = true,
+            SelectionMode = Reactor.Core.SelectionMode.Multiple,
+        });
+
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(parent);
+        Layout(root);
+
+        var merged = Assert.Single(new SemanticsOwner(root).Root.Children);
+
+        Assert.True(merged.Config.Get(SemanticsProperties.SelectableGroup));
+        Assert.Equal(
+            Reactor.Core.SelectionMode.Multiple,
+            merged.Config.Get(SemanticsProperties.SelectionMode));
+    }
+
     private sealed class RecordingBridge : ISemanticsBridge
     {
         public int Count { get; private set; }

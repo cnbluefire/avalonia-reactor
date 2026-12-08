@@ -1023,11 +1023,103 @@ public sealed class Semantics : SemanticsModifierNode
         }
     }
 
+    /// <summary>水平滚动状态；映射到 <see cref="SemanticsProperties.HorizontalScrollAxisRange"/>。</summary>
+    public ScrollAxisRange? HorizontalScrollAxisRange
+    {
+        get => Configuration.Get(SemanticsProperties.HorizontalScrollAxisRange);
+        set => SetOrRemove(SemanticsProperties.HorizontalScrollAxisRange, value);
+    }
+
+    /// <summary>垂直滚动状态；映射到 <see cref="SemanticsProperties.VerticalScrollAxisRange"/>。</summary>
+    public ScrollAxisRange? VerticalScrollAxisRange
+    {
+        get => Configuration.Get(SemanticsProperties.VerticalScrollAxisRange);
+        set => SetOrRemove(SemanticsProperties.VerticalScrollAxisRange, value);
+    }
+
+    /// <summary>滚动动作；映射到 <see cref="SemanticsProperties.ScrollBy"/>。</summary>
+    public ScrollByAction? ScrollBy
+    {
+        get => Configuration.Get(SemanticsProperties.ScrollBy);
+        set => SetOrRemove(SemanticsProperties.ScrollBy, value);
+    }
+
+    /// <summary>按索引滚动动作；映射到 <see cref="SemanticsProperties.ScrollToIndex"/>。</summary>
+    public ScrollToIndexAction? ScrollToIndex
+    {
+        get => Configuration.Get(SemanticsProperties.ScrollToIndex);
+        set => SetOrRemove(SemanticsProperties.ScrollToIndex, value);
+    }
+
+    /// <summary>集合行列信息；映射到 <see cref="SemanticsProperties.CollectionInfo"/>。</summary>
+    public CollectionInfo? CollectionInfo
+    {
+        get => Configuration.Get(SemanticsProperties.CollectionInfo);
+        set => SetOrRemove(SemanticsProperties.CollectionInfo, value);
+    }
+
+    /// <summary>集合项位置；映射到 <see cref="SemanticsProperties.CollectionItemInfo"/>。</summary>
+    public CollectionItemInfo? CollectionItemInfo
+    {
+        get => Configuration.Get(SemanticsProperties.CollectionItemInfo);
+        set => SetOrRemove(SemanticsProperties.CollectionItemInfo, value);
+    }
+
+    /// <summary>可选组标记；映射到 <see cref="SemanticsProperties.SelectableGroup"/>。</summary>
+    public bool? SelectableGroup
+    {
+        get => Configuration.TryGet(SemanticsProperties.SelectableGroup, out var value) ? value : null;
+        set
+        {
+            if (value.HasValue)
+                Configuration.Set(SemanticsProperties.SelectableGroup, value.Value);
+            else
+                Configuration.Remove(SemanticsProperties.SelectableGroup);
+        }
+    }
+
+    /// <summary>选择模式；映射到 <see cref="SemanticsProperties.SelectionMode"/>。</summary>
+    public SelectionMode? SelectionMode
+    {
+        get => Configuration.TryGet(SemanticsProperties.SelectionMode, out var value) ? value : null;
+        set
+        {
+            if (value.HasValue)
+                Configuration.Set(SemanticsProperties.SelectionMode, value.Value);
+            else
+                Configuration.Remove(SemanticsProperties.SelectionMode);
+        }
+    }
+
+    /// <summary>加入多选动作；映射到 <see cref="SemanticsProperties.OnAddToSelection"/>。</summary>
+    public Action? OnAddToSelection
+    {
+        get => Configuration.Get(SemanticsProperties.OnAddToSelection);
+        set => SetOrRemove(SemanticsProperties.OnAddToSelection, value);
+    }
+
+    /// <summary>移出多选动作；映射到 <see cref="SemanticsProperties.OnRemoveFromSelection"/>。</summary>
+    public Action? OnRemoveFromSelection
+    {
+        get => Configuration.Get(SemanticsProperties.OnRemoveFromSelection);
+        set => SetOrRemove(SemanticsProperties.OnRemoveFromSelection, value);
+    }
+
     /// <summary>对应 Compose 的 <c>clearAndSetSemantics { }</c>。</summary>
     public bool ClearAndSetSemantics
     {
         get => Configuration.ClearAndSetSemantics;
         set => Configuration.ClearAndSetSemantics = value;
+    }
+
+    /// <summary>可空引用统一走这里：null 删除键，非 null 写入键。</summary>
+    private void SetOrRemove<T>(SemanticsPropertyKey<T> key, T? value)
+        where T : class
+    {
+        if (value is null)
+            Configuration.Remove(key);
+        else
+            Configuration.Set(key, value);
     }
 }
 

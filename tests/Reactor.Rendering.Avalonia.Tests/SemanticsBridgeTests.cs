@@ -307,6 +307,294 @@ public sealed class SemanticsBridgeTests
         Assert.Single(peer.GetChildren());
     }
 
+    [Fact]
+    public void Scroll_Provider_Reports_Percent_And_Scrolls_By_Viewport()
+    {
+        var value = 50f;
+        var deltas = new List<(float X, float Y)>();
+
+        var node = new ContainerNode(new FixedSize(100, 100));
+        var semantics = new Semantics { Name = "scroller" };
+        semantics.VerticalScrollAxisRange = new ScrollAxisRange(() => value, () => 200f);
+        semantics.ScrollBy = (x, y) =>
+        {
+            deltas.Add((x, y));
+            value += y;
+            return true;
+        };
+        node.Modifiers.Add(semantics);
+
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(node);
+
+        var control = Arrange(root, 100, 100);
+        var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
+        var child = Assert.Single(peer.GetChildren());
+        var scroll = Assert.IsAssignableFrom<IScrollProvider>(child.GetProvider<IScrollProvider>());
+
+        Assert.False(scroll.HorizontallyScrollable);
+        Assert.True(scroll.VerticallyScrollable);
+        Assert.Equal(ScrollPatternIdentifiers.NoScroll, scroll.HorizontalScrollPercent, 3);
+        Assert.Equal(100.0, scroll.HorizontalViewSize, 3);
+        Assert.Equal(25.0, scroll.VerticalScrollPercent, 3);
+        Assert.Equal(100.0 / 3.0, scroll.VerticalViewSize, 3);
+
+        // Large 滚一个视口；第二次只剩 50，必须被夹在 maxValue。
+        scroll.Scroll(ScrollAmount.NoAmount, ScrollAmount.LargeIncrement);
+        scroll.Scroll(ScrollAmount.NoAmount, ScrollAmount.LargeIncrement);
+        scroll.Scroll(ScrollAmount.NoAmount, ScrollAmount.LargeIncrement);
+
+        Assert.Equal(2, deltas.Count);
+        Assert.Equal(100f, deltas[0].Y, 3);
+        Assert.Equal(50f, deltas[1].Y, 3);
+        Assert.Equal(200f, value, 3);
+
+        // 已到最大值，SmallIncrement 不再调用动作。
+        scroll.Scroll(ScrollAmount.NoAmount, ScrollAmount.SmallIncrement);
+        Assert.Equal(2, deltas.Count);
+
+        scroll.SetScrollPercent(ScrollPatternIdentifiers.NoScroll, 50);
+        Assert.Equal(3, deltas.Count);
+        Assert.Equal(-100f, deltas[2].Y, 3);
+        Assert.Equal(100f, value, 3);
+    }
+
+    [Fact]
+    public void Reverse_Scrolling_Inverts_Percent_And_Increment_Direction()
+    {
+        var value = 25f;
+        var deltas = new List<(float X, float Y)>();
+
+        var node = new ContainerNode(new FixedSize(100, 100));
+        var semantics = new Semantics { Name = "reversed" };
+        semantics.VerticalScrollAxisRange = new ScrollAxisRange(
+            () => value,
+            () => 100f,
+            reverseScrolling: true);
+        semantics.ScrollBy = (x, y) =>
+        {
+            deltas.Add((x, y));
+            value += y;
+            return true;
+        };
+        node.Modifiers.Add(semantics);
+
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(node);
+
+        var control = Arrange(root, 100, 100);
+        var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
+        var child = Assert.Single(peer.GetChildren());
+        var scroll = Assert.IsAssignableFrom<IScrollProvider>(child.GetProvider<IScrollProvider>());
+
+        // 反向滚动时 0 代表底部，所以偏移 25/100 对应视觉上的 75%。
+        Assert.Equal(75.0, scroll.VerticalScrollPercent, 3);
+        Assert.Equal(50.0, scroll.VerticalViewSize, 3);
+
+        scroll.Scroll(ScrollAmount.NoAmount, ScrollAmount.LargeIncrement);
+
+        // LargeIncrement 在反向轴上变成 -100，再夹到当前偏移 25。
+        var delta = Assert.Single(deltas);
+        Assert.Equal(-25f, delta.Y, 3);
+        Assert.Equal(0f, value, 3);
+    }
+
+    [Fact]
+    public void SelectableGroup_Exposes_Selection_Provider_And_Container()
+    {
+        var list = new ContainerNode(new ColumnLayout());
+        list.Modifiers.Add(new Semantics { Name = "list", SelectableGroup = true });
+
+        var first = new ContainerNode(new FixedSize(20, 20));
+        var firstSemantics = new Semantics { Name = "first" };
+        firstSemantics.Configuration.Set(SemanticsProperties.Selected, true);
+        first.Modifiers.Add(firstSemantics);
+
+        var second = new ContainerNode(new FixedSize(20, 20));
+        var secondSemantics = new Semantics { Name = "second" };
+        secondSemantics.Configuration.Set(SemanticsProperties.Selected, false);
+        second.Modifiers.Add(secondSemantics);
+
+        list.Add(first, second);
+
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(list);
+
+        var control = Arrange(root, 40, 40);
+        var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
+        var listPeer = Assert.Single(peer.GetChildren());
+        var itemPeers = listPeer.GetChildren();
+
+        var selection = Assert.IsAssignableFrom<ISelectionProvider>(
+            listPeer.GetProvider<ISelectionProvider>());
+
+        Assert.False(selection.CanSelectMultiple);
+        Assert.False(selection.IsSelectionRequired);
+
+        var selected = Assert.Single(selection.GetSelection());
+        Assert.Same(itemPeers[0], selected);
+
+        var item = Assert.IsAssignableFrom<ISelectionItemProvider>(
+            itemPeers[0].GetProvider<ISelectionItemProvider>());
+        Assert.True(item.IsSelected);
+        Assert.Same(selection, item.SelectionContainer);
+    }
+
+    [Fact]
+    public void Multiple_Selection_Uses_Add_And_Remove_Actions()
+    {
+        var calls = new List<string>();
+
+        var list = new ContainerNode(new ColumnLayout());
+        list.Modifiers.Add(new Semantics
+        {
+            Name = "list",
+            SelectionMode = Reactor.Core.SelectionMode.Multiple,
+        });
+
+        var item = new ContainerNode(new FixedSize(20, 20));
+        var itemSemantics = new Semantics { Name = "item" };
+        itemSemantics.Configuration.Set(SemanticsProperties.Selected, false);
+        itemSemantics.OnAddToSelection = () => calls.Add("add");
+        itemSemantics.OnRemoveFromSelection = () => calls.Add("remove");
+        item.Modifiers.Add(itemSemantics);
+        list.Add(item);
+
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(list);
+
+        var control = Arrange(root, 40, 40);
+        var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
+        var listPeer = Assert.Single(peer.GetChildren());
+        var itemPeer = Assert.Single(listPeer.GetChildren());
+
+        var selection = Assert.IsAssignableFrom<ISelectionProvider>(
+            listPeer.GetProvider<ISelectionProvider>());
+        Assert.True(selection.CanSelectMultiple);
+        Assert.Empty(selection.GetSelection());
+
+        var itemProvider = Assert.IsAssignableFrom<ISelectionItemProvider>(
+            itemPeer.GetProvider<ISelectionItemProvider>());
+        Assert.False(itemProvider.IsSelected);
+
+        itemProvider.AddToSelection();
+        itemProvider.RemoveFromSelection();
+
+        Assert.Equal(new[] { "add", "remove" }, calls);
+    }
+
+    [Fact]
+    public void AddToSelection_Without_Action_Throws()
+    {
+        var list = new ContainerNode(new ColumnLayout());
+        list.Modifiers.Add(new Semantics
+        {
+            Name = "list",
+            SelectionMode = Reactor.Core.SelectionMode.Multiple,
+        });
+
+        var item = new ContainerNode(new FixedSize(20, 20));
+        var itemSemantics = new Semantics { Name = "item" };
+        itemSemantics.Configuration.Set(SemanticsProperties.Selected, false);
+        item.Modifiers.Add(itemSemantics);
+        list.Add(item);
+
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(list);
+
+        var control = Arrange(root, 40, 40);
+        var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
+        var itemPeer = Assert.Single(Assert.Single(peer.GetChildren()).GetChildren());
+        var itemProvider = Assert.IsAssignableFrom<ISelectionItemProvider>(
+            itemPeer.GetProvider<ISelectionItemProvider>());
+
+        var error = Assert.Throws<InvalidOperationException>(() => itemProvider.AddToSelection());
+        Assert.Contains(nameof(SemanticsProperties.OnAddToSelection), error.Message);
+    }
+
+    [Fact]
+    public void Collection_Semantics_Map_To_List_And_ListItem_Types()
+    {
+        var list = new ContainerNode(new ColumnLayout());
+        list.Modifiers.Add(new Semantics
+        {
+            Name = "list",
+            CollectionInfo = new CollectionInfo(3, 1),
+        });
+
+        var item = new ContainerNode(new FixedSize(20, 20));
+        var itemSemantics = new Semantics { Name = "item" };
+        itemSemantics.CollectionItemInfo = new CollectionItemInfo(0, 1, 0, 1);
+        item.Modifiers.Add(itemSemantics);
+        list.Add(item);
+
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(list);
+
+        var control = Arrange(root, 40, 40);
+        var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
+        var listPeer = Assert.Single(peer.GetChildren());
+        var itemPeer = Assert.Single(listPeer.GetChildren());
+
+        Assert.Equal(AutomationControlType.List, listPeer.GetAutomationControlType());
+        Assert.Equal(AutomationControlType.ListItem, itemPeer.GetAutomationControlType());
+    }
+
+    [Fact]
+    public void Scroll_Percent_Change_Raises_Property_Event()
+    {
+        var value = 0f;
+        var node = new ContainerNode(new FixedSize(100, 100));
+        var semantics = new Semantics { Name = "scroller" };
+        semantics.VerticalScrollAxisRange = new ScrollAxisRange(() => value, () => 100f);
+        semantics.ScrollBy = (_, _) => true;
+        node.Modifiers.Add(semantics);
+
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(node);
+
+        var control = Arrange(root, 100, 100);
+        var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
+        var child = Assert.Single(peer.GetChildren());
+
+        var changes = new List<AutomationPropertyChangedEventArgs>();
+        child.PropertyChanged += (_, args) => changes.Add(args);
+
+        value = 50;
+        Rearrange(control, 100, 100);
+
+        var change = Assert.Single(changes);
+        Assert.Same(ScrollPatternIdentifiers.VerticalScrollPercentProperty, change.Property);
+        Assert.Equal(0.0, change.OldValue);
+        Assert.Equal(50.0, change.NewValue);
+    }
+
+    [Fact]
+    public void Selection_Mode_Change_Raises_CanSelectMultiple_Event()
+    {
+        var list = new ContainerNode(new FixedSize(40, 40));
+        var listSemantics = new Semantics { Name = "list" };
+        list.Modifiers.Add(listSemantics);
+
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(list);
+
+        var control = Arrange(root, 40, 40);
+        var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
+        var listPeer = Assert.Single(peer.GetChildren());
+
+        var changes = new List<AutomationPropertyChangedEventArgs>();
+        listPeer.PropertyChanged += (_, args) => changes.Add(args);
+
+        listSemantics.SelectionMode = Reactor.Core.SelectionMode.Multiple;
+        Rearrange(control, 40, 40);
+
+        var change = Assert.Single(changes);
+        Assert.Same(SelectionPatternIdentifiers.CanSelectMultipleProperty, change.Property);
+        Assert.Equal(false, change.OldValue);
+        Assert.Equal(true, change.NewValue);
+    }
+
     private static CompositionRoot Arrange(Node root, double width, double height)
     {
         var control = new CompositionRoot(new FixedTextShaper())

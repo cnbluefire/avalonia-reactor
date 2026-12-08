@@ -11,8 +11,8 @@
 > 命中、输入本地化和绘制/裁剪空间。单视觉模型下 clip 作用域仍有边界；P5 已开始，动画底座
 > `MonotonicFrameClock` / `AnimationVector` / `TweenSpec` / `Animatable` / `Transition` 已落地，
 > `FocusOwner` + 键盘两趟与 Avalonia 键盘接线也已落地；语义树的 `SemanticsOwner` + 合并已完成，
-> UIA bridge 的基础映射（角色/名称/状态/Invoke/SetFocus）、Toggle/Selection/Expand provider
-> 和增量属性事件也已接上，生产帧时钟
+> UIA bridge 的基础映射（角色/名称/状态/Invoke/SetFocus）、Toggle/Selection/Expand/Scroll provider、
+> 选择容器和增量属性事件也已接上，生产帧时钟
 > `AvaloniaFrameClock` 已基于 `TopLevel.RequestAnimationFrame` 实现；文本的
 > `AnnotatedString` / `TextMeasurer` 子集已开始，Avalonia 后端支持逐 run 样式。
 
@@ -256,7 +256,7 @@ Offset 已迁移），`NodeCoordinator` 链同时驱动命中和绘制空间；�
 | 概念 | Compose 行为 | 当前实现 | 判定 |
 |---|---|---|---|
 | Snapshot 状态 | `Snapshot`/`mutableStateOf`；measure/draw 读取时观察失效 | 无；`UseState` 只在声明层 | 缺失 |
-| 语义树 | `SemanticsNode` + `SemanticsConfiguration` + merging + `SemanticsOwner` | `SemanticsOwner` + 未合并/合并两棵树；属性键、每键合并策略、稳定 ID；`Focusable`/`Clickable`/`TextNode` 自动贡献语义；`ISemanticsBridge` 把合并树推给平台；Avalonia 侧按稳定 ID 缓存 peer，删除时回收，暴露 Toggle/SelectionItem/ExpandCollapse provider 与增量属性事件 | 基本对齐（`Scroll`、选择容器未做） |
+| 语义树 | `SemanticsNode` + `SemanticsConfiguration` + merging + `SemanticsOwner` | `SemanticsOwner` + 未合并/合并两棵树；属性键、每键合并策略、稳定 ID；`Focusable`/`Clickable`/`TextNode` 自动贡献语义；`ISemanticsBridge` 把合并树推给平台；Avalonia 侧按稳定 ID 缓存 peer，删除时回收，暴露 Invoke/Toggle/SelectionItem/ExpandCollapse/Scroll/Selection provider 与增量属性事件 | 基本对齐（UIA 的 Scroll/选择容器已补；`CollectionInfo` 在 UIA 没有 grid provider，只能映射控件类型；`SelectionMode` 与多选动作是扩展） |
 | 语义合并 | `mergeDescendants` / `clearAndSetSemantics` | 同语义；合并节点在合并树里成为叶子，重复且无策略的属性报错 | 基本对齐 |
 | 焦点 | `FocusOwner` / `FocusTargetNode` / `FocusRequester` / `focusGroup` / `focusProperties` | `FocusOwner` + `Focusable`（`CanFocus`/`FocusState`/回调/`Requester`）+ 方向移动；focus group/properties 和声明式 requester 未做 | 部分对齐 |
 | 键盘 | `KeyInputModifierNode`，pre/post 两趟 | `KeyInputModifierNode` + `FocusOwner.DispatchKeyEvent` 的 Initial/Main 两趟 + Tab 默认遍历 | 基本对齐 |
@@ -384,11 +384,19 @@ Offset 已迁移），`NodeCoordinator` 链同时驱动命中和绘制空间；�
   `SetFocus`。子 peer 复用 `ControlAutomationPeer` 并以宿主 `CompositionRoot` 为 Owner，
   以便调用平台 `ToScreen`。节点从合并树消失时立即释放 peer 并断开父链；
   `ToggleableState` / `Selected` / `Expanded` 分别暴露 `IToggleProvider` /
-  `ISelectionItemProvider` / `IExpandCollapseProvider`；名称、状态描述、标题级别、
-  AutomationId、边界、开关/选中/展开状态变化通过 `RaisePropertyChangedEvent` 发增量事件。
-  尚未对齐：`Scroll` provider；选择容器需要 Compose 的 `CollectionInfo` /
-  `CollectionItemInfo` 与多选动作，当前 `SelectionContainer` 返回 null；启用、可聚焦、
-  焦点、离屏在 Avalonia 12.2.1 中没有公开的 `AutomationProperty` 标识，无法发属性事件。
+  `ISelectionItemProvider` / `IExpandCollapseProvider`；`HorizontalScrollAxisRange` /
+  `VerticalScrollAxisRange` 暴露 `IScrollProvider`，`SelectableGroup` 或
+  `SelectionMode` 暴露 `ISelectionProvider`；名称、状态描述、标题级别、AutomationId、
+  边界、开关/选中/展开、滚动百分比/视口占比、`CanSelectMultiple` 变化通过
+  `RaisePropertyChangedEvent` 发增量事件。`CollectionInfo` / `CollectionItemInfo` 进入 Core，
+  并映射到 List/DataGrid/ListItem 控件类型。
+  尚未对齐：Avalonia/UIA 没有 grid provider，`CollectionInfo` 的行列信息不能像 Android
+  的 `CollectionInfo` 那样直接暴露；Compose 的 `CollectionInfo` 也没有 `SelectionMode`
+  和 Add/Remove 多选动作，因此 `SelectionMode`、`OnAddToSelection`、`OnRemoveFromSelection`
+  是显式扩展，未设置多选动作时调用 `AddToSelection` / `RemoveFromSelection` 会报错；
+  `IsSelectionRequired` 固定为 false（Compose 没有该信息）；`ScrollToIndex` 只保留语义键，
+  UIA 没有对应 provider；启用、可聚焦、焦点、离屏在 Avalonia 12.2.1 中没有公开的
+  `AutomationProperty` 标识，无法发属性事件。
   另外 `ToggleableState` / `Expanded` 和 Compose 一样没有合并策略，父子重复会报错。
 - `FocusOwner` + 键盘两趟：已完成。焦点目标按父子路径收集，支持 `RequestFocus` /
   `ClearFocus` / Tab 与 Shift+Tab / 四方向几何移动 / `In`/`Out`；键盘 Initial 从根到焦点、

@@ -13,7 +13,9 @@ using AvaloniaPoint = Avalonia.Point;
 using AvaloniaRect = Avalonia.Rect;
 using AvaloniaToggleState = Avalonia.Automation.Provider.ToggleState;
 using AvaloniaExpandCollapseState = Avalonia.Automation.ExpandCollapseState;
+using AvaloniaScrollAmount = Avalonia.Automation.Provider.ScrollAmount;
 using CoreToggleableState = Reactor.Core.ToggleableState;
+using CoreSelectionMode = Reactor.Core.SelectionMode;
 
 namespace Reactor.Rendering.Avalonia;
 
@@ -173,7 +175,9 @@ internal sealed class SemanticsNodePeer : ControlAutomationPeer,
     IInvokeProvider,
     IToggleProvider,
     ISelectionItemProvider,
-    IExpandCollapseProvider
+    ISelectionProvider,
+    IExpandCollapseProvider,
+    IScrollProvider
 {
     private readonly AvaloniaSemanticsBridge _bridge;
     private readonly int _id;
@@ -194,6 +198,20 @@ internal sealed class SemanticsNodePeer : ControlAutomationPeer,
 
     /// <summary>语义树里稳定的节点 ID；peer 也按它缓存。</summary>
     public int Id => _id;
+
+    /// <summary>
+    /// 是否有任一轴的滚动语义并且有 <c>ScrollBy</c> 动作；两者都有才暴露
+    /// <see cref="IScrollProvider"/>。这和 Compose 只在同时存在
+    /// <c>ScrollAxisRange</c> 与 <c>ScrollBy</c> 时才标记可滚动一致。
+    /// </summary>
+    internal bool IsScrollProvider =>
+        (Node.Config.Contains(SemanticsProperties.HorizontalScrollAxisRange) ||
+         Node.Config.Contains(SemanticsProperties.VerticalScrollAxisRange)) &&
+        Node.Config.Contains(SemanticsProperties.ScrollBy);
+
+    /// <summary>是否是选择容器；有才暴露 <see cref="ISelectionProvider"/>。</summary>
+    internal bool IsSelectionContainer =>
+        SemanticsFormatting.EffectiveSelectionMode(Node) != CoreSelectionMode.None;
 
     /// <summary>语义快照更新：发属性变化事件，只有子节点集合变化时才刷新结构。</summary>
     internal void UpdateNode(SemanticsNode node)
@@ -324,6 +342,12 @@ internal sealed class SemanticsNodePeer : ControlAutomationPeer,
         if (providerType == typeof(IExpandCollapseProvider))
             return Node.Config.Contains(SemanticsProperties.Expanded) ? this : null;
 
+        if (providerType == typeof(IScrollProvider))
+            return IsScrollProvider ? this : null;
+
+        if (providerType == typeof(ISelectionProvider))
+            return IsSelectionContainer ? this : null;
+
         return base.GetProviderCore(providerType);
     }
 
@@ -354,20 +378,244 @@ internal sealed class SemanticsNodePeer : ControlAutomationPeer,
         Node.Config.Get(SemanticsProperties.Selected);
 
     /// <summary>
-    /// 当前语义只描述“这一项是否选中”，没有 Compose 的 <c>CollectionInfo</c> 容器信息，
-    /// 也不实现 <see cref="ISelectionProvider"/>；因此这里返回 null，而不是编造容器。
+    /// 沿语义树向上找最近的选择容器：带 <c>SelectionMode</c>（非 None）或
+    /// <c>SelectableGroup</c> 的祖先。找不到就返回 null，不编造容器。
     /// </summary>
-    ISelectionProvider? ISelectionItemProvider.SelectionContainer => null;
+    ISelectionProvider? ISelectionItemProvider.SelectionContainer
+    {
+        get
+        {
+            for (var ancestor = Node.Parent; ancestor is not null; ancestor = ancestor.Parent)
+            {
+                if (SemanticsFormatting.IsSelectionContainer(ancestor))
+                    return _bridge.GetOrCreatePeer(ancestor) as ISelectionProvider;
+            }
+
+            return null;
+        }
+    }
 
     void ISelectionItemProvider.Select() => TryInvokeClick();
 
-    void ISelectionItemProvider.AddToSelection() =>
-        throw new InvalidOperationException(
-            "语义 Selected 只描述单选状态，没有多选动作；请用 OnClick 表达选择行为。");
+    void ISelectionItemProvider.AddToSelection()
+    {
+        if (!IsEnabled())
+            return;
 
-    void ISelectionItemProvider.RemoveFromSelection() =>
+        if (Node.Config.TryGet(SemanticsProperties.OnAddToSelection, out var action) &&
+            action is not null)
+        {
+            action();
+            return;
+        }
+
         throw new InvalidOperationException(
-            "语义 Selected 只描述单选状态，没有多选动作；请用 OnClick 表达选择行为。");
+            "节点没有 OnAddToSelection 语义动作。Compose 也没有多选动作；" +
+            "请显式设置 SemanticsProperties.OnAddToSelection。");
+    }
+
+    void ISelectionItemProvider.RemoveFromSelection()
+    {
+        if (!IsEnabled())
+            return;
+
+        if (Node.Config.TryGet(SemanticsProperties.OnRemoveFromSelection, out var action) &&
+            action is not null)
+        {
+            action();
+            return;
+        }
+
+        throw new InvalidOperationException(
+            "节点没有 OnRemoveFromSelection 语义动作。Compose 也没有多选动作；" +
+            "请显式设置 SemanticsProperties.OnRemoveFromSelection。");
+    }
+
+    /// <summary>
+    /// 选择容器是否允许同时选中多项。Compose 没有 <c>SelectionMode</c>；
+    /// 这里由显式扩展键决定，未设置时 <c>SelectableGroup</c> 视为单选。
+    /// </summary>
+    bool ISelectionProvider.CanSelectMultiple =>
+        SemanticsFormatting.EffectiveSelectionMode(Node) == CoreSelectionMode.Multiple;
+
+    /// <summary>
+    /// 是否必须至少选中一项。Compose 的语义树没有这个信息，UIA 侧固定为 false，
+    /// 避免把“未知”猜成“必需”。
+    /// </summary>
+    bool ISelectionProvider.IsSelectionRequired => false;
+
+    /// <summary>返回当前子树里所有 <c>Selected = true</c> 的项；嵌套选择容器各自管理自己。</summary>
+    IReadOnlyList<AutomationPeer> ISelectionProvider.GetSelection() => GetSelectionPeers();
+
+    internal IReadOnlyList<AutomationPeer> GetSelectionPeers()
+    {
+        var selected = new List<AutomationPeer>();
+        CollectSelected(Node, selected);
+        return selected;
+    }
+
+    private void CollectSelected(SemanticsNode parent, List<AutomationPeer> selected)
+    {
+        foreach (var child in parent.Children)
+        {
+            // 嵌套选择容器自己会暴露 ISelectionProvider，不要把它的项算到外层。
+            if (SemanticsFormatting.IsSelectionContainer(child))
+                continue;
+
+            if (child.Config.Get(SemanticsProperties.Selected))
+                selected.Add(_bridge.GetOrCreatePeer(child));
+
+            CollectSelected(child, selected);
+        }
+    }
+
+    bool IScrollProvider.HorizontallyScrollable =>
+        SemanticsFormatting.HorizontalScrollMetrics(Node).Scrollable;
+
+    double IScrollProvider.HorizontalScrollPercent =>
+        SemanticsFormatting.HorizontalScrollMetrics(Node).ScrollPercent;
+
+    double IScrollProvider.HorizontalViewSize =>
+        SemanticsFormatting.HorizontalScrollMetrics(Node).ViewSize;
+
+    bool IScrollProvider.VerticallyScrollable =>
+        SemanticsFormatting.VerticalScrollMetrics(Node).Scrollable;
+
+    double IScrollProvider.VerticalScrollPercent =>
+        SemanticsFormatting.VerticalScrollMetrics(Node).ScrollPercent;
+
+    double IScrollProvider.VerticalViewSize =>
+        SemanticsFormatting.VerticalScrollMetrics(Node).ViewSize;
+
+    void IScrollProvider.Scroll(
+        AvaloniaScrollAmount horizontalAmount,
+        AvaloniaScrollAmount verticalAmount)
+    {
+        if (!IsEnabled())
+            return;
+
+        var scrollBy = GetScrollByAction();
+        if (scrollBy is null)
+            return;
+
+        var dx = ScrollDelta(Node, horizontal: true, horizontalAmount);
+        var dy = ScrollDelta(Node, horizontal: false, verticalAmount);
+        if (dx == 0 && dy == 0)
+            return;
+
+        scrollBy(dx, dy);
+    }
+
+    void IScrollProvider.SetScrollPercent(double horizontalPercent, double verticalPercent)
+    {
+        if (!IsEnabled())
+            return;
+
+        var scrollBy = GetScrollByAction();
+        if (scrollBy is null)
+            return;
+
+        var dx = ScrollPercentDelta(Node, horizontal: true, horizontalPercent);
+        var dy = ScrollPercentDelta(Node, horizontal: false, verticalPercent);
+        if (dx == 0 && dy == 0)
+            return;
+
+        scrollBy(dx, dy);
+    }
+
+    private ScrollByAction? GetScrollByAction() =>
+        Node.Config.TryGet(SemanticsProperties.ScrollBy, out var action) ? action : null;
+
+    /// <summary>
+    /// UIA 的 Small/Large 增量没有像素单位。这里按 Compose 的 Android 桥近似：
+    /// Large 滚一个视口，Small 滚视口的十分之一；方向再按 reverseScrolling 翻转。
+    /// </summary>
+    private static float ScrollDelta(
+        SemanticsNode node,
+        bool horizontal,
+        AvaloniaScrollAmount amount)
+    {
+        if (amount == AvaloniaScrollAmount.NoAmount)
+            return 0;
+
+        var range = GetScrollAxisRange(node, horizontal);
+        if (range is null)
+            return 0;
+
+        var max = range.MaxValue;
+        if (!IsFinitePositive(max))
+            return 0;
+
+        var viewport = horizontal ? node.BoundsInRoot.Width : node.BoundsInRoot.Height;
+        if (viewport <= 0)
+            viewport = max / 2;
+
+        var small = amount is AvaloniaScrollAmount.SmallIncrement or
+            AvaloniaScrollAmount.SmallDecrement;
+        var increment = amount is AvaloniaScrollAmount.SmallIncrement or
+            AvaloniaScrollAmount.LargeIncrement;
+
+        var delta = increment ? viewport / (small ? 10 : 1) : -viewport / (small ? 10 : 1);
+        if (range.ReverseScrolling)
+            delta = -delta;
+
+        return ClampDelta(range, (float)delta);
+    }
+
+    /// <summary>把 UIA 的 0..100 百分比换算成 ScrollBy 需要的像素增量。</summary>
+    private static float ScrollPercentDelta(
+        SemanticsNode node,
+        bool horizontal,
+        double percent)
+    {
+        // UIA 用 -1 表示“这个方向不滚动”。
+        if (percent < 0 || double.IsNaN(percent))
+            return 0;
+
+        var range = GetScrollAxisRange(node, horizontal);
+        if (range is null)
+            return 0;
+
+        var max = range.MaxValue;
+        if (!IsFinitePositive(max))
+            return 0;
+
+        var normalized = Math.Clamp(percent, 0, 100) / 100.0;
+        var target = range.ReverseScrolling ? (1 - normalized) * max : normalized * max;
+        return ClampDelta(range, (float)(target - range.Value));
+    }
+
+    private static ScrollAxisRange? GetScrollAxisRange(SemanticsNode node, bool horizontal)
+    {
+        var key = horizontal
+            ? SemanticsProperties.HorizontalScrollAxisRange
+            : SemanticsProperties.VerticalScrollAxisRange;
+
+        return node.Config.TryGet(key, out var range) ? range : null;
+    }
+
+    private static bool IsFinitePositive(float value) =>
+        value > 0 && !float.IsInfinity(value) && !float.IsNaN(value);
+
+    /// <summary>和 Compose 的 <c>canScroll</c> 一样，不把动作滚出 [0, maxValue]。</summary>
+    private static float ClampDelta(ScrollAxisRange range, float delta)
+    {
+        var max = range.MaxValue;
+        var value = range.Value;
+
+        if (float.IsNaN(value) || float.IsInfinity(value))
+            return 0;
+
+        // 先夹当前值，避免越界值把正向增量算成负向。
+        value = Math.Clamp(value, 0, max);
+
+        if (delta > 0)
+            delta = Math.Min(delta, max - value);
+        else if (delta < 0)
+            delta = Math.Max(delta, -value);
+
+        return delta;
+    }
 
     AvaloniaExpandCollapseState IExpandCollapseProvider.ExpandCollapseState =>
         Node.Config.Get(SemanticsProperties.Expanded)
@@ -417,7 +665,15 @@ internal readonly record struct SemanticsPeerSnapshot(
     AvaloniaRect Bounds,
     AvaloniaToggleState? ToggleState,
     bool? IsSelected,
-    AvaloniaExpandCollapseState? ExpandState)
+    AvaloniaExpandCollapseState? ExpandState,
+    bool HorizontallyScrollable,
+    double HorizontalScrollPercent,
+    double HorizontalViewSize,
+    bool VerticallyScrollable,
+    double VerticalScrollPercent,
+    double VerticalViewSize,
+    bool CanSelectMultiple,
+    bool IsSelectionRequired)
 {
     public static SemanticsPeerSnapshot Capture(SemanticsNode? node)
     {
@@ -425,6 +681,8 @@ internal readonly record struct SemanticsPeerSnapshot(
             return default;
 
         var config = node.Config;
+        var horizontal = SemanticsFormatting.HorizontalScrollMetrics(node);
+        var vertical = SemanticsFormatting.VerticalScrollMetrics(node);
 
         return new SemanticsPeerSnapshot(
             SemanticsFormatting.Name(node),
@@ -438,7 +696,15 @@ internal readonly record struct SemanticsPeerSnapshot(
             config.TryGet(SemanticsProperties.Selected, out var selected) ? selected : null,
             config.TryGet(SemanticsProperties.Expanded, out var expanded)
                 ? expanded ? AvaloniaExpandCollapseState.Expanded : AvaloniaExpandCollapseState.Collapsed
-                : null);
+                : null,
+            horizontal.Scrollable,
+            horizontal.ScrollPercent,
+            horizontal.ViewSize,
+            vertical.Scrollable,
+            vertical.ScrollPercent,
+            vertical.ViewSize,
+            SemanticsFormatting.EffectiveSelectionMode(node) == CoreSelectionMode.Multiple,
+            false);
     }
 
     /// <summary>把新快照和旧快照比一遍，只对真正变化的属性发事件。</summary>
@@ -514,6 +780,82 @@ internal readonly record struct SemanticsPeerSnapshot(
                 ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty,
                 previous.ExpandState,
                 current.ExpandState);
+        }
+
+        // 只有真的暴露 provider 的 peer 才发滚动/选择事件，避免非滚动节点也收到无关通知。
+        if (peer is not SemanticsNodePeer nodePeer)
+            return;
+
+        if (nodePeer.IsScrollProvider ||
+            previous.HorizontallyScrollable ||
+            previous.VerticallyScrollable)
+        {
+            if (previous.HorizontallyScrollable != current.HorizontallyScrollable)
+            {
+                peer.RaisePropertyChangedEvent(
+                    ScrollPatternIdentifiers.HorizontallyScrollableProperty,
+                    previous.HorizontallyScrollable,
+                    current.HorizontallyScrollable);
+            }
+
+            if (!previous.HorizontalScrollPercent.Equals(current.HorizontalScrollPercent))
+            {
+                peer.RaisePropertyChangedEvent(
+                    ScrollPatternIdentifiers.HorizontalScrollPercentProperty,
+                    previous.HorizontalScrollPercent,
+                    current.HorizontalScrollPercent);
+            }
+
+            if (!previous.HorizontalViewSize.Equals(current.HorizontalViewSize))
+            {
+                peer.RaisePropertyChangedEvent(
+                    ScrollPatternIdentifiers.HorizontalViewSizeProperty,
+                    previous.HorizontalViewSize,
+                    current.HorizontalViewSize);
+            }
+
+            if (previous.VerticallyScrollable != current.VerticallyScrollable)
+            {
+                peer.RaisePropertyChangedEvent(
+                    ScrollPatternIdentifiers.VerticallyScrollableProperty,
+                    previous.VerticallyScrollable,
+                    current.VerticallyScrollable);
+            }
+
+            if (!previous.VerticalScrollPercent.Equals(current.VerticalScrollPercent))
+            {
+                peer.RaisePropertyChangedEvent(
+                    ScrollPatternIdentifiers.VerticalScrollPercentProperty,
+                    previous.VerticalScrollPercent,
+                    current.VerticalScrollPercent);
+            }
+
+            if (!previous.VerticalViewSize.Equals(current.VerticalViewSize))
+            {
+                peer.RaisePropertyChangedEvent(
+                    ScrollPatternIdentifiers.VerticalViewSizeProperty,
+                    previous.VerticalViewSize,
+                    current.VerticalViewSize);
+            }
+        }
+
+        if (nodePeer.IsSelectionContainer || previous.CanSelectMultiple)
+        {
+            if (previous.CanSelectMultiple != current.CanSelectMultiple)
+            {
+                peer.RaisePropertyChangedEvent(
+                    SelectionPatternIdentifiers.CanSelectMultipleProperty,
+                    previous.CanSelectMultiple,
+                    current.CanSelectMultiple);
+            }
+
+            if (previous.IsSelectionRequired != current.IsSelectionRequired)
+            {
+                peer.RaisePropertyChangedEvent(
+                    SelectionPatternIdentifiers.IsSelectionRequiredProperty,
+                    previous.IsSelectionRequired,
+                    current.IsSelectionRequired);
+            }
         }
     }
 
@@ -594,6 +936,29 @@ internal static class SemanticsFormatting
             };
         }
 
+        // Compose 的 CollectionInfo 在 Android 上由 TalkBack 解析成列表/网格；
+        // UIA 没有 grid provider，只能用控件类型表达“这是集合”。
+        if (node.Config.TryGet(SemanticsProperties.CollectionInfo, out var collection))
+        {
+            return collection.ColumnCount == 1
+                ? AutomationControlType.List
+                : AutomationControlType.DataGrid;
+        }
+
+        if (node.Config.Contains(SemanticsProperties.CollectionItemInfo))
+        {
+            var parentCollection = node.Parent?.Config.Get(SemanticsProperties.CollectionInfo);
+            return parentCollection is { ColumnCount: 1 }
+                ? AutomationControlType.ListItem
+                : AutomationControlType.DataItem;
+        }
+
+        if (node.Config.Contains(SemanticsProperties.HorizontalScrollAxisRange) ||
+            node.Config.Contains(SemanticsProperties.VerticalScrollAxisRange))
+        {
+            return AutomationControlType.ScrollViewer;
+        }
+
         if (node.Config.Contains(SemanticsProperties.OnClick))
             return AutomationControlType.Button;
 
@@ -608,4 +973,81 @@ internal static class SemanticsFormatting
 
         return AutomationControlType.Custom;
     }
+
+    /// <summary>
+    /// 计算一个语义节点的有效选择模式：显式 <c>SelectionMode</c> 优先；
+    /// 否则 <c>SelectableGroup</c> 视为单选；两者都没有就是不可选。
+    /// </summary>
+    public static CoreSelectionMode EffectiveSelectionMode(SemanticsNode node)
+    {
+        if (node.Config.TryGet(SemanticsProperties.SelectionMode, out var mode))
+            return mode;
+
+        return node.Config.Get(SemanticsProperties.SelectableGroup)
+            ? CoreSelectionMode.Single
+            : CoreSelectionMode.None;
+    }
+
+    public static bool IsSelectionContainer(SemanticsNode node) =>
+        EffectiveSelectionMode(node) != CoreSelectionMode.None;
+
+    public static ScrollAxisMetrics HorizontalScrollMetrics(SemanticsNode node) =>
+        ScrollMetrics(
+            node,
+            node.Config.TryGet(SemanticsProperties.HorizontalScrollAxisRange, out var range)
+                ? range
+                : null,
+            node.BoundsInRoot.Width);
+
+    public static ScrollAxisMetrics VerticalScrollMetrics(SemanticsNode node) =>
+        ScrollMetrics(
+            node,
+            node.Config.TryGet(SemanticsProperties.VerticalScrollAxisRange, out var range)
+                ? range
+                : null,
+            node.BoundsInRoot.Height);
+
+    /// <summary>
+    /// 把 Compose 的 <c>ScrollAxisRange</c> 换算成 UIA 的百分比。
+    /// UIA 的 <c>ViewSize</c> 是“视口占内容总长的百分比”，而 Compose 的
+    /// <c>maxValue</c> 是最大偏移，所以内容总长按 <c>maxValue + 视口</c> 计算。
+    /// 反向滚动时百分比取反，让 0 始终代表视觉上的左/上。
+    /// </summary>
+    private static ScrollAxisMetrics ScrollMetrics(
+        SemanticsNode node,
+        ScrollAxisRange? range,
+        double viewport)
+    {
+        if (range is null)
+            return new ScrollAxisMetrics(false, ScrollPatternIdentifiers.NoScroll, 100);
+
+        var max = range.MaxValue;
+        if (float.IsNaN(max) || max <= 0)
+            return new ScrollAxisMetrics(false, ScrollPatternIdentifiers.NoScroll, 100);
+
+        if (float.IsInfinity(max))
+            return new ScrollAxisMetrics(true, 0, 0);
+
+        var value = Math.Clamp(range.Value, 0, max);
+        var percent = range.ReverseScrolling
+            ? (1 - value / max) * 100
+            : value / max * 100;
+
+        var content = max + viewport;
+        var viewSize = content > 0 ? viewport / content * 100 : 100;
+
+        return new ScrollAxisMetrics(
+            true,
+            Math.Clamp(percent, 0, 100),
+            Math.Clamp(viewSize, 0, 100));
+    }
 }
+
+/// <summary>
+/// 一条滚动轴映射到 UIA 后的三个值。名字里的 Axis 表示它只描述水平或垂直其中一条轴；
+/// Metrics 表示这是 UIA 需要的“是否可滚动 / 百分比 / 视口百分比”快照。
+/// </summary>
+internal readonly record struct ScrollAxisMetrics(
+    bool Scrollable,
+    double ScrollPercent,
+    double ViewSize);

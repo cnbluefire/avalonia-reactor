@@ -94,7 +94,7 @@ public sealed class SemanticsPropertyKey<T> : SemanticsPropertyKey
 /// Compose 中部分键没有合并策略、重复即报错；这里对有明确语义的键给了策略，
 /// 其余仍保持“无策略即报错”。
 /// </summary>
-public static class SemanticsProperties
+public static partial class SemanticsProperties
 {
     /// <summary>朗读给用户的描述；父子都有时用逗号拼接。</summary>
     public static readonly SemanticsPropertyKey<string> ContentDescription =
