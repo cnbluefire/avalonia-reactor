@@ -74,6 +74,10 @@ public abstract record DrawOp;
 
 public sealed record FillRoundedRectOp(Rect Rect, CornerRadius Radius, Color Color) : DrawOp;
 
+/// <summary>线性渐变填充：Start/End 为相对矩形的比例点（0..1，如 (0.5, 0) → (0.5, 1) 为竖直向下）。</summary>
+public sealed record FillLinearGradientOp(
+    Rect Rect, CornerRadius Radius, Color From, Color To, Point Start, Point End) : DrawOp;
+
 public sealed record StrokeRoundedRectOp(Rect Rect, CornerRadius Radius, Color Color, double Width) : DrawOp;
 
 /// <summary>画一段已经整形好的文本。绝不携带字形，Core 不负责整形。</summary>
@@ -221,6 +225,11 @@ public sealed class DrawScope
 
     public void Fill(Rect rect, CornerRadius radius, Color color) =>
         _list.Add(new FillRoundedRectOp(rect, radius, color));
+
+    /// <summary>线性渐变填充（起止为相对矩形的比例点）。</summary>
+    public void FillLinearGradient(
+        Rect rect, CornerRadius radius, Color from, Color to, Point start, Point end) =>
+        _list.Add(new FillLinearGradientOp(rect, radius, from, to, start, end));
 
     public void Stroke(Rect rect, CornerRadius radius, Color color, double width) =>
         _list.Add(new StrokeRoundedRectOp(rect, radius, color, width));

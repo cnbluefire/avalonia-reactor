@@ -62,6 +62,44 @@ public sealed class DrawReplayTests
         Assert.Equal(0, outside.A);
     }
 
+    [Fact]
+    public void Replay_Draws_Linear_Gradient()
+    {
+        var node = new GradientNode();
+        node.Measure(Constraints.Tight(16, 16), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+
+        var list = new DrawList();
+        node.Draw(list, new DrawContext());
+
+        using var target = new global::Avalonia.Media.Imaging.RenderTargetBitmap(
+            new global::Avalonia.PixelSize(16, 16));
+
+        using (var context = target.CreateDrawingContext())
+        {
+            new DrawReplay().Replay(context, list);
+        }
+
+        var top = PixelReader.Read(target, 8, 1);
+        var bottom = PixelReader.Read(target, 8, 14);
+        Assert.True(top.R > top.B, $"顶部应偏红：{top}");
+        Assert.True(bottom.B > bottom.R, $"底部应偏蓝：{bottom}");
+    }
+
+    private sealed class GradientNode : Node
+    {
+        public GradientNode()
+            : base(NodeKind.Custom)
+        {
+        }
+
+        protected override void DrawCore(DrawScope scope) =>
+            scope.FillLinearGradient(
+                new Rect(0, 0, 16, 16), CornerRadius.Zero,
+                Color.FromRgb(255, 0, 0), Color.FromRgb(0, 0, 255),
+                new Point(0.5, 0), new Point(0.5, 1));
+    }
+
     private sealed class RectPathNode : Node
     {
         public RectPathNode()

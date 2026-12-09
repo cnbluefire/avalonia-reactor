@@ -445,6 +445,16 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M21 越界发光（2026-12-10 定）
+
+> 对齐 Android EdgeEffect 发光（WinUI 无此惯例，拉伸仍保留）：新增线性渐变绘制原语（Core op + 后端重放），滚动容器叠层在越界端绘制 24px 发光带，透明度随越界量（48px 渐近线）缩放；IOverscrollEffect.None 的容器天然无发光。
+
+- [x] 渐变原语（Core Drawing + Rendering DrawReplay）
+- [x] 发光绘制节点挂入三类滚动容器（Core）
+- [x] 测试：Core 发光 op 方向/透明度、后端渐变像素；全量 463（Core 323 / Declarative 39 / Rendering 90 / Pixel 11）
+
+---
+
 ## 4. 验收命令
 
 ```powershell

@@ -45,6 +45,13 @@ public sealed class DrawReplay
                             ToRoundedRect(fill.Rect, fill.Radius));
                         break;
 
+                    case FillLinearGradientOp gradient:
+                        context.DrawRectangle(
+                            GradientBrush(gradient),
+                            null,
+                            ToRoundedRect(gradient.Rect, gradient.Radius));
+                        break;
+
                     case StrokeRoundedRectOp stroke:
                         context.DrawRectangle(
                             null,
@@ -158,6 +165,32 @@ public sealed class DrawReplay
         {
             brush = new ImmutableSolidColorBrush(ToAvalonia(color));
             _brushes[key] = brush;
+        }
+
+        return brush;
+    }
+
+    private readonly Dictionary<(uint From, uint To, Point Start, Point End), LinearGradientBrush> _gradientBrushes = new();
+
+    private LinearGradientBrush GradientBrush(FillLinearGradientOp gradient)
+    {
+        static uint Pack(CoreColor c) =>
+            ((uint)c.A << 24) | ((uint)c.R << 16) | ((uint)c.G << 8) | c.B;
+
+        var key = (Pack(gradient.From), Pack(gradient.To), gradient.Start, gradient.End);
+        if (!_gradientBrushes.TryGetValue(key, out var brush))
+        {
+            brush = new LinearGradientBrush
+            {
+                StartPoint = new global::Avalonia.RelativePoint(gradient.Start.X, gradient.Start.Y, global::Avalonia.RelativeUnit.Relative),
+                EndPoint = new global::Avalonia.RelativePoint(gradient.End.X, gradient.End.Y, global::Avalonia.RelativeUnit.Relative),
+                GradientStops = new GradientStops
+                {
+                    new GradientStop(ToAvalonia(gradient.From), 0),
+                    new GradientStop(ToAvalonia(gradient.To), 1),
+                },
+            };
+            _gradientBrushes[key] = brush;
         }
 
         return brush;

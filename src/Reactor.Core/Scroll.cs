@@ -243,6 +243,9 @@ internal class ScrollBehavior
     /// <summary>当前展示越界量（带符号）：摆放时叠加到逻辑偏移上（节点布局闭包读取，自动跟踪失效）。</summary>
     internal float OverscrollDisplay => OverscrollEffect.CurrentOverscroll;
 
+    /// <summary>是否在越界端绘制发光（默认开；IOverscrollEffect.None 时越界量恒 0、天然无发光）。</summary>
+    internal bool OverscrollGlowEnabled { get; set; } = true;
+
     internal void ScrollBy(float delta) => LogicalScrollBy(delta);
 
     /// <summary>
@@ -898,6 +901,66 @@ internal sealed class ScrollKeyInputNode(ScrollBehavior behavior) : KeyInputModi
 }
 
 /// <summary>
+/// 越界发光绘制（对应 Android EdgeEffect 的 glow）：在内容之后（叠层）于越界端画 24px 渐变带，
+/// 不透明度随越界展示量线性缩放（48px 满）。方向：竖直时负越界在顶边、正越界在底边，横向同理左右。
+/// </summary>
+internal sealed class OverscrollGlowDrawNode(ScrollBehavior behavior) : DrawModifierNode
+{
+    private const double GlowHeightPx = 24;
+    private const double FullGlowPx = 48;
+    private const double MaxAlpha = 0.35;
+
+    public override void Draw(DrawScope scope, DrawNext next)
+    {
+        next(scope);
+
+        if (!behavior.OverscrollGlowEnabled)
+            return;
+
+        var overscroll = behavior.OverscrollDisplay;
+        if (overscroll == 0f)
+            return;
+
+        var bounds = scope.SpaceBounds;
+        var vertical = behavior.Orientation == ScrollOrientation.Vertical;
+        var alpha = (byte)Math.Round(255 * MaxAlpha * Math.Min(1d, Math.Abs(overscroll) / FullGlowPx));
+        if (alpha == 0)
+            return;
+
+        var glow = Color.FromArgb(alpha, 255, 255, 255);
+        var transparent = Color.FromArgb(0, 255, 255, 255);
+        var radius = CornerRadius.Zero;
+
+        if (vertical)
+        {
+            if (overscroll < 0)
+            {
+                var rect = new Rect(bounds.X, bounds.Y, bounds.Width, GlowHeightPx);
+                scope.FillLinearGradient(rect, radius, glow, transparent, new Point(0.5, 0), new Point(0.5, 1));
+            }
+            else
+            {
+                var rect = new Rect(bounds.X, bounds.Bottom - GlowHeightPx, bounds.Width, GlowHeightPx);
+                scope.FillLinearGradient(rect, radius, transparent, glow, new Point(0.5, 1), new Point(0.5, 0));
+            }
+        }
+        else
+        {
+            if (overscroll < 0)
+            {
+                var rect = new Rect(bounds.X, bounds.Y, GlowHeightPx, bounds.Height);
+                scope.FillLinearGradient(rect, radius, glow, transparent, new Point(0, 0.5), new Point(1, 0.5));
+            }
+            else
+            {
+                var rect = new Rect(bounds.Right - GlowHeightPx, bounds.Y, GlowHeightPx, bounds.Height);
+                scope.FillLinearGradient(rect, radius, transparent, glow, new Point(1, 0.5), new Point(0, 0.5));
+            }
+        }
+    }
+}
+
+/// <summary>
 /// 单子节点滚动容器（对应 Compose 的 <c>Modifier.verticalScroll</c>/<c>horizontalScroll</c>）：
 /// 内容在滚动方向上以无限约束测量，自身尺寸钳制到父约束（视口），内容按负偏移摆放并裁剪到视口。
 /// 偏移变化只失效摆放阶段（不重测内容）；拖动跟手，松手后按速度进入惯性飞行（帧时钟由宿主注入，
@@ -923,6 +986,7 @@ public sealed class ScrollNode : Node, IScrollViewport
 
         Modifiers.AddPinned(new Clip());
         Modifiers.AddPinned(new ScrollPointerInputNode(_behavior));
+        Modifiers.AddPinned(new OverscrollGlowDrawNode(_behavior));
         Modifiers.AddPinned(new Focusable());
         Modifiers.AddPinned(new ScrollKeyInputNode(_behavior));
     }

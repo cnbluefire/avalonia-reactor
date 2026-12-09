@@ -628,6 +628,7 @@ public sealed class PagerNode : Node, IScrollViewport
 
         Modifiers.AddPinned(new Clip());
         Modifiers.AddPinned(new ScrollPointerInputNode(_behavior));
+        Modifiers.AddPinned(new OverscrollGlowDrawNode(_behavior));
         Modifiers.AddPinned(new Focusable());
         Modifiers.AddPinned(new ScrollKeyInputNode(_behavior));
     }

@@ -761,6 +761,50 @@ public sealed class ScrollTests
         Assert.Equal(7, state.Offset);
     }
 
+    [Fact]
+    public void Overscroll_Glow_Draws_Gradient_At_Edges()
+    {
+        var state = new ScrollState();
+        var node = BuildScrollNode(state, contentHeight: 1000);
+        Layout(node);
+
+        FillLinearGradientOp? FindGlow()
+        {
+            var list = new DrawList();
+            node.Draw(list, new DrawContext());
+            foreach (var op in list.Ops)
+            {
+                if (op is FillLinearGradientOp gradient)
+                    return gradient;
+            }
+
+            return null;
+        }
+
+        Assert.Null(FindGlow());
+
+        // 顶端拉出负越界：顶边发光带（下行渐变到透明），alpha 随量缩放（24/48 × 35%）。
+        node.Behavior.OverscrollEffect.SetOverscroll(-24f);
+        var top = FindGlow();
+        Assert.NotNull(top);
+        Assert.Equal(0, top!.Rect.Y);
+        Assert.Equal(24, top.Rect.Height);
+        Assert.InRange(top.From.A, (byte)40, (byte)50);
+        Assert.Equal(0, top.To.A);
+        Assert.Equal(new Point(0.5, 0), top.Start);
+
+        // 底端正越界：底边发光带（上行渐变到透明）。
+        node.Behavior.OverscrollEffect.SetOverscroll(24f);
+        var bottom = FindGlow();
+        Assert.NotNull(bottom);
+        Assert.Equal(76, bottom!.Rect.Y);
+        Assert.Equal(0, bottom.From.A);
+        Assert.InRange(bottom.To.A, (byte)40, (byte)50);
+
+        node.Behavior.OverscrollEffect.SetOverscroll(0f);
+        Assert.Null(FindGlow());
+    }
+
     static PointerInputChange SendWheelWithModifiers(Node root, Point delta, KeyboardModifiers modifiers)
     {
         var change = new PointerInputChange(
