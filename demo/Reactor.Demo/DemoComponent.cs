@@ -200,6 +200,25 @@ public sealed class DemoComponent : Component
                                 new ScrollbarElement { State = _lazyState },
                             },
                         },
+                        Text("虚拟网格（3 列，1000 格，格间隙 4px）：", 12, Dim),
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Box,
+                            Modifier = new SizeElement(320, 110).Then(Clip(8)).Then(Background(Card)),
+                            Children = new Element[]
+                            {
+                                new LazyGridElement
+                                {
+                                    State = _gridState,
+                                    Cells = GridCells.Fixed(3),
+                                    Spacing = 4,
+                                    CrossSpacing = 4,
+                                    ItemCount = () => 1000,
+                                    ItemFactory = i => Text($"格 {i + 1}", 13, Foreground),
+                                    KeySelector = i => i,
+                                },
+                            },
+                        },
                         Text("TreeView（扁平化：父子共享一个滚动器，点根节点展开/收起）：", 12, Dim),
                         new ContainerElement
                         {
@@ -275,6 +294,7 @@ public sealed class DemoComponent : Component
 
     // 虚拟列表状态（同上，长期持有）。
     private readonly LazyListState _lazyState = new();
+    private readonly LazyGridState _gridState = new();
     private readonly LazyListState _treeState = new();
     private readonly LazyListState _nestedOuterState = new();
     private readonly LazyListState[] _nestedInnerStates = CreateStates(5);

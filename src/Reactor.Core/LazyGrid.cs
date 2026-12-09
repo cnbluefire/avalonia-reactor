@@ -1,0 +1,703 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Reactor.Core;
+
+/// <summary>
+/// 虚拟网格状态（对应 Compose 的 <c>LazyGridState</c>）：与虚拟列表同构的状态——实测尺寸缓存、
+/// 首个可见项——只是“项起点”的估算按行走（见 <see cref="EstimateItemStartPx"/> 重写：
+/// 起点 = 目标项所在行起点，行高取行内最大项尺寸）。泳道数与 span 选择器由节点在测量时写入。
+/// </summary>
+public sealed class LazyGridState : LazyListState
+{
+    /// <summary>最近一次测量的泳道数（节点写入；未测过为 0，此时估算退化为列表口径）。</summary>
+    internal int LastLaneCount { get; set; }
+
+    /// <summary>最近一次测量的 span 选择器（节点配置写入，供行起点估算复现打包）。</summary>
+    internal Func<int, int>? LastSpanSelector { get; set; }
+
+    /// <summary>
+    /// 按行估算：打包到目标项为止，目标所在行起点（其前各行行高+行间距之和）即为起点。
+    /// 行高用行内项的实测尺寸（未测用均值）的最大值，与节点测量时的行高口径一致。
+    /// </summary>
+    internal override float EstimateItemStartPx(int index)
+    {
+        if (LastLaneCount <= 0 || index <= 0)
+            return LastLaneCount <= 0 ? base.EstimateItemStartPx(index) : 0f;
+
+        var average = AverageItemSize;
+        var rowStart = 0f;
+        var rowHeight = 0f;
+        var laneCursor = 0;
+        for (var i = 0; i <= index; i++)
+        {
+            var span = GridPacking.SpanOf(LastSpanSelector, i, LastLaneCount);
+            if (laneCursor + span > LastLaneCount)
+            {
+                rowStart += rowHeight + LastSpacing;
+                rowHeight = 0f;
+                laneCursor = 0;
+            }
+
+            if (i == index)
+                return rowStart;
+
+            var size = SizeCache.TryGetValue(i, out var cached) ? cached : average;
+            rowHeight = Math.Max(rowHeight, size);
+            laneCursor += span;
+        }
+
+        return rowStart;
+    }
+}
+
+/// <summary>
+/// 网格泳道定义（对应 Compose 的 <c>GridCells</c>）：<see cref="Fixed"/> 定数量均分、
+/// <see cref="Adaptive"/> 按最小尺寸尽量多分、<see cref="FixedSize"/> 定尺寸尽量多分（余量留空）。
+/// 尺寸均为像素（本框架无密度层）。
+/// </summary>
+public abstract class GridCells
+{
+    /// <summary>固定泳道数（须大于 0），跨轴均分（对应 Compose GridCells.Fixed）。</summary>
+    public static GridCells Fixed(int count) =>
+        count > 0 ? new FixedCells(count) : throw new ArgumentOutOfRangeException(nameof(count));
+
+    /// <summary>每条泳道至少 minSizePx、数量尽量多、余量均分（对应 Compose GridCells.Adaptive）。</summary>
+    public static GridCells Adaptive(float minSizePx) =>
+        minSizePx > 0 ? new AdaptiveCells(minSizePx) : throw new ArgumentOutOfRangeException(nameof(minSizePx));
+
+    /// <summary>每条泳道恰 sizePx、数量尽量多、余量在尾侧留空（对应 Compose GridCells.FixedSize）。</summary>
+    public static GridCells FixedSize(float sizePx) =>
+        sizePx > 0 ? new FixedSizeCells(sizePx) : throw new ArgumentOutOfRangeException(nameof(sizePx));
+
+    /// <summary>按可用跨轴尺寸与泳道间距算各道尺寸（长度即泳道数）。</summary>
+    internal abstract float[] CalculateLaneSizes(double availableCross, double crossSpacing);
+
+    private sealed class FixedCells(int count) : GridCells
+    {
+        public override bool Equals(object? obj) => obj is FixedCells other && other.Count == Count;
+
+        public override int GetHashCode() => -Count;
+
+        internal int Count { get; } = count;
+
+        internal override float[] CalculateLaneSizes(double availableCross, double crossSpacing)
+        {
+            if (double.IsInfinity(availableCross))
+                return Enumerable.Repeat(GridPacking.FallbackLaneSize, Count).ToArray();
+
+            var slot = Math.Max(0d, (availableCross - crossSpacing * (Count - 1)) / Count);
+            return Enumerable.Repeat((float)slot, Count).ToArray();
+        }
+    }
+
+    private sealed class AdaptiveCells(float minSizePx) : GridCells
+    {
+        public override bool Equals(object? obj) => obj is AdaptiveCells other && other.MinSizePx == MinSizePx;
+
+        public override int GetHashCode() => MinSizePx.GetHashCode();
+
+        internal float MinSizePx { get; } = minSizePx;
+
+        internal override float[] CalculateLaneSizes(double availableCross, double crossSpacing)
+        {
+            if (double.IsInfinity(availableCross))
+                return [MinSizePx];
+
+            var count = Math.Max(1, (int)((availableCross + crossSpacing) / (MinSizePx + crossSpacing)));
+            var slot = Math.Max(0d, (availableCross - crossSpacing * (count - 1)) / count);
+            return Enumerable.Repeat((float)slot, count).ToArray();
+        }
+    }
+
+    private sealed class FixedSizeCells(float sizePx) : GridCells
+    {
+        public override bool Equals(object? obj) => obj is FixedSizeCells other && other.SizePx == SizePx;
+
+        public override int GetHashCode() => SizePx.GetHashCode();
+
+        internal float SizePx { get; } = sizePx;
+
+        internal override float[] CalculateLaneSizes(double availableCross, double crossSpacing)
+        {
+            if (double.IsInfinity(availableCross) || SizePx >= availableCross)
+                return [double.IsInfinity(availableCross) ? SizePx : (float)availableCross];
+
+            var count = Math.Max(1, (int)((availableCross + crossSpacing) / (SizePx + crossSpacing)));
+            return Enumerable.Repeat(SizePx, count).ToArray();
+        }
+    }
+}
+
+/// <summary>行打包共享逻辑（节点测量、布局策略、状态估算必须用同一套打包规则）：span 行优先装入泳道，装不下则换行。</summary>
+internal static class GridPacking
+{
+    /// <summary>跨轴无界约束时的泳道退化尺寸（与列表默认项估算同值）。</summary>
+    internal const float FallbackLaneSize = LazyListNode.DefaultItemEstimate;
+
+    internal static int SpanOf(Func<int, int>? selector, int index, int laneCount)
+    {
+        var span = selector?.Invoke(index) ?? 1;
+        return Math.Clamp(span, 1, Math.Max(1, laneCount));
+    }
+
+    /// <summary>把 [0, count) 按 span 打包成行（不含行高信息，调用方按需补）。</summary>
+    internal static List<(int Start, int EndExclusive)> PackRows(
+        int count, int laneCount, Func<int, int>? selector)
+    {
+        var rows = new List<(int Start, int EndExclusive)>();
+        var start = 0;
+        var used = 0;
+        for (var i = 0; i < count; i++)
+        {
+            var span = SpanOf(selector, i, laneCount);
+            if (used + span > laneCount)
+            {
+                rows.Add((start, i));
+                start = i;
+                used = 0;
+            }
+
+            used += span;
+            if (used == laneCount)
+            {
+                rows.Add((start, i + 1));
+                start = i + 1;
+                used = 0;
+            }
+        }
+
+        if (start < count)
+            rows.Add((start, count));
+
+        return rows;
+    }
+
+    /// <summary>index 之前已占用的泳道数（当前未满行已用道数）：窗口起点不在行首时的布局对齐用。</summary>
+    internal static int LaneOffsetBefore(int index, int laneCount, Func<int, int>? selector)
+    {
+        var used = 0;
+        for (var i = 0; i < index; i++)
+        {
+            var span = SpanOf(selector, i, laneCount);
+            if (used + span > laneCount)
+                used = 0;
+
+            used += span;
+            if (used == laneCount)
+                used = 0;
+        }
+
+        return used;
+    }
+}
+
+/// <summary>
+/// 网格内容布局策略：物化项按行优先打包摆放（与 <see cref="GridPacking"/> 同一套规则）。
+/// 须在每次测量前由所属节点写入 <see cref="LaneSizes"/> 与 <see cref="StartIndex"/>
+/// （窗口首项的绝对索引——行边界由全量打包决定，窗口起点决定首行已占泳道）。
+/// 项的跨轴尺寸被钳到其 span 占的泳道合计（主轴不限），与 Compose 的子项约束一致。
+/// </summary>
+internal sealed class GridLayoutPolicy : MeasurePolicy
+{
+    internal float[] LaneSizes { get; set; } = [];
+
+    internal ScrollOrientation Orientation { get; set; } = ScrollOrientation.Vertical;
+
+    internal double MainSpacing { get; set; }
+
+    internal double CrossSpacing { get; set; }
+
+    internal Func<int, int>? SpanSelector { get; set; }
+
+    internal int StartIndex { get; set; }
+
+    public override MeasureResult Measure(
+        MeasureScope scope,
+        IReadOnlyList<Measurable> measurables,
+        Constraints constraints)
+    {
+        var laneCount = Math.Max(1, LaneSizes.Length);
+        var laneStarts = new double[laneCount];
+        for (var k = 1; k < laneCount; k++)
+            laneStarts[k] = laneStarts[k - 1] + LaneSizes[k - 1] + CrossSpacing;
+
+        var totalCross = laneCount == 0
+            ? 0d
+            : laneStarts[laneCount - 1] + LaneSizes[laneCount - 1];
+
+        var vertical = Orientation == ScrollOrientation.Vertical;
+        var placeables = new Placeable[measurables.Count];
+        var positions = new (double X, double Y)[measurables.Count];
+        var laneCursor = GridPacking.LaneOffsetBefore(StartIndex, laneCount, SpanSelector);
+        var rowMainPos = 0d;
+        var rowHeight = 0d;
+
+        for (var k = 0; k < measurables.Count; k++)
+        {
+            var span = GridPacking.SpanOf(SpanSelector, StartIndex + k, laneCount);
+            if (laneCursor + span > laneCount)
+            {
+                rowMainPos += rowHeight + MainSpacing;
+                rowHeight = 0d;
+                laneCursor = 0;
+            }
+
+            var crossSize = CrossSpacing * (span - 1);
+            for (var lane = laneCursor; lane < laneCursor + span; lane++)
+                crossSize += LaneSizes[lane];
+
+            var childConstraints = vertical
+                ? new Constraints(crossSize, crossSize, 0, constraints.MaxHeight)
+                : new Constraints(0, constraints.MaxWidth, crossSize, crossSize);
+            var placeable = scope.Measure(measurables[k], childConstraints);
+            placeables[k] = placeable;
+
+            positions[k] = vertical
+                ? (laneStarts[laneCursor], rowMainPos)
+                : (rowMainPos, laneStarts[laneCursor]);
+            rowHeight = Math.Max(rowHeight, vertical ? placeable.Height : placeable.Width);
+            laneCursor += span;
+        }
+
+        var totalMain = measurables.Count == 0 ? 0d : rowMainPos + rowHeight;
+        var size = constraints.Constrain(vertical
+            ? new Size(totalCross, totalMain)
+            : new Size(totalMain, totalCross));
+
+        return scope.Layout(size.Width, size.Height, s =>
+        {
+            for (var k = 0; k < measurables.Count; k++)
+                s.Place(placeables[k], positions[k].X, positions[k].Y);
+        });
+    }
+}
+
+/// <summary>
+/// 窗口项物化接缝（同 <see cref="ILazyListMaterializer"/> 的网格版，对应 Compose 的 LazyGrid ItemProvider）：
+/// 节点测量时只把物化范围内的项同步到内容节点，范围外不建节点。
+/// </summary>
+public interface ILazyGridMaterializer
+{
+    /// <summary>当前项数（每次测量读取；变化时节点清尺寸缓存）。</summary>
+    int Count { get; }
+
+    /// <summary>把范围项同步到 owner 的内容节点（顺序与索引一致）。</summary>
+    void SyncWindow(LazyGridNode owner, int firstIndex, int lastIndex);
+}
+
+/// <summary>
+/// 虚拟化网格节点（对应 Compose 的 <c>LazyVerticalGrid</c>/<c>LazyHorizontalGrid</c>）：
+/// 与虚拟列表共用状态（<see cref="LazyGridState"/>）、滚动行为与物化接缝，差别只在测量口径——
+/// 项按 span 行优先打包成行（行主轴尺寸 = 行内最大项尺寸），以行锚（首行项 + 行内偏移像素）填充可见行，
+/// 再加越界项（BeyondBoundsItemCount，项数）与缓存窗口 ahead（可见行平均项主轴尺寸钳制在视口主轴 10%~50%，
+/// 方向同虚拟列表）。测量以多趟同步/实测/重算收敛模拟 Compose 的逐项测量（适配理由同虚拟列表类文档）。
+/// 无界主轴时物化全部项；跨轴无界时泳道退化（FixedSize 用其尺寸、Adaptive 一条、Fixed 默认估算宽）。
+/// </summary>
+public sealed class LazyGridNode : Node, IScrollViewport
+{
+    /// <summary>窗口重算的最大轮数（同虚拟列表）。</summary>
+    private const int MaxWindowPasses = 3;
+
+    private readonly ScrollBehavior _behavior;
+    private readonly GridLayoutPolicy _contentPolicy;
+    private readonly Node _content;
+    private int _lastCount = -1;
+    private int _materializedFirst;
+    private int _materializedLast = -1;
+    private float _lastMeasureOffset;
+    private bool _hasMeasured;
+    private int _cacheDirection = 1;
+
+    public LazyGridNode(
+        LazyGridState state,
+        ILazyGridMaterializer materializer,
+        GridCells cells,
+        ScrollOrientation orientation = ScrollOrientation.Vertical,
+        double spacing = 0,
+        double crossSpacing = 0,
+        int beyondBoundsItemCount = 0,
+        MonotonicFrameClock? clock = null,
+        IOverscrollEffect? overscrollEffect = null,
+        INestedScrollConnection? nestedScrollConnection = null,
+        Func<int, int>? spanSelector = null)
+        : base(NodeKind.Custom)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(materializer);
+        ArgumentNullException.ThrowIfNull(cells);
+        State = state;
+        _behavior = new ScrollBehavior(state, orientation, clock, overscrollEffect)
+        {
+            Connection = nestedScrollConnection,
+        };
+        Materializer = materializer;
+        Cells = cells;
+        Spacing = spacing;
+        CrossSpacing = crossSpacing;
+        BeyondBoundsItemCount = beyondBoundsItemCount;
+        SpanSelector = spanSelector;
+        _contentPolicy = new GridLayoutPolicy
+        {
+            Orientation = orientation,
+            MainSpacing = spacing,
+            CrossSpacing = crossSpacing,
+            SpanSelector = spanSelector,
+        };
+        _content = new ContainerNode(_contentPolicy);
+        Add(_content);
+
+        Modifiers.AddPinned(new Clip());
+        Modifiers.AddPinned(new ScrollPointerInputNode(_behavior));
+    }
+
+    /// <summary>滚动状态（长期持有；与列表共用同一内存布局，估算按行走）。</summary>
+    public LazyGridState State { get; private set; }
+
+    ScrollState IScrollViewport.State => State;
+
+    public ScrollOrientation Orientation
+    {
+        get => _behavior.Orientation;
+        internal set => _behavior.Orientation = value;
+    }
+
+    internal ILazyGridMaterializer Materializer { get; set; }
+
+    internal Node Content => _content;
+
+    internal ScrollBehavior Behavior => _behavior;
+
+    ScrollBehavior IScrollViewport.Behavior => _behavior;
+
+    internal GridCells Cells { get; private set; }
+
+    internal double Spacing { get; private set; }
+
+    internal double CrossSpacing { get; private set; }
+
+    internal int BeyondBoundsItemCount { get; private set; }
+
+    internal Func<int, int>? SpanSelector { get; private set; }
+
+    /// <summary>声明层更新配置时调用：换状态/泳道/朝向/间距/span 并重建内容布局参数。</summary>
+    internal void ApplyConfig(
+        LazyGridState state,
+        GridCells cells,
+        ScrollOrientation orientation,
+        double spacing,
+        double crossSpacing,
+        int beyondBoundsItemCount,
+        ILazyGridMaterializer materializer,
+        IOverscrollEffect? overscrollEffect = null,
+        INestedScrollConnection? nestedScrollConnection = null,
+        Func<int, int>? spanSelector = null)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(cells);
+        ArgumentNullException.ThrowIfNull(materializer);
+        State = state;
+        _behavior.State = state;
+        if (overscrollEffect is not null)
+            _behavior.OverscrollEffect = overscrollEffect;
+        _behavior.Connection = nestedScrollConnection;
+        Materializer = materializer;
+        Cells = cells;
+        Spacing = spacing;
+        CrossSpacing = crossSpacing;
+        BeyondBoundsItemCount = beyondBoundsItemCount;
+        SpanSelector = spanSelector;
+        Orientation = orientation;
+        _contentPolicy.Orientation = orientation;
+        _contentPolicy.MainSpacing = spacing;
+        _contentPolicy.CrossSpacing = crossSpacing;
+        _contentPolicy.SpanSelector = spanSelector;
+        _hasMeasured = false;
+        _cacheDirection = 1;
+        _lastMeasureOffset = state.Offset;
+        InvalidateMeasure();
+    }
+
+    protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
+    {
+        var diagWatch = ScrollDiagnostics.Enabled ? System.Diagnostics.Stopwatch.StartNew() : null;
+        var state = State;
+        var count = Math.Max(0, Materializer.Count);
+        if (count != _lastCount)
+        {
+            state.SizeCache.Clear();
+            _lastCount = count;
+            _materializedFirst = 0;
+            _materializedLast = -1;
+            _hasMeasured = false;
+            _cacheDirection = 1;
+            _lastMeasureOffset = State.Offset;
+        }
+
+        var vertical = Orientation == ScrollOrientation.Vertical;
+        var (minAxis, maxAxis) = vertical
+            ? (constraints.MinHeight, constraints.MaxHeight)
+            : (constraints.MinWidth, constraints.MaxWidth);
+        var (minCross, maxCross) = vertical
+            ? (constraints.MinWidth, constraints.MaxWidth)
+            : (constraints.MinHeight, constraints.MaxHeight);
+
+        // 泳道尺寸由跨轴可用尺寸定（与 Compose calculateCrossAxisCellSizes 同源）。
+        var laneSizes = Cells.CalculateLaneSizes(maxCross, CrossSpacing);
+        var laneCount = Math.Max(1, laneSizes.Length);
+        _contentPolicy.LaneSizes = laneSizes;
+        state.LastLaneCount = laneCount;
+        state.LastSpanSelector = SpanSelector;
+        state.LastSpacing = (float)Spacing;
+        state.LastItemCount = count;
+
+        var rows = PackRowHeights(count, laneCount, state);
+        var estimate = TotalOf(rows);
+        var viewportAxis = double.IsInfinity(maxAxis)
+            ? estimate
+            : Math.Clamp(estimate, minAxis, maxAxis);
+
+        State.MaxValue = Math.Max(0f, (float)(estimate - viewportAxis));
+        _behavior.ContainerAxis = (float)viewportAxis;
+        _behavior.ClampOffset();
+        var offset = State.Offset;
+
+        // 项锚定位解析（同虚拟列表）：无动画在途的测量按行起点估算落位并精炼。
+        var pendingAnchor = state.PendingScrollToItem;
+        var applyAnchor = pendingAnchor is not null &&
+            !state.Animatable.IsRunning && !state.ExternalAnimationActive;
+        var anchorIndex = 0;
+        var anchorOffsetPx = 0f;
+        if (applyAnchor)
+        {
+            anchorIndex = count > 0 ? Math.Min(pendingAnchor!.Value.Index, count - 1) : pendingAnchor!.Value.Index;
+            anchorOffsetPx = pendingAnchor.Value.ScrollOffsetPx;
+            if (count > 0)
+            {
+                offset = Math.Clamp(state.EstimateItemStartPx(anchorIndex) + anchorOffsetPx, 0f, State.MaxValue);
+                state.Animatable.SnapTo(offset);
+            }
+        }
+
+        if (_hasMeasured && offset != _lastMeasureOffset)
+            _cacheDirection = Math.Sign(offset - _lastMeasureOffset);
+
+        var unbounded = double.IsInfinity(maxAxis);
+        var contentConstraints = vertical
+            ? constraints with { MaxHeight = double.PositiveInfinity }
+            : constraints with { MaxWidth = double.PositiveInfinity };
+
+        Placeable? placeable = null;
+        var desired = ComputeDesiredRange(count, offset, viewportAxis, state, rows, laneCount, unbounded);
+        for (var pass = 0; pass < MaxWindowPasses; pass++)
+        {
+            Materializer.SyncWindow(this, desired.First, desired.Last);
+            _materializedFirst = desired.First;
+            _materializedLast = desired.Last;
+            _contentPolicy.StartIndex = desired.First;
+            placeable = scope.Measure(_content, contentConstraints);
+            UpdateSizeCache(state, desired.First, desired.Last);
+
+            rows = PackRowHeights(count, laneCount, state);
+            var totalNow = TotalOf(rows);
+            State.MaxValue = Math.Max(0f, (float)(totalNow - viewportAxis));
+            _behavior.ClampOffset();
+            offset = State.Offset;
+
+            if (applyAnchor && count > 0)
+            {
+                var refined = Math.Clamp(
+                    state.EstimateItemStartPx(anchorIndex) + anchorOffsetPx, 0f, State.MaxValue);
+                if (refined != offset)
+                {
+                    offset = refined;
+                    state.Animatable.SnapTo(offset);
+                }
+            }
+
+            var next = ComputeDesiredRange(count, offset, viewportAxis, state, rows, laneCount, unbounded);
+            if (next == desired)
+                break;
+
+            desired = next;
+            if (pass == MaxWindowPasses - 1)
+            {
+                Materializer.SyncWindow(this, desired.First, desired.Last);
+                _materializedFirst = desired.First;
+                _materializedLast = desired.Last;
+                _contentPolicy.StartIndex = desired.First;
+                placeable = scope.Measure(_content, contentConstraints);
+                UpdateSizeCache(state, desired.First, desired.Last);
+                rows = PackRowHeights(count, laneCount, state);
+            }
+        }
+
+        state.FirstVisibleIndex = desired.FirstVisible;
+
+        // 已物化首项所在行起点：摆放平移按 (偏移 − 行起点)，同虚拟列表的窗口起点口径。
+        var windowStart = RowStartOfFirst(rows, _materializedFirst);
+
+        var total = TotalOf(rows);
+        State.MaxValue = Math.Max(0f, (float)(total - viewportAxis));
+        _behavior.ClampOffset();
+
+        _hasMeasured = true;
+        _lastMeasureOffset = State.Offset;
+        if (applyAnchor)
+            state.PendingScrollToItem = null;
+
+        var size = constraints.Constrain(placeable!.MeasuredSize);
+        if (diagWatch is not null)
+        {
+            ScrollDiagnostics.Log(
+                $"[grid-measure] {diagWatch.Elapsed.TotalMilliseconds:0.00}ms off={State.Offset:0} win=[{_materializedFirst},{_materializedLast}] vis=[{desired.FirstVisible},{desired.LastVisible}] lanes={laneCount} dir={_cacheDirection} kids={_content.Children.Count} count={count}");
+        }
+
+        return scope.Layout(size.Width, size.Height, s =>
+        {
+            var shift = State.Offset + _behavior.OverscrollDisplay - windowStart;
+            if (vertical)
+                s.Place(placeable, 0, -shift);
+            else
+                s.Place(placeable, -shift, 0);
+        });
+    }
+
+    /// <summary>一行（行高为当前尺寸知识下的估算/实测行高，StartPx 为行起点）。</summary>
+    private readonly record struct GridRowInfo(int Start, int EndExclusive, float Height, float StartPx);
+
+    /// <summary>按当前尺寸缓存（未测用均值）打包全量行并算行高/行起点。</summary>
+    List<GridRowInfo> PackRowHeights(int count, int laneCount, LazyGridState state)
+    {
+        var average = state.AverageItemSize;
+        var packed = GridPacking.PackRows(count, laneCount, SpanSelector);
+        var rows = new List<GridRowInfo>(packed.Count);
+        var pos = 0f;
+        foreach (var (start, end) in packed)
+        {
+            var height = 0f;
+            for (var i = start; i < end; i++)
+            {
+                var size = state.SizeCache.TryGetValue(i, out var cached) ? cached : average;
+                height = Math.Max(height, size);
+            }
+
+            rows.Add(new GridRowInfo(start, end, height, pos));
+            pos += height + (float)Spacing;
+        }
+
+        return rows;
+    }
+
+    static float TotalOf(List<GridRowInfo> rows) =>
+        rows.Count == 0 ? 0f : rows[^1].StartPx + rows[^1].Height;
+
+    float RowStartOfFirst(List<GridRowInfo> rows, int firstIndex)
+    {
+        foreach (var row in rows)
+        {
+            if (firstIndex >= row.Start && firstIndex < row.EndExclusive)
+                return row.StartPx;
+        }
+
+        return rows.Count > 0 ? rows[^1].StartPx + rows[^1].Height : 0f;
+    }
+
+    /// <summary>
+    /// 按行锚算目标范围：锚行（偏移落入的行）起填可见行，±越界项数（项数扩边）±缓存窗口 ahead（整行纳入）。
+    /// </summary>
+    (int First, int Last, int FirstVisible, int LastVisible) ComputeDesiredRange(
+        int count, float offset, double viewportAxis, LazyGridState state,
+        List<GridRowInfo> rows, int laneCount, bool unbounded)
+    {
+        if (count == 0)
+            return (0, -1, 0, -1);
+
+        if (unbounded)
+            return (0, count - 1, 0, count - 1);
+
+        // 锚行：首个行尾越过偏移的行（行内偏移即 Compose 的 firstVisibleItemScrollOffset）。
+        var anchorRow = rows.Count - 1;
+        for (var r = 0; r < rows.Count; r++)
+        {
+            if (rows[r].StartPx + rows[r].Height > offset)
+            {
+                anchorRow = r;
+                break;
+            }
+        }
+
+        var firstVisible = rows[anchorRow].Start;
+        var lastVisible = rows[anchorRow].EndExclusive - 1;
+        var cursor = -(offset - rows[anchorRow].StartPx);
+        var lastVisibleRow = anchorRow;
+        for (var r = anchorRow; r < rows.Count; r++)
+        {
+            if (r > anchorRow && cursor >= viewportAxis)
+                break;
+
+            lastVisibleRow = r;
+            lastVisible = rows[r].EndExclusive - 1;
+            cursor += rows[r].Height + (float)Spacing;
+        }
+
+        var first = Math.Max(0, firstVisible - BeyondBoundsItemCount);
+        var last = Math.Min(count - 1, lastVisible + BeyondBoundsItemCount);
+
+        // 缓存窗口 ahead（像素口径与列表一致；纳入以整行为单位）。
+        if (viewportAxis > 0)
+        {
+            var average = state.AverageItemSize;
+            var visibleSum = 0f;
+            var visibleCount = 0;
+            for (var i = firstVisible; i <= lastVisible; i++)
+            {
+                visibleSum += (state.SizeCache.TryGetValue(i, out var cached) ? cached : average) + (float)Spacing;
+                visibleCount++;
+            }
+
+            var visibleAverage = visibleCount > 0 ? visibleSum / visibleCount : 0f;
+            var aheadPx = visibleAverage > 0
+                ? Math.Clamp(visibleAverage, (float)(viewportAxis * 0.10), (float)(viewportAxis * 0.50))
+                : 0f;
+
+            if (aheadPx > 0f && _cacheDirection > 0)
+            {
+                var cumulative = 0f;
+                for (var r = lastVisibleRow + 1; r < rows.Count && cumulative < aheadPx; r++)
+                {
+                    last = Math.Max(last, rows[r].EndExclusive - 1);
+                    cumulative += rows[r].Height + (float)Spacing;
+                }
+            }
+            else if (aheadPx > 0f)
+            {
+                var cumulative = 0f;
+                for (var r = anchorRow - 1; r >= 0 && cumulative < aheadPx; r--)
+                {
+                    first = Math.Min(first, rows[r].Start);
+                    cumulative += rows[r].Height + (float)Spacing;
+                }
+            }
+        }
+
+        return (first, last, firstVisible, lastVisible);
+    }
+
+    void UpdateSizeCache(LazyGridState state, int first, int last)
+    {
+        var vertical = Orientation == ScrollOrientation.Vertical;
+        var children = _content.Children;
+        for (var k = 0; k < children.Count; k++)
+        {
+            var index = first + k;
+            if (index > last)
+                break;
+
+            state.SizeCache[index] = vertical
+                ? (float)children[k].MeasuredSize.Height
+                : (float)children[k].MeasuredSize.Width;
+        }
+    }
+}

@@ -39,6 +39,34 @@ public sealed class LazyListTests
     }
 
     [Fact]
+    public void LazyGrid_Materializes_Window_Only_And_ScrollToItem_Slides()
+    {
+        var state = new LazyGridState();
+        var component = new GridComponent(state);
+        var engine = new ComponentEngine(component, new FixedTextShaper());
+        engine.Mount();
+
+        var root = engine.Root!;
+        root.Measure(Constraints.Loose(500, 500), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var grid = Find<LazyGridNode>(root);
+        var content = grid.Children[0];
+
+        // 视口 200x64、3 道、项高 16：可见 4 行 12 项 + ahead 一行 3 项 = 15，远小于总数 1000。
+        Assert.Equal(15, content.Children.Count);
+        Assert.Equal("item 0", ((TextNode)content.Children[0]).Text);
+
+        state.ScrollToItem(30);
+        root.Measure(Constraints.Loose(500, 500), new MeasureContext());
+
+        Assert.Equal(30, state.FirstVisibleIndex);
+        Assert.Equal("item 30", ((TextNode)content.Children[0]).Text);
+
+        engine.Dispose();
+    }
+
+    [Fact]
     public void LazyList_NestedScrollConnection_Blocks_Drag()
     {
         var state = new LazyListState();
@@ -92,6 +120,27 @@ public sealed class LazyListTests
         }
 
         throw new InvalidOperationException($"未找到 {typeof(T).Name}。");
+    }
+
+    private sealed class GridComponent(LazyGridState state) : Component
+    {
+        public override Element Render() =>
+            new ContainerElement
+            {
+                Layout = LayoutKind.Box,
+                Modifier = new SizeElement(200, 64),
+                Children = new Element[]
+                {
+                    new LazyGridElement
+                    {
+                        State = state,
+                        Cells = GridCells.Fixed(3),
+                        ItemCount = () => 1000,
+                        ItemFactory = i => new TextElement { Text = $"item {i}" },
+                        KeySelector = i => i,
+                    },
+                },
+            };
     }
 
     private sealed class BlockingLazyComponent(LazyListState state) : Component

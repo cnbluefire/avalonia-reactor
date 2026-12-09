@@ -33,6 +33,18 @@ public sealed class NodeFactory
                 _frameClock,
                 lazy.OverscrollEffect,
                 lazy.NestedScrollConnection),
+            LazyGridElement grid => new LazyGridNode(
+                grid.State,
+                new LazyGridMaterializer(this, grid),
+                grid.Cells,
+                grid.Orientation,
+                grid.Spacing,
+                grid.CrossSpacing,
+                grid.BeyondBoundsItemCount,
+                _frameClock,
+                grid.OverscrollEffect,
+                grid.NestedScrollConnection,
+                grid.SpanSelector),
             ScrollbarElement scrollbar => new ScrollbarNode(
                 scrollbar.State,
                 scrollbar.Orientation,
@@ -61,6 +73,7 @@ public sealed class NodeFactory
         ElementKind.Text => NodeKind.Text,
         ElementKind.Scroll => NodeKind.Custom,
         ElementKind.LazyList => NodeKind.Custom,
+        ElementKind.Grid => NodeKind.Custom,
         ElementKind.Scrollbar => NodeKind.Custom,
         _ => NodeKind.Container,
     };
@@ -113,6 +126,20 @@ public sealed class NodeFactory
                     new LazyListMaterializer(this, lazy),
                     lazy.OverscrollEffect,
                     lazy.NestedScrollConnection);
+                break;
+
+            case LazyGridElement grid when node is LazyGridNode gridNode:
+                gridNode.ApplyConfig(
+                    grid.State,
+                    grid.Cells,
+                    grid.Orientation,
+                    grid.Spacing,
+                    grid.CrossSpacing,
+                    grid.BeyondBoundsItemCount,
+                    new LazyGridMaterializer(this, grid),
+                    grid.OverscrollEffect,
+                    grid.NestedScrollConnection,
+                    grid.SpanSelector);
                 break;
 
             case ScrollbarElement scrollbar when node is ScrollbarNode scrollbarNode:

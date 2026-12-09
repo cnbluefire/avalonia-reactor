@@ -11,7 +11,7 @@ namespace Reactor.Core;
 /// 每项沿滚动轴的实测尺寸缓存（估算总量与窗口起点用），以及当前首个可见项索引。
 /// 须由组件长期持有（经钩子保存），不要每次渲染新建。
 /// </summary>
-public sealed class LazyListState : ScrollState
+public class LazyListState : ScrollState
 {
     /// <summary>Compose 远距离动画定位的瞬移阈值（项数）：超过它先跳到目标邻近再动画接近，避免逐项合成中间项。</summary>
     private const int TeleportItemThreshold = 100;
@@ -46,8 +46,8 @@ public sealed class LazyListState : ScrollState
     internal float AverageItemSize =>
         SizeCache.Count > 0 ? SizeCache.Values.Average() : LazyListNode.DefaultItemEstimate;
 
-    /// <summary>某项在全量内容中的估算起点（像素）：其前各项实测尺寸（未测用均值）加间距之和。</summary>
-    internal float EstimateItemStartPx(int index)
+    /// <summary>某项在全量内容中的估算起点（像素）：其前各项实测尺寸（未测用均值）加间距之和。虚拟网格按行重写。</summary>
+    internal virtual float EstimateItemStartPx(int index)
     {
         var average = AverageItemSize;
         var sum = 0f;

@@ -387,6 +387,16 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M15 虚拟网格 LazyGrid（2026-12-10 定）
+
+> 按 Compose `LazyGrid` 设计：`GridCells`（Fixed/Adaptive/FixedSize）定泳道，项按 span 行优先打包成行，行高=行内最大项主轴尺寸；测量=行锚填充可见行 + 越界项数 + 缓存窗口（与 LazyList 同口径）；状态/行为/物化接缝复用既有套件。
+
+- [x] `LazyGridNode`/`LazyGridState`/`GridCells`（Core）：泳道尺寸划分（Fixed/Adaptive/FixedSize）、span 打包、行锚可见填充、多趟收敛测量、横向同构、ScrollToItem 行起点估算重写
+- [x] `LazyGridElement` + 工厂/重绑 + 声明层网格物化器（Core/Declarative）
+- [x] 测试：Fixed/Adaptive 泳道、span 整行、偏移换行、横向、空网格、拖动、定位（Core 8 + Declarative 1）；Demo 网格区；全量 432（Core 295 / Declarative 37 / Rendering 89 / Pixel 11）
+
+---
+
 ## 4. 验收命令
 
 ```powershell
