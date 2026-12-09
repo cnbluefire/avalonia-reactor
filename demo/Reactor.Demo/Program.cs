@@ -17,6 +17,9 @@ public static class Program
         if (Array.IndexOf(args, "--layerlab") >= 0)
             return LayerLab.Run();
 
+        if (Array.IndexOf(args, "--textbench") >= 0)
+            return TextBench.Run();
+
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 

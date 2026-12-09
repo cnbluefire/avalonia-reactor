@@ -215,7 +215,7 @@ Reactor.Rendering.Avalonia
 - [x] `--selftest`：`demo/Reactor.Demo` 内用确定性 `FixedTextShaper` 跑 18 项检查（布局、padding、点击手势、modifier 顺序命中区、clip 命中、绘制指令平衡、示例树点击计数），不启动 Avalonia
 - [x] `--screenshot [path]`：headless 平台 + Skia 建真实窗口，走 `CompositionRoot` 完整合成后从帧缓冲导出 PNG（默认 `demo.png`）
 - [x] `--layerlab`：headless 窗口里给节点加计数 modifier + `GraphicsLayer`，分四段统计自身内容重录次数：稳态 0、只改 Transform 0、显式 `InvalidateDraw` 1、之后回到 0；输出 PASS/FAIL 与退出码
-- [ ] `--textbench`
+- [x] `--textbench`：headless + Skia 下量整形和绘制终段成本。整形分 `AvaloniaTextShaper.Create` / 裸 `FormattedText` / 裸 `TextLayout`；绘制在 `RenderTargetBitmap` 的立即 Skia 上下文里量 `DrawText(FormattedText)` / `TextLayout.Draw` / `DrawGlyphRun` / 缩放字形 / 位图 blit / 矩形，含 5 项正确性检查
 - [ ] 记录性能数据
 
 ### M5 Compose 对齐（协调器以下、光栅化器以上）
@@ -343,3 +343,4 @@ dotnet test
 | 2026-12-09 | M4 `--selftest` | 新增确定性 `FixedTextShaper` 与 18 项无 UI 检查：Column 尺寸/摆放、Padding 尺寸/偏移、PointerInputEventProcessor 点击、`Padding(8).Clickable` 与 `Clickable.Padding(8)` 命中区差异、Clip 命中、DrawList 文本/填充/平衡、示例树布局与点击计数；`dotnet run -- --selftest` 可直接作为 CI 步骤 |
 | 2026-12-09 | M4 `--screenshot` | `Screenshot` 用 `HeadlessUnitTestSession` + Skia 打开真实 headless 窗口，`CompositionRoot` 完整合成后从 `CaptureRenderedFrame` 导出 PNG；支持 `--screenshot <path>`，默认写当前目录 `demo.png`；已验证输出 900×640 图片 |
 | 2026-12-09 | M4 `--layerlab` | 在 headless 窗口里给示例按钮挂 `DrawCounter` + `GraphicsLayer`，连续 24 次同步验证：稳态不重录、只改图层 `Transform` 不重录、显式 `InvalidateDraw` 只重录一次、之后回到稳态；输出 PASS/FAIL 和退出码 |
+| 2026-12-09 | M4 `--textbench` | 新增 `TextBench`：headless + Skia 下量整形与绘制终段成本。整形对比 `AvaloniaTextShaper.Create` / 裸 `FormattedText` / 裸 `TextLayout`；绘制在 `RenderTargetBitmap` 的立即 Skia 上下文里量 `DrawText(FormattedText)` / `TextLayout.Draw` / `DrawGlyphRun` / 缩放字形 / 位图 blit / 矩形；附带 5 项正确性检查。实测发现 `FormattedText.Draw` 每次枚举都会重新 `FormatLine`（本机 54 字符约 232us/次），而复用已整形的 `TextLayout` 约 15us/次 |
