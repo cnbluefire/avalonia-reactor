@@ -11,6 +11,9 @@ public static class Program
         if (Array.IndexOf(args, "--selftest") >= 0)
             return SelfTest.Run();
 
+        if (Array.IndexOf(args, "--screenshot") >= 0)
+            return Screenshot.Run(args);
+
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 
