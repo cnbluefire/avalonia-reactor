@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using Reactor.Core;
 
 namespace Reactor.Declarative;
@@ -17,6 +20,7 @@ public sealed class ComponentEngine : IDisposable
     private readonly CompositionObservationScope _compositionScope;
     private readonly INodeMutator _mutator;
     private readonly MonotonicFrameClock? _frameClock;
+    private readonly Dictionary<Node, CancellationTokenSource> _exits = new();
 
     public ComponentEngine(
         Component rootComponent,

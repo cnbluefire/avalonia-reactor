@@ -33,24 +33,19 @@ public sealed class NodeFactory
         return node;
     }
 
-    /// <summary>判断一个旧节点能不能代表新元素继续用。</summary>
-    public bool CanReuse(Node node, Element element)
+    /// <summary>
+    /// 判断节点类型能否代表元素继续用（仅类型层面）。身份级复用（Key/位置）由协调器按身份路径决定，
+    /// 本方法只回答“种类对不对”。
+    /// </summary>
+    public bool CanReuse(Node node, Element element) =>
+        node.Kind == ExpectedKind(element.Kind);
+
+    internal static NodeKind ExpectedKind(ElementKind kind) => kind switch
     {
-        var expectedKind = element.Kind switch
-        {
-            ElementKind.Text => NodeKind.Text,
-            ElementKind.Scroll => NodeKind.Custom,
-            _ => NodeKind.Container,
-        };
-        if (node.Kind != expectedKind)
-            return false;
-
-        if (element.Key is { } key)
-            return string.Equals(node.Tag as string, key.Value, StringComparison.Ordinal);
-
-        // 没有 Key 的元素只和没有 Key 的旧节点按位置匹配。
-        return node.Tag is null;
-    }
+        ElementKind.Text => NodeKind.Text,
+        ElementKind.Scroll => NodeKind.Custom,
+        _ => NodeKind.Container,
+    };
 
     /// <summary>更新节点上与结构无关的属性。</summary>
     public void Update(Node node, Element element)

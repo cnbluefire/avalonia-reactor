@@ -122,6 +122,12 @@ public abstract class Node : Placeable, Measurable, IStateObserver
 
     public bool IsPlaced => _isPlaced;
 
+    /// <summary>正在离场保留期间（协调器标记，播完即真正摘除）；期间不参与命中。</summary>
+    internal bool Exiting { get; set; }
+
+    /// <summary>协调器分配的稳定身份路径；测试或手动建树时可为空（协调时按位置兜底匹配）。</summary>
+    internal NodeIdentity? Identity { get; set; }
+
     public bool IsVisible { get; set; } = true;
 
     public double Opacity { get; set; } = 1;
@@ -516,6 +522,10 @@ public abstract class Node : Placeable, Measurable, IStateObserver
 
         // 裁剪属于层语义：点不在本地裁剪矩形内，整棵子树都不参与。
         if (!IsWithinClips(local))
+            return false;
+
+        // 离场保留期间不再命中（内容退出后不应再响应交互）。
+        if (Exiting)
             return false;
 
         var start = path.Count;

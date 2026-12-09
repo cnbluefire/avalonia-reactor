@@ -7,18 +7,29 @@ namespace Reactor.Declarative;
 /// <summary>
 /// 对比新旧 Element 树，算出最小结构变更，通过 INodeMutator 应用到 Node 树。
 /// 它不测量、不绘制、不引用 Avalonia。
+///
+/// 身份模型（对应 Compose 的 group 身份 / SwiftUI 的结构身份）：
+/// 每个节点在复用时由协调器分配稳定身份路径（父身份 + Key 或位置段），
+/// 子列表无需独立比对类——本类单遍走查新树，按身份复用/新建，
+/// 走完后未被用到的旧节点即结构删除（带离场过渡时先保留播完再摘除）。
 /// </summary>
 public sealed class Reconciler
 {
     private readonly NodeFactory _factory;
-    private readonly ChildReconciler _children;
     private readonly INodeMutator _defaultMutator;
+    private readonly Action<Node, long>? _onNodeExiting;
+    private readonly Action<Node>? _onNodeExitCancelled;
 
-    public Reconciler(NodeFactory factory, INodeMutator? mutator = null)
+    public Reconciler(
+        NodeFactory factory,
+        INodeMutator? mutator = null,
+        Action<Node, long>? onNodeExiting = null,
+        Action<Node>? onNodeExitCancelled = null)
     {
         _factory = factory;
-        _children = new ChildReconciler(factory);
         _defaultMutator = mutator ?? new NodeMutator();
+        _onNodeExiting = onNodeExiting;
+        _onNodeExitCancelled = onNodeExitCancelled;
     }
 
     /// <summary>用默认 mutator 协调。测试和不关心变更批次的调用方使用这个重载。</summary>
@@ -28,30 +39,150 @@ public sealed class Reconciler
     /// <summary>把本轮结构变更记录到指定的变更集里。</summary>
     public Node Reconcile(Node? root, Element element, INodeMutator mutator)
     {
-        if (root is null || !_factory.CanReuse(root, element))
-            return Create(element, mutator);
+        var identity = new NodeIdentity(null, SegmentOf(element, 0));
+        if (root is null || !Matches(root, element, identity))
+            return Create(element, identity, mutator);
 
         _factory.Update(root, element);
-        ReconcileChildren(root, element, mutator);
-
+        root.Identity = identity;
+        ReconcileChildren(root, element, identity, mutator);
         return root;
     }
 
-    private Node Create(Element element, INodeMutator mutator)
+    private Node Create(Element element, NodeIdentity identity, INodeMutator mutator)
     {
         var node = _factory.Create(element);
-
-        if (HasChildren(element))
-        {
-            _factory.Update(node, element);
-            _children.Reconcile(node, ChildrenOf(element), mutator);
-        }
-
+        node.Identity = identity;
+        _factory.Update(node, element);
+        ReconcileChildren(node, element, identity, mutator);
         return node;
     }
 
-    static bool HasChildren(Element element) =>
-        element is ContainerElement or ScrollElement;
+    static bool Matches(Node node, Element element, NodeIdentity identity) =>
+        NodeFactory.ExpectedKind(element.Kind) == node.Kind &&
+        (node.Identity is null || identity.Equals(node.Identity));
+
+    static object SegmentOf(Element element, int index) =>
+        element.Key is { } key ? key.Value : index;
+
+    private void ReconcileChildren(Node parent, Element element, NodeIdentity parentIdentity, INodeMutator mutator)
+    {
+        var children = ChildrenOf(element);
+        var oldChildren = parent.Children.ToList();
+        if (children.Count == 0 && oldChildren.Count == 0)
+            return;
+
+        // 身份索引：Key 段（含离场中可复活的）直接建表；位置段只收非离场节点。
+        Dictionary<NodeIdentity, Node>? byIdentity = null;
+        foreach (var old in oldChildren)
+        {
+            var id = old.Identity;
+            if (id is null || (old.Exiting && id.Segment is not string))
+                continue;
+
+            (byIdentity ??= new Dictionary<NodeIdentity, Node>()).TryAdd(id, old);
+        }
+
+        var used = new HashSet<Node>();
+        var desired = new List<Node>(children.Count);
+
+        for (var i = 0; i < children.Count; i++)
+        {
+            var childElement = children[i];
+            var identity = new NodeIdentity(parentIdentity, SegmentOf(childElement, i));
+            Node? node = null;
+
+            if (byIdentity is not null &&
+                byIdentity.TryGetValue(identity, out var keyed) &&
+                !used.Contains(keyed))
+            {
+                used.Add(keyed);
+                if (Matches(keyed, childElement, identity))
+                {
+                    node = keyed;
+                }
+                else
+                {
+                    // 同身份换了类型：旧节点被替换（不走离场保留，与旧行为一致）。
+                    node = _factory.Create(childElement);
+                    node.Identity = identity;
+                    mutator.ReplaceChild(parent, keyed, node);
+                }
+            }
+            else if (childElement.Key is null)
+            {
+                // 位置兜底：首个未用、非离场、类型匹配的旧节点（兼容无身份的手动建树）。
+                foreach (var candidate in oldChildren)
+                {
+                    if (!used.Contains(candidate) && !candidate.Exiting &&
+                        NodeFactory.ExpectedKind(childElement.Kind) == candidate.Kind)
+                    {
+                        node = candidate;
+                        used.Add(candidate);
+                        break;
+                    }
+                }
+            }
+
+            if (node is null)
+            {
+                node = _factory.Create(childElement);
+                node.Identity = identity;
+                mutator.AddChild(parent, node);
+            }
+            else
+            {
+                node.Identity = identity;
+            }
+
+            _factory.Update(node, childElement);
+
+            // 元素在离场保留期间重新出现：取消离场，回到正常参与。
+            if (node.Exiting)
+            {
+                node.Exiting = false;
+                _onNodeExitCancelled?.Invoke(node);
+            }
+
+            ReconcileChildren(node, childElement, identity, mutator);
+            desired.Add(node);
+        }
+
+        foreach (var oldNode in oldChildren)
+        {
+            if (used.Contains(oldNode) || !ReferenceEquals(oldNode.Parent, parent))
+                continue;
+
+            // 带离场过渡的旧节点先保留播完离场（标记 Exiting），到期由引擎摘除；
+            // 其余立即移除。
+            var transitionNode = oldNode.Modifiers.Find<EnterExitTransitionNode>();
+            if (transitionNode?.Exit is not null)
+            {
+                if (!oldNode.Exiting)
+                {
+                    oldNode.Exiting = true;
+                    _onNodeExiting?.Invoke(oldNode, transitionNode.GetExitDurationNanos());
+                }
+
+                continue;
+            }
+
+            mutator.RemoveChild(parent, oldNode);
+        }
+
+        // 排序只在非离场子集上进行：离场节点留在原位，游标跳过它们。
+        var cursor = 0;
+        for (var index = 0; index < desired.Count; index++)
+        {
+            while (cursor < parent.Children.Count && parent.Children[cursor].Exiting)
+                cursor++;
+
+            if (cursor >= parent.Children.Count || !ReferenceEquals(parent.Children[cursor], desired[index]))
+                mutator.MoveChild(parent, desired[index], cursor);
+
+            cursor++;
+        }
+    }
 
     static IReadOnlyList<Element> ChildrenOf(Element element) => element switch
     {
@@ -59,10 +190,4 @@ public sealed class Reconciler
         ScrollElement scroll => scroll.Children,
         _ => Array.Empty<Element>(),
     };
-
-    void ReconcileChildren(Node node, Element element, INodeMutator mutator)
-    {
-        if (HasChildren(element))
-            _children.Reconcile(node, ChildrenOf(element), mutator);
-    }
 }
