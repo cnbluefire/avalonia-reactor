@@ -151,6 +151,35 @@ public sealed class LazyGridTests
         Assert.Equal(10, state.FirstVisibleIndex);
     }
 
+    [Fact]
+    public void Collection_Semantics_Assign_Row_Column_And_Span()
+    {
+        var materializer = new FakeGridMaterializer(() => 100, i => new Size(50, 30));
+        var state = new LazyGridState();
+        var node = new LazyGridNode(state, materializer, GridCells.Fixed(2));
+        Layout(node);
+
+        // 100 项 2 道 = 50 行。
+        Assert.Equal(new CollectionInfo(50, 2), node.Modifiers.Find<Semantics>()!.CollectionInfo);
+        // 项 3 在第 1 行第 1 列。
+        Assert.Equal(
+            new CollectionItemInfo(1, 1, 1, 1),
+            node.Content.Children[3].Modifiers.Find<Semantics>()!.CollectionItemInfo);
+
+        // span 项：首项整行（跨 2 列），容器行数 51。
+        var spanState = new LazyGridState();
+        var spanNode = new LazyGridNode(
+            spanState, materializer, GridCells.Fixed(2), spanSelector: i => i == 0 ? 2 : 1);
+        Layout(spanNode);
+        Assert.Equal(new CollectionInfo(51, 2), spanNode.Modifiers.Find<Semantics>()!.CollectionInfo);
+        Assert.Equal(
+            new CollectionItemInfo(0, 1, 0, 2),
+            spanNode.Content.Children[0].Modifiers.Find<Semantics>()!.CollectionItemInfo);
+        Assert.Equal(
+            new CollectionItemInfo(1, 1, 0, 1),
+            spanNode.Content.Children[1].Modifiers.Find<Semantics>()!.CollectionItemInfo);
+    }
+
     static void Layout(LazyGridNode node)
     {
         node.Measure(Constraints.Tight(100, 100), new MeasureContext());

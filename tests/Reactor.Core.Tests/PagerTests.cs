@@ -214,6 +214,20 @@ public sealed class PagerTests
         }
     }
 
+    [Fact]
+    public void Collection_Semantics_Assign_Page_Count_And_Index()
+    {
+        var materializer = new FakePagerMaterializer(() => 10);
+        var state = new PagerState();
+        var node = new PagerNode(state, materializer);
+        Layout(node);
+
+        Assert.Equal(new CollectionInfo(1, 10), node.Modifiers.Find<Semantics>()!.CollectionInfo);
+        Assert.Equal(
+            new CollectionItemInfo(0, 1, 1, 1),
+            node.Content.Children[1].Modifiers.Find<Semantics>()!.CollectionItemInfo);
+    }
+
     static void Layout(PagerNode node)
     {
         node.Measure(Constraints.Tight(100, 100), new MeasureContext());

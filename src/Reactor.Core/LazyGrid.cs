@@ -303,6 +303,8 @@ public sealed class LazyGridNode : Node, IScrollViewport
     private readonly ScrollBehavior _behavior;
     private readonly GridLayoutPolicy _contentPolicy;
     private readonly Node _content;
+    private readonly Semantics _semantics = new();
+    private readonly CollectionItemSemanticsTracker _itemSemantics = new();
     private int _lastCount = -1;
     private int _materializedFirst;
     private int _materializedLast = -1;
@@ -350,6 +352,10 @@ public sealed class LazyGridNode : Node, IScrollViewport
 
         Modifiers.AddPinned(new Clip());
         Modifiers.AddPinned(new ScrollPointerInputNode(_behavior));
+        Modifiers.AddPinned(new OverscrollGlowDrawNode(_behavior));
+        Modifiers.AddPinned(new Focusable());
+        Modifiers.AddPinned(new ScrollKeyInputNode(_behavior));
+        Modifiers.AddPinned(_semantics);
     }
 
     /// <summary>滚动状态（长期持有；与列表共用同一内存布局，估算按行走）。</summary>
@@ -534,6 +540,30 @@ public sealed class LazyGridNode : Node, IScrollViewport
         }
 
         state.FirstVisibleIndex = desired.FirstVisible;
+
+        // 集合语义自动赋予：容器总行/列数 + 物化项行列位置（含 span，用户自设值不覆盖）。
+        _semantics.CollectionInfo = vertical
+            ? new CollectionInfo(rows.Count, laneCount)
+            : new CollectionInfo(laneCount, rows.Count);
+        for (var r = 0; r < rows.Count; r++)
+        {
+            var laneCursor = 0;
+            for (var i = rows[r].Start; i < rows[r].EndExclusive; i++)
+            {
+                var span = GridPacking.SpanOf(SpanSelector, i, laneCount);
+                var childIndex = i - desired.First;
+                if (childIndex >= 0 && childIndex < _content.Children.Count)
+                {
+                    _itemSemantics.Update(
+                        _content.Children[childIndex],
+                        vertical
+                            ? new CollectionItemInfo(r, 1, laneCursor, span)
+                            : new CollectionItemInfo(laneCursor, span, r, 1));
+                }
+
+                laneCursor += span;
+            }
+        }
 
         // 已物化首项所在行起点：摆放平移按 (偏移 − 行起点)，同虚拟列表的窗口起点口径。
         var windowStart = RowStartOfFirst(rows, _materializedFirst);

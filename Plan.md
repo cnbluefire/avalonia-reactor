@@ -455,6 +455,15 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M22 UIA 集合语义（2026-12-10 定，含硬限制）
+
+> 硬限制（已查 Avalonia 12.2.1 源码）：公共自动化 API 没有 IGridProvider/IGridItemProvider，Win32 后端模式开关也无 Grid 分支——UIA Grid/GridItem 模式在现行 Avalonia 下不可达（需上游支持或 UnsafeAccessor 进内部互操作类型，超出既定批准范围）。本期补齐可达部分：LazyList/LazyGrid/Pager 容器自动赋 CollectionInfo（行列数）、物化项自动赋 CollectionItemInfo（行/列/跨度，用户自设值不覆盖），控件类型按现有映射呈现 List/DataGrid 与 ListItem/DataItem，为将来后端补 Grid 模式留数据。
+
+- [x] 容器与项的集合语义自动赋予（Core 三类容器）
+- [x] 测试：容器行列数、项行列位置与 span、滚动换窗后索引更新、用户自设不覆盖、DataGrid 控件类型映射；全量 468（Core 327 / Declarative 39 / Rendering 91 / Pixel 11）。UIA Grid/GridItem 模式本身受 Avalonia 12.2.1 公共 API 缺失所限不可达（见节首硬限制），待上游补齐后再接
+
+---
+
 ## 4. 验收命令
 
 ```powershell

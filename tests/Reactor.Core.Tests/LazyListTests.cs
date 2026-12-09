@@ -421,6 +421,49 @@ public sealed class LazyListTests
     }
 
     [Fact]
+    public void Collection_Semantics_Are_Assigned_To_Container_And_Items()
+    {
+        var materializer = new FakeMaterializer(() => 100, i => new Size(100, 30));
+        var state = new LazyListState();
+        var node = new LazyListNode(state, materializer, beyondBoundsItemCount: 0);
+        Layout(node);
+
+        Assert.Equal(new CollectionInfo(100, 1), node.Modifiers.Find<Semantics>()!.CollectionInfo);
+        Assert.Equal(
+            new CollectionItemInfo(0, 1, 0, 1),
+            node.Content.Children[0].Modifiers.Find<Semantics>()!.CollectionItemInfo);
+
+        // 换窗后项索引随绝对位置更新。
+        state.ScrollTo(300);
+        Layout(node);
+        Assert.Equal(
+            new CollectionItemInfo(10, 1, 0, 1),
+            node.Content.Children[0].Modifiers.Find<Semantics>()!.CollectionItemInfo);
+    }
+
+    [Fact]
+    public void User_Set_CollectionItemInfo_Is_Not_Overwritten()
+    {
+        var materializer = new FakeMaterializer(
+            () => 100, i => new Size(100, 30),
+            customItem: i =>
+            {
+                var item = new RecordingNode(i, new Size(100, 30));
+                var semantics = new Semantics();
+                semantics.CollectionItemInfo = new CollectionItemInfo(99, 1, 0, 1);
+                item.Modifiers.Add(semantics);
+                return item;
+            });
+        var state = new LazyListState();
+        var node = new LazyListNode(state, materializer, beyondBoundsItemCount: 0);
+        Layout(node);
+
+        Assert.Equal(
+            new CollectionItemInfo(99, 1, 0, 1),
+            node.Content.Children[0].Modifiers.Find<Semantics>()!.CollectionItemInfo);
+    }
+
+    [Fact]
     public void Keyboard_PageDown_Scrolls_By_Viewport()
     {
         var materializer = new FakeMaterializer(() => 100, i => new Size(100, 30));

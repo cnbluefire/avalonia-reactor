@@ -186,6 +186,8 @@ public sealed class LazyListNode : Node, IScrollViewport
 
     private readonly ScrollBehavior _behavior;
     private readonly Node _content;
+    private readonly Semantics _semantics = new();
+    private readonly CollectionItemSemanticsTracker _itemSemantics = new();
     private int _lastCount = -1;
 
     /// <summary>当前已物化窗口（最近一次同步的范围；摆放起点按其首项算）。</summary>
@@ -246,6 +248,7 @@ public sealed class LazyListNode : Node, IScrollViewport
         Modifiers.AddPinned(new OverscrollGlowDrawNode(_behavior));
         Modifiers.AddPinned(new Focusable());
         Modifiers.AddPinned(new ScrollKeyInputNode(_behavior));
+        Modifiers.AddPinned(_semantics);
     }
 
     /// <summary>滚动状态（长期持有，与组合行为内部引用同一实例）。</summary>
@@ -423,6 +426,20 @@ public sealed class LazyListNode : Node, IScrollViewport
         }
 
         state.FirstVisibleIndex = desired.FirstVisible;
+
+        // 集合语义自动赋予：容器行列数（项数已知）+ 物化项行/列索引（用户自设值不覆盖）。
+        _semantics.CollectionInfo = vertical
+            ? new CollectionInfo(count, 1)
+            : new CollectionInfo(1, count);
+        for (var k = 0; k < _content.Children.Count; k++)
+        {
+            var index = desired.First + k;
+            _itemSemantics.Update(
+                _content.Children[k],
+                vertical
+                    ? new CollectionItemInfo(index, 1, 0, 1)
+                    : new CollectionItemInfo(0, 1, index, 1));
+        }
 
         // 窗口首项在全量内容中的绝对起点：摆放时内容子节点从本地 0 堆叠，
         // 须按 (偏移 − 窗口起点) 平移（直接按 -偏移 会把整个窗口再上移一个窗口起点，偏移越大错位越大、窗口全飞出框外）。

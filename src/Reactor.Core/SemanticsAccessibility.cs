@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Reactor.Core;
 
@@ -157,4 +158,37 @@ public static partial class SemanticsProperties
     /// </summary>
     public static readonly SemanticsPropertyKey<Action> OnRemoveFromSelection =
         new("OnRemoveFromSelection", (parent, child) => parent ?? child);
+}
+
+/// <summary>
+/// 集合项语义的自动赋予跟踪器（虚拟容器内部用）：为物化项维护 <see cref="CollectionItemInfo"/>，
+/// 项在窗口间复用时随索引更新；项元素自设的 CollectionItemInfo 视为用户值、永不覆盖。
+/// </summary>
+internal sealed class CollectionItemSemanticsTracker
+{
+    private readonly Dictionary<Node, CollectionItemInfo> _ours = new();
+    private readonly HashSet<Node> _userOwned = new();
+
+    public void Update(Node item, CollectionItemInfo info)
+    {
+        if (_userOwned.Contains(item))
+            return;
+
+        var semantics = item.Modifiers.Find<Semantics>();
+        if (semantics is null)
+        {
+            semantics = new Semantics();
+            item.Modifiers.AddPinned(semantics);
+        }
+
+        var current = semantics.CollectionItemInfo;
+        if (current is not null && (!_ours.TryGetValue(item, out var ours) || current != ours))
+        {
+            _userOwned.Add(item);
+            return;
+        }
+
+        semantics.CollectionItemInfo = info;
+        _ours[item] = info;
+    }
 }

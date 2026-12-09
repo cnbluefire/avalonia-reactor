@@ -585,6 +585,8 @@ public sealed class PagerNode : Node, IScrollViewport
     private readonly PagerScrollBehavior _behavior;
     private readonly PagerLayoutPolicy _contentPolicy;
     private readonly Node _content;
+    private readonly Semantics _semantics = new();
+    private readonly CollectionItemSemanticsTracker _itemSemantics = new();
     private int _lastCount = -1;
     private int _materializedFirst;
     private int _materializedLast = -1;
@@ -631,6 +633,7 @@ public sealed class PagerNode : Node, IScrollViewport
         Modifiers.AddPinned(new OverscrollGlowDrawNode(_behavior));
         Modifiers.AddPinned(new Focusable());
         Modifiers.AddPinned(new ScrollKeyInputNode(_behavior));
+        Modifiers.AddPinned(_semantics);
     }
 
     /// <summary>滚动状态（长期持有；页语义属性见 <see cref="PagerState.CurrentPage"/>）。</summary>
@@ -772,6 +775,20 @@ public sealed class PagerNode : Node, IScrollViewport
         var placeable = scope.Measure(_content, contentConstraints);
 
         state.FirstVisibleIndex = desired.FirstVisible;
+
+        // 集合语义自动赋予：容器页数行/列 + 物化页的索引（用户自设值不覆盖）。
+        _semantics.CollectionInfo = vertical
+            ? new CollectionInfo(count, 1)
+            : new CollectionInfo(1, count);
+        for (var k = 0; k < _content.Children.Count; k++)
+        {
+            var page = desired.First + k;
+            _itemSemantics.Update(
+                _content.Children[k],
+                vertical
+                    ? new CollectionItemInfo(page, 1, 0, 1)
+                    : new CollectionItemInfo(0, 1, page, 1));
+        }
         state.UpdateSettledPage();
 
         _hasMeasured = true;

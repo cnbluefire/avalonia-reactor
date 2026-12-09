@@ -541,6 +541,34 @@ public sealed class SemanticsBridgeTests
     }
 
     [Fact]
+    public void Collection_Semantics_Map_To_DataGrid_And_DataItem_Types()
+    {
+        var grid = new ContainerNode(new ColumnLayout());
+        grid.Modifiers.Add(new Semantics
+        {
+            Name = "grid",
+            CollectionInfo = new CollectionInfo(3, 2),
+        });
+
+        var item = new ContainerNode(new FixedSize(20, 20));
+        var itemSemantics = new Semantics { Name = "cell" };
+        itemSemantics.CollectionItemInfo = new CollectionItemInfo(1, 1, 1, 1);
+        item.Modifiers.Add(itemSemantics);
+        grid.Add(item);
+
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(grid);
+
+        var control = Arrange(root, 40, 40);
+        var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
+        var gridPeer = Assert.Single(peer.GetChildren());
+        var itemPeer = Assert.Single(gridPeer.GetChildren());
+
+        Assert.Equal(AutomationControlType.DataGrid, gridPeer.GetAutomationControlType());
+        Assert.Equal(AutomationControlType.DataItem, itemPeer.GetAutomationControlType());
+    }
+
+    [Fact]
     public void Scroll_Percent_Change_Raises_Property_Event()
     {
         var value = 0f;
