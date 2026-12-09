@@ -350,13 +350,57 @@ public sealed class ScrollTests
         Assert.Equal(outerState.MaxValue, outerState.Offset);
     }
 
-    static ScrollNode BuildNested(ScrollState outerState, ScrollState innerState)
+    [Fact]
+    public async Task Nested_Fling_Chains_Remainder_To_Outer()
     {
-        var inner = new ScrollNode(innerState, ScrollOrientation.Vertical);
+        var clock = new ManualFrameClock();
+        var outerState = new ScrollState();
+        var innerState = new ScrollState();
+        var outer = BuildNested(outerState, innerState, clock);
+        innerState.ScrollTo(140);
+        var processor = new PointerInputEventProcessor();
+
+        // 内层接近边界时快速上甩：内层飞到顶（150）停下，剩余速度链给外层继续飞到顶（50）。
+        Send(processor, outer, PointerEventType.Press, new Point(10, 50), pressed: true, previousPressed: false, timestamp: 0);
+        Send(processor, outer, PointerEventType.Move, new Point(10, 30), pressed: true, previousPressed: true, timestamp: 16_000_000, previousPosition: new Point(10, 50));
+        Send(processor, outer, PointerEventType.Move, new Point(10, 10), pressed: true, previousPressed: true, timestamp: 32_000_000, previousPosition: new Point(10, 30));
+        Send(processor, outer, PointerEventType.Release, new Point(10, 10), pressed: false, previousPressed: true, timestamp: 48_000_000, previousPosition: new Point(10, 30));
+
+        for (var i = 0; i < 100 && (innerState.IsScrollInProgress || outerState.IsScrollInProgress); i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(5);
+        }
+
+        Assert.Equal(innerState.MaxValue, innerState.Offset);
+        Assert.Equal(outerState.MaxValue, outerState.Offset);
+    }
+
+    [Fact]
+    public void Nested_Press_Cancels_Ancestor_Fling()
+    {
+        var clock = new ManualFrameClock();
+        var outerState = new ScrollState();
+        var innerState = new ScrollState();
+        var outer = BuildNested(outerState, innerState, clock);
+        var processor = new PointerInputEventProcessor();
+
+        outer.Behavior.BeginFling(2000);
+        Assert.True(outerState.IsScrollInProgress);
+
+        // 在内层按下：祖先飞行立即停（手指接管后祖先不许在其下方滑动）。
+        Send(processor, outer, PointerEventType.Press, new Point(10, 50), pressed: true, previousPressed: false, timestamp: 0);
+
+        Assert.False(outerState.IsScrollInProgress);
+    }
+
+    static ScrollNode BuildNested(ScrollState outerState, ScrollState innerState, MonotonicFrameClock? clock = null)
+    {
+        var inner = new ScrollNode(innerState, ScrollOrientation.Vertical, clock);
         inner.Add(new FixedNode(new Size(100, 300)));
         var wrapper = new ContainerNode(new FixedSize(100, 150, new ColumnLayout()));
         wrapper.Add(inner);
-        var outer = new ScrollNode(outerState, ScrollOrientation.Vertical);
+        var outer = new ScrollNode(outerState, ScrollOrientation.Vertical, clock);
         outer.Add(wrapper);
         outer.Measure(Constraints.Tight(100, 100), new MeasureContext());
         outer.Place(Point.Zero, new PlacementContext());

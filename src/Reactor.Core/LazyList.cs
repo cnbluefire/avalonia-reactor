@@ -99,6 +99,11 @@ public sealed class LazyListNode : Node, IScrollViewport
     /// <summary>窗口项的容器节点（物化接缝的同步目标；普通滚动容器里这是用户内容）。</summary>
     internal Node Content => _content;
 
+    /// <summary>组合的滚动行为（嵌套飞行链的祖先查找）。</summary>
+    internal ScrollBehavior Behavior => _behavior;
+
+    ScrollBehavior IScrollViewport.Behavior => _behavior;
+
     internal double Spacing { get; private set; }
 
     internal double BeyondBoundsPixels { get; private set; }

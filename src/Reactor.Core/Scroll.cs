@@ -58,6 +58,63 @@ internal interface IScrollViewport
     ScrollState State { get; }
 
     ScrollOrientation Orientation { get; }
+
+    /// <summary>组合的滚动行为（祖先飞行取消与余量链按此找最近滚动祖先）。</summary>
+    ScrollBehavior Behavior { get; }
+}
+
+/// <summary>
+/// 指数衰减飞行规格（对应 Compose 的 decay fling）：位移 = v0·τ·(1−e^(−t/τ))，速度连续衰减。
+/// 总投影距离 = v0·τ（τ=0.25s，与既有投影系数一致，落点不变）；目标被边界截断时
+/// 按到达时间反推剩余速度，供嵌套余量链上传（见 <see cref="ScrollBehavior.BeginFling"/>）。
+/// 仅服务一维滚动动画值。
+/// </summary>
+internal sealed class ExponentialDecayAnimationSpec : AnimationSpec<float>
+{
+    private const double TauSeconds = 0.25;
+
+    /// <summary>判定停稳的速度阈值（px/s）：到此即写目标值，残余跳变 ≤ 阈值×τ（约 1px）。</summary>
+    private const double SettleVelocityPxPerSec = 5.0;
+
+    public override VectorizedAnimationSpec<V> Vectorize<V>(TwoWayConverter<float, V> converter) =>
+        typeof(V) == typeof(AnimationVector1D)
+            ? (VectorizedAnimationSpec<V>)(object)new VectorizedDecaySpec()
+            : throw new NotSupportedException("指数衰减飞行只支持一维动画值。");
+
+    private sealed class VectorizedDecaySpec : VectorizedAnimationSpec<AnimationVector1D>
+    {
+        public override long GetDurationNanos(AnimationVector1D start, AnimationVector1D target, AnimationVector1D initialVelocity)
+        {
+            var distance = Math.Abs(target[0] - start[0]);
+            var speed = Math.Abs((double)initialVelocity[0]);
+            var totalDistance = speed * TauSeconds;
+
+            double seconds;
+            if (speed == 0 || totalDistance <= distance)
+            {
+                seconds = speed == 0 ? 0 : TauSeconds * Math.Log(speed / SettleVelocityPxPerSec);
+            }
+            else
+            {
+                seconds = -TauSeconds * Math.Log(1.0 - distance / totalDistance);
+            }
+
+            return (long)(seconds * 1_000_000_000.0);
+        }
+
+        public override AnimationVector1D GetValueFromNanos(long playTimeNanos, AnimationVector1D start, AnimationVector1D target, AnimationVector1D initialVelocity)
+        {
+            var t = Math.Max(0, playTimeNanos) / 1_000_000_000.0;
+            var travelled = initialVelocity[0] * TauSeconds * (1.0 - Math.Exp(-t / TauSeconds));
+            return new AnimationVector1D((float)(start[0] + travelled));
+        }
+
+        public override AnimationVector1D GetVelocityFromNanos(long playTimeNanos, AnimationVector1D start, AnimationVector1D target, AnimationVector1D initialVelocity)
+        {
+            var t = Math.Max(0, playTimeNanos) / 1_000_000_000.0;
+            return new AnimationVector1D((float)(initialVelocity[0] * Math.Exp(-t / TauSeconds)));
+        }
+    }
 }
 
 /// <summary>
@@ -81,6 +138,9 @@ internal sealed class ScrollBehavior
 
     /// <summary>越界收回弹簧（欠阻尼、允许轻微过冲 = 回弹感）。</summary>
     private static readonly SpringSpec<float> OverscrollReturnSpec = new(dampingRatio: 0.85f, stiffness: 300f);
+
+    /// <summary>惯性飞行规格（指数衰减；投影距离 τ·v 与旧 Tween 投影一致）。</summary>
+    private static readonly ExponentialDecayAnimationSpec DecaySpec = new();
 
     /// <summary>滚轮越界停滚多久后自动收回（毫秒）：触控板连续滚动期间不抢。</summary>
     private const long OverscrollIdleNanos = 120_000_000L;
@@ -115,6 +175,12 @@ internal sealed class ScrollBehavior
 
     /// <summary>最近一次测量的视口轴尺寸（像素），供抵抗曲线定渐近上限；由所属节点在测量时更新。</summary>
     internal float ContainerAxis { get; set; }
+
+    /// <summary>
+    /// 飞行余量链的父级解析器（由节点指针节点在构造时接上，按当时的父链寻找最近滚动祖先）。
+    /// 内层飞行被边界截断时，剩余速度经此交给父级继续飞（对应 Compose 的 onPostFling 链）。
+    /// </summary>
+    internal Func<ScrollBehavior?>? ParentResolver { get; set; }
 
     /// <summary>滚轮一格的像素距离（指针节点换算用）。</summary>
     internal const float WheelPixelsPerNotchValue = WheelPixelsPerNotch;
@@ -382,58 +448,83 @@ internal sealed class ScrollBehavior
 
     /// <summary>
     /// 松手：尚在越界时先把剩余速度交给效果（ApplyToFling 信号）并弹簧收回，不进逻辑飞行；
-    /// 界内时按既有惯性投影飞行（距离按衰减时间常数投影，时长按平均速度换算并钳制）。
+    /// 界内时按指数衰减飞行（投影距离 v·τ 与旧 Tween 一致，落点不变；速度在边界连续，
+    /// 被截断时剩余速度在飞行结束后传给父级滚动器接续——嵌套余量链）。
     /// </summary>
     internal void BeginFling(float offsetVelocityPxPerSec)
     {
         SyncRaw();
 
-        if (OverscrollEffect.CurrentOverscroll != 0f ||
-            _rawOffset < 0f || _rawOffset > State.MaxValue)
+        // 视觉越界存量非零才走回弹收尾；原始量越界（拖动让位攒下、展示在界内）按贴边界飞行+余量上传处理。
+        if (OverscrollEffect.CurrentOverscroll != 0f)
         {
             OverscrollEffect.ApplyToFling(offsetVelocityPxPerSec, _ => 0f);
             StartReturnAnimation();
             return;
         }
 
+        // 零速直接返回（不取消任何在途飞行：可能是内层刚链上来的飞行，
+        // 外层 Release 的零速调用不该把它误杀；真正的接管取消由 Press 负责）。
+        if (offsetVelocityPxPerSec == 0f)
+            return;
+
         CancelFling();
 
         var start = State.Offset;
-        var target = Math.Clamp(start + offsetVelocityPxPerSec * 0.25f, 0f, State.MaxValue);
+        const float tau = 0.25f;
+        var projected = start + offsetVelocityPxPerSec * tau;
+        var target = Math.Clamp(projected, 0f, State.MaxValue);
         var distance = Math.Abs(target - start);
         if (distance < 1f)
+        {
+            // 已贴在边界且速度指向界外：投影全额成为余量，直接上传父级。
+            ChainToParent(offsetVelocityPxPerSec);
             return;
+        }
+
+        var leftoverVelocity = 0f;
+        if (target != projected)
+        {
+            // 衰减模型：到达边界时剩余速度 = v·(1 − 已飞距离/总投影距离)，同向连续。
+            var totalDistance = Math.Abs(offsetVelocityPxPerSec) * tau;
+            leftoverVelocity = offsetVelocityPxPerSec * (1f - distance / totalDistance);
+        }
 
         if (_clock is null)
         {
             State.ScrollTo(target);
+            if (leftoverVelocity != 0f)
+                ChainToParent(leftoverVelocity);
             return;
         }
 
-        var durationMs = (int)Math.Clamp(
-            distance / Math.Abs(offsetVelocityPxPerSec) * 2000f,
-            150f,
-            900f);
+        // 初速注入：时钟执行器从 animatable 当前速度采样（拖动直写后速度为 0，须显式写入）。
+        State.Animatable.SetFromDriver(start, new AnimationVector1D(offsetVelocityPxPerSec));
 
         var stop = new CancellationTokenSource();
         _flingStop = stop;
-        _ = FlingAsync(target, durationMs, stop.Token);
+        _ = FlingAsync(target, leftoverVelocity, stop.Token);
     }
 
-    async Task FlingAsync(float target, int durationMs, CancellationToken cancellationToken)
+    void ChainToParent(float leftoverVelocity)
+    {
+        if (leftoverVelocity != 0f)
+            ParentResolver?.Invoke()?.BeginFling(leftoverVelocity);
+    }
+
+    async Task FlingAsync(float target, float leftoverVelocity, CancellationToken cancellationToken)
     {
         try
         {
-            await State.Animatable.AnimateTo(
-                target,
-                new TweenSpec<float>(durationMs, easing: EasingFunctions.EaseOut),
-                _clock!,
-                cancellationToken);
+            await State.Animatable.AnimateTo(target, DecaySpec, _clock!, cancellationToken);
         }
         catch (OperationCanceledException)
         {
-            // 新拖动或新飞行取代，正常结束。
+            // 新拖动或新飞行取代，正常结束（取消的飞行不接续余量）。
+            return;
         }
+
+        ChainToParent(leftoverVelocity);
     }
 
     /// <summary>
@@ -474,6 +565,32 @@ internal sealed class ScrollPointerInputNode : PointerInputModifierNode
     public ScrollPointerInputNode(ScrollBehavior behavior)
     {
         _behavior = behavior ?? throw new ArgumentNullException(nameof(behavior));
+        _behavior.ParentResolver = ResolveParentBehavior;
+    }
+
+    /// <summary>沿父链找最近的滚动祖先行为（飞行余量链与祖先取消共用）。</summary>
+    ScrollBehavior? ResolveParentBehavior()
+    {
+        for (var p = Host?.Parent; p is not null; p = p.Parent)
+        {
+            if (p is IScrollViewport viewport)
+                return viewport.Behavior;
+        }
+
+        return null;
+    }
+
+    /// <summary>停掉所有祖先滚动器的在途飞行/滚轮/回弹（内层被抓起时祖先不许继续在其下方滑动）。</summary>
+    void CancelAncestorScrolling()
+    {
+        for (var p = Host?.Parent; p is not null; p = p.Parent)
+        {
+            if (p is IScrollViewport viewport)
+            {
+                viewport.Behavior.CancelFling();
+                viewport.Behavior.CancelWheelAnimation();
+            }
+        }
     }
 
     public override void OnPointerEvent(PointerEvent pointerEvent, PointerEventPass pass, Size size)
@@ -528,6 +645,7 @@ internal sealed class ScrollPointerInputNode : PointerInputModifierNode
                 _fingerVelocity = 0;
                 _behavior.CancelFling();
                 _behavior.CancelWheelAnimation();
+                CancelAncestorScrolling();
                 change.Consume();
                 break;
 
@@ -565,7 +683,10 @@ internal sealed class ScrollPointerInputNode : PointerInputModifierNode
                 // 触控板发分数增量。整数格走动画补间、分数增量直接落点跟手——动画追连续小增量只会拖尾。
                 var animate = Math.Abs(notchDelta) >= 1 && notchDelta == Math.Round(notchDelta);
                 if (_behavior.ScrollByWheel((float)(-notchDelta * ScrollBehavior.WheelPixelsPerNotchValue), animate))
+                {
                     change.Consume();
+                    CancelAncestorScrolling();
+                }
                 break;
 
             case PointerEventType.Release:
@@ -642,6 +763,8 @@ public sealed class ScrollNode : Node, IScrollViewport
 
     /// <summary>组合的滚动行为（同包节点与工厂接缝）。</summary>
     internal ScrollBehavior Behavior => _behavior;
+
+    ScrollBehavior IScrollViewport.Behavior => _behavior;
 
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
