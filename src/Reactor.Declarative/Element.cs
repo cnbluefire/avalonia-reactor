@@ -108,6 +108,9 @@ public sealed record TextFieldElement : Element
 
     /// <summary>是否可编辑（默认是）。</summary>
     public bool Enabled { get; init; } = true;
+
+    /// <summary>是否单行（默认是；多行时 Enter 插入换行、按宽换行并内部纵滚）。</summary>
+    public bool SingleLine { get; init; } = true;
 }
 
 /// <summary>

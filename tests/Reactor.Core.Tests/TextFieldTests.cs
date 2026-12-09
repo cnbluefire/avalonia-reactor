@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Reactor.Core;
 using Xunit;
 
@@ -147,5 +149,232 @@ public sealed class TextFieldTests
         node.Value = "hi";
         Assert.Equal(2, node.CaretOffset);
         Assert.Equal(2, node.SelectionStart);
+    }
+
+    [Fact]
+    public void Multiline_Wraps_And_Measures_Total_Height()
+    {
+        var (node, _, _) = BuildMultiline("0123456789ABCDEFGHIJ");
+
+        // 宽 56（内宽 40、每行 5 字）：20 字 = 4 行 × 16 + 上下内边距 8。
+        Assert.Equal(72, node.MeasuredSize.Height);
+        Assert.Equal(56, node.MeasuredSize.Width);
+    }
+
+    [Fact]
+    public void Multiline_Enter_Inserts_Newline_SingleLine_Ignores()
+    {
+        var (node, owner, _) = BuildMultiline("ab");
+        Assert.True(PressKey(owner, Key.End));
+        Assert.True(PressKey(owner, Key.Enter));
+        Assert.Equal("ab\n", node.Value);
+        Assert.Equal(3, node.CaretOffset);
+
+        var (single, singleOwner, _) = Build("ab");
+        Assert.True(PressKey(singleOwner, Key.End));
+        Assert.False(PressKey(singleOwner, Key.Enter));
+        Assert.Equal("ab", single.Value);
+    }
+
+    [Fact]
+    public void Multiline_Up_Down_And_Line_Home_End()
+    {
+        var (node, owner, _) = BuildMultiline("aaaaabbbbbccccc");
+
+        // End 到当前行尾（多行语义），再向下逐行移动。
+        Assert.True(PressKey(owner, Key.End));
+        Assert.Equal(5, node.CaretOffset);
+
+        Assert.True(PressKey(owner, Key.Down));
+        Assert.Equal(10, node.CaretOffset);
+
+        Assert.True(PressKey(owner, Key.Down));
+        Assert.Equal(15, node.CaretOffset);
+
+        Assert.True(PressKey(owner, Key.Up));
+        Assert.Equal(10, node.CaretOffset);
+
+        Assert.True(PressKey(owner, Key.Up));
+        Assert.Equal(5, node.CaretOffset);
+
+        // 偏移 5 同属行0尾/行1首（换行界）：Home 到该行首不动；Left 回行0 后 Home 到行首 0。
+        Assert.True(PressKey(owner, Key.Home));
+        Assert.Equal(5, node.CaretOffset);
+
+        Assert.True(PressKey(owner, Key.Left));
+        Assert.Equal(4, node.CaretOffset);
+
+        Assert.True(PressKey(owner, Key.Home));
+        Assert.Equal(0, node.CaretOffset);
+
+        Assert.True(PressKey(owner, Key.End));
+        Assert.Equal(5, node.CaretOffset);
+    }
+
+    [Fact]
+    public void Multiline_Caret_Scrolls_Internally_To_Stay_Visible()
+    {
+        var (node, owner, _) = BuildMultiline("aaaaabbbbbccccc", height: 40);
+        Assert.True(PressKey(owner, Key.End));
+        Assert.True(PressKey(owner, Key.Down));
+        Assert.True(PressKey(owner, Key.Down));
+        Assert.Equal(15, node.CaretOffset);
+
+        // 重新测量后内部纵滚把光标行（32..48）滚进 32 高视口：文本原点上移 16。
+        node.Measure(Constraints.Tight(56, 40), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+        var list = new DrawList();
+        node.Draw(list, new DrawContext());
+        var textOp = list.Ops.OfType<DrawTextOp>().Single();
+        Assert.Equal(-12, textOp.Origin.Y);
+    }
+
+    [Fact]
+    public void Multiline_Pointer_Selects_On_Second_Line()
+    {
+        var (node, _, _) = BuildMultiline("aaaaabbbbbccccc");
+        var processor = new PointerInputEventProcessor();
+
+        // 第二行（y 20..36 区）点在第 2 字处：内边距 (8,4) + 行内 (16,8) → offset 5+2=7。
+        processor.Process(node, new PointerEvent(
+            PointerEventType.Press,
+            new[]
+            {
+                new PointerInputChange(1, new Point(24, 28), new Point(24, 28), pressed: true, previousPressed: false),
+            }));
+
+        Assert.Equal(7, node.CaretOffset);
+    }
+
+    static (TextFieldNode Node, FocusOwner Owner, Func<string?> Changed) BuildMultiline(string initial, double height = 200)
+    {
+        var clock = new ManualFrameClock();
+        string? changed = null;
+        TextFieldNode node = null!;
+        node = new TextFieldNode(
+            new WrapShaper(), initial,
+            v =>
+            {
+                changed = v;
+                node.Value = v;
+            },
+            clock: clock, singleLine: false);
+        node.Measure(Constraints.Loose(56, height), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+        var owner = new FocusOwner(node);
+        var focusable = node.Modifiers.Find<Focusable>();
+        Assert.NotNull(focusable);
+        Assert.True(owner.RequestFocus(focusable!));
+        return (node, owner, () => changed);
+    }
+
+    /// <summary>按字符宽 8 换行的测试整形器（行界/偏移查询齐备）。</summary>
+    private sealed class WrapShaper : ITextShaper
+    {
+        public ITextLayout Create(string text, TextStyle style, double maxWidth) =>
+            new WrapLayout(text, maxWidth);
+    }
+
+    private sealed class WrapLayout : ITextLayout, ITextLayoutQuery
+    {
+        private const double CharWidth = 8;
+        private const double LineHeight = 16;
+
+        private readonly List<(int Start, int Length)> _lines = [];
+        private readonly string _text;
+
+        internal WrapLayout(string text, double maxWidth)
+        {
+            _text = text;
+            var perLine = double.IsInfinity(maxWidth)
+                ? int.MaxValue
+                : Math.Max(1, (int)Math.Floor(maxWidth / CharWidth));
+            var paraStart = 0;
+            for (var i = 0; i <= text.Length; i++)
+            {
+                if (i == text.Length || text[i] == '\n')
+                {
+                    var remaining = i - paraStart;
+                    if (remaining == 0)
+                    {
+                        _lines.Add((paraStart, 0));
+                    }
+                    else
+                    {
+                        for (var offset = 0; offset < remaining; offset += perLine)
+                            _lines.Add((paraStart + offset, Math.Min(perLine, remaining - offset)));
+                    }
+
+                    paraStart = i + 1;
+                }
+            }
+
+            Size = new Size(
+                _lines.Count == 0 ? 0 : _lines.Max(l => l.Length) * CharWidth,
+                Math.Max(1, _lines.Count) * LineHeight);
+        }
+
+        public Size Size { get; }
+
+        public double Baseline => LineHeight * 0.75;
+
+        public void Draw(ITextDrawingContext context, Point origin, Color color)
+        {
+        }
+
+        public int LineCount => Math.Max(1, _lines.Count);
+
+        (int Start, int Length) Line(int index) =>
+            _lines.Count == 0 ? (0, 0) : _lines[Math.Clamp(index, 0, _lines.Count - 1)];
+
+        public int GetLineStart(int lineIndex) => Line(lineIndex).Start;
+
+        public int GetLineEnd(int lineIndex, bool visibleEnd = false) =>
+            Line(lineIndex).Start + Line(lineIndex).Length;
+
+        public double GetLineTop(int lineIndex) => Math.Clamp(lineIndex, 0, LineCount - 1) * LineHeight;
+
+        public double GetLineBottom(int lineIndex) => GetLineTop(lineIndex) + LineHeight;
+
+        public double GetLineBaseline(int lineIndex) => GetLineTop(lineIndex) + Baseline;
+
+        public double GetLineLeft(int lineIndex) => 0;
+
+        public double GetLineRight(int lineIndex) => Line(lineIndex).Length * CharWidth;
+
+        public int GetLineForOffset(int offset)
+        {
+            for (var i = 0; i < _lines.Count; i++)
+            {
+                var endExclusive = _lines[i].Start + _lines[i].Length +
+                    (i + 1 < _lines.Count && _lines[i + 1].Start > _lines[i].Start + _lines[i].Length ? 1 : 0);
+                if (offset < endExclusive)
+                    return i;
+            }
+
+            return LineCount - 1;
+        }
+
+        public int GetLineForVerticalPosition(double vertical) =>
+            Math.Clamp((int)Math.Floor(vertical / LineHeight), 0, LineCount - 1);
+
+        public double GetHorizontalPosition(int offset, bool usePrimaryDirection = true)
+        {
+            var line = Line(GetLineForOffset(offset));
+            return Math.Max(0, offset - line.Start) * CharWidth;
+        }
+
+        public int GetOffsetForPosition(Point position)
+        {
+            var line = Line(GetLineForVerticalPosition(position.Y));
+            var within = (int)Math.Floor(position.X / CharWidth + 0.5);
+            return Math.Clamp(line.Start + within, line.Start, line.Start + line.Length);
+        }
+
+        public Rect GetBoundingBox(int offset) =>
+            new(GetHorizontalPosition(offset), GetLineForOffset(offset) * LineHeight, CharWidth, LineHeight);
+
+        public Rect GetCursorRect(int offset) =>
+            new(GetHorizontalPosition(offset), GetLineForOffset(offset) * LineHeight, 0, LineHeight);
     }
 }

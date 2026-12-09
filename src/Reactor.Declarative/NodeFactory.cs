@@ -24,7 +24,7 @@ public sealed class NodeFactory
         {
             TextElement text => new TextNode(_textShaper, text.Text, text.Style, text.MaxWidth),
             TextFieldElement field => new TextFieldNode(
-                _textShaper, field.Value, field.OnValueChange, field.Placeholder, field.Style, _frameClock, field.Enabled),
+                _textShaper, field.Value, field.OnValueChange, field.Placeholder, field.Style, _frameClock, field.Enabled, field.SingleLine),
             ScrollElement scroll => new ScrollNode(scroll.State, scroll.Orientation, _frameClock, scroll.OverscrollEffect, scroll.NestedScrollConnection),
             LazyListElement lazy => new LazyListNode(
                 lazy.State,
@@ -150,6 +150,7 @@ public sealed class NodeFactory
                 fieldNode.Placeholder = field.Placeholder;
                 fieldNode.Style = field.Style;
                 fieldNode.Enabled = field.Enabled;
+                fieldNode.SingleLine = field.SingleLine;
                 fieldNode.OnValueChange = field.OnValueChange;
                 break;
 

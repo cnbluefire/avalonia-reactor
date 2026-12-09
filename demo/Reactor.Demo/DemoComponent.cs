@@ -169,13 +169,14 @@ public sealed class DemoComponent(Action? openSecondWindow = null) : Component
                                 },
                             },
                         },
-                        Text($"文本输入（点进框打字，当前内容 {draft.Length} 字）：", 12, Dim),
+                        Text($"多行文本输入（点进框打字，Enter 换行，当前内容 {draft.Length} 字）：", 12, Dim),
                         new TextFieldElement
                         {
                             Value = draft,
                             OnValueChange = v => setDraft(v),
                             Placeholder = "点击输入…",
-                            Modifier = new SizeElement(320, 32).Then(Clip(6)).Then(Background(Button)),
+                            SingleLine = false,
+                            Modifier = new SizeElement(320, 72).Then(Clip(6)).Then(Background(Button)),
                         },
                         ButtonElement("滚到标记行（BringIntoView）", () => _markerRequester.BringIntoView()),
                         Text("虚拟列表（1000 行，窗口外不建节点，拖动/滚轮，右侧滚动条可拖滑块/点轨道翻页）：", 12, Dim),

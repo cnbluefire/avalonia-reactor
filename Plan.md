@@ -494,6 +494,16 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M26 多行文本框（2026-12-10 定）
+
+> TextField 增加 SingleLine 开关（默认 true 保持 M25 口径）：多行时按宽换行、Enter 插入换行、上/下移行、Home/End 到行首尾、光标可见性内部纵滚；选区按范围查询分行绘制。
+
+- [x] TextFieldNode 多行（Core）：换行测量、内部纵滚、行级键位、选区多行绘制
+- [x] `TextFieldElement.SingleLine`（Declarative）+ Demo 多行演示
+- [x] 测试：换行高度、Enter 插入、上/下行移动、光标纵滚可见、点选第二行定位；全量 496（Core 354 / Declarative 39 / Rendering 92 / Pixel 11）
+
+---
+
 ## 4. 验收命令
 
 ```powershell

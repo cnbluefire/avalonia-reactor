@@ -35,6 +35,8 @@ public sealed class TextFieldNode : Node
 
     private int _caret;
     private int _anchor;
+    private bool _singleLine = true;
+    private float _scrollOffsetY;
     private bool _focused;
     private bool _caretVisible = true;
     private CancellationTokenSource? _blinkStop;
@@ -50,7 +52,8 @@ public sealed class TextFieldNode : Node
         string? placeholder = null,
         TextStyle style = default,
         MonotonicFrameClock? clock = null,
-        bool enabled = true)
+        bool enabled = true,
+        bool singleLine = true)
         : base(NodeKind.Custom)
     {
         ArgumentNullException.ThrowIfNull(shaper);
@@ -60,6 +63,7 @@ public sealed class TextFieldNode : Node
         _value = value ?? string.Empty;
         _placeholder = placeholder;
         _enabled = enabled;
+        _singleLine = singleLine;
         OnValueChange = onValueChange;
 
         _semantics.Role = SemanticsRole.TextField;
@@ -133,6 +137,21 @@ public sealed class TextFieldNode : Node
 
     /// <summary>文本变化回调（受控回写：调用方据此更新 Value，节点不自改文本）。</summary>
     public Action<string>? OnValueChange { get; set; }
+
+    /// <summary>是否单行（默认是；多行时 Enter 插入换行、按宽换行并内部纵滚保证光标可见）。</summary>
+    public bool SingleLine
+    {
+        get => _singleLine;
+        set
+        {
+            if (_singleLine == value)
+                return;
+
+            _singleLine = value;
+            _scrollOffsetY = 0;
+            InvalidateMeasure();
+        }
+    }
 
     /// <summary>光标偏移（UTF-16 代码单元）。</summary>
     public int CaretOffset => _caret;
@@ -229,8 +248,13 @@ public sealed class TextFieldNode : Node
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
         var displayText = _value.Length > 0 ? _value : (_placeholder ?? string.Empty);
+        var shapeMaxWidth = _singleLine
+            ? double.PositiveInfinity
+            : double.IsInfinity(constraints.MaxWidth)
+                ? double.PositiveInfinity
+                : Math.Max(0, constraints.MaxWidth - PadX * 2);
         var result = _measurer.Measure(
-            new AnnotatedString(displayText), _style, double.PositiveInfinity, scope.LayoutDirection);
+            new AnnotatedString(displayText), _style, shapeMaxWidth, scope.LayoutDirection);
         _layout = result.Layout;
         _layoutText = displayText;
         _query = _layout as ITextLayoutQuery
@@ -239,6 +263,25 @@ public sealed class TextFieldNode : Node
         var size = constraints.Constrain(new Size(
             _layout.Size.Width + PadX * 2,
             _layout.Size.Height + PadY * 2));
+
+        // 多行内部纵滚：保证光标行在视口内（测量时按当前查询结果修正偏移并钳制）。
+        if (!_singleLine && _query is not null)
+        {
+            var viewportHeight = Math.Max(0, size.Height - PadY * 2);
+            var caretRect = _query.GetCursorRect(Math.Clamp(_caret, 0, displayText.Length));
+            if (caretRect.Y < _scrollOffsetY)
+                _scrollOffsetY = (float)caretRect.Y;
+            else if (caretRect.Bottom > _scrollOffsetY + viewportHeight)
+                _scrollOffsetY = (float)(caretRect.Bottom - viewportHeight);
+
+            var maxScroll = Math.Max(0d, _layout.Size.Height - viewportHeight);
+            _scrollOffsetY = Math.Clamp(_scrollOffsetY, 0f, (float)maxScroll);
+        }
+        else
+        {
+            _scrollOffsetY = 0;
+        }
+
         return scope.Layout(
             size.Width,
             size.Height,
@@ -251,19 +294,34 @@ public sealed class TextFieldNode : Node
         if (_layout is null || _query is null)
             return;
 
-        var origin = new Point(scope.SpaceOrigin.X + PadX, scope.SpaceOrigin.Y + PadY);
+        var origin = new Point(
+            scope.SpaceOrigin.X + PadX,
+            scope.SpaceOrigin.Y + PadY - (_singleLine ? 0 : _scrollOffsetY));
         var showingPlaceholder = _value.Length == 0 && _layoutText.Length > 0;
         var lineHeight = _query.GetLineBottom(0) - _query.GetLineTop(0);
 
-        // 选区高亮（仅真实文本）。
+        // 选区高亮（仅真实文本）：有范围查询时按段绘制（多行正确），否则单行近似矩形。
         if (!showingPlaceholder && SelectionStart < SelectionEnd)
         {
-            var x1 = _query.GetHorizontalPosition(SelectionStart);
-            var x2 = _query.GetHorizontalPosition(SelectionEnd);
-            scope.Fill(
-                new Rect(origin.X + x1, origin.Y, x2 - x1, lineHeight),
-                CornerRadius.Zero,
-                SelectionColor);
+            if (_layout is ITextLayoutRangeQuery rangeQuery)
+            {
+                foreach (var rect in rangeQuery.FillBoundingBoxes(new TextRange(SelectionStart, SelectionEnd)))
+                {
+                    scope.Fill(
+                        new Rect(origin.X + rect.X, origin.Y + rect.Y, rect.Width, rect.Height),
+                        CornerRadius.Zero,
+                        SelectionColor);
+                }
+            }
+            else
+            {
+                var x1 = _query.GetHorizontalPosition(SelectionStart);
+                var x2 = _query.GetHorizontalPosition(SelectionEnd);
+                scope.Fill(
+                    new Rect(origin.X + x1, origin.Y, x2 - x1, lineHeight),
+                    CornerRadius.Zero,
+                    SelectionColor);
+            }
         }
 
         var textColor = !_enabled ? DisabledColor : showingPlaceholder ? PlaceholderColor : _style.Color;
@@ -306,7 +364,9 @@ public sealed class TextFieldNode : Node
             return _caret;
 
         return Math.Clamp(
-            _query.GetOffsetForPosition(new Point(localPosition.X - PadX, localPosition.Y - PadY)),
+            _query.GetOffsetForPosition(new Point(
+                localPosition.X - PadX,
+                localPosition.Y - PadY + (_singleLine ? 0 : _scrollOffsetY))),
             0, _value.Length);
     }
 
@@ -340,13 +400,39 @@ public sealed class TextFieldNode : Node
                 MoveCaret(shift, 1);
                 return true;
             case Key.Home:
-                SetCaret(0, shift);
+                if (_singleLine)
+                {
+                    SetCaret(0, shift);
+                }
+                else
+                {
+                    var line = _query?.GetLineForOffset(_caret) ?? 0;
+                    SetCaret(_query?.GetLineStart(line) ?? 0, shift);
+                }
+
                 return true;
             case Key.End:
-                SetCaret(_value.Length, shift);
+                if (_singleLine)
+                {
+                    SetCaret(_value.Length, shift);
+                }
+                else
+                {
+                    var line = _query?.GetLineForOffset(_caret) ?? 0;
+                    SetCaret(_query?.GetLineEnd(line, visibleEnd: true) ?? _value.Length, shift);
+                }
+
                 return true;
+            case Key.Up:
+                return !_singleLine && MoveVertical(-1, shift);
+            case Key.Down:
+                return !_singleLine && MoveVertical(1, shift);
             case Key.Enter:
-                return false; // 单行：不插入换行
+                if (_singleLine)
+                    return false;
+
+                InsertText("\n");
+                return true;
             default:
                 if (!string.IsNullOrEmpty(keyEvent.Text) &&
                     !keyEvent.IsCtrlPressed && !keyEvent.IsAltPressed && !keyEvent.IsMetaPressed &&
@@ -366,7 +452,31 @@ public sealed class TextFieldNode : Node
         if (!extend)
             _anchor = _caret;
 
+        if (!_singleLine)
+            InvalidateMeasure();
+
         ResetBlink();
+    }
+
+    /// <summary>多行上/下移动：保持当前列 x 落到相邻行（无查询时返回 false 不消费）。</summary>
+    bool MoveVertical(int direction, bool extend)
+    {
+        if (_query is null)
+            return false;
+
+        var line = _query.GetLineForOffset(_caret);
+        var targetLine = Math.Clamp(line + direction, 0, Math.Max(0, _query.LineCount - 1));
+        if (targetLine == line)
+        {
+            // 已在首/末行：移到行首/行尾（Compose 文本框惯例）。
+            SetCaret(direction < 0 ? _query.GetLineStart(line) : _query.GetLineEnd(line, visibleEnd: true), extend);
+            return true;
+        }
+
+        var x = _query.GetHorizontalPosition(_caret);
+        var y = (_query.GetLineTop(targetLine) + _query.GetLineBottom(targetLine)) / 2;
+        SetCaret(_query.GetOffsetForPosition(new Point(x, y)), extend);
+        return true;
     }
 
     void MoveCaret(bool extend, int direction)
