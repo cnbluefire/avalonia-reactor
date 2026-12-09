@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 using Reactor.Core;
 using Xunit;
@@ -82,7 +83,7 @@ public sealed class ScrollTests
     }
 
     [Fact]
-    public async Task Mouse_Wheel_Notch_Animates_To_One_Notch_Pixels()
+    public async Task Mouse_Wheel_Notch_Responds_Immediately_And_Settles()
     {
         var clock = new ManualFrameClock();
         var state = new ScrollState();
@@ -90,19 +91,19 @@ public sealed class ScrollTests
         Layout(node);
         var processor = new PointerInputEventProcessor();
 
-        // 滚轮下滚一格（Delta.Y = -1）：位移 64px，但走动画、不是立刻跳到位。
+        // 滚轮下滚一格（Delta.Y = -1）：先即时落一截（消除迟钝感），剩余由衰减速度续行到 64px。
         var change = SendWheel(processor, node, new Point(10, 50), new Point(0, -1));
 
         Assert.True(change.IsConsumed);
-        Assert.Equal(0, state.Offset);
+        Assert.True(state.Offset > 10, $"首格应立即响应，实际偏移 {state.Offset}");
 
         await AdvanceUntilSettled(clock, state);
 
-        Assert.Equal(64, state.Offset);
+        Assert.True(Math.Abs(state.Offset - 64) < 1.5f, $"落点应约 64，实际 {state.Offset}");
     }
 
     [Fact]
-    public async Task Mouse_Wheel_Rapid_Notches_Accumulate_Target()
+    public async Task Mouse_Wheel_Rapid_Notches_Accumulate_Velocity()
     {
         var clock = new ManualFrameClock();
         var state = new ScrollState();
@@ -115,7 +116,47 @@ public sealed class ScrollTests
 
         await AdvanceUntilSettled(clock, state);
 
-        Assert.Equal(128, state.Offset);
+        Assert.True(Math.Abs(state.Offset - 128) < 1.5f, $"两格应约 128，实际 {state.Offset}");
+    }
+
+    [Fact]
+    public void Mouse_Wheel_At_Top_No_Bounce_Not_Consumed()
+    {
+        // 默认带回弹效果时，鼠标整数格到顶也不回弹、不消费（只有触控板分数/拖动才回弹）。
+        var clock = new ManualFrameClock();
+        var state = new ScrollState();
+        var node = BuildScrollNode(state, contentHeight: 300, clock);
+        Layout(node);
+        var processor = new PointerInputEventProcessor();
+
+        var change = SendWheel(processor, node, new Point(10, 50), new Point(0, 1));
+
+        Assert.False(change.IsConsumed);
+        Assert.Equal(0, state.Offset);
+    }
+
+    [Fact]
+    public async Task Continuous_Mouse_Wheel_Moves_Monotonically_And_Settles()
+    {
+        var clock = new ManualFrameClock();
+        var state = new ScrollState();
+        var node = BuildScrollNode(state, contentHeight: 1000, clock);
+        Layout(node);
+        var processor = new PointerInputEventProcessor();
+
+        var last = state.Offset;
+        for (var k = 0; k < 4; k++)
+        {
+            SendWheel(processor, node, new Point(10, 50), new Point(0, -1));
+            clock.Advance(33_000_000);
+            await Task.Delay(2);
+            Assert.True(state.Offset >= last, $"连续滚轮应单调前进：{last} -> {state.Offset}");
+            last = state.Offset;
+        }
+
+        await AdvanceUntilSettled(clock, state);
+
+        Assert.True(Math.Abs(state.Offset - 256) < 2f, $"四格应约 256，实际 {state.Offset}");
     }
 
     [Fact]
@@ -209,7 +250,7 @@ public sealed class ScrollTests
         var innerState = new ScrollState();
         var inner = new ScrollNode(innerState, ScrollOrientation.Vertical, clock);
         inner.Add(new FixedNode(new Size(100, 300)));
-        var wrapper = new ContainerNode(new FixedSize(100, 150));
+        var wrapper = new ContainerNode(new FixedSize(100, 150, new ColumnLayout()));
         wrapper.Add(inner);
 
         var outerState = new ScrollState();
@@ -226,7 +267,7 @@ public sealed class ScrollTests
         await AdvanceUntilSettled(clock, outerState);
 
         Assert.Equal(innerState.MaxValue, innerState.Offset);
-        Assert.Equal(outerState.MaxValue, outerState.Offset);
+        Assert.True(Math.Abs(outerState.Offset - outerState.MaxValue) < 1.5f, $"外层应落到顶，实际 {outerState.Offset} vs Max {outerState.MaxValue}");
         Assert.True(change.IsConsumed);
     }
 
@@ -249,7 +290,7 @@ public sealed class ScrollTests
         Assert.True(horizontal.IsConsumed);
 
         await AdvanceUntilSettled(clock, state);
-        Assert.Equal(64, state.Offset);
+        Assert.True(Math.Abs(state.Offset - 64) < 1.5f, $"横向一格应约 64，实际 {state.Offset}");
     }
 
     static async Task AdvanceUntilSettled(ManualFrameClock clock, ScrollState state)

@@ -25,8 +25,11 @@ public class ScrollState
     /// <summary>当前偏移（像素）。在跟踪上下文（组合/测量/摆放/绘制）读取会建立观察关系。</summary>
     public float Offset => _animatable.Value;
 
-    /// <summary>是否还有滚动动画在跑（惯性飞行/滚轮动画/越界收回中）。</summary>
-    public bool IsScrollInProgress => _animatable.IsRunning;
+    /// <summary>是否还有滚动动画在跑（惯性飞行/滚轮速度续行/越界收回中）。</summary>
+    public bool IsScrollInProgress => _animatable.IsRunning || ExternalAnimationActive;
+
+    /// <summary>行为层自驱动动画（滚轮速度续行回路）的存活标志，供 IsScrollInProgress 合并读取。</summary>
+    internal bool ExternalAnimationActive { get; set; }
 
     /// <summary>最大偏移（内容超出视口的量），由所属滚动节点在测量时更新。</summary>
     public float MaxValue { get; internal set; }
@@ -133,8 +136,8 @@ internal sealed class ScrollBehavior
     /// <summary>滚轮一格对应的像素数：约三行文字高。触控板分数增量按比例折算。</summary>
     private const float WheelPixelsPerNotch = 64f;
 
-    /// <summary>鼠标滚轮动画规格（180ms 减速收尾）：连滚时按目标累计、重定向不跳变。</summary>
-    private static readonly TweenSpec<float> WheelSpec = new(180, easing: EasingFunctions.EaseOut);
+    /// <summary>滚轮速度续行的时间常数（秒）：单格总行程 = 脉冲速度 × τ（与格像素数一致）。</summary>
+    private const float WheelTauSeconds = 0.08f;
 
     /// <summary>越界收回弹簧（欠阻尼、允许轻微过冲 = 回弹感）。</summary>
     private static readonly SpringSpec<float> OverscrollReturnSpec = new(dampingRatio: 0.85f, stiffness: 300f);
@@ -157,6 +160,11 @@ internal sealed class ScrollBehavior
 
     private bool _returning;
     private int _overscrollGeneration;
+
+    /// <summary>鼠标滚轮速度续行的当前速度（px/s）：每格注入 delta/τ 的脉冲，连滚叠加、衰减积分。</summary>
+    private float _wheelVelocity;
+
+    private CancellationTokenSource? _wheelLoopStop;
 
     public ScrollBehavior(ScrollState state, ScrollOrientation orientation, MonotonicFrameClock? clock = null, IOverscrollEffect? overscrollEffect = null)
     {
@@ -286,30 +294,75 @@ internal sealed class ScrollBehavior
             return consumed;
         }
 
-        if (clamped == previousLogical && OverscrollEffect.CurrentOverscroll == 0f)
+        // 鼠标整数格：速度脉冲模型（WinUI ScrollView 的 AddScrollVelocity 同款）——
+        // 先即时落一截（消除迟钝感），剩余行程转速度脉冲由衰减回路续行；连滚时脉冲叠加、速度连续，不断帧。
+        var logicalDelta = clamped - previousLogical;
+        if (logicalDelta == 0f)
+        {
+            // 已在边界：整数格不回弹、余量不记账（防反复外推攒出反向死区），事件留给外层。
+            _rawOffset = clamped;
             return false;
+        }
 
-        _wheelTarget = clamped;
-        var animation = State.Animatable.AnimateTo(clamped, WheelSpec, _clock);
-        _ = ClearWheelTargetWhenDone(animation, clamped);
-        return clamped != previousLogical;
+        var immediate = logicalDelta * 0.35f;
+        _rawOffset -= deltaPixels; // 上面已把整格记入原始量；即时段改由 LogicalScrollBy 记账，避免重复
+        LogicalScrollBy(immediate);
+        _wheelVelocity = Math.Clamp(
+            _wheelVelocity + (logicalDelta - immediate) / WheelTauSeconds,
+            -20000f, 20000f);
+        EnsureWheelLoop();
+        return true;
     }
 
-    async Task ClearWheelTargetWhenDone(Task animation, float destination)
+    void EnsureWheelLoop()
+    {
+        if (_wheelLoopStop is not null)
+            return;
+
+        var stop = new CancellationTokenSource();
+        _wheelLoopStop = stop;
+        State.ExternalAnimationActive = true;
+        _ = WheelLoopAsync(stop.Token);
+    }
+
+    async Task WheelLoopAsync(CancellationToken cancellationToken)
     {
         try
         {
-            await animation;
+            var last = await _clock!.WithFrameNanos(time => time, cancellationToken);
+            while (_wheelVelocity != 0f)
+            {
+                var now = await _clock.WithFrameNanos(time => time, cancellationToken);
+                var dt = (now - last) / 1_000_000_000f;
+                last = now;
+                if (dt <= 0f)
+                    continue;
+
+                // 解析积分步长（非 v·dt 左端点近似，后者会系统性高估总行程 ~dt/τ 量级）。
+                var decay = MathF.Exp(-dt / WheelTauSeconds);
+                var step = _wheelVelocity * WheelTauSeconds * (1f - decay);
+                var applied = LogicalScrollBy(step);
+                if (applied == 0f && Math.Sign(step) == Math.Sign(_wheelVelocity))
+                {
+                    // 顶住边界：速度清零，原始量钳回界内（整数格无回弹，立即停住不留死区）。
+                    _wheelVelocity = 0f;
+                    _rawOffset = Math.Clamp(_rawOffset, 0f, State.MaxValue);
+                    break;
+                }
+
+                _wheelVelocity *= decay;
+                if (Math.Abs(_wheelVelocity) < 5f)
+                    _wheelVelocity = 0f;
+            }
         }
         catch (OperationCanceledException)
         {
         }
-
-        if (_wheelTarget == destination)
+        finally
         {
-            _wheelTarget = null;
-            _rawOffset = destination;
-            OverscrollEffect.SetOverscroll(0f);
+            _wheelLoopStop = null;
+            State.ExternalAnimationActive = false;
+            _wheelVelocity = 0f;
         }
     }
 
@@ -317,6 +370,8 @@ internal sealed class ScrollBehavior
     internal void CancelWheelAnimation()
     {
         _wheelTarget = null;
+        _wheelVelocity = 0f;
+        _wheelLoopStop?.Cancel();
         _returning = false;
         _overscrollIdleStop?.Cancel();
         State.Animatable.Stop();
@@ -615,7 +670,9 @@ internal sealed class ScrollPointerInputNode : PointerInputModifierNode
             else if (pointerEvent.Type == PointerEventType.Scroll)
             {
                 var notchDelta = vertical ? change.ScrollDelta.Y : change.ScrollDelta.X;
-                if (notchDelta != 0 &&
+                // 鼠标整数格不吃回弹（只有触控板分数增量/拖动才回弹）；整数格到界直接停住。
+                var isNotch = Math.Abs(notchDelta) >= 1 && notchDelta == Math.Round(notchDelta);
+                if (!isNotch && notchDelta != 0 &&
                     _behavior.TryApplyOverscroll(
                         (float)(-notchDelta * ScrollBehavior.WheelPixelsPerNotchValue),
                         NestedScrollSource.Wheel))

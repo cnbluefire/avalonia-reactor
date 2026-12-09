@@ -369,6 +369,14 @@ Reactor.Rendering.Avalonia
 - [x] `ScrollbarElement`（朝向/厚度/滑块与轨道颜色）+ 工厂创建/重绑；7 个新测试（Core 几何/绘制/拖动/翻页/横向 + Declarative 重绑），全量 404（Core 269 / Declarative 35 / Rendering 89 / Pixel 11）
 - [x] Demo 虚拟列表右侧并排滚动条（共享 LazyListState）
 
+#### M13 滚轮手感（WinUI 式速度脉冲）
+
+> 依据 WinUI ScrollView 源码：滚轮走 `AddScrollVelocity` 把速度注进 InteractionTracker 惯性衰减（连滚叠加、首帧即响应），不是逐格重启动画。本期照此改：回弹分来源（整数格鼠标滚轮不回弹，触控板分数增量与拖动回弹），衰减积分用解析步长防总行程漂移。
+
+- [x] 鼠标整数格速度脉冲模型：即时落 35% + 剩余转速度脉冲衰减续行（τ=0.08s，总行程恒等于格像素数、解析积分与步长无关）；连滚脉冲叠加速度连续；抵界速度清零、不留死区；触控板分数增量仍直通低延迟
+- [x] 回弹来源门控：Final 趟整数格不吃回弹（到界停住、事件留给外层）；触控板分数增量与拖动照旧回弹
+- [x] 测试：首格即时响应、连滚单调平滑、整数格到顶不回弹不消费、既有分数回弹/嵌套让位全回归；全量 406（Core 271 / Declarative 35 / Rendering 89 / Pixel 11）
+
 ---
 
 ## 4. 验收命令
@@ -441,3 +449,4 @@ dotnet test
 | 2026-12-10 | 越界回弹与快速飞行修复（M10） | 全面回归 UI 线程滚动（删除组合执行器绑定，偏移即画面）；`IOverscrollEffect`/`SpringOverscrollEffect`（Compose 式装饰+剩余量+结束信号，双层偏移+Final 趟最外层回弹，松手弹簧/停滚 120ms 收回，`None` 硬钳制）；Demo 加最外层页面滚动器；窗口摆放按 `-(偏移−窗口起点)` 修复快速甩动空白（根因：按 `-偏移` 摆放使整窗随窗口起点上移）+ 无头真实管线飞行回归；全量 395 个测试（Core 261 / Declarative 34 / Rendering 89 / Pixel 11）；桌面快速甩动验证偏移 2980、行落框内 |
 | 2026-12-10 | 嵌套惯性链（M11） | 衰减飞行（速度连续、落点不变）+ 边界截断剩余速度上传父级接续（父解析器沿父链）；按下/滚轮消费取消祖先在途飞行；原始量越界与视觉越界分开判定（前者贴边界飞行+上传）；全量 397 个测试（Core 263 / Declarative 34 / Rendering 89 / Pixel 11），以单元/无头测试为准（桌面坐标工具当时不可用） |
 | 2026-12-10 | 滚动条（M12） | `ScrollbarNode`/`ScrollbarElement`：WinUI 尺寸配色（宽 12/最小长 30/圆角 3）、共享 ScrollState 适配器（Compose VerticalScrollbar 形）、滑块拖动比例换算 + 轨道翻页动画 + 悬停高亮；7 个新测试，全量 404 个测试（Core 269 / Declarative 35 / Rendering 89 / Pixel 11） |
+| 2026-12-10 | 滚轮手感（M13） | 鼠标整数格改速度脉冲衰减模型（WinUI AddScrollVelocity 同款：即时一截+速度续行、连滚叠加、解析积分防漂移）治迟钝与一顿一顿；整数格不回弹（触控板分数/拖动保留回弹）；全量 406 个测试（Core 271 / Declarative 35 / Rendering 89 / Pixel 11） |
