@@ -1,3 +1,4 @@
+using System.Threading.Tasks;
 using Reactor.Core;
 using Xunit;
 
@@ -151,6 +152,77 @@ public sealed class SnapshotStateTests
         state.Value = 2;
 
         Assert.False(node.IsSelfDrawValid);
+    }
+
+    [Fact]
+    public void Animatable_SnapTo_Invalidates_Measure_Reader()
+    {
+        var animatable = new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float);
+        var node = new AnimatableMeasureProbeNode(animatable);
+
+        node.Measure(Constraints.Loose(200, 200));
+        Assert.True(node.IsMeasureValid);
+
+        animatable.SnapTo(2f);
+
+        Assert.False(node.IsMeasureValid);
+    }
+
+    [Fact]
+    public async Task Animatable_Frame_Write_Invalidates_Draw_Reader()
+    {
+        var animatable = new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float);
+        var node = new AnimatableDrawProbeNode(animatable);
+        var clock = new ManualFrameClock();
+
+        node.Measure(Constraints.Loose(200, 200));
+        node.DrawSelf(new DrawList(), new DrawContext());
+        Assert.True(node.IsSelfDrawValid);
+
+        var animation = animatable.AnimateTo(
+            1f,
+            new TweenSpec<float>(durationMillis: 1000, easing: EasingFunctions.Linear),
+            clock);
+
+        // 第一帧只锁时钟起点，值从下一帧开始写；多推进几帧直到绘制被失效。
+        for (var i = 0; i < 20 && node.IsSelfDrawValid; i++)
+            await clock.AdvanceAsync(100_000_000, animation);
+
+        Assert.False(node.IsSelfDrawValid);
+        Assert.True(animatable.Value > 0f);
+
+        animatable.Stop();
+    }
+
+    private sealed class AnimatableMeasureProbeNode : Node
+    {
+        private readonly Animatable<float, AnimationVector1D> _animatable;
+
+        public AnimatableMeasureProbeNode(Animatable<float, AnimationVector1D> animatable)
+            : base(NodeKind.Custom) => _animatable = animatable;
+
+        protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
+        {
+            _ = _animatable.Value;
+            var size = constraints.Constrain(new Size(50, 50));
+            return scope.Layout(size.Width, size.Height, _ => { });
+        }
+    }
+
+    private sealed class AnimatableDrawProbeNode : Node
+    {
+        private readonly Animatable<float, AnimationVector1D> _animatable;
+
+        public AnimatableDrawProbeNode(Animatable<float, AnimationVector1D> animatable)
+            : base(NodeKind.Custom) => _animatable = animatable;
+
+        protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
+        {
+            var size = constraints.Constrain(new Size(50, 50));
+            return scope.Layout(size.Width, size.Height, _ => { });
+        }
+
+        protected override void DrawCore(DrawScope scope) => _ = _animatable.Value;
     }
 
     private sealed class MeasureProbeNode : Node

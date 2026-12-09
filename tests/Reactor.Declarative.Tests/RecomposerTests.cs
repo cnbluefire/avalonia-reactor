@@ -7,7 +7,7 @@ namespace Reactor.Declarative.Tests;
 
 /// <summary>
 /// 重组合调度的行为契约：状态写入只登记，执行时机由调度器决定，
-/// 同一批内合并成一次组合�?/// </summary>
+/// 同一批内合并成一次组合�?/// </summary>
 public sealed class RecomposerTests
 {
     [Fact]
@@ -37,7 +37,7 @@ public sealed class RecomposerTests
         component.Set(2);
         component.Set(3);
 
-        // 写入没有触发任何组合�?        Assert.Equal(1, host.CompositionCount);
+        // 写入没有触发任何组合�?        Assert.Equal(1, host.CompositionCount);
         Assert.True(host.HasPendingRecomposition);
         Assert.True(scheduler.HasPending);
 
@@ -59,10 +59,10 @@ public sealed class RecomposerTests
 
         host.Mount();
 
-        // 第一次组合写入状�?�?同一批里再跑一轮�?        Assert.Equal(2, host.CompositionCount);
+        // 第一次组合写入状�?�?同一批里再跑一轮�?        Assert.Equal(2, host.CompositionCount);
         Assert.Equal(2, component.RenderCount);
 
-        // 但对外仍然只算“一次”提交结束�?        Assert.Equal(1, committed);
+        // 但对外仍然只算“一次”提交结束�?        Assert.Equal(1, committed);
     }
 
     [Fact]
@@ -92,7 +92,7 @@ public sealed class RecomposerTests
         host.Render();
         Assert.Equal(2, host.CompositionCount);
 
-        // 排队的那一帧已经被提前执行过，不应再组合一次�?        scheduler.RunFrame();
+        // 排队的那一帧已经被提前执行过，不应再组合一次�?        scheduler.RunFrame();
         Assert.Equal(2, host.CompositionCount);
     }
 
@@ -150,7 +150,7 @@ public sealed class RecomposerTests
         scheduler.RunFrame();
         Assert.Equal(1, passes);
 
-        // 收敛之后没有待办�?        scheduler.RunFrame();
+        // 收敛之后没有待办�?        scheduler.RunFrame();
         Assert.Equal(1, passes);
         Assert.False(recomposer.HasPendingWork);
     }
@@ -167,13 +167,57 @@ public sealed class RecomposerTests
         Assert.NotNull(first);
         Assert.Equal(1, host.CompositionCount);
 
-        // 写入快照状态：不要求重组合�?        first!.Value = 42;
+        // 写入快照状态：不要求重组合�?        first!.Value = 42;
 
         Assert.False(host.HasPendingRecomposition);
         Assert.Equal(1, host.CompositionCount);
 
         host.Render();
         Assert.Same(first, component.State);
+    }
+
+    [Fact]
+    public void Snapshot_Read_In_Render_Requests_Recomposition_On_Write()
+    {
+        var component = new SnapshotRenderComponent(readTracked: true);
+        var scheduler = new ManualRecomposerScheduler();
+        using var host = new ComponentEngine(component, new FixedTextShaper(), scheduler: scheduler);
+        host.Mount();
+
+        Assert.Equal(1, host.CompositionCount);
+
+        component.State!.Value = 7;
+
+        Assert.True(host.HasPendingRecomposition);
+
+        scheduler.RunFrame();
+
+        Assert.Equal(2, host.CompositionCount);
+    }
+
+    [Fact]
+    public void Peek_In_Render_Does_Not_Request_Recomposition()
+    {
+        var component = new SnapshotRenderComponent(readTracked: false);
+        var scheduler = new ManualRecomposerScheduler();
+        using var host = new ComponentEngine(component, new FixedTextShaper(), scheduler: scheduler);
+        host.Mount();
+
+        component.State!.Value = 7;
+
+        Assert.False(host.HasPendingRecomposition);
+    }
+
+    private sealed class SnapshotRenderComponent(bool readTracked) : Component
+    {
+        public SnapshotState<int>? State;
+
+        public override Element Render()
+        {
+            State = UseSnapshotState(0);
+            var value = readTracked ? State.Value : State.Peek();
+            return new TextElement { Text = value.ToString() };
+        }
     }
 
     private sealed class SnapshotComponent : Component

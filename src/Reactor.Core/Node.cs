@@ -30,7 +30,7 @@ public readonly record struct NodeId(long Value)
 /// 父容器先 Measure 它，再 PlaceAt 它；它保存父子关系、相对位置、测量结果和 modifier 链。
 /// 它不保存声明式参数（那是 Element 的职责）。
 /// </summary>
-public abstract class Node : Placeable, Measurable
+public abstract class Node : Placeable, Measurable, IStateObserver
 {
     private readonly NodeList _children;
     private Node[]? _zSortedChildren;
@@ -728,61 +728,28 @@ public abstract class Node : Placeable, Measurable
     }
 
     /// <summary>
+    /// 状态变化时按建立观察的阶段失效本节点（组合位不归节点，忽略）。
+    /// </summary>
+    void IStateObserver.OnStateInvalidated(int phaseMask)
+    {
+        if ((phaseMask & (int)StateObservationPhase.Measure) != 0)
+            InvalidateMeasure();
+
+        if ((phaseMask & (int)StateObservationPhase.Arrange) != 0)
+            InvalidateArrange();
+
+        if ((phaseMask & (int)StateObservationPhase.Draw) != 0)
+            InvalidateDraw();
+    }
+
+    /// <summary>
     /// 提交一次执行读到的状态集合：本阶段读到的登记，之前登记过但本阶段没读到的撤销该阶段观察。
     /// 其他阶段的观察位保持不变，所以同一状态可以同时供测量和绘制使用。
     /// </summary>
     internal void CommitObservations(HashSet<IStateObservation> reads, int phaseMask)
     {
         _observations ??= new Dictionary<IStateObservation, int>();
-
-        var additions = new List<(IStateObservation State, int Mask)>();
-        var removals = new List<(IStateObservation State, int Mask)>();
-        var updates = new List<(IStateObservation State, int Mask)>();
-        var drops = new List<IStateObservation>();
-
-        foreach (var (state, mask) in _observations)
-        {
-            var newMask = reads.Contains(state)
-                ? mask | phaseMask
-                : mask & ~phaseMask;
-
-            if (newMask == mask)
-                continue;
-
-            if (newMask == 0)
-                drops.Add(state);
-            else
-                updates.Add((state, newMask));
-
-            var added = newMask & ~mask;
-            if (added != 0)
-                additions.Add((state, added));
-
-            var removed = mask & ~newMask;
-            if (removed != 0)
-                removals.Add((state, removed));
-        }
-
-        foreach (var (state, mask) in updates)
-            _observations[state] = mask;
-
-        foreach (var state in drops)
-            _observations.Remove(state);
-
-        foreach (var state in reads)
-        {
-            if (_observations.ContainsKey(state))
-                continue;
-
-            _observations[state] = phaseMask;
-            additions.Add((state, phaseMask));
-        }
-
-        foreach (var (state, mask) in additions)
-            state.AddObservation(this, mask);
-
-        foreach (var (state, mask) in removals)
-            state.RemoveObservation(this, mask);
+        StateObservationTracker.CommitObservationDiff(_observations, this, reads, phaseMask);
     }
 
     public override string ToString() => $"{Kind}#{Id.Value} {Bounds}";

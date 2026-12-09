@@ -14,6 +14,7 @@ public sealed class ComponentEngine : IDisposable
     private readonly Reconciler _reconciler;
     private readonly RenderContext _context;
     private readonly Recomposer _recomposer;
+    private readonly CompositionObservationScope _compositionScope;
     private readonly INodeMutator _mutator;
     private readonly MonotonicFrameClock? _frameClock;
 
@@ -28,10 +29,12 @@ public sealed class ComponentEngine : IDisposable
         _mutator = mutator ?? new NodeMutator();
         _reconciler = new Reconciler(new NodeFactory(textShaper));
         _context = new RenderContext(RequestRender);
+        _context.FrameClock = frameClock;
         _rootComponent.Context = _context;
         _frameClock = frameClock;
 
         _recomposer = new Recomposer(Compose, scheduler);
+        _compositionScope = new CompositionObservationScope(() => _recomposer.Invalidate());
         _recomposer.Drained += OnDrained;
     }
 
@@ -72,6 +75,9 @@ public sealed class ComponentEngine : IDisposable
     private void Compose()
     {
         _context.BeginRender();
+
+        // 组合期间的快照读取（包括动画值）登记到组合作用域：任一被读状态变化就请求重组合。
+        using var compositionTracking = _compositionScope.Begin();
         var element = _rootComponent.Render();
 
         var commit = new Commit(_mutator);

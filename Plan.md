@@ -319,8 +319,8 @@ Reactor.Rendering.Avalonia
 
 > 设计定稿（2026-12-09 讨论确认）：参考 Compose（快照状态 + 显式动画/声明式转换）与 SwiftUI（只有隐式动画绑定的思想）；不用组合层隐式动画集合（触发语义不可控：任意赋值都触发、初始布局误触发、中间值不可读）；不常驻定时器/帧循环；时钟由宿主内部持有（无窗口时 Core 按需定时器时钟、生产经渲染层 RAF 时钟、测试注入手动时钟），不暴露给用户创建；同一属性只许一层驱动。
 
-- [ ] `Animatable` 快照化：值存进 `SnapshotState<T>`（与 Compose 实现同构），`AnimateTo`/`SnapTo` 写快照，读值即订阅；验收：节点在 measure 中读动画值，动画推进自动失效
-- [ ] Render 读取跟踪：组合阶段的快照读建立订阅，值变即请求重组合，停止读取自动撤销；验收：Render 读状态、写入后挂起重组、推帧后计数变化
+- [x] `Animatable` 快照化：值存进 `SnapshotState<T>`（与 Compose 实现同构），`AnimateTo`/`SnapTo` 写快照，读值即订阅；验收：节点在 measure 中读动画值，动画推进自动失效
+- [x] Render 读取跟踪：组合阶段的快照读建立订阅，值变即请求重组合，停止读取自动撤销；验收：Render 读状态、写入后挂起重组、推帧后计数变化
 - [ ] 显式钩子 `UseAnimatable` + 声明式钩子 `AnimateValueAsState`（目标变化自动重定向）+ `Transition` 自动重定向（状态快照变化自动 `SetTargetState` 等价行为，保留手动入口兼容）
 - [ ] 组合显式动画绑定层：`GraphicsLayer` 增加动画规格字段（Tween/Repeat → 后端 `StartAnimation`，约定终值先行写入、到点 `StopAnimation`，重定向靠起点当前值平滑）；Spring 走 Core 直驱；双驱动禁令（同属性绑定时定死一层）
 - [ ] 规格补齐：`SpringSpec`（刚度/阻尼比，Core 直驱；关键帧采样烘焙后置）、`Repeatable`/`InfiniteRepeatable` 包装（两层共用语义）
@@ -385,3 +385,4 @@ dotnet test
 | 2026-12-09 | 桌面端可见性与输入修复 | 纯文本改走缓存 `TextLayout` 绘制（已测量 `FormattedText` 在桌面 Skia 静默丢字）；`PlacementScope` 按层空间尺寸对齐（内边距内居中不再叠加）；`CompositionRoot.Render` 画透明全幅矩形使组合命中测试能命中宿主、真实鼠标点击恢复（像素/UIA/真实点击三方验证）；`PointerInputChange` 新增 `PointerKind`（鼠标/触摸/笔）经 `InputTranslator` 映射 Avalonia 统一指针类型；全量 333 个测试 |
 | 2026-12-09 | Demo 纯净化 | 删除 demo 验收工具文件（`SelfTest.cs`/`Screenshot.cs`/`LayerLab.cs`/`TextBench.cs`/`FixedTextShaper.cs`）及 `Program.cs` 的四个命令行分支，demo 只保留纯 GUI 窗口（`Program`/`App`/`DemoWindow`/`DemoComponent`/csproj 共 5 文件）；性能数据保留在 `ComposeAlignment.md` 第 14 节 |
 | 2026-12-09 | M7 命名与组装层 | 声明层 `ReactorHost` 改名 `ComponentEngine`（含可选帧时钟注入参数）；渲染层新增组装类 `ReactorHost`（内部接线调度器/帧时钟/文本整形，只暴露 `View`）；`CompositionRoot` 不变；Demo 改用组装类；全量 333 测试绿，真实鼠标点击验证 |
+| 2026-12-09 | M8 动画地基 | 快照系统泛化：观察者抽象（节点/组合订阅共用）、组合阶段位、提交差分共用助手；`Animatable` 背靠 `SnapshotState<T>`（读值即订阅，与 Compose 同构）；引擎组合时开启组合跟踪（值变请求重组）、帧时钟挂到渲染上下文；新增 2 个 Core + 2 个 Declarative 测试，全量 337 个测试 |

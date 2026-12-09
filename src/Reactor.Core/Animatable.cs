@@ -24,6 +24,8 @@ public interface IAnimationState<T, V> where V : AnimationVector
 /// 单个可动画值。对应 Compose 的 <c>Animatable&lt;T, V&gt;</c>。
 ///
 /// 它持有当前值、目标值和速度；真正的插值交给 <see cref="AnimationSpec{T}"/>。
+/// 值背靠一份 <see cref="SnapshotState{T}"/>（与 Compose 实现一致）：在组合/测量/绘制期间
+/// 读 <see cref="Value"/> 会建立观察，动画逐帧写新值时观察者自动失效；动画结束后不再写、不再请求帧。
 /// 每一次动画都等待宿主推进帧：<see cref="MonotonicFrameClock.WithFrameNanos{T}"/>
 /// 返回该帧的单调时间，<see cref="Animatable{T,V}"/> 用这个时间计算当前值。
 /// 因此暂停/恢复、离屏节流都由宿主时钟统一控制，动画本身不读墙钟。
@@ -34,7 +36,7 @@ public interface IAnimationState<T, V> where V : AnimationVector
 public sealed class Animatable<T, V> : IAnimationState<T, V> where V : AnimationVector
 {
     private readonly TwoWayConverter<T, V> _converter;
-    private T _value;
+    private readonly SnapshotState<T> _state;
     private T _targetValue;
     private V _velocity;
     private CancellationTokenSource? _running;
@@ -42,12 +44,13 @@ public sealed class Animatable<T, V> : IAnimationState<T, V> where V : Animation
     public Animatable(T initialValue, TwoWayConverter<T, V> converter)
     {
         _converter = converter ?? throw new ArgumentNullException(nameof(converter));
-        _value = initialValue;
+        _state = new SnapshotState<T>(initialValue);
         _targetValue = initialValue;
         _velocity = (V)converter.ConvertToVector(initialValue).NewVector();
     }
 
-    public T Value => _value;
+    /// <summary>当前值。在跟踪上下文（组合/测量/绘制）读取会建立观察关系。</summary>
+    public T Value => _state.Value;
 
     public T Velocity => _converter.ConvertFromVector(_velocity);
 
@@ -62,7 +65,7 @@ public sealed class Animatable<T, V> : IAnimationState<T, V> where V : Animation
     public void SnapTo(T target)
     {
         Stop();
-        _value = target;
+        _state.Value = target;
         _targetValue = target;
         _velocity = (V)_converter.ConvertToVector(target).NewVector();
     }
@@ -103,7 +106,7 @@ public sealed class Animatable<T, V> : IAnimationState<T, V> where V : Animation
         _running = cts;
         _targetValue = target;
 
-        var startVector = _converter.ConvertToVector(_value);
+        var startVector = _converter.ConvertToVector(_state.Peek());
         var targetVector = _converter.ConvertToVector(target);
         var startVelocity = _velocity;
         var vectorized = animationSpec.Vectorize(_converter);
@@ -124,7 +127,7 @@ public sealed class Animatable<T, V> : IAnimationState<T, V> where V : Animation
 
                 if (playTimeNanos >= durationNanos)
                 {
-                    _value = target;
+                    _state.Value = target;
                     _targetValue = target;
                     _velocity = (V)targetVector.NewVector();
                     return;
@@ -132,7 +135,7 @@ public sealed class Animatable<T, V> : IAnimationState<T, V> where V : Animation
 
                 _velocity = vectorized.GetVelocityFromNanos(
                     playTimeNanos, startVector, targetVector, startVelocity);
-                _value = _converter.ConvertFromVector(vectorized.GetValueFromNanos(
+                _state.Value = _converter.ConvertFromVector(vectorized.GetValueFromNanos(
                     playTimeNanos, startVector, targetVector, startVelocity));
             }
         }
