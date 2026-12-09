@@ -212,7 +212,7 @@ public sealed class LazyListNode : Node, IScrollViewport
 
         return scope.Layout(size.Width, size.Height, s =>
         {
-            var shift = State.Offset - windowStart;
+            var shift = State.Offset + _behavior.OverscrollDisplay - windowStart;
             if (vertical)
                 s.Place(placeable, 0, -shift);
             else

@@ -201,23 +201,47 @@ public sealed class ScrollTests
         Layout(node);
         var processor = new PointerInputEventProcessor();
 
-        // 顶端继续向下拉 30px：逻辑滚不动（不消费留给 Final），最外层吃成回弹，展示 = -Resist(30, 视口100)。
+        // 顶端继续向下拉 30px：逻辑滚不动（不消费留给 Final），Final 趟吃成回弹，展示 = -Resist(30, 视口100)
+        // （逻辑偏移恒 0，越界深度在效果量里，展示 = 逻辑位 + 越界量）。
         Send(processor, node, PointerEventType.Press, new Point(10, 50), pressed: true, previousPressed: false, timestamp: 0);
         Send(processor, node, PointerEventType.Move, new Point(10, 80), pressed: true, previousPressed: true, timestamp: 16_000_000, previousPosition: new Point(10, 50));
 
         var expected = effect.Resist(30, 100);
-        Assert.True(Math.Abs(state.Offset + expected) < 0.5f, $"越界展示应为 {-expected}，实际 {state.Offset}");
+        Assert.True(Math.Abs(Display(node) + expected) < 0.5f, $"越界展示应为 {-expected}，实际 {Display(node)}");
+        Assert.Equal(0, state.Offset);
 
         Send(processor, node, PointerEventType.Release, new Point(10, 80), pressed: false, previousPressed: true, timestamp: 32_000_000);
 
-        for (var i = 0; i < 100 && (state.IsScrollInProgress || state.Offset != 0f); i++)
+        for (var i = 0; i < 100 && (state.IsScrollInProgress || Display(node) != 0f); i++)
         {
             clock.Advance(50_000_000);
             await Task.Delay(5);
         }
 
-        Assert.Equal(0, state.Offset);
+        Assert.Equal(0, Display(node));
         Assert.False(state.IsScrollInProgress);
+    }
+
+    [Fact]
+    public void Wheel_Into_Top_Bounce_Repeatedly_Then_Reverse_Responds_Immediately()
+    {
+        var clock = new ManualFrameClock();
+        var state = new ScrollState();
+        var node = BuildScrollNode(state, contentHeight: 300, clock);
+        Layout(node);
+        var processor = new PointerInputEventProcessor();
+
+        // 持续向上滚入顶部回弹（分数小步）：展示饱和在渐近线附近（约 -48），原始量不许无限累积。
+        for (var i = 0; i < 30; i++)
+            SendWheel(processor, node, new Point(10, 50), new Point(0, 0.1));
+
+        var saturated = Display(node);
+        Assert.True(saturated < 0 && saturated > -60, $"应饱和在渐近线附近，实际 {saturated}");
+
+        // 反向滚一格（6.4px）：展示应立即回弹（释放行程有界，第一格就动）。
+        SendWheel(processor, node, new Point(10, 50), new Point(0, -0.1));
+
+        Assert.True(Display(node) > saturated, $"反向第一格应立即响应：{saturated} -> {Display(node)}");
     }
 
     [Fact]
@@ -232,15 +256,15 @@ public sealed class ScrollTests
         var change = SendWheel(processor, node, new Point(10, 50), new Point(0, 0.5));
 
         Assert.True(change.IsConsumed);
-        Assert.True(state.Offset < 0, $"顶端上滚应吃出负越界，实际 {state.Offset}");
+        Assert.True(Display(node) < 0, $"顶端上滚应吃出负越界，实际展示 {Display(node)}");
 
-        for (var i = 0; i < 100 && state.Offset != 0f; i++)
+        for (var i = 0; i < 100 && Display(node) != 0f; i++)
         {
             clock.Advance(50_000_000);
             await Task.Delay(5);
         }
 
-        Assert.Equal(0, state.Offset);
+        Assert.Equal(0, Display(node));
     }
 
     [Fact]
@@ -380,15 +404,18 @@ public sealed class ScrollTests
         Assert.Equal(outerState.MaxValue, outerState.Offset);
 
         // 两层都到顶：Final 趟回弹归最内层（被滚轮命中的容器），外层逻辑位置不动。
+        var inner = InnerOf(outer);
         var third = SendWheel(processor, outer, new Point(10, 50), new Point(0, -0.5));
         Assert.True(third.IsConsumed);
-        Assert.True(innerState.Offset > innerState.MaxValue, $"内层应越界回弹，实际 {innerState.Offset} vs Max {innerState.MaxValue}");
+        Assert.True(Display(inner) > innerState.MaxValue, $"内层应越界回弹，实际展示 {Display(inner)} vs Max {innerState.MaxValue}");
         Assert.Equal(outerState.MaxValue, outerState.Offset);
 
-        // 反向滚一格：内层回弹跟手释放回边界。
+        // 反向滚一格：先释放越界量（展示空间 1:1），余量继续逻辑滚动（回弹释放+入内一气呵成）。
         var fourth = SendWheel(processor, outer, new Point(10, 50), new Point(0, 0.5));
         Assert.True(fourth.IsConsumed);
-        Assert.Equal(innerState.MaxValue, innerState.Offset);
+        Assert.True(
+            Display(inner) < innerState.MaxValue && Display(inner) > innerState.MaxValue - 16,
+            $"反向一格应释放回弹并略入内，实际展示 {Display(inner)} vs Max {innerState.MaxValue}");
     }
 
     [Fact]
@@ -442,31 +469,32 @@ public sealed class ScrollTests
         var outerState = new ScrollState();
         var innerState = new ScrollState();
         var outer = BuildNested(outerState, innerState, clock);
+        var inner = InnerOf(outer);
         var processor = new PointerInputEventProcessor();
 
         // 在内层顶部继续下拉 30px：回弹归最内层（被拖动的那个），整页不拉伸。
         Send(processor, outer, PointerEventType.Press, new Point(10, 50), pressed: true, previousPressed: false, timestamp: 0);
         Send(processor, outer, PointerEventType.Move, new Point(10, 80), pressed: true, previousPressed: true, timestamp: 16_000_000, previousPosition: new Point(10, 50));
 
-        Assert.True(innerState.Offset < 0, $"内层应回弹（负偏移），实际 {innerState.Offset}");
+        Assert.True(Display(inner) < 0, $"内层应回弹（负展示偏移），实际 {Display(inner)}");
         Assert.Equal(0, outerState.Offset);
 
         // 继续下拉 20px：越界存续中经效果累积，回弹更深（展示单调跟手）。
-        var afterFirst = innerState.Offset;
+        var afterFirst = Display(inner);
         Send(processor, outer, PointerEventType.Move, new Point(10, 100), pressed: true, previousPressed: true, timestamp: 32_000_000, previousPosition: new Point(10, 80));
-        Assert.True(innerState.Offset < afterFirst, $"续拉应更深：{afterFirst} -> {innerState.Offset}");
+        Assert.True(Display(inner) < afterFirst, $"续拉应更深：{afterFirst} -> {Display(inner)}");
         Assert.Equal(0, outerState.Offset);
 
         // 松手回弹后滚轮向下应立即响应（原始量只记逻辑位，不留幻影死区）。
         Send(processor, outer, PointerEventType.Release, new Point(10, 100), pressed: false, previousPressed: true, timestamp: 48_000_000, previousPosition: new Point(10, 80));
 
-        for (var i = 0; i < 100 && innerState.IsScrollInProgress; i++)
+        for (var i = 0; i < 100 && (innerState.IsScrollInProgress || Display(inner) != 0f); i++)
         {
             clock.Advance(50_000_000);
             await Task.Delay(2);
         }
 
-        Assert.Equal(0, innerState.Offset);
+        Assert.Equal(0, Display(inner));
 
         var wheel = SendWheel(processor, outer, new Point(10, 50), new Point(0, -0.5));
         Assert.True(wheel.IsConsumed);
@@ -485,7 +513,7 @@ public sealed class ScrollTests
         var change = SendWheel(processor, outer, new Point(10, 50), new Point(0, 0.5));
 
         Assert.True(change.IsConsumed);
-        Assert.True(innerState.Offset < 0, $"内层应回弹（负偏移），实际 {innerState.Offset}");
+        Assert.True(Display(InnerOf(outer)) < 0, $"内层应回弹（负展示偏移），实际 {Display(InnerOf(outer))}");
         Assert.Equal(0, outerState.Offset);
     }
 
@@ -501,6 +529,12 @@ public sealed class ScrollTests
         outer.Place(Point.Zero, new PlacementContext());
         return outer;
     }
+
+    /// <summary>BuildNested 里内层 ScrollNode 的取法（wrapper 的第一个子节点）。</summary>
+    static ScrollNode InnerOf(ScrollNode outer) => (ScrollNode)outer.Children[0].Children[0];
+
+    /// <summary>展示偏移 = 逻辑位 + 当前越界量（节点摆放实际用的值）。</summary>
+    static float Display(ScrollNode node) => node.State.Offset + node.Behavior.OverscrollDisplay;
 
     static ScrollNode BuildScrollNode(ScrollState state, double contentHeight, MonotonicFrameClock? clock = null, IOverscrollEffect? overscrollEffect = null)
     {

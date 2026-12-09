@@ -1,3 +1,7 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+
 namespace Reactor.Core;
 
 /// <summary>
@@ -45,13 +49,19 @@ public interface IOverscrollEffect
 
     /// <summary>
     /// 手势结束信号（松手飞行）：先把速度交给 performFling（返回其消费的速度），
-    /// 返回未被消费的剩余速度，供行为层喂给回弹弹簧初速；默认实现即如此。
+    /// 返回未被消费的剩余速度，供行为层决定链式上传或吸收；默认实现即如此。
     /// </summary>
     float ApplyToFling(float velocity, Func<float, float> performFling)
     {
         var consumed = performFling(velocity);
         return velocity - consumed;
     }
+
+    /// <summary>动画回到零越界（滚轮停滚收回时调用；拖动松手走 ApplyToFling 的收尾）。</summary>
+    void AnimateBack();
+
+    /// <summary>停掉一切在途回弹动画（被拖动/滚轮接管时调用）。</summary>
+    void CancelAnimations();
 
     /// <summary>同步当前越界量（显示值被外部改动/动画打断时由行为层回写，保持效果内部计数一致）。</summary>
     void SetOverscroll(float overscroll);
@@ -73,23 +83,38 @@ public interface IOverscrollEffect
         public void SetOverscroll(float overscroll)
         {
         }
+
+        public void AnimateBack()
+        {
+        }
+
+        public void CancelAnimations()
+        {
+        }
     }
 }
 
 /// <summary>
 /// 内置弹簧越界效果（对应 Compose 的平台默认 OverscrollFactory 产品 / 示例自定义效果）：
-/// 持续拖过界时按递减曲线抵抗（渐近上限约容器轴的 35%、至多 96px），
-/// 松手后由行为层用弹簧 animation 把越界收回。内部只记原始越界量（未抵抗），展示量经曲线换算。
-/// 每容器一份实例（有内部计数，不可共享）。
+/// 持续拖过界时按递减曲线抵抗（渐近上限至多 48px），松手后由行为层用弹簧收回。
+/// 内部只记展示越界量（有界），原始存量经曲线互转；回弹动画由自身动画值驱动，
+/// 与逻辑滚动偏移完全分离（不变量：逻辑偏移恒在界内，越界深度只归效果一份）。
+/// 每容器一份实例（有内部动画值，不可共享）。
 /// </summary>
 public sealed class SpringOverscrollEffect : IOverscrollEffect
 {
-    private float _rawExcess;
-    private float _containerSize;
+    /// <summary>收回弹簧（欠阻尼、允许轻微过冲 = 回弹感）。</summary>
+    private static readonly SpringSpec<float> ReturnSpec = new(dampingRatio: 0.85f, stiffness: 300f);
 
-    public bool IsInProgress => _rawExcess != 0f;
+    /// <summary>展示越界量动画值（带符号，像素；摆放时由行为层读取叠加到逻辑偏移上）。</summary>
+    private readonly Animatable<float, AnimationVector1D> _amount = new(0f, TwoWayConverters.Float);
 
-    public float CurrentOverscroll => SignedResisted(_rawExcess);
+    /// <summary>回弹动画的帧时钟（由行为层在构造时注入；为空时收回直接落零）。</summary>
+    internal MonotonicFrameClock? Clock { get; set; }
+
+    public bool IsInProgress => _amount.IsRunning || _amount.PeekValue() != 0f;
+
+    public float CurrentOverscroll => _amount.Value;
 
     public float Resist(float excess, float containerSize)
     {
@@ -102,17 +127,19 @@ public sealed class SpringOverscrollEffect : IOverscrollEffect
 
     public float ApplyToScroll(float delta, NestedScrollSource source, float containerSize, Func<float, float> performScroll)
     {
-        _containerSize = containerSize;
         var consumed = 0f;
         var remaining = delta;
 
         // 反方向先释放已有越界（回到边界前不进逻辑滚动）。
-        if (_rawExcess != 0f && Math.Sign(delta) != Math.Sign(_rawExcess))
+        var current = _amount.PeekValue();
+        if (current != 0f && Math.Sign(delta) != Math.Sign(current))
         {
-            var release = Math.Min(Math.Abs(delta), Math.Abs(_rawExcess));
-            _rawExcess -= Math.Sign(_rawExcess) * release;
+            var release = Math.Min(Math.Abs(delta), Math.Abs(current));
+            var released = current - Math.Sign(current) * release;
+            _amount.SnapTo(released);
             remaining -= Math.Sign(delta) * release;
             consumed += release;
+            current = released;
         }
 
         var consumedByScroll = performScroll(remaining);
@@ -121,30 +148,72 @@ public sealed class SpringOverscrollEffect : IOverscrollEffect
         var leftover = remaining - consumedByScroll;
         if (leftover != 0f && source != NestedScrollSource.Fling)
         {
-            var before = CurrentOverscroll;
-            _rawExcess += leftover;
-            consumed += CurrentOverscroll - before;
+            var totalRaw = RawFromResisted(current, containerSize) + leftover;
+            var target = Math.Sign(totalRaw) * Resist(Math.Abs(totalRaw), containerSize);
+            _amount.SnapTo(target);
+            consumed += target - current;
         }
 
         return consumed;
     }
 
-    public void SetOverscroll(float overscroll)
+    public float ApplyToFling(float velocity, Func<float, float> performFling)
     {
-        if (overscroll == 0f)
+        var consumed = performFling(velocity);
+        var leftover = velocity - consumed;
+
+        // 剩余速度吸收为回弹初速（部分吸收系数避免弹跳过猛）；无剩余时有存量回弹照常收尾。
+        if (leftover != 0f)
+            SpringBack(leftover * 0.3f);
+        else if (_amount.PeekValue() != 0f)
+            SpringBack(0f);
+
+        return leftover;
+    }
+
+    public void AnimateBack() => SpringBack(0f);
+
+    public void CancelAnimations() => _amount.Stop();
+
+    public void SetOverscroll(float overscroll) => _amount.SnapTo(overscroll);
+
+    void SpringBack(float initialVelocity)
+    {
+        if (_amount.PeekValue() == 0f && initialVelocity == 0f)
+            return;
+
+        if (Clock is null)
         {
-            _rawExcess = 0f;
+            _amount.SnapTo(0f);
             return;
         }
 
-        var asymptote = Asymptote(_containerSize);
-        var clamped = Math.Min(Math.Abs(overscroll), asymptote * 0.999f);
-        _rawExcess = Math.Sign(overscroll) * (-asymptote * MathF.Log(1f - clamped / asymptote));
+        _amount.SetFromDriver(_amount.PeekValue(), new AnimationVector1D(initialVelocity));
+        _ = SpringBackAsync();
     }
 
-    float SignedResisted(float rawExcess) =>
-        Math.Sign(rawExcess) * Resist(Math.Abs(rawExcess), _containerSize);
+    async Task SpringBackAsync()
+    {
+        try
+        {
+            await _amount.AnimateTo(0f, ReturnSpec, Clock!);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    /// <summary>展示量 → 原始越界量（曲线的解析逆；仅内部累计换算用）。</summary>
+    static float RawFromResisted(float resisted, float containerSize)
+    {
+        if (resisted == 0f)
+            return 0f;
+
+        var asymptote = Asymptote(containerSize);
+        var clamped = Math.Min(Math.Abs(resisted), asymptote * 0.999f);
+        return Math.Sign(resisted) * (-asymptote * MathF.Log(1f - clamped / asymptote));
+    }
 
     static float Asymptote(float containerSize) =>
-        containerSize > 0f ? Math.Min(96f, containerSize * 0.35f) : 96f;
+        containerSize > 0f ? Math.Min(48f, containerSize * 0.35f) : 48f;
 }

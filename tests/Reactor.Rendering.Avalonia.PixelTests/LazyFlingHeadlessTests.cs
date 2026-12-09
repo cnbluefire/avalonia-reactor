@@ -62,6 +62,9 @@ public sealed class LazyFlingHeadlessTests
                 for (var frame = 0; frame < 90; frame++)
                 {
                     Pump(1);
+                    // 无头平台的渲染计时时间戳随真实时间推进（手动泵帧本身不推进时钟），
+                    // 睡一小会儿让衰减飞行的时间轴走起来（等价桌面 vsync 连续帧）。
+                    System.Threading.Thread.Sleep(16);
                     if (frame % 10 == 9 || !state.IsScrollInProgress)
                     {
                         trace.Add($"f{frame}:off={state.Offset:0} first={state.FirstVisibleIndex} kids={lazy.Children[0].Children.Count}");

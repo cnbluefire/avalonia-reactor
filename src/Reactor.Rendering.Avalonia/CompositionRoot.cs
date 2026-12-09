@@ -202,7 +202,14 @@ public sealed class CompositionRoot : Control
     {
         base.OnPointerWheelChanged(e);
 
-        if (Dispatch(_inputTranslator.TranslateWheel(e)))
+        var translated = _inputTranslator.TranslateWheel(e);
+        if (ScrollDiagnostics.Enabled)
+        {
+            var pos = translated.Changes[0].Position;
+            ScrollDiagnostics.Log($"[host-wheel] delta={e.Delta.X:0.###},{e.Delta.Y:0.###} pos={pos.X:0},{pos.Y:0}");
+        }
+
+        if (Dispatch(translated))
             e.Handled = true;
     }
 

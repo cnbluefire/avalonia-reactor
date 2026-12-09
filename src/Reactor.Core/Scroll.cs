@@ -125,11 +125,10 @@ internal sealed class ExponentialDecayAnimationSpec : AnimationSpec<float>
 /// 滚动容器与虚拟列表各持一份实例（组合而非继承——虚拟列表不是滚动容器的子类，
 /// 就像 Compose 里 LazyList 是挂了 scrollable 修饰符的懒布局、不是某种滚动列的子类）。
 ///
-/// 模型（两层偏移）：逻辑偏移（原始值，允许越界）与展示偏移（写入快照、驱动摆放/窗口）——
-/// 界内两者相等；越界时展示 = 边界 + 效果抵抗后的越界量，松手/停滚后弹簧动画把展示收回边界。
-/// 事件规则：逻辑滚动在 Main 趟（内→外，实际滚了才消费、到顶不消费让外层接住）；
-/// 越界回弹在 Final 趟（外→内，无人消费时最外层容器吃成回弹），与 Compose 的
-/// 前置/后置派发 + 效果装饰 performScroll 的次序等价（适配细节见 <see cref="IOverscrollEffect"/>）。
+/// 模型（Compose 同构）：逻辑偏移恒在 [0, MaxValue] 界内（State.Offset 本身即逻辑位，
+///  performScroll 只消费界内位移）；越界深度只归效果自己的动画值（带符号展示量），
+/// 摆放展示 = 逻辑位 + 当前越界量。增量经效果装饰结算：先释放已有越界、再逻辑滚动、
+/// 剩余吃成回弹（整数格滚轮除外：到界停住、事件留给外层）。松手走 ApplyToFling 收尾。
 /// </summary>
 internal sealed class ScrollBehavior
 {
@@ -138,9 +137,6 @@ internal sealed class ScrollBehavior
 
     /// <summary>滚轮速度续行的时间常数（秒）：单格总行程 = 脉冲速度 × τ（与格像素数一致）。</summary>
     private const float WheelTauSeconds = 0.08f;
-
-    /// <summary>越界收回弹簧（欠阻尼、允许轻微过冲 = 回弹感）。</summary>
-    private static readonly SpringSpec<float> OverscrollReturnSpec = new(dampingRatio: 0.85f, stiffness: 300f);
 
     /// <summary>惯性飞行规格（指数衰减；投影距离 τ·v 与旧 Tween 投影一致）。</summary>
     private static readonly ExponentialDecayAnimationSpec DecaySpec = new();
@@ -152,16 +148,9 @@ internal sealed class ScrollBehavior
     private CancellationTokenSource? _flingStop;
     private CancellationTokenSource? _overscrollIdleStop;
 
-    /// <summary>逻辑偏移（原始值）：手势/滚轮累计的目标位置，允许越界（展示由抵抗曲线换算）。</summary>
-    private float _rawOffset;
-
-    /// <summary>在途逻辑动画（滚轮补间/越界收回）的目标值；非空期间外部同步让位动画。</summary>
-    private float? _wheelTarget;
-
-    private bool _returning;
     private int _overscrollGeneration;
 
-    /// <summary>鼠标滚轮速度续行的当前速度（px/s）：每格注入 delta/τ 的脉冲，连滚叠加、衰减积分。</summary>
+    /// <summary>滚轮速度续行的当前速度（px/s）：每格注入 delta/τ 的脉冲，连滚叠加、衰减积分。</summary>
     private float _wheelVelocity;
 
     private CancellationTokenSource? _wheelLoopStop;
@@ -172,6 +161,8 @@ internal sealed class ScrollBehavior
         Orientation = orientation;
         _clock = clock;
         OverscrollEffect = overscrollEffect ?? new SpringOverscrollEffect();
+        if (OverscrollEffect is SpringOverscrollEffect spring)
+            spring.Clock = clock;
     }
 
     public ScrollState State { get; internal set; }
@@ -193,157 +184,93 @@ internal sealed class ScrollBehavior
     /// <summary>滚轮一格的像素距离（指针节点换算用）。</summary>
     internal const float WheelPixelsPerNotchValue = WheelPixelsPerNotch;
 
-    /// <summary>原始偏移 → 展示偏移：界内恒等，越界按效果曲线抵抗。</summary>
-    float DisplayForRaw(float raw)
-    {
-        var clamped = Math.Clamp(raw, 0f, State.MaxValue);
-        var excess = raw - clamped;
-        return excess == 0f
-            ? clamped
-            : clamped + Math.Sign(excess) * OverscrollEffect.Resist(Math.Abs(excess), ContainerAxis);
-    }
-
-    /// <summary>
-    /// 外部直写（ScrollTo/测量钳制）后让原始偏移跟上展示值；动画在途时不干扰。
-    /// 无越界存量时展示本就是钳制后的值（原始量可越界待 Final 处理），不算外部改动。
-    /// </summary>
-    void SyncRaw()
-    {
-        if (_wheelTarget is not null || _returning)
-            return;
-
-        var display = State.Offset;
-        // 越界存续期间展示由效果当前量决定（逻辑位 + 越界量），原始量只记逻辑位，两个账本在此对齐。
-        var expected = OverscrollEffect.CurrentOverscroll != 0f
-            ? Math.Clamp(_rawOffset, 0f, State.MaxValue) + OverscrollEffect.CurrentOverscroll
-            : Math.Clamp(_rawOffset, 0f, State.MaxValue);
-        if (display != expected)
-        {
-            // 外部直写：逻辑位取展示的钳制部分，越界部分归效果（原始量不存抵抗后的展示值）。
-            _rawOffset = Math.Clamp(display, 0f, State.MaxValue);
-            OverscrollEffect.SetOverscroll(display - Math.Clamp(display, 0f, State.MaxValue));
-        }
-    }
+    /// <summary>当前展示越界量（带符号）：摆放时叠加到逻辑偏移上（节点布局闭包读取，自动跟踪失效）。</summary>
+    internal float OverscrollDisplay => OverscrollEffect.CurrentOverscroll;
 
     internal void ScrollBy(float delta) => LogicalScrollBy(delta);
 
     /// <summary>
-    /// 逻辑滚动（Main 趟，拖动用）：原始偏移累计 delta，展示先钳到界内；
-    /// 已持有越界存量（上轮 Final 吃下的）时按抵抗展示跟手释放。返回展示位移变化量。
+    /// 逻辑滚动（performScroll 实现）：把偏移增量钳到界内应用，返回实际消费的逻辑位移。
+    /// 逻辑偏移恒在界内（State.Offset 本身），越界深度只归效果一份——不再有第二本账。
     /// </summary>
-    internal float LogicalScrollBy(float delta)
-    {
-        if (_returning)
-            CancelReturn();
-
-        SyncRaw();
-
-        // 越界存续中：增量先经效果结算（反向释放、继续越界累积），再算逻辑位，展示 = 逻辑位 + 当前越界量。
-        if (OverscrollEffect.CurrentOverscroll != 0f)
-            return ApplyThroughEffect(delta, NestedScrollSource.UserInput);
-
-        var before = State.Offset;
-        var clampedBefore = Math.Clamp(_rawOffset, 0f, State.MaxValue);
-        _rawOffset += delta;
-        var clampedAfter = Math.Clamp(_rawOffset, 0f, State.MaxValue);
-
-        var display = clampedAfter;
-        State.Animatable.SnapTo(display);
-
-        // 本事件被逻辑消费时丢弃钳制余量：原始量与效果侧累计保持一致，Final 不重复计。
-        if (clampedAfter != clampedBefore)
-            _rawOffset = clampedAfter;
-
-        return display - before;
-    }
-
-    /// <summary>
-    /// 越界持有期的统一结算（拖动续拖/滚轮释放）：增量经效果 ApplyToScroll
-    /// （先释放已有越界、再逻辑滚动、剩余继续累积越界），展示 = 钳制逻辑位 + 当前越界量。
-    /// 返回展示位移变化量。
-    /// </summary>
-    float ApplyThroughEffect(float delta, NestedScrollSource source)
+    float PerformLogical(float delta)
     {
         var before = State.Offset;
-        OverscrollEffect.ApplyToScroll(delta, source, ContainerAxis, d =>
-        {
-            var clampedBefore = Math.Clamp(_rawOffset, 0f, State.MaxValue);
-            _rawOffset += d;
-            return Math.Clamp(_rawOffset, 0f, State.MaxValue) - clampedBefore;
-        });
-        State.Animatable.SnapTo(
-            Math.Clamp(_rawOffset, 0f, State.MaxValue) + OverscrollEffect.CurrentOverscroll);
-        return State.Offset - before;
+        var after = Math.Clamp(before + delta, 0f, State.MaxValue);
+        if (after != before)
+            State.Animatable.SnapTo(after);
+
+        return after - before;
     }
 
+    /// <summary>经效果结算的一次滚动：效果先释放已有越界、再调 performScroll、剩余吃成回弹。返回总消费量。</summary>
+    internal float ApplyScroll(float delta, NestedScrollSource source) =>
+        OverscrollEffect.ApplyToScroll(delta, source, ContainerAxis, PerformLogical);
+
     /// <summary>
-    /// 滚轮逻辑滚动：鼠标整数格走速度脉冲（即时一截+衰减续行，连滚叠加）、触控板分数直落；
-    /// 已在边界且无越界存量时返回 false 不消费（留给外层容器；Final 趟按来源决定是否回弹）。
-    /// 原始量只在本容器消费时记账（见直落分支注释），避免嵌套下幻影余量与效果累计脱节。
+    /// 拖动逻辑滚动（Main 趟）：无越界存量时只做逻辑位移（钳制），越界深度不在此结算——
+    /// 内层先行消费逻辑位移，到顶不消费留给外层；全部滚不动时 Final 趟由最内层效果吃成回弹。
+    /// 已持有越界存量时增量改经效果结算（释放/累积跟手）。返回总消费量（逻辑+越界部分）。
+    /// </summary>
+    internal float LogicalScrollBy(float delta) =>
+        OverscrollEffect.CurrentOverscroll != 0f
+            ? ApplyScroll(delta, NestedScrollSource.UserInput)
+            : PerformLogical(delta);
+
+    /// <summary>
+    /// 滚轮逻辑滚动：鼠标整数格走速度脉冲（即时一截+衰减续行，连滚叠加）、触控板分数经效果直落；
+    /// 已在边界时整数格不消费（留给外层容器），分数增量由效果吃成回弹（停滚后自动收回）。
     /// </summary>
     internal bool ScrollByWheel(float deltaPixels, bool animate)
     {
-        if (_returning)
-            CancelReturn();
-
-        SyncRaw();
         if (ScrollDiagnostics.Enabled)
         {
             ScrollDiagnostics.Log(
-                $"[wheel-in] delta={deltaPixels:0.0} animate={animate} off={State.Offset:0} raw={_rawOffset:0} amt={OverscrollEffect.CurrentOverscroll:0}");
+                $"[wheel-in] delta={deltaPixels:0.0} animate={animate} off={State.Offset:0} amt={OverscrollEffect.CurrentOverscroll:0}");
         }
 
-        var beforeDisplay = State.Offset;
-        var amountAtEntry = OverscrollEffect.CurrentOverscroll;
-        var previousLogical = _wheelTarget ?? Math.Clamp(_rawOffset, 0f, State.MaxValue);
-        var candidateRaw = _rawOffset + deltaPixels;
-        var clamped = Math.Clamp(candidateRaw, 0f, State.MaxValue);
         CancelFling();
+
+        var amountAtEntry = OverscrollEffect.CurrentOverscroll;
 
         if (!animate || _clock is null)
         {
-            // 越界存续中：增量经效果结算（释放/累积），展示 = 逻辑位 + 当前越界量。
+            // 越界存续中：增量经效果结算（释放/累积）；否则只做逻辑位移（越界深度留给 Final 趟）。
             if (amountAtEntry != 0f)
-                return ApplyThroughEffect(deltaPixels, NestedScrollSource.Wheel) != 0f;
+            {
+                var consumed = ApplyScroll(deltaPixels, NestedScrollSource.Wheel);
+                if (OverscrollEffect.CurrentOverscroll != 0f)
+                    ScheduleOverscrollReturn();
 
-            var display = clamped;
-            State.Animatable.SnapTo(display);
+                return consumed != 0f;
+            }
 
-            var consumed = display != beforeDisplay;
-            if (consumed)
-                _rawOffset = clamped;
-
-            return consumed;
+            return PerformLogical(deltaPixels) != 0f;
         }
-
         if (amountAtEntry != 0f)
         {
             // 越界存续中的整数格：只允许反向释放（经效果结算），同向外推不继续回弹、留给外层。
             if (Math.Sign(deltaPixels) == Math.Sign(amountAtEntry))
                 return false;
 
-            return ApplyThroughEffect(deltaPixels, NestedScrollSource.Wheel) != 0f;
+            return ApplyScroll(deltaPixels, NestedScrollSource.Wheel) != 0f;
         }
 
         // 鼠标整数格：速度脉冲模型（WinUI ScrollView 的 AddScrollVelocity 同款）——
         // 先即时落一截（消除迟钝感），剩余行程转速度脉冲由衰减回路续行；连滚时脉冲叠加、速度连续，不断帧。
-        var logicalDelta = clamped - previousLogical;
+        var logicalDelta = Math.Clamp(State.Offset + deltaPixels, 0f, State.MaxValue) - State.Offset;
         if (logicalDelta == 0f)
-        {
-            // 已在边界：整数格不回弹、余量不记账（防反复外推攒出反向死区），事件留给外层。
-            _rawOffset = clamped;
-            return false;
-        }
+            return false; // 已在边界：整数格不回弹，事件留给外层
 
         var immediate = logicalDelta * 0.35f;
-        LogicalScrollBy(immediate);
+        PerformLogical(immediate);
         _wheelVelocity = Math.Clamp(
             _wheelVelocity + (logicalDelta - immediate) / WheelTauSeconds,
             -20000f, 20000f);
         if (ScrollDiagnostics.Enabled)
         {
             ScrollDiagnostics.Log(
-                $"[wheel] delta={deltaPixels:0} logical={logicalDelta:0} imm={immediate:0} vel={_wheelVelocity:0} off={State.Offset:0} raw={_rawOffset:0}");
+                $"[wheel] delta={deltaPixels:0} logical={logicalDelta:0} imm={immediate:0} vel={_wheelVelocity:0} off={State.Offset:0}");
         }
 
         EnsureWheelLoop();
@@ -377,7 +304,7 @@ internal sealed class ScrollBehavior
                 // 解析积分步长（非 v·dt 左端点近似，后者会系统性高估总行程 ~dt/τ 量级）。
                 var decay = MathF.Exp(-dt / WheelTauSeconds);
                 var step = _wheelVelocity * WheelTauSeconds * (1f - decay);
-                var applied = LogicalScrollBy(step);
+                var applied = PerformLogical(step);
                 if (ScrollDiagnostics.Enabled)
                 {
                     ScrollDiagnostics.Log(
@@ -385,9 +312,8 @@ internal sealed class ScrollBehavior
                 }
                 if (applied == 0f && Math.Sign(step) == Math.Sign(_wheelVelocity))
                 {
-                    // 顶住边界：速度清零，原始量钳回界内（整数格无回弹，立即停住不留死区）。
+                    // 顶住边界：速度清零（整数格无回弹，立即停住）。
                     _wheelVelocity = 0f;
-                    _rawOffset = Math.Clamp(_rawOffset, 0f, State.MaxValue);
                     break;
                 }
 
@@ -407,54 +333,31 @@ internal sealed class ScrollBehavior
         }
     }
 
-    /// <summary>停掉在途的滚轮/回弹动画（拖动按下时调用）；当前展示值保留，原始量与之同步。</summary>
+    /// <summary>停掉在途的滚轮/回弹动画（拖动按下时调用）；逻辑位与越界量各自停在原地。</summary>
     internal void CancelWheelAnimation()
     {
-        _wheelTarget = null;
         _wheelVelocity = 0f;
         _wheelLoopStop?.Cancel();
-        _returning = false;
         _overscrollIdleStop?.Cancel();
         State.Animatable.Stop();
-        SyncRaw();
-    }
-
-    void CancelReturn()
-    {
-        _returning = false;
-        _wheelTarget = null;
-        State.Animatable.Stop();
-        SyncRaw();
+        OverscrollEffect.CancelAnimations();
     }
 
     /// <summary>
-    /// 越界回弹（Final 趟，无人消费时最外层容器调用）：把本次事件增量喂给效果，
-    /// 逻辑滚动已在 Main 趟尝试且未生效，故 performScroll 直接回 0（适配说明见接口文档）。
-    /// 成功吃下回弹返回 true（事件就此消费）；滚轮来源另行安排停滚收回。
+    /// 越界回弹（Final 趟，路径中无更深滚动容器时由最内层调用）：事件增量已在 Main 趟尝试逻辑滚动且未生效，
+    /// performScroll 不再重复（回 0），剩余量按来源经效果累积成回弹；滚轮来源另行安排停滚收回。
     /// </summary>
     internal bool TryApplyOverscroll(float deltaPixels, NestedScrollSource source)
     {
-        if (_returning || _wheelTarget is not null)
-            return false;
-
-        SyncRaw();
         var beyond = OverscrollEffect.CurrentOverscroll != 0f ||
-            _rawOffset < 0f || _rawOffset > State.MaxValue ||
             (deltaPixels > 0f && State.Offset >= State.MaxValue) ||
             (deltaPixels < 0f && State.Offset <= 0f);
         if (!beyond)
             return false;
 
-        var bound = _rawOffset < 0f || deltaPixels < 0f || OverscrollEffect.CurrentOverscroll < 0f ? 0f : State.MaxValue;
         var consumed = OverscrollEffect.ApplyToScroll(deltaPixels, source, ContainerAxis, _ => 0f);
         if (consumed == 0f)
             return false;
-
-        State.Animatable.SnapTo(bound + OverscrollEffect.CurrentOverscroll);
-
-        // 不变量：原始量只存逻辑位（界内），越界深度只归效果——Final 吃下后立即钳回，
-        // 否则后续反向输入要先还清攒下的幻影原始量才动（表现为滚轮/拖动卡住）。
-        _rawOffset = Math.Clamp(_rawOffset, 0f, State.MaxValue);
 
         if (source == NestedScrollSource.Wheel)
             ScheduleOverscrollReturn();
@@ -491,55 +394,10 @@ internal sealed class ScrollBehavior
             }
 
             if (generation == _overscrollGeneration)
-                StartReturnAnimation();
+                OverscrollEffect.AnimateBack();
         }
         catch (OperationCanceledException)
         {
-        }
-    }
-
-    /// <summary>弹簧收回越界（松手/停滚时）：展示值动画回边界，原始量同步置边界。</summary>
-    void StartReturnAnimation()
-    {
-        if (OverscrollEffect.CurrentOverscroll == 0f &&
-            _rawOffset >= 0f && _rawOffset <= State.MaxValue)
-        {
-            return;
-        }
-
-        var bound = _rawOffset < 0f || OverscrollEffect.CurrentOverscroll < 0f ? 0f : State.MaxValue;
-        OverscrollEffect.SetOverscroll(0f);
-        _rawOffset = bound;
-        _wheelTarget = bound;
-        _returning = true;
-        _overscrollIdleStop?.Cancel();
-
-        if (_clock is null)
-        {
-            State.Animatable.SnapTo(bound);
-            _wheelTarget = null;
-            _returning = false;
-            return;
-        }
-
-        var animation = State.Animatable.AnimateTo(bound, OverscrollReturnSpec, _clock);
-        _ = ClearReturnWhenDone(animation, bound);
-    }
-
-    async Task ClearReturnWhenDone(Task animation, float bound)
-    {
-        try
-        {
-            await animation;
-        }
-        catch (OperationCanceledException)
-        {
-        }
-
-        if (_wheelTarget == bound)
-        {
-            _wheelTarget = null;
-            _returning = false;
         }
     }
 
@@ -551,19 +409,22 @@ internal sealed class ScrollBehavior
     }
 
     /// <summary>
-    /// 松手：尚在越界时先把剩余速度交给效果（ApplyToFling 信号）并弹簧收回，不进逻辑飞行；
-    /// 界内时按指数衰减飞行（投影距离 v·τ 与旧 Tween 一致，落点不变；速度在边界连续，
-    /// 被截断时剩余速度在飞行结束后传给父级滚动器接续——嵌套余量链）。
+    /// 松手（Compose 的 applyToFling 信号位）：越界存续中先过效果（逻辑飞行由 performFling 执行、
+    /// 剩余速度吸收为回弹初速，未吸收的剩余再链式上传父级）；界内时按指数衰减飞行
+    /// （投影距离 v·τ 与旧 Tween 一致，落点不变；被边界截断的剩余速度在飞行结束后上传父级，
+    /// 无父级时由效果吸收成一次回弹脉冲）。
     /// </summary>
     internal void BeginFling(float offsetVelocityPxPerSec)
     {
-        SyncRaw();
-
-        // 视觉越界存量非零才走回弹收尾；原始量越界（拖动让位攒下、展示在界内）按贴边界飞行+余量上传处理。
         if (OverscrollEffect.CurrentOverscroll != 0f)
         {
-            OverscrollEffect.ApplyToFling(offsetVelocityPxPerSec, _ => 0f);
-            StartReturnAnimation();
+            float leftover = 0f;
+            OverscrollEffect.ApplyToFling(offsetVelocityPxPerSec, v =>
+            {
+                leftover = StartLogicalFling(v, chainOnComplete: false);
+                return v - leftover;
+            });
+            ChainToParent(leftover);
             return;
         }
 
@@ -572,48 +433,64 @@ internal sealed class ScrollBehavior
         if (offsetVelocityPxPerSec == 0f)
             return;
 
+        StartLogicalFling(offsetVelocityPxPerSec, chainOnComplete: true);
+    }
+
+    /// <summary>逻辑衰减飞行：返回被边界截断的剩余速度（同向连续）；chainOnComplete 时完成后链式上传/回弹吸收。</summary>
+    float StartLogicalFling(float velocity, bool chainOnComplete)
+    {
         CancelFling();
+        if (velocity == 0f)
+            return 0f;
 
         var start = State.Offset;
         const float tau = 0.25f;
-        var projected = start + offsetVelocityPxPerSec * tau;
+        var projected = start + velocity * tau;
         var target = Math.Clamp(projected, 0f, State.MaxValue);
         var distance = Math.Abs(target - start);
         if (distance < 1f)
         {
-            // 已贴在边界且速度指向界外：投影全额成为余量，直接上传父级。
-            ChainToParent(offsetVelocityPxPerSec);
-            return;
+            // 已贴在边界且速度指向界外：投影全额成为余量。
+            if (chainOnComplete)
+                ChainToParent(velocity);
+            return velocity;
         }
 
         var leftoverVelocity = 0f;
         if (target != projected)
         {
             // 衰减模型：到达边界时剩余速度 = v·(1 − 已飞距离/总投影距离)，同向连续。
-            var totalDistance = Math.Abs(offsetVelocityPxPerSec) * tau;
-            leftoverVelocity = offsetVelocityPxPerSec * (1f - distance / totalDistance);
+            var totalDistance = Math.Abs(velocity) * tau;
+            leftoverVelocity = velocity * (1f - distance / totalDistance);
         }
 
         if (_clock is null)
         {
             State.ScrollTo(target);
-            if (leftoverVelocity != 0f)
+            if (chainOnComplete)
                 ChainToParent(leftoverVelocity);
-            return;
+            return leftoverVelocity;
         }
 
         // 初速注入：时钟执行器从 animatable 当前速度采样（拖动直写后速度为 0，须显式写入）。
-        State.Animatable.SetFromDriver(start, new AnimationVector1D(offsetVelocityPxPerSec));
+        State.Animatable.SetFromDriver(start, new AnimationVector1D(velocity));
 
         var stop = new CancellationTokenSource();
         _flingStop = stop;
-        _ = FlingAsync(target, leftoverVelocity, stop.Token);
+        _ = FlingAsync(target, chainOnComplete ? leftoverVelocity : 0f, stop.Token);
+        return leftoverVelocity;
     }
 
     void ChainToParent(float leftoverVelocity)
     {
-        if (leftoverVelocity != 0f)
-            ParentResolver?.Invoke()?.BeginFling(leftoverVelocity);
+        if (leftoverVelocity == 0f)
+            return;
+
+        var parent = ParentResolver?.Invoke();
+        if (parent is not null)
+            parent.BeginFling(leftoverVelocity);
+        else
+            OverscrollEffect.ApplyToFling(leftoverVelocity, _ => 0f);
     }
 
     async Task FlingAsync(float target, float leftoverVelocity, CancellationToken cancellationToken)
@@ -632,19 +509,13 @@ internal sealed class ScrollBehavior
     }
 
     /// <summary>
-    /// 测量期钳制（内容缩水/总量重估时）：无越界存量时把原始量与展示钳回界内；
-    /// 手势越界中不打断（展示保留，下次逻辑滚动再收敛）。
+    /// 测量期钳制（内容缩水/总量重估时）：逻辑偏移钳回界内；
+    /// 越界展示量由效果持有（下次结算/弹簧收0时自然归位），测量不打断。
     /// </summary>
     internal void ClampOffset()
     {
-        SyncRaw();
-        if (OverscrollEffect.CurrentOverscroll != 0f)
-            return;
-
-        _rawOffset = Math.Clamp(_rawOffset, 0f, State.MaxValue);
-        var display = State.Offset;
-        var clamped = Math.Clamp(display, 0f, State.MaxValue);
-        if (clamped != display)
+        var clamped = Math.Clamp(State.Offset, 0f, State.MaxValue);
+        if (clamped != State.Offset)
             State.Animatable.SnapTo(clamped);
     }
 }
@@ -652,9 +523,9 @@ internal sealed class ScrollBehavior
 /// <summary>
 /// 滚动容器的指针输入节点（名字取自基类 <see cref="PointerInputModifierNode"/>）：
 /// 拖动跟随——按下记录起点，移动按轴向增量滚动并估速，松手按速度交接惯性飞行（或越界弹簧收尾）；
-/// 滚轮滚动——同一 Main 趟逻辑滚动；移动/滚轮的越界回弹在 Final 趟（外→内）由最外层容器吃下。
+/// 滚轮滚动——同一 Main 趟逻辑滚动；移动/滚轮的越界回弹在同趟经效果装饰结算（内层先行吃下剩余量）。
 /// 嵌套规则：按下内外两层都登记；移动实际滚了才消费（内层先行），到顶不消费留给外层；
-/// 全部滚不动时 Final 趟最外层吃回弹，避免多层同时拉伸。
+/// 全部滚不动时由最内层容器的效果吃成回弹，避免多层同时拉伸。
 /// </summary>
 internal sealed class ScrollPointerInputNode : PointerInputModifierNode
 {
@@ -704,6 +575,8 @@ internal sealed class ScrollPointerInputNode : PointerInputModifierNode
 
         var change = pointerEvent.Changes[0];
 
+        // 越界回弹：Main 趟逻辑让位（内→外）全部滚不动时，Final 趟（外→内）由最内层容器的效果吃下
+        // （路径里有更深滚动容器时外层让位，避免整页拉伸）。BeginFling/停滚收回收尾见行为层。
         if (pass == PointerEventPass.Final)
         {
             if (change.IsConsumed)
@@ -898,7 +771,8 @@ public sealed class ScrollNode : Node, IScrollViewport
 
         return scope.Layout(viewport.Width, viewport.Height, s =>
         {
-            var offset = State.Offset;
+            // 展示偏移 = 逻辑位 + 越界量（越界动画值独立，变化只失效摆放）。
+            var offset = State.Offset + Behavior.OverscrollDisplay;
             if (Orientation == ScrollOrientation.Vertical)
                 s.Place(placeable, 0, -offset);
             else
