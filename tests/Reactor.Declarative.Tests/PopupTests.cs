@@ -37,6 +37,30 @@ public sealed class PopupTests
         Assert.Empty(popup.Children);
     }
 
+    [Fact]
+    public void Popup_FocusTrapping_Passes_Through_Factory()
+    {
+        var scheduler = new ManualRecomposerScheduler();
+        var component = new TrappingPopupComponent();
+        using var engine = new ComponentEngine(
+            component, new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var popup = Find<PopupNode>(engine.Root!);
+        Assert.True(popup.FocusTrapping);
+    }
+
+    private sealed class TrappingPopupComponent : Component
+    {
+        public override Element Render() =>
+            new PopupElement
+            {
+                IsOpen = true,
+                FocusTrapping = true,
+                Content = new TextElement { Text = "对话框" },
+            };
+    }
+
     private static T Find<T>(Node node) where T : Node
     {
         if (node is T match)

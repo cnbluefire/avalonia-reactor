@@ -118,6 +118,7 @@ public sealed class NodeFactory
             OffsetY = popup.OffsetY,
             DismissOnOutsideClick = popup.DismissOnOutsideClick,
             OnDismissRequest = popup.OnDismissRequest,
+            FocusTrapping = popup.FocusTrapping,
         };
 
         if (popup.IsOpen)
@@ -337,6 +338,7 @@ public sealed class NodeFactory
                 popupNode.OffsetY = popup.OffsetY;
                 popupNode.DismissOnOutsideClick = popup.DismissOnOutsideClick;
                 popupNode.OnDismissRequest = popup.OnDismissRequest;
+                popupNode.FocusTrapping = popup.FocusTrapping;
                 popupNode.InvalidateMeasure();
                 break;
 

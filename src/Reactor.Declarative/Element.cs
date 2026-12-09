@@ -577,6 +577,9 @@ public sealed record PopupElement : Element
 
     /// <summary>请求关闭回调（外点/Escape；通常翻转 IsOpen）。</summary>
     public Action? OnDismissRequest { get; init; }
+
+    /// <summary>焦点陷阱（对话框语义；默认关）：打开聚焦首项、Tab 内循环、关闭恢复原焦点。</summary>
+    public bool FocusTrapping { get; init; }
 }
 
 /// <summary>

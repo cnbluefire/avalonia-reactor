@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using System.Linq;
+
 namespace Reactor.Core;
 
 /// <summary>浮层内容在宿主内的摆放角（对应 Compose Popup 的对齐方式）：内容对应角落在宿主对应角 + 偏移处，再钳进宿主范围。</summary>
@@ -28,10 +31,14 @@ public enum PopupPlacement
 /// 打开期间模态：本节点占满宿主且不与兄弟共享命中，下层内容收不到指针（与 Compose 桌面端
 /// Popup 独立顶层层的效果一致）；外点关闭在 Initial 趟拦截并消费（下层不会同时响应这次点击）。
 /// 焦点在浮层内容内时 Escape 关闭。浮层须位于未裁剪的祖先之下——被 Clip 祖先包住时内容会被裁（同 Compose 语义）。
+/// <see cref="FocusTrapping"/> 开启时（对话框语义）：打开沿记住此前焦点并聚焦首个可聚焦后代，
+/// Tab/Shift+Tab 只在浮层内循环，关闭沿恢复此前焦点。
 /// </summary>
 public sealed class PopupNode : Node
 {
     private Rect _contentBounds;
+    private bool _trapCaptured;
+    private Focusable? _previousFocus;
 
     public PopupNode() : base(NodeKind.Custom)
     {
@@ -55,6 +62,12 @@ public sealed class PopupNode : Node
     /// <summary>请求关闭回调（外点/Escape 时调用，通常由声明层翻转打开状态）。</summary>
     public Action? OnDismissRequest { get; set; }
 
+    /// <summary>
+    /// 焦点陷阱（对话框语义；默认关，菜单等场景保持原行为）：
+    /// 打开时聚焦首个可聚焦后代并记住原焦点，Tab 只在浮层内循环，关闭时恢复原焦点。
+    /// </summary>
+    public bool FocusTrapping { get; set; }
+
     /// <summary>当前是否有内容（打开态）。</summary>
     internal bool HasContent => Children.Count > 0;
 
@@ -63,8 +76,122 @@ public sealed class PopupNode : Node
 
     internal void RequestDismiss() => OnDismissRequest?.Invoke();
 
+    /// <summary>Tab 循环：把焦点移到浮层内下一个（Shift 时上一个）可聚焦目标并环绕。</summary>
+    internal void TrapTab(bool backwards)
+    {
+        var targets = CollectFocusables(this);
+        if (targets.Count == 0)
+            return;
+
+        var index = -1;
+        for (var i = 0; i < targets.Count; i++)
+        {
+            if (targets[i].IsFocused)
+            {
+                index = i;
+                break;
+            }
+        }
+
+        int next;
+        if (index < 0)
+            next = backwards ? targets.Count - 1 : 0;
+        else if (backwards)
+            next = (index - 1 + targets.Count) % targets.Count;
+        else
+            next = (index + 1) % targets.Count;
+
+        // 用当前焦点目标的 Owner 发起（其 RequestFocus 会先重建目标表，新目标也找得到）。
+        var current = index >= 0 ? targets[index] : _previousFocus;
+        if (current?.Owner is { } owner)
+            owner.RequestFocus(targets[next]);
+        else
+            targets[next].RequestFocus();
+    }
+
+    /// <summary>量测入口的开闭沿处理：陷阱开启时负责焦点进出。</summary>
+    void UpdateFocusTrapEdges()
+    {
+        if (!FocusTrapping)
+            return;
+
+        if (HasContent)
+        {
+            if (!_trapCaptured)
+            {
+                _previousFocus = FindFocusedFocusable();
+                _trapCaptured = true;
+            }
+
+            // 动态加入的目标可能尚未登记到 FocusOwner（Owner 为空时请求无声失败），
+            // 故在焦点进入浮层前每次量测都重试一次。
+            var targets = CollectFocusables(this);
+            if (targets.Count > 0 && !targets.Any(t => t.IsFocused))
+            {
+                if (_previousFocus?.Owner is { } owner)
+                    owner.RequestFocus(targets[0]);
+                else
+                    targets[0].RequestFocus();
+            }
+        }
+        else if (_trapCaptured)
+        {
+            _previousFocus?.RequestFocus();
+            _previousFocus = null;
+            _trapCaptured = false;
+        }
+    }
+
+    /// <summary>从本节点向上找根，再在整棵树里找当前持有焦点的目标。</summary>
+    Focusable? FindFocusedFocusable()
+    {
+        Node root = this;
+        while (root.Parent is { } parent)
+            root = parent;
+
+        return FindFocusedFocusable(root);
+    }
+
+    static Focusable? FindFocusedFocusable(Node node)
+    {
+        if (node.Modifiers.Find<Focusable>() is { IsFocused: true } focused)
+            return focused;
+
+        foreach (var child in node.Children)
+        {
+            if (FindFocusedFocusable(child) is { } found)
+                return found;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// 收集子树可聚焦目标：文档序（深度优先）后按 TabIndex 稳定排序（同 FocusOwner.Next 顺序）；
+    /// 只看 <see cref="Focusable.CanFocus"/>，FocusProperties 的 canFocus 覆盖不单独处理。
+    /// </summary>
+    internal static List<Focusable> CollectFocusables(Node subtree)
+    {
+        var result = new List<Focusable>();
+        CollectFocusables(subtree, result);
+        return result
+            .OrderBy(target => target.TabIndex)
+            .ToList();
+    }
+
+    static void CollectFocusables(Node node, List<Focusable> result)
+    {
+        if (node.Modifiers.Find<Focusable>() is { CanFocus: true } focusable)
+            result.Add(focusable);
+
+        foreach (var child in node.Children)
+            CollectFocusables(child, result);
+    }
+
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
+        UpdateFocusTrapEdges();
+
         if (Children.Count == 0)
         {
             var closed = constraints.Constrain(Size.Zero);
@@ -136,20 +263,31 @@ public sealed class PopupNode : Node
         }
     }
 
-    /// <summary>Escape 关闭：焦点位于浮层内时，键盘 Main 趟回到浮层节点时拦截 Escape。</summary>
+    /// <summary>Escape 关闭与焦点陷阱：焦点位于浮层内时拦截（Main 趟从焦点节点回到根，途经本节点）。</summary>
     private sealed class PopupKeyInputNode(PopupNode popup) : KeyInputModifierNode
     {
         public override bool OnKeyEvent(KeyEvent keyEvent, KeyEventPass pass)
         {
             if (pass != KeyEventPass.Main ||
-                keyEvent is not { Type: KeyEventType.KeyDown, Key: Key.Escape } ||
+                keyEvent.Type != KeyEventType.KeyDown ||
                 !popup.HasContent)
             {
                 return false;
             }
 
-            popup.RequestDismiss();
-            return true;
+            if (keyEvent.Key == Key.Escape)
+            {
+                popup.RequestDismiss();
+                return true;
+            }
+
+            if (popup.FocusTrapping && keyEvent.Key == Key.Tab)
+            {
+                popup.TrapTab(keyEvent.IsShiftPressed);
+                return true;
+            }
+
+            return false;
         }
     }
 }
