@@ -46,6 +46,18 @@ public sealed class NodeFactory
                 grid.OverscrollEffect,
                 grid.NestedScrollConnection,
                 grid.SpanSelector),
+            LazyStaggeredGridElement staggered => new LazyStaggeredGridNode(
+                staggered.State,
+                new LazyStaggeredGridMaterializer(this, staggered),
+                staggered.Cells,
+                staggered.Orientation,
+                staggered.Spacing,
+                staggered.CrossSpacing,
+                staggered.BeyondBoundsItemCount,
+                _frameClock,
+                staggered.OverscrollEffect,
+                staggered.NestedScrollConnection,
+                staggered.SpanSelector),
             PagerElement pager => new PagerNode(
                 pager.State,
                 new PagerMaterializer(this, pager),
@@ -107,6 +119,7 @@ public sealed class NodeFactory
         ElementKind.Scroll => NodeKind.Custom,
         ElementKind.LazyList => NodeKind.Custom,
         ElementKind.Grid => NodeKind.Custom,
+        ElementKind.StaggeredGrid => NodeKind.Custom,
         ElementKind.Pager => NodeKind.Custom,
         ElementKind.Popup => NodeKind.Custom,
         ElementKind.Scrollbar => NodeKind.Custom,
@@ -176,6 +189,20 @@ public sealed class NodeFactory
                     grid.OverscrollEffect,
                     grid.NestedScrollConnection,
                     grid.SpanSelector);
+                break;
+
+            case LazyStaggeredGridElement staggered when node is LazyStaggeredGridNode staggeredNode:
+                staggeredNode.ApplyConfig(
+                    staggered.State,
+                    staggered.Cells,
+                    staggered.Orientation,
+                    staggered.Spacing,
+                    staggered.CrossSpacing,
+                    staggered.BeyondBoundsItemCount,
+                    new LazyStaggeredGridMaterializer(this, staggered),
+                    staggered.OverscrollEffect,
+                    staggered.NestedScrollConnection,
+                    staggered.SpanSelector);
                 break;
 
             case PagerElement pager when node is PagerNode pagerNode:

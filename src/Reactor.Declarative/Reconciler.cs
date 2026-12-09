@@ -69,7 +69,7 @@ public sealed class Reconciler
     {
         // 虚拟列表的子层由窗口物化器在测量期同步（内容节点是列表节点自持的），不归元素树协调，
         // 否则协调器会把内部内容节点当作过期子节点删掉。
-        if (element is LazyListElement or LazyGridElement or PagerElement)
+        if (element is LazyListElement or LazyGridElement or LazyStaggeredGridElement or PagerElement)
             return;
 
         var children = ChildrenOf(element);

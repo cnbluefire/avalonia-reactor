@@ -12,6 +12,7 @@ public enum ElementKind
     Scroll,
     LazyList,
     Grid,
+    StaggeredGrid,
     Pager,
     Popup,
     Scrollbar,
@@ -181,6 +182,51 @@ public sealed record LazyGridElement : Element
     public int BeyondBoundsItemCount { get; init; }
 
     /// <summary>每项跨道数选择器（按索引；null 全 1；超界值钳到当前泳道数）。</summary>
+    public Func<int, int>? SpanSelector { get; init; }
+
+    /// <summary>越界回弹效果；null 用内置弹簧效果。</summary>
+    public IOverscrollEffect? OverscrollEffect { get; init; }
+
+    /// <summary>嵌套滚动连接（包裹本容器的逻辑滚动/飞行派发；null 无拦截）。</summary>
+    public INestedScrollConnection? NestedScrollConnection { get; init; }
+}
+
+/// <summary>
+/// 瀑布流网格元素（对应 Compose 的 <c>LazyVerticalStaggeredGrid</c>/<c>LazyHorizontalStaggeredGrid</c>）：
+/// 项依次装入最短泳道，运行时只物化窗口内的项。状态须长期持有。
+/// </summary>
+public sealed record LazyStaggeredGridElement : Element
+{
+    public override ElementKind Kind => ElementKind.StaggeredGrid;
+
+    /// <summary>滚动状态（长期持有）。</summary>
+    public required LazyStaggeredGridState State { get; init; }
+
+    /// <summary>泳道定义（各道等宽；Fixed 最常用）。</summary>
+    public required GridCells Cells { get; init; }
+
+    /// <summary>当前项数。每次测量时读取，变化时尺寸缓存清空。</summary>
+    public required Func<int> ItemCount { get; init; }
+
+    /// <summary>按绝对索引生成第 i 项元素（仅窗口内的索引会被调用）。</summary>
+    public required Func<int, Element> ItemFactory { get; init; }
+
+    /// <summary>可选的项身份键（跨重排稳定）：给了就写进项元素 Key。</summary>
+    public Func<int, object?>? KeySelector { get; init; }
+
+    /// <summary>排列方向（Vertical 时泳道沿水平、项向下装箱）。</summary>
+    public ScrollOrientation Orientation { get; init; } = ScrollOrientation.Vertical;
+
+    /// <summary>同道项间距（主轴，像素）。</summary>
+    public double Spacing { get; init; }
+
+    /// <summary>泳道间距（跨轴，像素）。</summary>
+    public double CrossSpacing { get; init; }
+
+    /// <summary>可见区前后额外物化并摆放的项数（默认 0）。</summary>
+    public int BeyondBoundsItemCount { get; init; }
+
+    /// <summary>每项跨道数选择器（返回泳道数即整行；null 全 1）。</summary>
     public Func<int, int>? SpanSelector { get; init; }
 
     /// <summary>越界回弹效果；null 用内置弹簧效果。</summary>

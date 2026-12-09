@@ -474,6 +474,16 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M24 瀑布流惰性网格 LazyStaggeredGrid（2026-12-10 定）
+
+> 对齐 Compose `LazyVerticalStaggeredGrid/Horizontal`：固定泳道数（GridCells 定道宽）、项按 span 依次装入当前最短泳道区间（FullLine 独占整行并重置各道尾端）、行距/道距、窗口=可见项±越界项数+缓存 ahead；装箱模拟为节点/策略/状态估算共用（最短道选择规则同一份）；集合语义行数未知（−1）、列为泳道（横向对称）。
+
+- [x] `LazyStaggeredGridState`/`LazyStaggeredGridNode` + 装箱策略（Core）：最短泳道装箱、跨道 span、分离状态估算、横向同构
+- [x] `LazyStaggeredGridElement` + 工厂/物化器接线（Declarative）
+- [x] 测试：最短道落位、FullLine 跨行、偏移换窗、横向、定位起点、空项、集合语义；Demo 瀑布流区；全量 484（Core 342 / Declarative 39 / Rendering 92 / Pixel 11）
+
+---
+
 ## 4. 验收命令
 
 ```powershell

@@ -226,6 +226,33 @@ public sealed class DemoComponent(Action? openSecondWindow = null) : Component
                                 },
                             },
                         },
+                        Text("瀑布流（3 道不等高卡片，依次填最短道）：", 12, Dim),
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Box,
+                            Modifier = new SizeElement(320, 130).Then(Clip(8)).Then(Background(Card)),
+                            Children = new Element[]
+                            {
+                                new LazyStaggeredGridElement
+                                {
+                                    State = _staggeredState,
+                                    Cells = GridCells.Fixed(3),
+                                    Spacing = 4,
+                                    CrossSpacing = 4,
+                                    ItemCount = () => 1000,
+                                    ItemFactory = i => new ContainerElement
+                                    {
+                                        Layout = LayoutKind.Box,
+                                        Modifier = new SizeElement(100, 44 + i % 4 * 18).Then(Clip(6)).Then(Background(Button)),
+                                        Children = new Element[]
+                                        {
+                                            Text($"瀑布 {i + 1}", 13, Foreground),
+                                        },
+                                    },
+                                    KeySelector = i => i,
+                                },
+                            },
+                        },
                         Text("菜单与对话框（Popup 叠层：外点或浮层内按 Escape 关闭；多窗口另开）：", 12, Dim),
                         new ContainerElement
                         {
@@ -384,6 +411,7 @@ public sealed class DemoComponent(Action? openSecondWindow = null) : Component
     // 虚拟列表状态（同上，长期持有）。
     private readonly LazyListState _lazyState = new();
     private readonly LazyGridState _gridState = new();
+    private readonly LazyStaggeredGridState _staggeredState = new();
     private readonly PagerState _pagerState = new();
 
     /// <summary>普通滚动列中标记行的 BringIntoView 请求器（演示用，跨渲染复用同一实例）。</summary>
