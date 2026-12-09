@@ -33,6 +33,7 @@ public sealed class CompositionNodeVisual
     private readonly Compositor _compositor;
     private readonly Node _node;
     private readonly NodeContentHandler _handler;
+    private readonly VisualAnimationBinder _animationBinder;
     private readonly List<CompositionNodeVisual> _children = new();
     private readonly CompositionClipCache _clipCache = new();
 
@@ -54,6 +55,7 @@ public sealed class CompositionNodeVisual
         _compositor = compositor ?? throw new ArgumentNullException(nameof(compositor));
         _node = node ?? throw new ArgumentNullException(nameof(node));
         _handler = new NodeContentHandler();
+        _animationBinder = new VisualAnimationBinder(compositor);
         Visual = compositor.CreateCustomVisual(_handler);
     }
 
@@ -90,7 +92,8 @@ public sealed class CompositionNodeVisual
         _hasClips = hasClips;
 
         Visual.Visible = _node.IsVisible;
-        Visual.Opacity = (float)Math.Clamp(opacity, 0, 1);
+        var layerTween = layer?.Animation as TweenSpec<float>;
+        _animationBinder.ApplyOpacity(Visual, (float)Math.Clamp(opacity, 0, 1), layerTween);
         Visual.Size = new AvaloniaVector(_node.Size.Width, _node.Size.Height);
         Visual.Offset = new AvaloniaVector3D(_node.RelativePosition.X, _node.RelativePosition.Y, 0);
 
@@ -120,9 +123,25 @@ public sealed class CompositionNodeVisual
         }
 
         if (layer is null)
+        {
+            _animationBinder.StopAll(Visual);
             CompositionTransformMapper.Reset(Visual);
+        }
+        else if (layerTween is not null && VisualAnimationBinder.MapEasing(layerTween.Easing) is not null)
+        {
+            // 组合动画路径：终值先行写入基础属性，动画在服务端从当前显示值补间到终值。
+            var (translation, scale, rotation) = CompositionTransformMapper.Decompose(layer.GetTransformMatrix(_node.Size));
+            Visual.AnchorPoint = new AvaloniaVector(0, 0);
+            Visual.CenterPoint = default;
+            _animationBinder.ApplyTranslation(Visual, translation, layerTween);
+            _animationBinder.ApplyScale(Visual, scale, layerTween);
+            _animationBinder.ApplyRotation(Visual, rotation, layerTween);
+        }
         else
+        {
+            _animationBinder.StopAll(Visual);
             CompositionTransformMapper.Apply(layer.GetTransformMatrix(_node.Size), Visual);
+        }
     }
 
     internal void SetContent(

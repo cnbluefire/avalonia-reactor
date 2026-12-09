@@ -19,6 +19,9 @@ public sealed class DemoComponent : Component
     private static readonly Color Button = Color.Hex(0x2D2D30);
     private static readonly Color Track = Color.Hex(0x3A3A3D);
 
+    // 标题淡变的动画规格：共享同一实例（描述符相等性按引用，避免每次渲染重启动画）。
+    private static readonly TweenSpec<float> FadeTween = new(600, easing: EasingFunctions.Linear);
+
     public override Element Render()
     {
         var (clicks, setClicks) = UseState(0);
@@ -57,7 +60,20 @@ public sealed class DemoComponent : Component
                     Spacing = 16,
                     Children = new Element[]
                     {
-                        Text("Reactor on Avalonia", 26, Foreground, bold: true),
+                        new TextElement
+                        {
+                            Text = "Reactor on Avalonia",
+                            Style = TextStyle.Default with
+                            {
+                                FontSize = 26,
+                                Weight = FontWeight.Bold,
+                                Color = Foreground,
+                            },
+                            // 组合层演示：透明度由点击奇偶决定，变化由组合动画在服务端插值。
+                            Modifier = new GraphicsLayerElement(
+                                opacity: clicks % 2 == 0 ? 1 : 0.35,
+                                animation: FadeTween),
+                        },
                         Text("自研布局 + 自研命中测试 + 自研绘制指令，Avalonia 只负责渲染管线", 13, Dim),
                         new ContainerElement
                         {

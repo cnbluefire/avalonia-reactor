@@ -416,6 +416,36 @@ public sealed class CompositionNodeVisualTests
     }
 
     [Fact]
+    public void Update_With_Layer_Animation_Writes_Final_Base_Value_Immediately()
+    {
+        var (root, first, _) = BuildColumn();
+        first.Modifiers.Add(new GraphicsLayer
+        {
+            Opacity = 0.4,
+            Animation = new TweenSpec<float>(durationMillis: 600, easing: EasingFunctions.Linear),
+        });
+        first.Opacity = 1;
+
+        var tree = new CompositionNodeTree(TestComposition.Compositor);
+        tree.SetRoot(root);
+        tree.Update();
+
+        var visual = tree.RootVisual!.Children[0].Visual;
+
+        // 终值先行：动画在服务端播的同时，基础属性已经是终值，停播无缝。
+        Assert.Equal(0.4, visual.Opacity, 3);
+    }
+
+    [Fact]
+    public void VisualAnimationBinder_Maps_Known_Easings_And_Rejects_Custom()
+    {
+        Assert.NotNull(VisualAnimationBinder.MapEasing(EasingFunctions.Linear));
+        Assert.NotNull(VisualAnimationBinder.MapEasing(EasingFunctions.EaseInOut));
+        Assert.NotNull(VisualAnimationBinder.MapEasing(EasingFunctions.FastOutSlowIn));
+        Assert.Null(VisualAnimationBinder.MapEasing(EasingFunctions.CubicBezier(0.1f, 0.2f, 0.3f, 0.4f)));
+    }
+
+    [Fact]
     public void Update_Maps_Clip_Opacity_Visibility_And_Layer_Transform()
     {
         var (root, first, _) = BuildColumn();

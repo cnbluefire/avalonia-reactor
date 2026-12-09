@@ -17,14 +17,9 @@ internal static class CompositionTransformMapper
 {
     private const double Epsilon = 1e-9;
 
-    public static void Apply(Matrix3x2 matrix, CompositionVisual visual)
+    /// <summary>把矩阵分解为平移/缩放/角度（无锚点语义，锚点固定为原点）。切变与零缩放同 <see cref="Apply"/> 的限制。</summary>
+    public static (AvaloniaVector3D Translation, AvaloniaVector3D Scale, float RotationAngle) Decompose(Matrix3x2 matrix)
     {
-        if (matrix.IsIdentity)
-        {
-            Reset(visual);
-            return;
-        }
-
         var scaleX = Math.Sqrt(matrix.M11 * matrix.M11 + matrix.M12 * matrix.M12);
         if (scaleX < Epsilon)
         {
@@ -44,11 +39,27 @@ internal static class CompositionTransformMapper
                 "CompositionVisual 的公开属性无法表达切变（skew）。请把这种变换保留在 DrawList 里。");
         }
 
+        return (
+            new AvaloniaVector3D(matrix.M31, matrix.M32, 0),
+            new AvaloniaVector3D(scaleX, scaleY, 1),
+            (float)rotation);
+    }
+
+    public static void Apply(Matrix3x2 matrix, CompositionVisual visual)
+    {
+        if (matrix.IsIdentity)
+        {
+            Reset(visual);
+            return;
+        }
+
+        var (translation, scale, rotation) = Decompose(matrix);
+
         visual.AnchorPoint = new AvaloniaVector(0, 0);
         visual.CenterPoint = default;
-        visual.Translation = new AvaloniaVector3D(matrix.M31, matrix.M32, 0);
-        visual.Scale = new AvaloniaVector3D(scaleX, scaleY, 1);
-        visual.RotationAngle = (float)rotation;
+        visual.Translation = translation;
+        visual.Scale = scale;
+        visual.RotationAngle = rotation;
     }
 
     public static void Reset(CompositionVisual visual)

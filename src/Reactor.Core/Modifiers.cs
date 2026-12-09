@@ -1393,6 +1393,13 @@ public sealed class GraphicsLayer : ModifierNode
     public LayerCachePolicy CachePolicy { get; set; } = LayerCachePolicy.None;
 
     /// <summary>
+    /// 层属性变化时的动画规格。为空表示立即生效（默认行为不变）；
+    /// 非空且为 Tween 时，后端把不透明度/变换变化交给组合动画在服务端插值（终值先行写入、到点停播），
+    /// 弹簧等其余规格本期不走组合层、按立即生效处理。同一属性只许一层驱动（组合或立即）。
+    /// </summary>
+    public AnimationSpec<float>? Animation { get; set; }
+
+    /// <summary>
     /// 把 <see cref="Transform"/> 换算成围绕 <see cref="TransformOrigin"/> 的本地矩阵。
     /// 平移项会和枢轴抵消，只有缩放/旋转被移到枢轴周围。
     /// 渲染和命中测试都必须用这个矩阵，避免两边对“绕哪里转”理解不一致。
@@ -1414,4 +1421,67 @@ public sealed class GraphicsLayer : ModifierNode
             * Transform
             * Matrix3x2.CreateTranslation(pivotX, pivotY);
     }
+}
+
+/// <summary>
+/// <see cref="GraphicsLayer"/> 的不可变描述符。声明层用它描述图层属性（含可选动画规格）；
+/// 规格实例应共享（相等性按引用），每次渲染新建规格实例会使描述符不等、可能重启动画。
+/// </summary>
+public sealed class GraphicsLayerElement : ModifierNodeElement<GraphicsLayer>
+{
+    public GraphicsLayerElement(
+        double opacity = 1,
+        Matrix3x2? transform = null,
+        TransformOrigin transformOrigin = default,
+        LayerCachePolicy cachePolicy = LayerCachePolicy.None,
+        AnimationSpec<float>? animation = null)
+    {
+        Opacity = opacity;
+        Transform = transform ?? Matrix3x2.Identity;
+        TransformOrigin = transformOrigin;
+        CachePolicy = cachePolicy;
+        Animation = animation;
+    }
+
+    public double Opacity { get; }
+
+    public Matrix3x2 Transform { get; }
+
+    public TransformOrigin TransformOrigin { get; }
+
+    public LayerCachePolicy CachePolicy { get; }
+
+    public AnimationSpec<float>? Animation { get; }
+
+    TransformOrigin ResolvedOrigin =>
+        TransformOrigin.Equals(default(TransformOrigin)) ? global::Reactor.Core.TransformOrigin.Center : TransformOrigin;
+
+    protected override GraphicsLayer Create() => new()
+    {
+        Opacity = Opacity,
+        Transform = Transform,
+        TransformOrigin = ResolvedOrigin,
+        CachePolicy = CachePolicy,
+        Animation = Animation,
+    };
+
+    protected override void Update(GraphicsLayer node)
+    {
+        node.Opacity = Opacity;
+        node.Transform = Transform;
+        node.TransformOrigin = ResolvedOrigin;
+        node.CachePolicy = CachePolicy;
+        node.Animation = Animation;
+    }
+
+    public override bool Equals(object? obj) =>
+        obj is GraphicsLayerElement other &&
+        other.Opacity.Equals(Opacity) &&
+        other.Transform.Equals(Transform) &&
+        other.TransformOrigin.Equals(TransformOrigin) &&
+        other.CachePolicy == CachePolicy &&
+        ReferenceEquals(other.Animation, Animation);
+
+    public override int GetHashCode() =>
+        HashCode.Combine(Opacity, Transform, TransformOrigin, CachePolicy, Animation);
 }
