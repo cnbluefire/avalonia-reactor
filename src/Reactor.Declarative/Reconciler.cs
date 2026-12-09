@@ -67,7 +67,35 @@ public sealed class Reconciler
 
     private void ReconcileChildren(Node parent, Element element, NodeIdentity parentIdentity, INodeMutator mutator)
     {
+        // 虚拟列表的子层由窗口物化器在测量期同步（内容节点是列表节点自持的），不归元素树协调，
+        // 否则协调器会把内部内容节点当作过期子节点删掉。
+        if (element is LazyListElement)
+            return;
+
         var children = ChildrenOf(element);
+        ReconcileChildList(parent, children, i => SegmentOf(children[i], i), parentIdentity, mutator);
+    }
+
+    /// <summary>
+    /// 把一列元素协调进父节点的子层（虚拟列表窗口物化用）：
+    /// 与树协调走同一套身份规则，差别只是无 Key 时的段序号从 <paramref name="firstIndex"/> 起算（绝对索引），
+    /// 这样窗口滑动时同一项的身份不变、节点可复用。
+    /// </summary>
+    internal void ReconcileList(
+        Node parent,
+        IReadOnlyList<Element> children,
+        int firstIndex,
+        NodeIdentity parentIdentity,
+        INodeMutator mutator) =>
+        ReconcileChildList(parent, children, i => SegmentOf(children[i], firstIndex + i), parentIdentity, mutator);
+
+    private void ReconcileChildList(
+        Node parent,
+        IReadOnlyList<Element> children,
+        Func<int, object> segmentOf,
+        NodeIdentity parentIdentity,
+        INodeMutator mutator)
+    {
         var oldChildren = parent.Children.ToList();
         if (children.Count == 0 && oldChildren.Count == 0)
             return;
@@ -89,7 +117,7 @@ public sealed class Reconciler
         for (var i = 0; i < children.Count; i++)
         {
             var childElement = children[i];
-            var identity = new NodeIdentity(parentIdentity, SegmentOf(childElement, i));
+            var identity = new NodeIdentity(parentIdentity, segmentOf(i));
             Node? node = null;
 
             if (byIdentity is not null &&

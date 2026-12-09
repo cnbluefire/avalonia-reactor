@@ -79,14 +79,14 @@ public sealed class CompositionNodeTree
 
         visual.SyncChildren(desired);
 
-        // 滚动容器：把内容视觉的偏移动画执行器绑到滚动状态的动画值上（惯性飞行走组合层）。
-        if (node is ScrollNode scroll && desired.Count == 1)
+        // 滚动容器（含虚拟列表）：把内容视觉的偏移动画执行器绑到滚动状态的动画值上（惯性飞行走组合层）。
+        if (node is IScrollViewport viewport && desired.Count == 1)
         {
-            var animatable = scroll.State.Animatable;
+            var animatable = viewport.State.Animatable;
             if (animatable.Executor is not CompositionAnimatableExecutor current ||
                 !ReferenceEquals(current.Visual, desired[0].Visual))
             {
-                animatable.Executor = new CompositionAnimatableExecutor(desired[0].Visual, scroll.Orientation);
+                animatable.Executor = new CompositionAnimatableExecutor(desired[0].Visual, viewport.Orientation);
             }
         }
     }

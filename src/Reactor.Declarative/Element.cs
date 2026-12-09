@@ -10,6 +10,7 @@ public enum ElementKind
     Container,
     Text,
     Scroll,
+    LazyList,
 }
 
 /// <summary>容器排列方式的声明式描述。</summary>
@@ -92,4 +93,35 @@ public sealed record ScrollElement : Element
     public ScrollOrientation Orientation { get; init; } = ScrollOrientation.Vertical;
 
     public IReadOnlyList<Element> Children { get; init; } = Array.Empty<Element>();
+}
+
+/// <summary>
+/// 虚拟列表元素（对应 Compose 的 <c>LazyColumn</c>/<c>LazyRow</c>）：
+/// 只提供“第 i 项是什么”的工厂与项数读取，运行时只物化视口窗口内的项，
+/// 窗口外不生成元素、不建节点。与滚动元素一样须长期持有 <see cref="State"/>。
+/// </summary>
+public sealed record LazyListElement : Element
+{
+    public override ElementKind Kind => ElementKind.LazyList;
+
+    /// <summary>滚动状态（长期持有；窗口与尺寸缓存都挂在它上面）。</summary>
+    public required LazyListState State { get; init; }
+
+    /// <summary>当前项数。每次测量时读取，变化时尺寸缓存清空。</summary>
+    public required Func<int> ItemCount { get; init; }
+
+    /// <summary>按绝对索引生成第 i 项元素（仅窗口内的索引会被调用）。</summary>
+    public required Func<int, Element> ItemFactory { get; init; }
+
+    /// <summary>可选的项身份键（须跨重排稳定）：给了就写进项元素 Key，窗口滑动与数据重排时按 Key 复用节点；不给按绝对索引对位。</summary>
+    public Func<int, object?>? KeySelector { get; init; }
+
+    /// <summary>滚动方向。</summary>
+    public ScrollOrientation Orientation { get; init; } = ScrollOrientation.Vertical;
+
+    /// <summary>相邻项间距（像素）。</summary>
+    public double Spacing { get; init; }
+
+    /// <summary>视口外预取缓冲（像素）：窗口向两边各多物化的量，滚动时不露白。</summary>
+    public double BeyondBoundsPixels { get; init; } = 256;
 }

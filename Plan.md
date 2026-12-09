@@ -333,6 +333,18 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M9 虚拟列表
+
+> 设计（2026-12-10 讨论确认）：学 Compose 的聚合形态——窗口测量（`LazyListNode`）与滚动行为（`ScrollBehavior`+指针节点）组合接线，状态适配器居中翻译，不用继承。两种范式都支持：父子共享一个滚动器（扁平化单列表，如 TreeView）与各自独立滚动器（嵌套有界列表；无界时窗口退化为全部，与 Compose 同）。
+
+- [x] `ScrollBehavior` 抽取：拖动/滚轮/惯性/钳制逻辑从 `ScrollNode` 移入组合对象，`ScrollPointerInputNode` 提为顶层与行为解耦；`ScrollNode`/`LazyListNode` 各持一份，渲染层经 `IScrollViewport` 接缝绑组合执行器；嵌套事件链修复——移动实际滚动才消费（到顶不消费让外层接住），内层消费外层只保持跟踪不双滚
+- [x] `LazyListNode` + `LazyListState`（滚动状态 + 尺寸缓存 + 首可见项）：测量期估算总量/窗口（尺寸缓存或均值）、只物化 [offset−缓冲, offset+视口+缓冲]、真实尺寸重算窗口至多三轮收敛；项数变化清空缓存；无界高度退化全量
+- [x] 声明层 `LazyListElement`（项数/项工厂/键选择器/朝向/间距/缓冲）+ `LazyListMaterializer`（Core 的 `ILazyListMaterializer` 接缝）+ `Reconciler.ReconcileList`（绝对索引段身份，窗口滑动复用节点）；树协调跳过懒列表子层防误删内部内容节点
+- [x] 两种嵌套范式测试：扁平化单列表（Core 假物化器窗口/偏移/修正/计数/横向/空表 + Declarative 引擎窗口滑动）与独立嵌套滚动器（有界内层只物化约 5/100 项、嵌套拖动只滚内层、到顶交接外层、嵌套滚轮逐级让位）11 个新测试，全量 389
+- [x] Demo 双范式展示：1000 行虚拟列表（拖动验证窗口滑动）、扁平化 TreeView（点根节点收起/展开桌面验证）、嵌套独立滚动器（外层根 + 内层限高子列表；桌面端该区在窗口下沿下方，嵌套手势以单元测试为准）
+
+---
+
 ## 4. 验收命令
 
 ```powershell
@@ -399,3 +411,4 @@ dotnet test
 | 2026-12-09 | 协调器身份化（删 ChildReconciler） | 删除独立子协调器类，协调收敛为单遍身份走查：`NodeIdentity`（父身份+Key/位置段）一等公民存于节点，`CanReuse` 只判类型；Key 字典匹配 + 位置兜底、离场节点仅 Key 可复活、排序游标跳过离场；行为契约由既有测试锁定（全量 355），桌面点击/滚动/淡变冒烟通过 |
 | 2026-12-09 | 进/出过渡播放层 | `VisualAnimationBinder.PlayEnter/PlayExit`（显式关键帧、终值先行，与 `GraphicsLayer` 动画共槽）；`CompositionNodeVisual` 状态机（首次同步播入场、离场标记播离场、复活停播恢复，过渡期普通同步跳过受影响属性）；`ComponentEngine` 接协调器离场回调，帧时钟逐帧看表到点摘除并经 `Committed` 同步宿主，复活/销毁取消等待；Demo 条件面板桌面验证全周期；全量 370 个测试（Core 239 / Declarative 33 / Rendering 88 / Pixel 10） |
 | 2026-12-09 | 滚轮滚动 | `ScrollPointerInputNode` 增加滚轮处理（鼠标整数格 64px/格 × 180ms 动画补间并累计目标、触控板分数增量直通——Avalonia 无 Touchpad 指针类型故以粒度区分）；到顶不消费让位外层、内层消费外层不重复、横向只吃 X；6 个新测试，全量 376 个测试（Core 245 / Declarative 33 / Rendering 88 / Pixel 10）；桌面真实滚轮注入在本机自动化通道下不可用（滚动工具的窗口坐标校验拒绝此窗口、Shell 级输入不达桌面会话），逻辑由处理器级测试覆盖（事件形态与 `TranslateWheel` 产物一致） |
+| 2026-12-10 | 虚拟列表（M9） | `LazyListNode` 窗口物化（估算总量/缓冲窗口/三轮收敛/尺寸缓存）+ `ILazyListMaterializer` 接缝 + `LazyListElement`；滚动行为抽为组合的 `ScrollBehavior`（普通与虚拟列表共用，`IScrollViewport` 接缝），嵌套拖动修双滚并支持到顶交接；共享滚动器（扁平化）与独立嵌套滚动器两种范式均测试覆盖；全量 389 个测试（Core 257 / Declarative 34 / Rendering 88 / Pixel 10）；桌面验证虚拟拖动换窗与扁平化 TreeView 收起 |

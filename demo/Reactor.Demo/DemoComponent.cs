@@ -33,6 +33,9 @@ public sealed class DemoComponent : Component
         // 过渡面板是否显示（条件元素：消失走离场保留，期间播淡出+下滑，播完才真正移除）。
         var (showPanel, setShowPanel) = UseState(false);
 
+        // TreeView 展开位掩码（5 个根节点默认全展开）；行布局由它扁平化得到。
+        var (treeExpanded, setTreeExpanded) = UseState((1 << 5) - 1);
+
         // 进度值离散写入：填充靠左轴心缩放，变化由组合层动画补间（见 Progress）。
         // 性能对比条：同一目标（点击奇偶切换 0/1）走布局宽度动画，量测其逐帧布局文本成本。
         var layoutProgress = AnimateValueAsState(
@@ -63,6 +66,20 @@ public sealed class DemoComponent : Component
             Modifier = Clip(12).Then(Background(Card)).Then(Border(CardBorder, 1)).Then(Pad(20)),
             Children = cardChildren,
         };
+
+        // TreeView 数据扁平化：所有可见行进同一个虚拟列表（父子共享一个滚动器），深度只靠缩进表达；
+        // 收起/展开只是改变扁平列表的项数与内容，虚拟化与键复用都按扁平行走。
+        var treeRows = new List<(int Depth, string Label, int Root)>();
+        for (var r = 0; r < 5; r++)
+        {
+            var expanded = (treeExpanded & (1 << r)) != 0;
+            treeRows.Add((0, $"{(expanded ? "▾" : "▸")} 根节点 {r + 1}", r));
+            if (expanded)
+            {
+                for (var j = 0; j < 8; j++)
+                    treeRows.Add((1, $"子项 {r + 1}-{j + 1}", r));
+            }
+        }
 
         return new ContainerElement
         {
@@ -115,7 +132,7 @@ public sealed class DemoComponent : Component
                         new ContainerElement
                         {
                             Layout = LayoutKind.Box,
-                            Modifier = new SizeElement(320, 120).Then(Clip(8)).Then(Background(Card)),
+                            Modifier = new SizeElement(320, 110).Then(Clip(8)).Then(Background(Card)),
                             Children = new Element[]
                             {
                                 new ScrollElement
@@ -130,6 +147,59 @@ public sealed class DemoComponent : Component
                                             Children = ScrollRows(),
                                         },
                                     },
+                                },
+                            },
+                        },
+                        Text("虚拟列表（1000 行，窗口外不建节点，拖动/滚轮）：", 12, Dim),
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Box,
+                            Modifier = new SizeElement(320, 110).Then(Clip(8)).Then(Background(Card)),
+                            Children = new Element[]
+                            {
+                                new LazyListElement
+                                {
+                                    State = _lazyState,
+                                    ItemCount = () => 1000,
+                                    ItemFactory = i => Text($"虚拟行 {i + 1}", 13, Foreground),
+                                    KeySelector = i => i,
+                                    BeyondBoundsPixels = 128,
+                                },
+                            },
+                        },
+                        Text("TreeView（扁平化：父子共享一个滚动器，点根节点展开/收起）：", 12, Dim),
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Box,
+                            Modifier = new SizeElement(320, 150).Then(Clip(8)).Then(Background(Card)),
+                            Children = new Element[]
+                            {
+                                new LazyListElement
+                                {
+                                    State = _treeState,
+                                    ItemCount = () => treeRows.Count,
+                                    ItemFactory = i => TreeRow(
+                                        treeRows[i],
+                                        () => setTreeExpanded(treeExpanded ^ (1 << treeRows[i].Root))),
+                                    KeySelector = i => treeRows[i].Label,
+                                    BeyondBoundsPixels = 100,
+                                },
+                            },
+                        },
+                        Text("嵌套列表（各自独立滚动器：外层根列表 + 内层限高子列表，滚轮/拖动内层优先、到顶让位外层）：", 12, Dim),
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Box,
+                            Modifier = new SizeElement(320, 150).Then(Clip(8)).Then(Background(Card)),
+                            Children = new Element[]
+                            {
+                                new LazyListElement
+                                {
+                                    State = _nestedOuterState,
+                                    ItemCount = () => 5,
+                                    ItemFactory = NestedRoot,
+                                    KeySelector = i => i,
+                                    BeyondBoundsPixels = 100,
                                 },
                             },
                         },
@@ -157,6 +227,63 @@ public sealed class DemoComponent : Component
 
     // 滚动状态须长期持有（组件实例字段），元素每次渲染引用同一份。
     private readonly ScrollState _scrollState = new();
+
+    // 虚拟列表状态（同上，长期持有）。
+    private readonly LazyListState _lazyState = new();
+    private readonly LazyListState _treeState = new();
+    private readonly LazyListState _nestedOuterState = new();
+    private readonly LazyListState[] _nestedInnerStates = CreateStates(5);
+
+    private static LazyListState[] CreateStates(int count)
+    {
+        var states = new LazyListState[count];
+        for (var i = 0; i < count; i++)
+            states[i] = new LazyListState();
+        return states;
+    }
+
+    // 嵌套范式的外层项：根标题 + 限高内层虚拟子列表（各自独立滚动器；限高是嵌套虚拟化的前提，与 Compose 同）。
+    private Element NestedRoot(int index) =>
+        new ContainerElement
+        {
+            Layout = LayoutKind.Column,
+            Spacing = 4,
+            Children = new Element[]
+            {
+                Text($"嵌套根 {index + 1}（展开）", 13, Foreground),
+                new ContainerElement
+                {
+                    Layout = LayoutKind.Box,
+                    Modifier = new SizeElement(280, 72).Then(Clip(6)).Then(Background(Button)),
+                    Children = new Element[]
+                    {
+                        new LazyListElement
+                        {
+                            State = _nestedInnerStates[index],
+                            ItemCount = () => 20,
+                            ItemFactory = j => Text($"嵌套子项 {index + 1}-{j + 1}", 12, Dim),
+                            KeySelector = j => j,
+                            BeyondBoundsPixels = 64,
+                        },
+                    },
+                },
+            },
+        };
+
+    // TreeView 扁平行：深度缩进；根行整行可点切换展开（子行点击无操作）。
+    private static Element TreeRow((int Depth, string Label, int Root) row, Action toggle)
+    {
+        Modifier modifier = new PaddingElement(new Thickness(row.Depth * 18 + 8, 4, 8, 4));
+        if (row.Depth == 0)
+            modifier = new ClickableElement(toggle).Then(modifier);
+
+        return new ContainerElement
+        {
+            Layout = LayoutKind.Box,
+            Modifier = modifier,
+            Children = new Element[] { Text(row.Label, 13, row.Depth == 0 ? Foreground : Dim) },
+        };
+    }
 
     private static Element Progress(double value)
     {

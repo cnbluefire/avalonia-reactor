@@ -228,6 +228,82 @@ public sealed class ScrollTests
         return change;
     }
 
+    [Fact]
+    public void Nested_Drag_Scrolls_Inner_Only()
+    {
+        var outerState = new ScrollState();
+        var innerState = new ScrollState();
+        var outer = BuildNested(outerState, innerState);
+        var processor = new PointerInputEventProcessor();
+
+        Send(processor, outer, PointerEventType.Press, new Point(10, 50), pressed: true, previousPressed: false, timestamp: 0);
+        Send(processor, outer, PointerEventType.Move, new Point(10, 20), pressed: true, previousPressed: true, timestamp: 16_000_000);
+
+        // 内层先行且消费：外层只保持跟踪，不跟着滚。
+        Assert.Equal(30, innerState.Offset);
+        Assert.Equal(0, outerState.Offset);
+
+        Send(processor, outer, PointerEventType.Release, new Point(10, 20), pressed: false, previousPressed: true, timestamp: 32_000_000);
+    }
+
+    [Fact]
+    public void Nested_Drag_Hands_Off_To_Outer_At_Inner_Limit()
+    {
+        var outerState = new ScrollState();
+        var innerState = new ScrollState();
+        var outer = BuildNested(outerState, innerState);
+        innerState.ScrollTo(innerState.MaxValue);
+        var processor = new PointerInputEventProcessor();
+
+        Send(processor, outer, PointerEventType.Press, new Point(10, 50), pressed: true, previousPressed: false, timestamp: 0);
+        Send(processor, outer, PointerEventType.Move, new Point(10, 20), pressed: true, previousPressed: true, timestamp: 16_000_000);
+
+        // 内层已到顶滚不动：不消费，外层在同一趟接住继续滚 30。
+        Assert.Equal(innerState.MaxValue, innerState.Offset);
+        Assert.Equal(30, outerState.Offset);
+
+        Send(processor, outer, PointerEventType.Move, new Point(10, 0), pressed: true, previousPressed: true, timestamp: 32_000_000);
+        Assert.Equal(50, outerState.Offset);
+
+        Send(processor, outer, PointerEventType.Release, new Point(10, 0), pressed: false, previousPressed: true, timestamp: 48_000_000);
+    }
+
+    [Fact]
+    public void Nested_Wheel_Falls_To_Outer_Partially_Then_Stops()
+    {
+        var outerState = new ScrollState();
+        var innerState = new ScrollState();
+        var outer = BuildNested(outerState, innerState);
+        innerState.ScrollTo(innerState.MaxValue);
+        var processor = new PointerInputEventProcessor();
+
+        // 分数增量直通：内层到顶不消费，外层吃 32；再滚一格外层只够 18，到顶后整格不消费。
+        var first = SendWheel(processor, outer, new Point(10, 50), new Point(0, -0.5));
+        Assert.True(first.IsConsumed);
+        Assert.Equal(32, outerState.Offset);
+
+        var second = SendWheel(processor, outer, new Point(10, 50), new Point(0, -0.5));
+        Assert.True(second.IsConsumed);
+        Assert.Equal(outerState.MaxValue, outerState.Offset);
+
+        var third = SendWheel(processor, outer, new Point(10, 50), new Point(0, -0.5));
+        Assert.False(third.IsConsumed);
+        Assert.Equal(innerState.MaxValue, innerState.Offset);
+    }
+
+    static ScrollNode BuildNested(ScrollState outerState, ScrollState innerState)
+    {
+        var inner = new ScrollNode(innerState, ScrollOrientation.Vertical);
+        inner.Add(new FixedNode(new Size(100, 300)));
+        var wrapper = new ContainerNode(new FixedSize(100, 150, new ColumnLayout()));
+        wrapper.Add(inner);
+        var outer = new ScrollNode(outerState, ScrollOrientation.Vertical);
+        outer.Add(wrapper);
+        outer.Measure(Constraints.Tight(100, 100), new MeasureContext());
+        outer.Place(Point.Zero, new PlacementContext());
+        return outer;
+    }
+
     static ScrollNode BuildScrollNode(ScrollState state, double contentHeight, MonotonicFrameClock? clock = null)
     {
         var scroll = new ScrollNode(state, ScrollOrientation.Vertical, clock);
