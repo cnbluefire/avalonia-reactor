@@ -640,6 +640,54 @@ public sealed class SemanticsBridgeTests
     }
 
     [Fact]
+    public void RangeValue_Provider_On_Slider_Reads_And_Writes()
+    {
+        SliderNode node = null!;
+        node = new SliderNode(25f, v => node.Value = v, min: 0f, max: 100f, steps: 3);
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(node);
+
+        var control = Arrange(root, 200, 100);
+        var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
+        var sliderPeer = Assert.Single(peer.GetChildren());
+        var provider = sliderPeer.GetProvider<IRangeValueProvider>();
+
+        Assert.NotNull(provider);
+        Assert.Equal(AutomationControlType.Slider, sliderPeer.GetAutomationControlType());
+        Assert.False(provider!.IsReadOnly);
+        Assert.Equal(0d, provider.Minimum);
+        Assert.Equal(100d, provider.Maximum);
+        Assert.Equal(25d, provider.Value);
+        Assert.Equal(25d, provider.SmallChange);
+        Assert.Equal(10d, provider.LargeChange);
+
+        provider.SetValue(80);
+        // steps=3 时档距 25：80 吸附到 75。
+        Assert.Equal(75f, node.Value);
+
+        Rearrange(control, 200, 100);
+        Assert.Equal(75d, sliderPeer.GetProvider<IRangeValueProvider>()!.Value);
+    }
+
+    [Fact]
+    public void RangeValue_Provider_On_Disabled_Slider_Is_ReadOnly()
+    {
+        var node = new SliderNode(0.4f, _ => { }, enabled: false);
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(node);
+
+        var control = Arrange(root, 200, 100);
+        var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
+        var sliderPeer = Assert.Single(peer.GetChildren());
+        var provider = sliderPeer.GetProvider<IRangeValueProvider>();
+
+        Assert.NotNull(provider);
+        Assert.True(provider!.IsReadOnly);
+        Assert.Throws<InvalidOperationException>(() => provider.SetValue(0.9));
+        Assert.Equal(0.4f, node.Value);
+    }
+
+    [Fact]
     public void Static_Text_Has_No_Value_Provider()
     {
         var label = new ContainerNode(new FixedSize(40, 40));

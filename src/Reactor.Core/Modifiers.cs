@@ -1333,6 +1333,20 @@ public sealed class Semantics : SemanticsModifierNode
         set => SetOrRemove(SemanticsProperties.SetText, value);
     }
 
+    /// <summary>范围进度信息；映射到 <see cref="SemanticsProperties.ProgressBarRangeInfo"/>。</summary>
+    public ProgressBarRangeInfo? ProgressBarRangeInfo
+    {
+        get => Configuration.Get(SemanticsProperties.ProgressBarRangeInfo);
+        set => SetOrRemove(SemanticsProperties.ProgressBarRangeInfo, value);
+    }
+
+    /// <summary>设置范围进度动作；映射到 <see cref="SemanticsProperties.SetProgress"/>。</summary>
+    public SetProgressAction? SetProgress
+    {
+        get => Configuration.Get(SemanticsProperties.SetProgress);
+        set => SetOrRemove(SemanticsProperties.SetProgress, value);
+    }
+
     /// <summary>集合行列信息；映射到 <see cref="SemanticsProperties.CollectionInfo"/>。</summary>
     public CollectionInfo? CollectionInfo
     {

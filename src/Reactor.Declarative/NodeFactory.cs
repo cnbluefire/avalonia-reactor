@@ -35,6 +35,7 @@ public sealed class NodeFactory
             SwitchElement sw => new SwitchNode(sw.Checked, sw.OnCheckedChange, _frameClock) { Enabled = sw.Enabled },
             CheckboxElement cb => new CheckboxNode(_textShaper, cb.Checked, cb.OnCheckedChange, _frameClock) { Enabled = cb.Enabled },
             RadioButtonElement radio => new RadioButtonNode(radio.Selected, radio.OnSelectedChange, _frameClock) { Enabled = radio.Enabled },
+            SliderElement slider => new SliderNode(slider.Value, slider.OnValueChange, slider.Min, slider.Max, slider.Steps, slider.OnValueChangeFinished, slider.Enabled),
             ScrollElement scroll => new ScrollNode(scroll.State, scroll.Orientation, _frameClock, scroll.OverscrollEffect, scroll.NestedScrollConnection),
             LazyListElement lazy => new LazyListNode(
                 lazy.State,
@@ -133,6 +134,7 @@ public sealed class NodeFactory
         ElementKind.Switch => NodeKind.Custom,
         ElementKind.Checkbox => NodeKind.Custom,
         ElementKind.RadioButton => NodeKind.Custom,
+        ElementKind.Slider => NodeKind.Custom,
         ElementKind.Scroll => NodeKind.Custom,
         ElementKind.LazyList => NodeKind.Custom,
         ElementKind.Grid => NodeKind.Custom,
@@ -193,6 +195,16 @@ public sealed class NodeFactory
                 radioNode.Checked = radio.Selected;
                 radioNode.OnCheckedChange = radio.OnSelectedChange;
                 radioNode.Enabled = radio.Enabled;
+                break;
+
+            case SliderElement slider when node is SliderNode sliderNode:
+                sliderNode.Min = slider.Min;
+                sliderNode.Max = slider.Max;
+                sliderNode.Steps = slider.Steps;
+                sliderNode.OnValueChange = slider.OnValueChange;
+                sliderNode.OnValueChangeFinished = slider.OnValueChangeFinished;
+                sliderNode.Enabled = slider.Enabled;
+                sliderNode.Value = slider.Value;
                 break;
 
             case ScrollElement scroll when node is ScrollNode scrollNode:

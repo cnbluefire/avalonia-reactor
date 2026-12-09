@@ -1,0 +1,366 @@
+using System;
+
+namespace Reactor.Core;
+
+/// <summary>
+/// 滑杆节点（对应 Compose Material3 <c>Slider</c> 的受控模型）：
+/// <see cref="Value"/> 由外部持有（<see cref="OnValueChange"/> 回写，节点不自改值）；
+/// 轨道按下即跳到该位置并开始拖动（松手触发 <see cref="OnValueChangeFinished"/>），
+/// <see cref="Steps"/> 大于 0 时值吸附到等分档位；焦点后方向键小步、PageUp/PageDown
+/// 大步、Home/End 到端点（每次变化后同样触发完成回调，与 Compose 语义动作一致）；
+/// 语义暴露 <see cref="SemanticsProperties.ProgressBarRangeInfo"/> 与 SetProgress。
+/// </summary>
+public sealed class SliderNode : Node
+{
+    private const double ThumbDiameter = 20;
+    private const double TrackHeight = 4;
+
+    private static readonly Color Accent = Color.FromRgb(0x00, 0x78, 0xD4);
+    private static readonly Color TrackOff = Color.FromRgb(0x71, 0x71, 0x79);
+    private static readonly Color ThumbColor = Color.FromRgb(0xFF, 0xFF, 0xFF);
+    private static readonly Color TickColor = Color.FromRgb(0x2B, 0x2B, 0x2B);
+
+    private readonly Focusable _focusable = new();
+    private readonly Semantics _semantics = new();
+
+    private float _value;
+    private float _min;
+    private float _max = 1f;
+    private int _steps;
+    private bool _enabled = true;
+
+    public SliderNode(
+        float value = 0f,
+        Action<float>? onValueChange = null,
+        float min = 0f,
+        float max = 1f,
+        int steps = 0,
+        Action? onValueChangeFinished = null,
+        bool enabled = true)
+        : base(NodeKind.Custom)
+    {
+        if (steps < 0)
+            throw new ArgumentOutOfRangeException(nameof(steps), "Steps 不能为负。");
+
+        if (max <= min)
+            throw new ArgumentOutOfRangeException(nameof(max), "Max 必须大于 Min。");
+
+        _min = min;
+        _max = max;
+        _steps = steps;
+        _enabled = enabled;
+        OnValueChange = onValueChange;
+        OnValueChangeFinished = onValueChangeFinished;
+        _value = Resolve(value);
+
+        _semantics.Role = SemanticsRole.Slider;
+        _semantics.SetProgress = enabled ? SetProgressFromSemantics : null;
+        RefreshRangeInfo();
+        _focusable.FocusStateChanged += _ => InvalidateDraw();
+
+        Modifiers.AddPinned(_focusable);
+        Modifiers.AddPinned(new SliderPointerNode(this));
+        Modifiers.AddPinned(new SliderKeyNode(this));
+        Modifiers.AddPinned(_semantics);
+    }
+
+    /// <summary>当前值（受控：外部赋值回写；赋值时钳到 [Min, Max] 并按档位吸附）。</summary>
+    public float Value
+    {
+        get => _value;
+        set
+        {
+            var resolved = Resolve(value);
+            if (_value == resolved)
+                return;
+
+            _value = resolved;
+            RefreshRangeInfo();
+            InvalidateDraw();
+        }
+    }
+
+    /// <summary>最小值（默认 0；须小于 <see cref="Max"/>）。</summary>
+    public float Min
+    {
+        get => _min;
+        set
+        {
+            if (value >= _max)
+                throw new ArgumentOutOfRangeException(nameof(value), "Min 必须小于 Max。");
+
+            if (_min == value)
+                return;
+
+            _min = value;
+            Renormalize();
+        }
+    }
+
+    /// <summary>最大值（默认 1；须大于 <see cref="Min"/>）。</summary>
+    public float Max
+    {
+        get => _max;
+        set
+        {
+            if (value <= _min)
+                throw new ArgumentOutOfRangeException(nameof(value), "Max 必须大于 Min。");
+
+            if (_max == value)
+                return;
+
+            _max = value;
+            Renormalize();
+        }
+    }
+
+    /// <summary>内部离散档位数（0=连续；大于 0 时值吸附到 Steps+1 等分网格）。</summary>
+    public int Steps
+    {
+        get => _steps;
+        set
+        {
+            if (value < 0)
+                throw new ArgumentOutOfRangeException(nameof(value), "Steps 不能为负。");
+
+            if (_steps == value)
+                return;
+
+            _steps = value;
+            Renormalize();
+        }
+    }
+
+    /// <summary>值变化回调（参数为期望的新值；调用方据此更新 <see cref="Value"/>）。</summary>
+    public Action<float>? OnValueChange { get; set; }
+
+    /// <summary>拖动结束/点击落定/键盘步进后的完成回调（对应 Compose 的 onValueChangeFinished）。</summary>
+    public Action? OnValueChangeFinished { get; set; }
+
+    /// <summary>是否可操作（禁用时不响应指针/键盘、SetProgress 摘除、整体灰显）。</summary>
+    public bool Enabled
+    {
+        get => _enabled;
+        set
+        {
+            if (_enabled == value)
+                return;
+
+            _enabled = value;
+            _semantics.SetProgress = value ? SetProgressFromSemantics : null;
+            if (value)
+                _semantics.Configuration.Remove(SemanticsProperties.Enabled);
+            else
+                _semantics.Configuration.Set(SemanticsProperties.Enabled, false);
+
+            InvalidateDraw();
+        }
+    }
+
+    /// <summary>小步步长（档位模式为档距，连续模式为范围的 1/100；键盘方向键与 UIA SmallChange 同源）。</summary>
+    internal float SmallStep => _steps > 0 ? Range / (_steps + 1) : Range / 100f;
+
+    /// <summary>大步步长（范围的 1/10；PageUp/PageDown 与 UIA LargeChange 同源）。</summary>
+    internal float LargeStep => Range / 10f;
+
+    float Range => _max - _min;
+
+    /// <summary>把目标值钳到范围并吸附到档位网格（与 Compose semantics setProgress 同式）。</summary>
+    internal float Resolve(float target)
+    {
+        var clamped = Math.Clamp(target, _min, _max);
+        if (_steps <= 0)
+            return clamped;
+
+        var intervals = _steps + 1;
+        var index = (int)Math.Round((clamped - _min) / Range * intervals);
+        index = Math.Clamp(index, 0, intervals);
+        return _min + Range * index / intervals;
+    }
+
+    /// <summary>上报一次期望值变化；值无变化时不触发任何回调并返回 false（同 Compose 语义动作）。</summary>
+    internal bool ReportValue(float target, bool fireFinished)
+    {
+        var resolved = Resolve(target);
+        if (resolved == _value)
+            return false;
+
+        OnValueChange?.Invoke(resolved);
+        if (fireFinished)
+            OnValueChangeFinished?.Invoke();
+
+        return true;
+    }
+
+    bool SetProgressFromSemantics(float target)
+    {
+        if (!_enabled)
+            return false;
+
+        return ReportValue(target, fireFinished: true);
+    }
+
+    internal void RequestFocus() => _focusable.RequestFocus();
+
+    void Renormalize()
+    {
+        _value = Resolve(_value);
+        RefreshRangeInfo();
+        InvalidateDraw();
+    }
+
+    void RefreshRangeInfo() =>
+        _semantics.ProgressBarRangeInfo = new ProgressBarRangeInfo(_value, _min, _max, _steps);
+
+    Color Dim(Color color) =>
+        _enabled ? color : Color.FromArgb((byte)(color.A * 0.45), color.R, color.G, color.B);
+
+    /// <summary>把指针横坐标换算成期望值（轨道两端内缩半个滑块直径，已含首尾钳制）。</summary>
+    internal float ValueFromPosition(double x, double spaceLeft, double spaceWidth)
+    {
+        var trackLeft = spaceLeft + ThumbDiameter / 2;
+        var trackLength = Math.Max(0, spaceWidth - ThumbDiameter);
+        var fraction = trackLength <= 0 ? 0 : Math.Clamp((x - trackLeft) / trackLength, 0, 1);
+        return (float)(_min + Range * fraction);
+    }
+
+    protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
+    {
+        var size = constraints.Constrain(new Size(200, 24));
+        return scope.Layout(size.Width, size.Height, _ => { });
+    }
+
+    protected override void DrawCore(DrawScope scope)
+    {
+        var bounds = scope.SpaceBounds;
+        var fraction = Range > 0 ? (_value - _min) / Range : 0f;
+        var centerY = bounds.Y + bounds.Height / 2;
+        var trackLeft = bounds.X + ThumbDiameter / 2;
+        var trackRight = bounds.Right - ThumbDiameter / 2;
+        var trackTop = centerY - TrackHeight / 2;
+        var trackRadius = CornerRadius.All(TrackHeight / 2);
+
+        scope.Fill(
+            new Rect(trackLeft, trackTop, Math.Max(0, trackRight - trackLeft), TrackHeight),
+            trackRadius,
+            Dim(TrackOff));
+
+        var thumbCenterX = trackLeft + (trackRight - trackLeft) * fraction;
+        if (thumbCenterX > trackLeft)
+        {
+            scope.Fill(
+                new Rect(trackLeft, trackTop, thumbCenterX - trackLeft, TrackHeight),
+                trackRadius,
+                Dim(Accent));
+        }
+
+        if (_steps > 0)
+        {
+            for (var i = 1; i <= _steps; i++)
+            {
+                var tickFraction = (double)i / (_steps + 1);
+                var tickX = trackLeft + (trackRight - trackLeft) * tickFraction;
+                scope.Fill(
+                    new Rect(tickX - 2, centerY - 2, 4, 4),
+                    CornerRadius.All(2),
+                    Dim(TickColor));
+            }
+        }
+
+        var thumbRect = new Rect(
+            thumbCenterX - ThumbDiameter / 2,
+            centerY - ThumbDiameter / 2,
+            ThumbDiameter,
+            ThumbDiameter);
+        var thumbRadius = CornerRadius.All(ThumbDiameter / 2);
+        scope.Fill(thumbRect, thumbRadius, Dim(ThumbColor));
+        scope.Stroke(thumbRect, thumbRadius, Dim(Accent), _focusable.IsFocused ? 3 : 2);
+    }
+
+    /// <summary>指针节点：按下跳到该位置并开始拖动，移动更新，松手触发完成回调。</summary>
+    private sealed class SliderPointerNode(SliderNode owner) : PointerInputModifierNode
+    {
+        private bool _dragging;
+        private long _trackedId;
+
+        public override void OnPointerEvent(PointerEvent pointerEvent, PointerEventPass pass, Size size)
+        {
+            if (!owner.Enabled || pass != PointerEventPass.Main || pointerEvent.Changes.Count == 0)
+                return;
+
+            var change = pointerEvent.Changes[0];
+            switch (pointerEvent.Type)
+            {
+                case PointerEventType.Press:
+                {
+                    if (change.IsConsumed)
+                        break;
+
+                    _dragging = true;
+                    _trackedId = change.Id;
+                    owner.RequestFocus();
+                    owner.ReportValue(owner.ValueFromPosition(change.Position.X, 0, size.Width), fireFinished: false);
+                    change.Consume();
+                    break;
+                }
+
+                case PointerEventType.Move:
+                {
+                    if (!_dragging || change.Id != _trackedId)
+                        break;
+
+                    owner.ReportValue(owner.ValueFromPosition(change.Position.X, 0, size.Width), fireFinished: false);
+                    change.Consume();
+                    break;
+                }
+
+                case PointerEventType.Release:
+                {
+                    if (!_dragging || change.Id != _trackedId)
+                        break;
+
+                    _dragging = false;
+                    owner.OnValueChangeFinished?.Invoke();
+                    change.Consume();
+                    break;
+                }
+
+                case PointerEventType.Cancel:
+                    _dragging = false;
+                    break;
+            }
+        }
+
+        public override void OnCancelPointerInput() => _dragging = false;
+    }
+
+    /// <summary>键盘节点：方向键小步、PageUp/PageDown 大步、Home/End 到端点。</summary>
+    private sealed class SliderKeyNode(SliderNode owner) : KeyInputModifierNode
+    {
+        public override bool OnKeyEvent(KeyEvent keyEvent, KeyEventPass pass)
+        {
+            if (pass != KeyEventPass.Main ||
+                keyEvent.Type != KeyEventType.KeyDown ||
+                !owner.Enabled)
+            {
+                return false;
+            }
+
+            float? target = keyEvent.Key switch
+            {
+                Key.Right or Key.Up => owner.Value + owner.SmallStep,
+                Key.Left or Key.Down => owner.Value - owner.SmallStep,
+                Key.PageUp => owner.Value + owner.LargeStep,
+                Key.PageDown => owner.Value - owner.LargeStep,
+                Key.Home => owner.Min,
+                Key.End => owner.Max,
+                _ => null,
+            };
+            if (target is null)
+                return false;
+
+            owner.ReportValue(target.Value, fireFinished: true);
+            return true;
+        }
+    }
+}

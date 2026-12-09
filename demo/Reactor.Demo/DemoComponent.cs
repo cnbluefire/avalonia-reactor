@@ -55,6 +55,10 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
         var (checkOn, setCheckOn) = UseState(false);
         var (radioSel, setRadioSel) = UseState(0);
 
+        // 滑杆状态：连续 0..100 与四档离散各一。
+        var (sliderVal, setSliderVal) = UseState(40f);
+        var (stepVal, setStepVal) = UseState(2f);
+
         // 进度值离散写入：填充靠左轴心缩放，变化由组合层动画补间（见 Progress）。
         // 性能对比条：同一目标（点击奇偶切换 0/1）走布局宽度动画，量测其逐帧布局文本成本。
         var layoutProgress = AnimateValueAsState(
@@ -407,6 +411,27 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
                                 Text("选项乙", 13, Foreground),
                                 new RadioButtonElement { Selected = radioSel == 2, OnSelectedChange = _ => setRadioSel(2) },
                                 Text("选项丙", 13, Foreground),
+                            },
+                        },
+                        Text("滑杆（拖动/点轨道跳转；聚焦后方向键小步、PageUp/PageDown 大步、Home/End 到端）：", 12, Dim),
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Row,
+                            Spacing = 10,
+                            Children = new Element[]
+                            {
+                                new SliderElement { Value = sliderVal, OnValueChange = v => setSliderVal(v), Min = 0f, Max = 100f },
+                                Text($"连续 {sliderVal:0}", 13, Foreground),
+                            },
+                        },
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Row,
+                            Spacing = 10,
+                            Children = new Element[]
+                            {
+                                new SliderElement { Value = stepVal, OnValueChange = v => setStepVal(v), Min = 0f, Max = 4f, Steps = 3 },
+                                Text($"四档 {stepVal:0}", 13, Foreground),
                             },
                         },
                         Text("TreeView（扁平化：父子共享一个滚动器，点根节点展开/收起）：", 12, Dim),

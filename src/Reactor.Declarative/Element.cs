@@ -14,6 +14,7 @@ public enum ElementKind
     Switch,
     Checkbox,
     RadioButton,
+    Slider,
     Scroll,
     LazyList,
     Grid,
@@ -191,6 +192,36 @@ public sealed record RadioButtonElement : Element
 
     /// <summary>选择回调（点中时报告切换后状态；分组互斥由调用方据此切换）。</summary>
     public required Action<bool> OnSelectedChange { get; init; }
+
+    /// <summary>是否可操作（默认是）。</summary>
+    public bool Enabled { get; init; } = true;
+}
+
+/// <summary>
+/// 滑杆元素（对应 Compose Material3 <c>Slider</c>）：受控值 + 变化/完成回调，
+/// Steps 大于 0 时值吸附到等分档位。
+/// </summary>
+public sealed record SliderElement : Element
+{
+    public override ElementKind Kind => ElementKind.Slider;
+
+    /// <summary>当前值（受控）。</summary>
+    public required float Value { get; init; }
+
+    /// <summary>值变化回调（参数为期望的新值）。</summary>
+    public required Action<float> OnValueChange { get; init; }
+
+    /// <summary>最小值（默认 0）。</summary>
+    public float Min { get; init; }
+
+    /// <summary>最大值（默认 1；须大于 Min）。</summary>
+    public float Max { get; init; } = 1f;
+
+    /// <summary>内部离散档位数（默认 0=连续）。</summary>
+    public int Steps { get; init; }
+
+    /// <summary>拖动结束/步进后的完成回调（可空）。</summary>
+    public Action? OnValueChangeFinished { get; init; }
 
     /// <summary>是否可操作（默认是）。</summary>
     public bool Enabled { get; init; } = true;

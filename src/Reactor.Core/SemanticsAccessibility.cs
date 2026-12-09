@@ -83,6 +83,12 @@ public delegate bool ScrollToIndexAction(int index);
 public delegate bool SetTextAction(string text);
 
 /// <summary>
+/// 设置范围进度。对应 Compose 的 <c>SemanticsActions.SetProgress</c>：
+/// 参数是新值（节点内部钳制/吸附），返回 true 表示已处理。
+/// </summary>
+public delegate bool SetProgressAction(float value);
+
+/// <summary>
 /// 集合的行列信息。对应 Compose 的 <c>CollectionInfo</c>。
 /// <see cref="RowCount"/> / <see cref="ColumnCount"/> 为 -1 表示数量未知
 /// （例如懒加载列表只知道可见项）。
@@ -98,6 +104,12 @@ public sealed record CollectionItemInfo(
     int RowSpan,
     int ColumnIndex,
     int ColumnSpan);
+
+/// <summary>
+/// 范围进度信息。对应 Compose 的 <c>ProgressBarRangeInfo</c>（滑杆/进度条）；
+/// <see cref="Steps"/> 为内部离散档位数（0 表示连续），供桥接层换算 SmallChange。
+/// </summary>
+public sealed record ProgressBarRangeInfo(float Value, float Min, float Max, int Steps = 0);
 
 /// <summary>
 /// 滚动、集合与选择相关的语义键。和 <see cref="SemanticsProperties"/> 的其余键
@@ -135,6 +147,14 @@ public static partial class SemanticsProperties
     /// <summary>设置可编辑文本动作（对应 Compose 的 <c>SemanticsActions.SetText</c>）。容器优先。</summary>
     public static readonly SemanticsPropertyKey<SetTextAction> SetText =
         new("SetText", (parent, child) => parent ?? child);
+
+    /// <summary>范围进度信息（对应 Compose 的 <c>ProgressBarRangeInfo</c>）。</summary>
+    public static readonly SemanticsPropertyKey<ProgressBarRangeInfo> ProgressBarRangeInfo =
+        new("ProgressBarRangeInfo");
+
+    /// <summary>设置范围进度动作（对应 Compose 的 <c>SemanticsActions.SetProgress</c>）。容器优先。</summary>
+    public static readonly SemanticsPropertyKey<SetProgressAction> SetProgress =
+        new("SetProgress", (parent, child) => parent ?? child);
 
     /// <summary>集合行列信息；对应 Compose 的 <c>CollectionInfo</c>。</summary>
     public static readonly SemanticsPropertyKey<CollectionInfo> CollectionInfo =

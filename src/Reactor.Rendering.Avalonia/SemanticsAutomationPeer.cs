@@ -178,7 +178,8 @@ internal sealed class SemanticsNodePeer : ControlAutomationPeer,
     ISelectionProvider,
     IExpandCollapseProvider,
     IScrollProvider,
-    IValueProvider
+    IValueProvider,
+    IRangeValueProvider
 {
     private readonly AvaloniaSemanticsBridge _bridge;
     private readonly int _id;
@@ -220,6 +221,12 @@ internal sealed class SemanticsNodePeer : ControlAutomationPeer,
     internal bool IsValueProvider =>
         Node.Config.Get(SemanticsProperties.Role) == SemanticsRole.TextField ||
         Node.Config.Contains(SemanticsProperties.EditableText);
+
+    /// <summary>
+    /// 是否暴露 RangeValue 模式：有范围进度信息才暴露（滑杆）；只读与否由 SetProgress 是否存在决定。
+    /// </summary>
+    internal bool IsRangeValueProvider =>
+        Node.Config.Contains(SemanticsProperties.ProgressBarRangeInfo);
 
     /// <summary>语义快照更新：发属性变化事件，只有子节点集合变化时才刷新结构。</summary>
     internal void UpdateNode(SemanticsNode node)
@@ -359,6 +366,9 @@ internal sealed class SemanticsNodePeer : ControlAutomationPeer,
 
         if (providerType == typeof(IValueProvider))
             return IsValueProvider ? this : null;
+
+        if (providerType == typeof(IRangeValueProvider))
+            return IsRangeValueProvider ? this : null;
 
         return base.GetProviderCore(providerType);
     }
@@ -562,6 +572,55 @@ internal sealed class SemanticsNodePeer : ControlAutomationPeer,
         }
     }
 
+    private ProgressBarRangeInfo? RangeInfo =>
+        Node.Config.TryGet(SemanticsProperties.ProgressBarRangeInfo, out var info) ? info : null;
+
+    /// <summary>只读判定：没有 SetProgress 动作即只读（禁用滑杆的动作已被摘除）。</summary>
+    bool IRangeValueProvider.IsReadOnly =>
+        !Node.Config.Contains(SemanticsProperties.SetProgress);
+
+    double IRangeValueProvider.Minimum => RangeInfo?.Min ?? 0;
+
+    double IRangeValueProvider.Maximum => RangeInfo?.Max ?? 0;
+
+    double IRangeValueProvider.Value => RangeInfo?.Value ?? 0;
+
+    /// <summary>大步：范围的十分之一（与键盘 PageUp/PageDown 同源）。</summary>
+    double IRangeValueProvider.LargeChange
+    {
+        get
+        {
+            var info = RangeInfo;
+            return info is null ? 0 : (info.Max - info.Min) / 10.0;
+        }
+    }
+
+    /// <summary>小步：档位模式为档距，连续模式为范围的百分之一（与键盘方向键同源）。</summary>
+    double IRangeValueProvider.SmallChange
+    {
+        get
+        {
+            var info = RangeInfo;
+            if (info is null)
+                return 0;
+
+            var range = info.Max - info.Min;
+            return info.Steps > 0 ? range / (info.Steps + 1) : range / 100.0;
+        }
+    }
+
+    void IRangeValueProvider.SetValue(double value)
+    {
+        if (!Node.Config.TryGet(SemanticsProperties.SetProgress, out var setProgress))
+        {
+            throw new InvalidOperationException(
+                "Value is read-only: no SetProgress action is configured for this element.");
+        }
+
+        // 动作内部钳到 [min, max] 并吸附档位；值未变时返回 false 视为无操作（不抛错）。
+        setProgress((float)value);
+    }
+
     /// <summary>
     /// UIA 的 Small/Large 增量没有像素单位。这里按 Compose 的 Android 桥近似：
     /// Large 滚一个视口，Small 滚视口的十分之一；方向再按 reverseScrolling 翻转。
@@ -709,7 +768,10 @@ internal readonly record struct SemanticsPeerSnapshot(
     double VerticalScrollPercent,
     double VerticalViewSize,
     bool CanSelectMultiple,
-    bool IsSelectionRequired)
+    bool IsSelectionRequired,
+    double? RangeValue,
+    double? RangeMinimum,
+    double? RangeMaximum)
 {
     public static SemanticsPeerSnapshot Capture(SemanticsNode? node)
     {
@@ -740,7 +802,16 @@ internal readonly record struct SemanticsPeerSnapshot(
             vertical.ScrollPercent,
             vertical.ViewSize,
             SemanticsFormatting.EffectiveSelectionMode(node) == CoreSelectionMode.Multiple,
-            false);
+            false,
+            config.TryGet(SemanticsProperties.ProgressBarRangeInfo, out var rangeInfo)
+                ? rangeInfo.Value
+                : null,
+            config.TryGet(SemanticsProperties.ProgressBarRangeInfo, out var rangeMin)
+                ? rangeMin.Min
+                : null,
+            config.TryGet(SemanticsProperties.ProgressBarRangeInfo, out var rangeMax)
+                ? rangeMax.Max
+                : null);
     }
 
     /// <summary>把新快照和旧快照比一遍，只对真正变化的属性发事件。</summary>
@@ -893,6 +964,34 @@ internal readonly record struct SemanticsPeerSnapshot(
                     current.IsSelectionRequired);
             }
         }
+
+        if (nodePeer.IsRangeValueProvider ||
+            previous.RangeValue.HasValue)
+        {
+            if (previous.RangeValue != current.RangeValue)
+            {
+                peer.RaisePropertyChangedEvent(
+                    RangeValuePatternIdentifiers.ValueProperty,
+                    previous.RangeValue,
+                    current.RangeValue);
+            }
+
+            if (previous.RangeMinimum != current.RangeMinimum)
+            {
+                peer.RaisePropertyChangedEvent(
+                    RangeValuePatternIdentifiers.MinimumProperty,
+                    previous.RangeMinimum,
+                    current.RangeMinimum);
+            }
+
+            if (previous.RangeMaximum != current.RangeMaximum)
+            {
+                peer.RaisePropertyChangedEvent(
+                    RangeValuePatternIdentifiers.MaximumProperty,
+                    previous.RangeMaximum,
+                    current.RangeMaximum);
+            }
+        }
     }
 
     /// <summary>当前子节点的稳定 ID 数组；顺序变化也算结构变化。</summary>
@@ -969,6 +1068,7 @@ internal static class SemanticsFormatting
                 SemanticsRole.Image => AutomationControlType.Image,
                 SemanticsRole.DropDownList => AutomationControlType.ComboBox,
                 SemanticsRole.TextField => AutomationControlType.Edit,
+                SemanticsRole.Slider => AutomationControlType.Slider,
                 _ => AutomationControlType.Custom,
             };
         }

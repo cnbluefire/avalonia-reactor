@@ -573,6 +573,17 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M35 滑杆 Slider（2026-12-10 定）
+
+> 对齐 Compose Material3 Slider：受控 Value + OnValueChange/OnValueChangeFinished、Steps 离散档位、轨道点击跳转+拖动、键盘方向/Page/Home/End、语义 ProgressBarRangeInfo + SetProgress 与 UIA RangeValue 模式。
+
+- [x] `SliderNode`（Core）：拖动/点击、档位吸附、键盘、禁用、语义接线
+- [x] `ProgressBarRangeInfo`/`SetProgress` 语义键 + Peer 的 IRangeValueProvider（Core/Rendering）
+- [x] `SliderElement`（Declarative）+ Demo 滑杆区
+- [x] 测试：拖动值与完成回调、档位吸附、键盘步进、禁用、RangeValue 读写；全量 534（Core 385 / Declarative 40 / Rendering 98 / Pixel 11）
+
+---
+
 #### M31 文本框密码模式（2026-12-10 定）
 
 > TextField.Password：显示掩码为 •（换行符保留，多行行数不变），光标/选区按真实偏移绘制（掩码后查询同源）；复制/剪切禁用（粘贴照常）；语义 Text/EditableText 只暴露掩码长度，SetText 动作仍写真实值，UIA Value 因而读到掩码。
@@ -653,3 +664,4 @@ dotnet test
 | 2026-12-10 | 嵌套惯性链（M11） | 衰减飞行（速度连续、落点不变）+ 边界截断剩余速度上传父级接续（父解析器沿父链）；按下/滚轮消费取消祖先在途飞行；原始量越界与视觉越界分开判定（前者贴边界飞行+上传）；全量 397 个测试（Core 263 / Declarative 34 / Rendering 89 / Pixel 11），以单元/无头测试为准（桌面坐标工具当时不可用） |
 | 2026-12-10 | 滚动条（M12） | `ScrollbarNode`/`ScrollbarElement`：WinUI 尺寸配色（宽 12/最小长 30/圆角 3）、共享 ScrollState 适配器（Compose VerticalScrollbar 形）、滑块拖动比例换算 + 轨道翻页动画 + 悬停高亮；7 个新测试，全量 404 个测试（Core 269 / Declarative 35 / Rendering 89 / Pixel 11） |
 | 2026-12-10 | 滚轮手感（M13） | 鼠标整数格改速度脉冲衰减模型（WinUI AddScrollVelocity 同款：即时一截+速度续行、连滚叠加、解析积分防漂移）治迟钝与一顿一顿；整数格不回弹（触控板分数/拖动保留回弹）；帧时钟回调内预武装下一帧（一顿根因：续体登记晚于帧收集点被推到隔帧、步进 31ms；测量实测仅 0.7ms 均值非瓶颈）+ 环境变量诊断日志（REACTOR_SCROLL_DIAG）；回弹归属改最内层优先（Final 让位判定，此前内层拖到边会拉伸整页）且存续期增量统一经效果结算（修原始量幻影脱节）；全量 408 个测试（Core 273 / Declarative 35 / Rendering 89 / Pixel 11） |
+| 2026-12-10 | 滑杆 Slider（M35） | `SliderNode` 受控值 + OnValueChange/OnValueChangeFinished：轨道点跳+拖动、Steps 等分吸附、方向键小步/Page 大步/Home/End、禁用摘除 SetProgress；语义 `ProgressBarRangeInfo`（含 Steps）+ `SetProgress`、`SemanticsRole.Slider`、Peer `IRangeValueProvider`（Small/LargeChange 与键盘同源）+ RangeValue 属性变更事件；全量 534 个测试（Core 385 / Declarative 40 / Rendering 98 / Pixel 11） |
