@@ -306,6 +306,27 @@ Reactor.Rendering.Avalonia
 - [x] 重组合测试（Declarative）：挂载同步 1 次、批内多次写入组合 1 次、组合期写入同批再跑一轮但对外只提交 1 次、无调度器帧时空转、显式 `Render` 后排队帧变空操作、`Dispose` 后排队帧变空操作、无限写状态抛异常；共 9 项新测试
 - [x] 快照状态对象与读取跟踪（`measure`/`draw` 读状态自动失效）：Core 新增 `SnapshotState<T>`（弱引用观察者、按阶段失效、`Peek` 无跟踪读）+ `StateObservationTracker` 线程静态帧栈，挂在 `MeasureInternal`（缓存命中不跟踪）/`PlaceAt`/`Draw`/`DrawSelf`/`DrawSelfSections`/intrinsics 入口；声明层新增 `UseSnapshotState` 钩子（写入不触发重组合）；新增 9 个 Core 测试 + 1 个 Declarative 测试
 
+#### M7 命名与组装层
+
+> 命名定稿（2026-12-09 讨论确认）：逻辑引擎、显示控件、组装成品三名各归其位，不再用 `ReactorView`/`RenderNodeHost` 等候选名（显示控件不持有任何组件，叫 View 名不副实；`CompositionRoot` 保持原名）。
+
+- [ ] 声明层 `ReactorHost` 改名为 `ComponentEngine`（文件与类改名，同步声明层测试与引用；保持 Avalonia-free 边界，测试注入接缝不变）
+- [ ] 渲染层新增组装类 `ReactorHost`：内部持有 `ComponentEngine` + `CompositionRoot`，接线调度器（`CreateRecomposerScheduler`）与帧时钟（`FrameClock`），对外只暴露构造（根组件）与 `View` 属性；`textShaper` 由组装层内部创建 `AvaloniaTextShaper`，用户不再传
+- [ ] `CompositionRoot` 保持原名与职责不变（只认 Node 树不懂组件）
+- [ ] Demo 改用组装类 `ReactorHost`，删除手动接线（宿主创建 + 事件转发 + 调度器传递）；时钟/调度器都不向用户暴露创建方式
+
+#### M8 动画系统
+
+> 设计定稿（2026-12-09 讨论确认）：参考 Compose（快照状态 + 显式动画/声明式转换）与 SwiftUI（只有隐式动画绑定的思想）；不用组合层隐式动画集合（触发语义不可控：任意赋值都触发、初始布局误触发、中间值不可读）；不常驻定时器/帧循环；时钟由宿主内部持有（无窗口时 Core 按需定时器时钟、生产经渲染层 RAF 时钟、测试注入手动时钟），不暴露给用户创建；同一属性只许一层驱动。
+
+- [ ] `Animatable` 快照化：值存进 `SnapshotState<T>`（与 Compose 实现同构），`AnimateTo`/`SnapTo` 写快照，读值即订阅；验收：节点在 measure 中读动画值，动画推进自动失效
+- [ ] Render 读取跟踪：组合阶段的快照读建立订阅，值变即请求重组合，停止读取自动撤销；验收：Render 读状态、写入后挂起重组、推帧后计数变化
+- [ ] 显式钩子 `UseAnimatable` + 声明式钩子 `AnimateValueAsState`（目标变化自动重定向）+ `Transition` 自动重定向（状态快照变化自动 `SetTargetState` 等价行为，保留手动入口兼容）
+- [ ] 组合显式动画绑定层：`GraphicsLayer` 增加动画规格字段（Tween/Repeat → 后端 `StartAnimation`，约定终值先行写入、到点 `StopAnimation`，重定向靠起点当前值平滑）；Spring 走 Core 直驱；双驱动禁令（同属性绑定时定死一层）
+- [ ] 规格补齐：`SpringSpec`（刚度/阻尼比，Core 直驱；关键帧采样烘焙后置）、`Repeatable`/`InfiniteRepeatable` 包装（两层共用语义）
+- [ ] 滚动与抛掷切换到组合动画：拖动期 Core 写偏移、松手按速度算时长与缓动转组合动画、运行期按需时钟低频回写快照供命中/滚动条读取（与 WinUI Storyboard 的同插值双频更新同构）
+- [ ] Demo 改造：进度条走声明式动画（布局值，Core 层），按钮按压反馈走组合层动画；删除 `DispatcherTimer` 脉冲与同步时钟补丁，静止时零帧请求
+
 ---
 
 ## 4. 验收命令
