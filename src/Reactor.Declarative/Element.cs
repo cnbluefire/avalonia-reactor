@@ -9,6 +9,7 @@ public enum ElementKind
 {
     Container,
     Text,
+    TextField,
     Scroll,
     LazyList,
     Grid,
@@ -83,6 +84,30 @@ public sealed record TextElement : Element
     public TextStyle Style { get; init; } = TextStyle.Default;
 
     public double MaxWidth { get; init; } = double.PositiveInfinity;
+}
+
+/// <summary>
+/// 文本输入元素（对应 Compose 的 <c>BasicTextField</c> 受控模型）：Value 由调用方持有，
+/// 编辑经 <see cref="OnValueChange"/> 回写；光标/选区在节点内。单行（Enter 不插入换行）。
+/// </summary>
+public sealed record TextFieldElement : Element
+{
+    public override ElementKind Kind => ElementKind.TextField;
+
+    /// <summary>当前文本（受控）。</summary>
+    public required string Value { get; init; }
+
+    /// <summary>文本变化回调（通常据此更新持有状态并回写 Value）。</summary>
+    public required Action<string> OnValueChange { get; init; }
+
+    /// <summary>空文本时的占位符。</summary>
+    public string? Placeholder { get; init; }
+
+    /// <summary>文本样式。</summary>
+    public TextStyle Style { get; init; } = TextStyle.Default;
+
+    /// <summary>是否可编辑（默认是）。</summary>
+    public bool Enabled { get; init; } = true;
 }
 
 /// <summary>

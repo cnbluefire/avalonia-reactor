@@ -933,6 +933,7 @@ internal static class SemanticsFormatting
                 SemanticsRole.Tab => AutomationControlType.TabItem,
                 SemanticsRole.Image => AutomationControlType.Image,
                 SemanticsRole.DropDownList => AutomationControlType.ComboBox,
+                SemanticsRole.TextField => AutomationControlType.Edit,
                 _ => AutomationControlType.Custom,
             };
         }

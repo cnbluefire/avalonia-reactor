@@ -271,6 +271,18 @@ public sealed class CompositionRoot : Control
             e.Handled = true;
     }
 
+    /// <summary>文本输入直达焦点链（IME 提交文本同样经此）；TextField 以 KeyDown+Text 消费。</summary>
+    protected override void OnTextInput(TextInputEventArgs e)
+    {
+        base.OnTextInput(e);
+
+        if (DispatchKey(new KeyEvent(
+                Reactor.Core.Key.Unknown, KeyEventType.KeyDown, KeyboardModifiers.None, e.Text)))
+        {
+            e.Handled = true;
+        }
+    }
+
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);

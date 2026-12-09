@@ -1,0 +1,561 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Reactor.Core;
+
+/// <summary>
+/// 单行文本输入节点（对应 Compose 的 <c>BasicTextField</c> 受控模型）：文本由外部持有
+/// （<see cref="Value"/> + <see cref="OnValueChange"/> 回写），节点内握光标与选区——
+/// 指针点选/拖选、键盘输入与删除/方向/Home/End/Ctrl+A（Shift 扩展选区）、焦点闪烁光标、占位符、禁用态。
+/// 超出宽度的文本本期不做横向滚动（由紧约束裁剪）；多行、IME 组字过程、剪贴板菜单不在本期
+///（文本经平台 TextInput 提交事件直达，见 CompositionRoot）。
+/// </summary>
+public sealed class TextFieldNode : Node
+{
+    private const double PadX = 8;
+    private const double PadY = 4;
+    private const long BlinkIntervalNanos = 530_000_000L;
+
+    private static readonly Color PlaceholderColor = Color.FromRgb(0x9E, 0x9E, 0x9E);
+    private static readonly Color DisabledColor = Color.FromRgb(0x6E, 0x6E, 0x6E);
+    private static readonly Color SelectionColor = Color.FromArgb(0x66, 0x00, 0x78, 0xD4);
+
+    private readonly TextMeasurer _measurer;
+    private readonly MonotonicFrameClock? _clock;
+    private readonly Focusable _focusable = new();
+    private readonly Semantics _semantics = new();
+
+    private string _value = string.Empty;
+    private string? _placeholder;
+    private TextStyle _style;
+    private bool _enabled = true;
+
+    private int _caret;
+    private int _anchor;
+    private bool _focused;
+    private bool _caretVisible = true;
+    private CancellationTokenSource? _blinkStop;
+
+    private ITextLayout? _layout;
+    private ITextLayoutQuery? _query;
+    private string _layoutText = string.Empty;
+
+    public TextFieldNode(
+        ITextShaper shaper,
+        string value = "",
+        Action<string>? onValueChange = null,
+        string? placeholder = null,
+        TextStyle style = default,
+        MonotonicFrameClock? clock = null,
+        bool enabled = true)
+        : base(NodeKind.Custom)
+    {
+        ArgumentNullException.ThrowIfNull(shaper);
+        _measurer = new TextMeasurer(shaper);
+        _clock = clock;
+        _style = style.Equals(default(TextStyle)) ? TextStyle.Default : style;
+        _value = value ?? string.Empty;
+        _placeholder = placeholder;
+        _enabled = enabled;
+        OnValueChange = onValueChange;
+
+        _semantics.Role = SemanticsRole.TextField;
+        _semantics.Configuration.Set(SemanticsProperties.Text, _value);
+        _focusable.FocusStateChanged += OnFocusStateChanged;
+
+        Modifiers.AddPinned(_focusable);
+        Modifiers.AddPinned(new TextFieldPointerNode(this));
+        Modifiers.AddPinned(new TextFieldKeyNode(this));
+        Modifiers.AddPinned(_semantics);
+    }
+
+    /// <summary>受控文本：外部赋值（回写）时钳光标/选区到新长度并失效测量。</summary>
+    public string Value
+    {
+        get => _value;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            _value = value;
+            ClampSelection();
+            _semantics.Configuration.Set(SemanticsProperties.Text, value);
+            InvalidateMeasure();
+        }
+    }
+
+    /// <summary>空文本时显示的占位符。</summary>
+    public string? Placeholder
+    {
+        get => _placeholder;
+        set
+        {
+            if (_placeholder == value)
+                return;
+
+            _placeholder = value;
+            InvalidateMeasure();
+        }
+    }
+
+    /// <summary>文本样式。</summary>
+    public TextStyle Style
+    {
+        get => _style;
+        set
+        {
+            if (_style == value)
+                return;
+
+            _style = value;
+            InvalidateMeasure();
+        }
+    }
+
+    /// <summary>是否可编辑（禁用时不响应指针/键盘、文本灰显）。</summary>
+    public bool Enabled
+    {
+        get => _enabled;
+        set
+        {
+            if (_enabled == value)
+                return;
+
+            _enabled = value;
+            if (!value)
+                StopBlink();
+
+            InvalidateDraw();
+        }
+    }
+
+    /// <summary>文本变化回调（受控回写：调用方据此更新 Value，节点不自改文本）。</summary>
+    public Action<string>? OnValueChange { get; set; }
+
+    /// <summary>光标偏移（UTF-16 代码单元）。</summary>
+    public int CaretOffset => _caret;
+
+    /// <summary>选区起（≤ 光标则为锚点侧起点）。</summary>
+    public int SelectionStart => Math.Min(_anchor, _caret);
+
+    /// <summary>选区止（不含）。</summary>
+    public int SelectionEnd => Math.Max(_anchor, _caret);
+
+    /// <summary>本节点焦点（供测试/Demo 读取闪烁与键盘就绪状态）。</summary>
+    internal bool IsFocused => _focused;
+
+    /// <summary>聚焦到文本尾（无选区）并令光标可见——常用于打开对话框自动聚焦。</summary>
+    public void FocusAndPlaceCaretAtEnd()
+    {
+        _focusable.RequestFocus();
+        _anchor = _caret = _value.Length;
+        _caretVisible = true;
+        InvalidateDraw();
+    }
+
+    void ClampSelection()
+    {
+        _caret = Math.Clamp(_caret, 0, _value.Length);
+        _anchor = Math.Clamp(_anchor, 0, _value.Length);
+    }
+
+    void OnFocusStateChanged(FocusState state)
+    {
+        var focused = state is FocusState.Active or FocusState.Captured;
+        if (focused == _focused)
+            return;
+
+        _focused = focused;
+        _caretVisible = true;
+        if (focused)
+            StartBlink();
+        else
+            StopBlink();
+
+        InvalidateDraw();
+    }
+
+    void StartBlink()
+    {
+        StopBlink();
+        if (_clock is null || !_focused)
+            return;
+
+        var stop = new CancellationTokenSource();
+        _blinkStop = stop;
+        _ = BlinkAsync(stop.Token);
+    }
+
+    void StopBlink()
+    {
+        _blinkStop?.Cancel();
+        _blinkStop?.Dispose();
+        _blinkStop = null;
+    }
+
+    async Task BlinkAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var start = await _clock!.WithFrameNanos(time => time, cancellationToken);
+            while (true)
+            {
+                var now = await _clock.WithFrameNanos(time => time, cancellationToken);
+                if (now - start >= BlinkIntervalNanos)
+                {
+                    start = now;
+                    _caretVisible = !_caretVisible;
+                    InvalidateDraw();
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    /// <summary>交互后恢复光标可见并重置闪烁节拍。</summary>
+    internal void ResetBlink()
+    {
+        _caretVisible = true;
+        if (_focused)
+            StartBlink();
+
+        InvalidateDraw();
+    }
+
+    protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
+    {
+        var displayText = _value.Length > 0 ? _value : (_placeholder ?? string.Empty);
+        var result = _measurer.Measure(
+            new AnnotatedString(displayText), _style, double.PositiveInfinity, scope.LayoutDirection);
+        _layout = result.Layout;
+        _layoutText = displayText;
+        _query = _layout as ITextLayoutQuery
+            ?? new FallbackMonoQuery(displayText, _layout.Size, _style.FontSize);
+
+        var size = constraints.Constrain(new Size(
+            _layout.Size.Width + PadX * 2,
+            _layout.Size.Height + PadY * 2));
+        return scope.Layout(
+            size.Width,
+            size.Height,
+            _ => { },
+            new Dictionary<AlignmentLine, double> { [TextNode.Baseline] = PadY + result.FirstBaseline });
+    }
+
+    protected override void DrawCore(DrawScope scope)
+    {
+        if (_layout is null || _query is null)
+            return;
+
+        var origin = new Point(scope.SpaceOrigin.X + PadX, scope.SpaceOrigin.Y + PadY);
+        var showingPlaceholder = _value.Length == 0 && _layoutText.Length > 0;
+        var lineHeight = _query.GetLineBottom(0) - _query.GetLineTop(0);
+
+        // 选区高亮（仅真实文本）。
+        if (!showingPlaceholder && SelectionStart < SelectionEnd)
+        {
+            var x1 = _query.GetHorizontalPosition(SelectionStart);
+            var x2 = _query.GetHorizontalPosition(SelectionEnd);
+            scope.Fill(
+                new Rect(origin.X + x1, origin.Y, x2 - x1, lineHeight),
+                CornerRadius.Zero,
+                SelectionColor);
+        }
+
+        var textColor = !_enabled ? DisabledColor : showingPlaceholder ? PlaceholderColor : _style.Color;
+        scope.Text(_layout, origin, textColor);
+
+        if (_focused && _enabled && _caretVisible)
+        {
+            var rect = _query.GetCursorRect(_caret);
+            scope.Fill(
+                new Rect(origin.X + rect.X, origin.Y + rect.Y, 1.5, Math.Max(1, rect.Height)),
+                CornerRadius.Zero,
+                _style.Color);
+        }
+    }
+
+    /// <summary>点选/拖选：按下聚焦并定光标，拖动以光标跟随扩展选区。</summary>
+    internal void OnPointerPress(Point localPosition)
+    {
+        if (!_enabled)
+            return;
+
+        _focusable.RequestFocus();
+        var offset = OffsetForPosition(localPosition);
+        _anchor = _caret = offset;
+        ResetBlink();
+    }
+
+    internal void OnPointerDrag(Point localPosition)
+    {
+        if (!_enabled)
+            return;
+
+        _caret = OffsetForPosition(localPosition);
+        InvalidateDraw();
+    }
+
+    int OffsetForPosition(Point localPosition)
+    {
+        if (_query is null)
+            return _caret;
+
+        return Math.Clamp(
+            _query.GetOffsetForPosition(new Point(localPosition.X - PadX, localPosition.Y - PadY)),
+            0, _value.Length);
+    }
+
+    /// <summary>键盘编辑入口（返回是否消费）。文本经 OnValueChange 回写、节点不自改 _value。</summary>
+    internal bool OnKey(KeyEvent keyEvent)
+    {
+        if (!_enabled || keyEvent.Type != KeyEventType.KeyDown)
+            return false;
+
+        // Ctrl+A 全选（字母键符号识别，Text 此时不走文本通道）。
+        if (keyEvent.IsCtrlPressed &&
+            string.Equals(keyEvent.Symbol, "a", StringComparison.OrdinalIgnoreCase))
+        {
+            _anchor = 0;
+            _caret = _value.Length;
+            ResetBlink();
+            return true;
+        }
+
+        var shift = keyEvent.IsShiftPressed;
+        switch (keyEvent.Key)
+        {
+            case Key.Backspace:
+                return DeleteBackward();
+            case Key.Delete:
+                return DeleteForward();
+            case Key.Left:
+                MoveCaret(shift, -1);
+                return true;
+            case Key.Right:
+                MoveCaret(shift, 1);
+                return true;
+            case Key.Home:
+                SetCaret(0, shift);
+                return true;
+            case Key.End:
+                SetCaret(_value.Length, shift);
+                return true;
+            case Key.Enter:
+                return false; // 单行：不插入换行
+            default:
+                if (!string.IsNullOrEmpty(keyEvent.Text) &&
+                    !keyEvent.IsCtrlPressed && !keyEvent.IsAltPressed && !keyEvent.IsMetaPressed &&
+                    keyEvent.Text!.All(ch => !char.IsControl(ch)))
+                {
+                    InsertText(keyEvent.Text!);
+                    return true;
+                }
+
+                return false;
+        }
+    }
+
+    void SetCaret(int offset, bool extend)
+    {
+        _caret = Math.Clamp(offset, 0, _value.Length);
+        if (!extend)
+            _anchor = _caret;
+
+        ResetBlink();
+    }
+
+    void MoveCaret(bool extend, int direction)
+    {
+        if (!extend && SelectionStart < SelectionEnd)
+        {
+            // 有选区且未按 Shift：收拢到选区两端（Compose 惯例）。
+            SetCaret(direction < 0 ? SelectionStart : SelectionEnd, extend: false);
+            return;
+        }
+
+        SetCaret(direction < 0 ? PrevGrapheme(_caret) : NextGrapheme(_caret), extend);
+    }
+
+    int PrevGrapheme(int offset)
+    {
+        if (offset <= 0)
+            return 0;
+
+        var result = offset - 1;
+        if (char.IsLowSurrogate(_value[result]) && result > 0 &&
+            char.IsHighSurrogate(_value[result - 1]))
+        {
+            result--;
+        }
+
+        return result;
+    }
+
+    int NextGrapheme(int offset)
+    {
+        if (offset >= _value.Length)
+            return _value.Length;
+
+        var result = offset + 1;
+        if (result < _value.Length &&
+            char.IsHighSurrogate(_value[offset]) &&
+            char.IsLowSurrogate(_value[result]))
+        {
+            result++;
+        }
+
+        return result;
+    }
+
+    void InsertText(string text)
+    {
+        var start = SelectionStart;
+        var newValue = _value[..start] + text + _value[SelectionEnd..];
+        _caret = _anchor = start + text.Length;
+        OnValueChange?.Invoke(newValue);
+        ResetBlink();
+    }
+
+    bool DeleteBackward()
+    {
+        if (SelectionStart < SelectionEnd)
+        {
+            DeleteRange(SelectionStart, SelectionEnd);
+            return true;
+        }
+
+        if (_caret == 0)
+            return false;
+
+        var start = PrevGrapheme(_caret);
+        DeleteRange(start, _caret);
+        return true;
+    }
+
+    bool DeleteForward()
+    {
+        if (SelectionStart < SelectionEnd)
+        {
+            DeleteRange(SelectionStart, SelectionEnd);
+            return true;
+        }
+
+        if (_caret >= _value.Length)
+            return false;
+
+        DeleteRange(_caret, NextGrapheme(_caret));
+        return true;
+    }
+
+    void DeleteRange(int start, int end)
+    {
+        var newValue = _value[..start] + _value[end..];
+        _caret = _anchor = start;
+        OnValueChange?.Invoke(newValue);
+        ResetBlink();
+    }
+
+    /// <summary>单行等宽回退查询：后端布局未实现 ITextLayoutQuery 时按字符均宽估算（测试替身与极简后端用）。</summary>
+    private sealed class FallbackMonoQuery : ITextLayoutQuery
+    {
+        private readonly string _text;
+        private readonly Size _size;
+        private readonly double _charWidth;
+
+        internal FallbackMonoQuery(string text, Size size, double fontSize)
+        {
+            _text = text;
+            _size = size;
+            _charWidth = text.Length > 0
+                ? size.Width / text.Length
+                : Math.Max(1d, fontSize * 0.5);
+        }
+
+        public int LineCount => 1;
+
+        public int GetLineStart(int lineIndex) => 0;
+
+        public int GetLineEnd(int lineIndex, bool visibleEnd = false) => _text.Length;
+
+        public double GetLineTop(int lineIndex) => 0;
+
+        public double GetLineBottom(int lineIndex) => _size.Height;
+
+        public double GetLineBaseline(int lineIndex) => _size.Height * 0.8;
+
+        public double GetLineLeft(int lineIndex) => 0;
+
+        public double GetLineRight(int lineIndex) => _text.Length * _charWidth;
+
+        public int GetLineForOffset(int offset) => 0;
+
+        public int GetLineForVerticalPosition(double vertical) => 0;
+
+        public double GetHorizontalPosition(int offset, bool usePrimaryDirection = true) =>
+            Math.Clamp(offset, 0, _text.Length) * _charWidth;
+
+        public int GetOffsetForPosition(Point position) =>
+            Math.Clamp((int)Math.Floor(position.X / _charWidth + 0.5), 0, _text.Length);
+
+        public Rect GetBoundingBox(int offset) =>
+            new(GetHorizontalPosition(offset), 0, _charWidth, _size.Height);
+
+        public Rect GetCursorRect(int offset) =>
+            new(GetHorizontalPosition(offset), 0, 0, _size.Height);
+    }
+
+    /// <summary>指针点选/拖选节点。</summary>
+    private sealed class TextFieldPointerNode(TextFieldNode owner) : PointerInputModifierNode
+    {
+        private bool _dragging;
+        private long _trackedId;
+
+        public override void OnPointerEvent(PointerEvent pointerEvent, PointerEventPass pass, Size size)
+        {
+            if (pass != PointerEventPass.Main || pointerEvent.Changes.Count == 0)
+                return;
+
+            var change = pointerEvent.Changes[0];
+            switch (pointerEvent.Type)
+            {
+                case PointerEventType.Press:
+                    if (!owner.Enabled)
+                        return;
+
+                    owner.OnPointerPress(change.Position);
+                    _dragging = true;
+                    _trackedId = change.Id;
+                    change.Consume();
+                    break;
+
+                case PointerEventType.Move:
+                    if (_dragging && change.Id == _trackedId)
+                    {
+                        owner.OnPointerDrag(change.Position);
+                        change.Consume();
+                    }
+
+                    break;
+
+                case PointerEventType.Release:
+                case PointerEventType.Cancel:
+                    _dragging = false;
+                    break;
+            }
+        }
+
+        public override void OnCancelPointerInput() => _dragging = false;
+    }
+
+    /// <summary>键盘编辑节点（仅焦点路径 Main 趟）。</summary>
+    private sealed class TextFieldKeyNode(TextFieldNode owner) : KeyInputModifierNode
+    {
+        public override bool OnKeyEvent(KeyEvent keyEvent, KeyEventPass pass) =>
+            pass == KeyEventPass.Main && owner.OnKey(keyEvent);
+    }
+}

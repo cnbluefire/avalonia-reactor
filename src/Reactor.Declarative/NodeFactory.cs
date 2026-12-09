@@ -23,6 +23,8 @@ public sealed class NodeFactory
         Node node = element switch
         {
             TextElement text => new TextNode(_textShaper, text.Text, text.Style, text.MaxWidth),
+            TextFieldElement field => new TextFieldNode(
+                _textShaper, field.Value, field.OnValueChange, field.Placeholder, field.Style, _frameClock, field.Enabled),
             ScrollElement scroll => new ScrollNode(scroll.State, scroll.Orientation, _frameClock, scroll.OverscrollEffect, scroll.NestedScrollConnection),
             LazyListElement lazy => new LazyListNode(
                 lazy.State,
@@ -116,6 +118,7 @@ public sealed class NodeFactory
     internal static NodeKind ExpectedKind(ElementKind kind) => kind switch
     {
         ElementKind.Text => NodeKind.Text,
+        ElementKind.TextField => NodeKind.Custom,
         ElementKind.Scroll => NodeKind.Custom,
         ElementKind.LazyList => NodeKind.Custom,
         ElementKind.Grid => NodeKind.Custom,
@@ -140,6 +143,14 @@ public sealed class NodeFactory
             case ContainerElement container when node is ContainerNode containerNode:
                 containerNode.MeasurePolicy = CreateLayout(container);
                 containerNode.InvalidateMeasure();
+                break;
+
+            case TextFieldElement field when node is TextFieldNode fieldNode:
+                fieldNode.Value = field.Value;
+                fieldNode.Placeholder = field.Placeholder;
+                fieldNode.Style = field.Style;
+                fieldNode.Enabled = field.Enabled;
+                fieldNode.OnValueChange = field.OnValueChange;
                 break;
 
             case ScrollElement scroll when node is ScrollNode scrollNode:

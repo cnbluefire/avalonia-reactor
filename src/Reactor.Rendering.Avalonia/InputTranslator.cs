@@ -184,7 +184,7 @@ public sealed class InputTranslator
     };
 
     public KeyEvent TranslateKey(KeyEventArgs e, KeyEventType type) =>
-        new(MapKey(e.Key), type, MapModifiers(e.KeyModifiers));
+        new(MapKey(e.Key), type, MapModifiers(e.KeyModifiers), symbol: e.KeySymbol);
 
     private PointerEvent Create(
         PointerEventType type,

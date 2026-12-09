@@ -78,12 +78,14 @@ public sealed class KeyEvent
         Key key,
         KeyEventType type,
         KeyboardModifiers modifiers = KeyboardModifiers.None,
-        string? text = null)
+        string? text = null,
+        string? symbol = null)
     {
         Key = key;
         Type = type;
         Modifiers = modifiers;
         Text = text;
+        Symbol = symbol;
     }
 
     public Key Key { get; }
@@ -94,6 +96,9 @@ public sealed class KeyEvent
 
     /// <summary>可打印文本；组合键输入时由平台填入。</summary>
     public string? Text { get; }
+
+    /// <summary>按键符号（如 "a"/"A"/"1"；文本提交走 Text，本字段供 Ctrl 组合键识别）。</summary>
+    public string? Symbol { get; }
 
     public bool IsShiftPressed => (Modifiers & KeyboardModifiers.Shift) != 0;
 

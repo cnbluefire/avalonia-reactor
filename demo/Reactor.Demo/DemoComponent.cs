@@ -45,6 +45,9 @@ public sealed class DemoComponent(Action? openSecondWindow = null) : Component
         var (showMenu, setShowMenu) = UseState(false);
         var (showDialog, setShowDialog) = UseState(false);
 
+        // 文本输入框内容（受控：回调回写状态）。点进框可打字/选择/删除。
+        var (draft, setDraft) = UseState("初始文本");
+
         // 进度值离散写入：填充靠左轴心缩放，变化由组合层动画补间（见 Progress）。
         // 性能对比条：同一目标（点击奇偶切换 0/1）走布局宽度动画，量测其逐帧布局文本成本。
         var layoutProgress = AnimateValueAsState(
@@ -165,6 +168,14 @@ public sealed class DemoComponent(Action? openSecondWindow = null) : Component
                                     },
                                 },
                             },
+                        },
+                        Text($"文本输入（点进框打字，当前内容 {draft.Length} 字）：", 12, Dim),
+                        new TextFieldElement
+                        {
+                            Value = draft,
+                            OnValueChange = v => setDraft(v),
+                            Placeholder = "点击输入…",
+                            Modifier = new SizeElement(320, 32).Then(Clip(6)).Then(Background(Button)),
                         },
                         ButtonElement("滚到标记行（BringIntoView）", () => _markerRequester.BringIntoView()),
                         Text("虚拟列表（1000 行，窗口外不建节点，拖动/滚轮，右侧滚动条可拖滑块/点轨道翻页）：", 12, Dim),

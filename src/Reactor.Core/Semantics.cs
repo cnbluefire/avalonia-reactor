@@ -16,6 +16,9 @@ public enum SemanticsRole
     Tab,
     Image,
     DropDownList,
+
+    /// <summary>可编辑文本框（UIA Edit）。</summary>
+    TextField,
 }
 
 /// <summary>

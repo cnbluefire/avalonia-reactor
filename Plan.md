@@ -484,6 +484,16 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M25 文本输入框 TextField（单行，2026-12-10 定）
+
+> 对齐 Compose BasicTextField 的受控模型：`TextFieldElement(Value, OnValueChange)` 受控文本，节点内握光标/选区；指针点选+拖选、键盘输入/删除/方向/Home/End/Ctrl+A（Shift 扩展选区）、焦点闪烁光标、占位符、禁用态；多行与 IME 组字/剪贴板菜单不在本期（TextInput 直达提交文本）。语义 Text 暴露文本内容，UIA Value 模式留后续。
+
+- [x] `TextFieldNode`（Core）：整形/测量、选区与光标绘制、指针点选拖选、键盘编辑、闪烁、禁用
+- [x] `TextFieldElement` + 工厂子节点接线（Declarative）+ CompositionRoot 文本输入直达
+- [x] 测试：打字/删除/方向/选区替换/Home/End/Ctrl+A、点选定位、拖选、占位符、禁用；Demo 输入框演示；全量 491（Core 349 / Declarative 39 / Rendering 92 / Pixel 11）
+
+---
+
 ## 4. 验收命令
 
 ```powershell
