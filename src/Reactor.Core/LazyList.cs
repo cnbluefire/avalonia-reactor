@@ -138,6 +138,7 @@ public sealed class LazyListNode : Node, IScrollViewport
 
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
+        var diagWatch = ScrollDiagnostics.Enabled ? System.Diagnostics.Stopwatch.StartNew() : null;
         var state = State;
         var count = Math.Max(0, Materializer.Count);
         if (count != _lastCount)
@@ -203,6 +204,12 @@ public sealed class LazyListNode : Node, IScrollViewport
         _behavior.ClampOffset();
 
         var size = constraints.Constrain(placeable!.MeasuredSize);
+        if (diagWatch is not null)
+        {
+            ScrollDiagnostics.Log(
+                $"[measure] {diagWatch.Elapsed.TotalMilliseconds:0.00}ms off={State.Offset:0} win=[{window.First},{window.Last}] kids={_content.Children.Count} count={count}");
+        }
+
         return scope.Layout(size.Width, size.Height, s =>
         {
             var shift = State.Offset - windowStart;

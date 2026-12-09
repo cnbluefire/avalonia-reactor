@@ -310,6 +310,12 @@ internal sealed class ScrollBehavior
         _wheelVelocity = Math.Clamp(
             _wheelVelocity + (logicalDelta - immediate) / WheelTauSeconds,
             -20000f, 20000f);
+        if (ScrollDiagnostics.Enabled)
+        {
+            ScrollDiagnostics.Log(
+                $"[wheel] delta={deltaPixels:0} logical={logicalDelta:0} imm={immediate:0} vel={_wheelVelocity:0} off={State.Offset:0} raw={_rawOffset:0}");
+        }
+
         EnsureWheelLoop();
         return true;
     }
@@ -342,6 +348,11 @@ internal sealed class ScrollBehavior
                 var decay = MathF.Exp(-dt / WheelTauSeconds);
                 var step = _wheelVelocity * WheelTauSeconds * (1f - decay);
                 var applied = LogicalScrollBy(step);
+                if (ScrollDiagnostics.Enabled)
+                {
+                    ScrollDiagnostics.Log(
+                        $"[wloop] dt={dt * 1000:0.0}ms step={step:0.0} applied={applied:0.0} vel={_wheelVelocity:0} off={State.Offset:0}");
+                }
                 if (applied == 0f && Math.Sign(step) == Math.Sign(_wheelVelocity))
                 {
                     // 顶住边界：速度清零，原始量钳回界内（整数格无回弹，立即停住不留死区）。

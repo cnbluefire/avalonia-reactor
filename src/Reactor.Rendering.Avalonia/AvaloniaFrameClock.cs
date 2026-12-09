@@ -197,6 +197,25 @@ public sealed class AvaloniaFrameClock : MonotonicFrameClock, IDisposable
             _waiters.Clear();
         }
 
+        // 预武装下一帧：在本次 RAF 回调内先登记，命中下一帧而非隔帧。
+        // 等待者续体是挂到调度器的后续作业，若等到续体里再请求，常错过下一帧的回调收集点 → 31ms 步进（手感发涩）；
+        // 预武装后无续体帧会空转一次（waiters 为空直接返回），有续体则无缝接续。
+        lock (_gate)
+        {
+            if (!_disposed && !_scheduled)
+            {
+                _scheduled = true;
+                try
+                {
+                    _scheduler.RequestFrame(OnFrame);
+                }
+                catch
+                {
+                    _scheduled = false;
+                }
+            }
+        }
+
         // 在锁外完成，允许续体重新调用 WithFrameNanos。
         foreach (var waiter in batch)
             waiter.Complete(frameNanos);

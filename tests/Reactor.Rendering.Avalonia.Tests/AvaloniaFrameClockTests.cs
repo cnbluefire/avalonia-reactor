@@ -96,22 +96,29 @@ public sealed class AvaloniaFrameClockTests
     }
 
     [Fact]
-    public async Task Re_Arms_Request_Only_When_A_Waiter_Returns()
+    public async Task PreArms_Next_Frame_So_Continuations_Keep_16ms_Cadence()
     {
         var scheduler = new ManualFrameScheduler();
         using var clock = new AvaloniaFrameClock(scheduler);
 
         var first = clock.WithFrameNanos(static time => time);
+        Assert.Single(scheduler.Requests);
+
         scheduler.Tick(TimeSpan.FromMilliseconds(10));
         await first;
 
-        // 没有等待者时不再请求帧。
-        Assert.Empty(scheduler.Requests);
+        // 回调内已预武装下一帧：续体未回时也有一张待触发的请求（空转帧直接返回）。
+        Assert.Single(scheduler.Requests);
 
+        // 续体在预武装帧上继续登记，不新增平台请求。
         var second = clock.WithFrameNanos(static time => time);
         Assert.Single(scheduler.Requests);
         scheduler.Tick(TimeSpan.FromMilliseconds(20));
         Assert.Equal(20 * MillisecondNanos, await second);
+
+        // 全程无等待者时预武装帧空转后不再续武装。
+        scheduler.Tick(TimeSpan.FromMilliseconds(30));
+        Assert.Empty(scheduler.Requests);
     }
 
     [Fact]
