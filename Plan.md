@@ -216,7 +216,7 @@ Reactor.Rendering.Avalonia
 - [x] `--screenshot [path]`：headless 平台 + Skia 建真实窗口，走 `CompositionRoot` 完整合成后从帧缓冲导出 PNG（默认 `demo.png`）
 - [x] `--layerlab`：headless 窗口里给节点加计数 modifier + `GraphicsLayer`，分四段统计自身内容重录次数：稳态 0、只改 Transform 0、显式 `InvalidateDraw` 1、之后回到 0；输出 PASS/FAIL 与退出码
 - [x] `--textbench`：headless + Skia 下量整形和绘制终段成本。整形分 `AvaloniaTextShaper.Create` / 裸 `FormattedText` / 裸 `TextLayout`；绘制在 `RenderTargetBitmap` 的立即 Skia 上下文里量 `DrawText(FormattedText)` / `TextLayout.Draw` / `DrawGlyphRun` / 缩放字形 / 位图 blit / 矩形，含 5 项正确性检查
-- [ ] 记录性能数据
+- [x] 记录性能数据：`ComposeAlignment.md` 第 14 节记录 Release 口径的文本整形/绘制区间、`--layerlab` 的重录次数、313 个测试和 18 项 selftest 的规模；结论是整形约占文本成本大头，复用 `TextLayout` 比 `FormattedText` 每次重画快约 10 倍，层变换不触发内容重录
 
 ### M5 Compose 对齐（协调器以下、光栅化器以上）
 
@@ -343,4 +343,5 @@ dotnet test
 | 2026-12-09 | M4 `--selftest` | 新增确定性 `FixedTextShaper` 与 18 项无 UI 检查：Column 尺寸/摆放、Padding 尺寸/偏移、PointerInputEventProcessor 点击、`Padding(8).Clickable` 与 `Clickable.Padding(8)` 命中区差异、Clip 命中、DrawList 文本/填充/平衡、示例树布局与点击计数；`dotnet run -- --selftest` 可直接作为 CI 步骤 |
 | 2026-12-09 | M4 `--screenshot` | `Screenshot` 用 `HeadlessUnitTestSession` + Skia 打开真实 headless 窗口，`CompositionRoot` 完整合成后从 `CaptureRenderedFrame` 导出 PNG；支持 `--screenshot <path>`，默认写当前目录 `demo.png`；已验证输出 900×640 图片 |
 | 2026-12-09 | M4 `--layerlab` | 在 headless 窗口里给示例按钮挂 `DrawCounter` + `GraphicsLayer`，连续 24 次同步验证：稳态不重录、只改图层 `Transform` 不重录、显式 `InvalidateDraw` 只重录一次、之后回到稳态；输出 PASS/FAIL 和退出码 |
-| 2026-12-09 | M4 `--textbench` | 新增 `TextBench`：headless + Skia 下量整形与绘制终段成本。整形对比 `AvaloniaTextShaper.Create` / 裸 `FormattedText` / 裸 `TextLayout`；绘制在 `RenderTargetBitmap` 的立即 Skia 上下文里量 `DrawText(FormattedText)` / `TextLayout.Draw` / `DrawGlyphRun` / 缩放字形 / 位图 blit / 矩形；附带 5 项正确性检查。实测发现 `FormattedText.Draw` 每次枚举都会重新 `FormatLine`（本机 54 字符约 232us/次），而复用已整形的 `TextLayout` 约 15us/次 |
+| 2026-12-09 | M4 `--textbench` | 新增 `TextBench`：headless + Skia 下量整形与绘制终段成本。整形对比 `AvaloniaTextShaper.Create` / 裸 `FormattedText` / 裸 `TextLayout`；绘制在 `RenderTargetBitmap` 的立即 Skia 上下文里量 `DrawText(FormattedText)` / `TextLayout.Draw` / `DrawGlyphRun` / 缩放字形 / 位图 blit / 矩形；附带 5 项正确性检查。实测发现 `FormattedText.Draw` 每次枚举都会重新 `FormatLine`，重复绘制会反复整形，复用 `TextLayout` 明显更便宜 |
+| 2026-12-09 | M4 性能数据 | `ComposeAlignment.md` 第 14 节记录 Release 口径：54 字符整形约 159–162us，`TextLayout.Draw` 约 14–15us，`DrawText(FormattedText)` 约 151–156us，`DrawGlyphRun` 约 12.5–13.4us，位图 blit 约 8–11us，矩形约 1.4–2.2us；`--layerlab` 验证层变换 0 次重录、显式失效 1 次；全量 313 个测试（Core 205 / Rendering 83 / Declarative 15 / Pixel 10）+ 18 项 selftest |

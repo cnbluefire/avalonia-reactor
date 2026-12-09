@@ -536,3 +536,83 @@ Offset 已迁移），`NodeCoordinator` 链同时驱动命中和绘制空间；c
 **Compose 的下半部分是“布局节点 + coordinator 链 + pointer input 路径 + 按需层”，
 我们现在是“Node + 单趟 Router + 扁平 DrawList”。P1 先把命中/输入改成路径 + 三趟，
 P2 再把层/合成补上；布局和 Modifier 的形状要不要完整重写，需要你确认。**
+
+---
+
+## 14. 性能数据（2026-12-09）
+
+这些数据的目的是**定位成本**，不是压测门槛；CI 里只检查输出是否正确（`PASS` 和退出码），
+不比较绝对耗时。
+
+### 14.1 环境与口径
+
+| 项 | 值 |
+|---|---|
+| 机器 | 本机 Windows，桌面 x64 |
+| 运行时 | .NET 11 / Avalonia 12.2.1 |
+| 构建 | `Release` |
+| 渲染 | Avalonia headless 平台 + Skia，`RenderTargetBitmap` 的立即绘制上下文；CPU 软件栅格化，无 GPU |
+| 文本 | 54 字符，Segoe UI 16px，目标表面 512×256 @96dpi |
+| 采样 | `N=2000`，每项先跑一遍预热，取第二遍；`Stopwatch` 计时 |
+
+复现命令：
+
+```powershell
+dotnet run -c Release --project avalonia-reactor/demo/Reactor.Demo/Reactor.Demo.csproj -- --textbench
+dotnet run -c Release --project avalonia-reactor/demo/Reactor.Demo/Reactor.Demo.csproj -- --layerlab
+```
+
+### 14.2 文本整形与绘制
+
+`--textbench` 两次 Release 运行的区间，单位 µs/次：
+
+| 操作 | 每次耗时（µs） | 说明 |
+|---|---:|---|
+| `AvaloniaTextShaper.Create` | 2.1 – 2.8 | 框架真实入口；纯文本路径只建 `FormattedText` 和类型信息，整形是惰性的 |
+| `new FormattedText(...)` | 0.27 – 0.33 | 构造本身几乎不整形 |
+| `new TextLayout(...)` | 159 – 162 | 真正完成断行 + 整形；这是“整形一次”的真实成本 |
+| `DrawText(FormattedText)` | 151 – 156 | 每次枚举行都会重新 `FormatLine`，所以重复绘制时反复整形 |
+| `TextLayout.Draw` | 14.1 – 15.0 | 复用已经整形的 `TextLayout`，只做字形提交 |
+| `DrawGlyphRun` | 12.5 – 13.4 | 直接提交一条字形 runs，成本最低 |
+| `DrawGlyphRun` + `Scale(1.25)` | 16.7 – 17.1 | 缩放会多一次变换/字形处理，约 +3–4µs |
+| `DrawImage`（文字位图 blit） | 8.3 – 11.1 | 预栅格化后只做位图拷贝 |
+| `DrawRectangle` | 1.4 – 2.2 | 基准操作 |
+
+结论：
+
+- **整形是文本的大头**：一次 54 字符的断行 + 整形约 0.16ms，而字形提交本身约 0.013ms。
+- **`FormattedText` 不是“整形一次”的缓存**：`DrawingContext.DrawText(FormattedText)` 每次
+  都会通过行枚举重新 `FormatLine`，所以它的绘制成本接近“整形 + 绘制”（0.15ms 级）。
+- **复用 `TextLayout` 约快 10 倍**（0.015ms 级），预栅格化成位图再 blit 还能再低一个数量级。
+- 当前纯文本后端在 `AvaloniaTextLayout` 里保存的是 `FormattedText`，因此**每次重录文本内容
+  都会重新整形**。由于 `CompositionNodeTree` 按 Node 缓存内容快照，这个成本只发生在
+  `InvalidateDraw` 或内容变化时，而不是每个合成帧；但如果后续要优化文本重录，应优先
+  考虑“纯文本也缓存一份整形好的 `TextLayout`”，而不是位图缓存（位图缓存 API 仍被阻塞）。
+
+### 14.3 层变换不重录内容
+
+`--layerlab` 在 headless 窗口里给示例按钮挂 `DrawCounter` + `GraphicsLayer`，连续 24 次同步：
+
+| 阶段 | 自身内容重录次数 | 说明 |
+|---|---:|---|
+| 稳态（只同步） | 0 | 没有失效就不重录 |
+| 只改 `GraphicsLayer.Transform` | 0 | 层属性直接改 `CompositionVisual`，不碰 Node 内容 |
+| 显式 `Node.InvalidateDraw()` | 1 | 只重录一次 |
+| 之后再同步 | 0 | 回到稳态 |
+
+输出为 `RESULT baseline=1 steady=1 transform=1 invalidate=2 settled=2` 和 `PASS`。
+这验证了“层变换/透明度不重录内容”的设计目标；内容重录与合成层属性是两条独立路径。
+
+### 14.4 测试规模
+
+| 项目 | 测试数 | 内容 |
+|---|---:|---|
+| `Reactor.Core.Tests` | 205 | 布局、命中、指针、modifier、coordinator、文本、语义、焦点、动画 |
+| `Reactor.Rendering.Avalonia.Tests` | 83 | 合成视觉树、clip、变换、绘制重放、语义 peer、键盘宿主 |
+| `Reactor.Declarative.Tests` | 15 | 协调器、提交、Key、声明层 modifier |
+| `Reactor.Rendering.Avalonia.PixelTests` | 10 | headless + Skia 真实窗口像素端到端；独立进程避开全局渲染状态 |
+| **合计** | **313** | `dotnet test avalonia-reactor/AvaloniaReactor.slnx` |
+| `--selftest` | 18 项检查 | 不启动 Avalonia 的确定性演示自测 |
+
+说明：像素测试单独一个项目、单独一个进程，是因为 headless 平台、窗口、渲染计时器和
+`Dispatcher.UIThread` 都是进程级全局状态；和渲染单元测试同进程会互相抢渲染循环。
