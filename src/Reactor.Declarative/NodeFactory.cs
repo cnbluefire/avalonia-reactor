@@ -32,6 +32,9 @@ public sealed class NodeFactory
                 Stretch = image.Stretch,
                 DesiredSize = image.DesiredSize,
             },
+            SwitchElement sw => new SwitchNode(sw.Checked, sw.OnCheckedChange, _frameClock) { Enabled = sw.Enabled },
+            CheckboxElement cb => new CheckboxNode(_textShaper, cb.Checked, cb.OnCheckedChange, _frameClock) { Enabled = cb.Enabled },
+            RadioButtonElement radio => new RadioButtonNode(radio.Selected, radio.OnSelectedChange, _frameClock) { Enabled = radio.Enabled },
             ScrollElement scroll => new ScrollNode(scroll.State, scroll.Orientation, _frameClock, scroll.OverscrollEffect, scroll.NestedScrollConnection),
             LazyListElement lazy => new LazyListNode(
                 lazy.State,
@@ -127,6 +130,9 @@ public sealed class NodeFactory
         ElementKind.Text => NodeKind.Text,
         ElementKind.TextField => NodeKind.Custom,
         ElementKind.Image => NodeKind.Image,
+        ElementKind.Switch => NodeKind.Custom,
+        ElementKind.Checkbox => NodeKind.Custom,
+        ElementKind.RadioButton => NodeKind.Custom,
         ElementKind.Scroll => NodeKind.Custom,
         ElementKind.LazyList => NodeKind.Custom,
         ElementKind.Grid => NodeKind.Custom,
@@ -169,6 +175,24 @@ public sealed class NodeFactory
                 imageNode.Stretch = image.Stretch;
                 imageNode.DesiredSize = image.DesiredSize;
                 imageNode.SetContentDescription(image.ContentDescription);
+                break;
+
+            case SwitchElement sw when node is SwitchNode switchNode:
+                switchNode.Checked = sw.Checked;
+                switchNode.OnCheckedChange = sw.OnCheckedChange;
+                switchNode.Enabled = sw.Enabled;
+                break;
+
+            case CheckboxElement cb when node is CheckboxNode checkboxNode:
+                checkboxNode.Checked = cb.Checked;
+                checkboxNode.OnCheckedChange = cb.OnCheckedChange;
+                checkboxNode.Enabled = cb.Enabled;
+                break;
+
+            case RadioButtonElement radio when node is RadioButtonNode radioNode:
+                radioNode.Checked = radio.Selected;
+                radioNode.OnCheckedChange = radio.OnSelectedChange;
+                radioNode.Enabled = radio.Enabled;
                 break;
 
             case ScrollElement scroll when node is ScrollNode scrollNode:

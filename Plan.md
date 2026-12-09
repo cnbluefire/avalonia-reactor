@@ -563,6 +563,16 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M34 开关类控件 Switch/Checkbox/RadioButton（2026-12-10 定）
+
+> 对齐 Compose Material3 三件套的受控模型（Checked + OnCheckedChange）：复用 Clickable 做按下/抬起触发、Focusable+Space/Enter 键盘触发、语义 ToggleableState 与角色；Switch 滑块弹簧位移，Checkbox 对勾、Radio 圆点随动画值绘制；禁用态灰显且不响应。
+
+- [x] 三类 Toggle 节点（Core）：受控切换、滑块/对勾/圆点动画、键盘触发、语义接线
+- [x] `SwitchElement`/`CheckboxElement`/`RadioButtonElement`（Declarative）
+- [x] 测试：指针切换、界外抬起不切换、键盘 Space、禁用、动画终点、语义状态；Demo 控件区；全量 524（Core 377 / Declarative 40 / Rendering 96 / Pixel 11）
+
+---
+
 #### M31 文本框密码模式（2026-12-10 定）
 
 > TextField.Password：显示掩码为 •（换行符保留，多行行数不变），光标/选区按真实偏移绘制（掩码后查询同源）；复制/剪切禁用（粘贴照常）；语义 Text/EditableText 只暴露掩码长度，SetText 动作仍写真实值，UIA Value 因而读到掩码。

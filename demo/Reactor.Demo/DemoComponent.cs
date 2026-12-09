@@ -50,6 +50,11 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
         var (draft, setDraft) = UseState("初始文本");
         var (password, setPassword) = UseState("");
 
+        // 开关控件状态。
+        var (switchOn, setSwitchOn) = UseState(true);
+        var (checkOn, setCheckOn) = UseState(false);
+        var (radioSel, setRadioSel) = UseState(0);
+
         // 进度值离散写入：填充靠左轴心缩放，变化由组合层动画补间（见 Progress）。
         // 性能对比条：同一目标（点击奇偶切换 0/1）走布局宽度动画，量测其逐帧布局文本成本。
         var layoutProgress = AnimateValueAsState(
@@ -367,6 +372,41 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
                                     },
                                     KeySelector = i => i,
                                 },
+                            },
+                        },
+                        Text("开关控件（点选或聚焦后 Space 切换）：", 12, Dim),
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Row,
+                            Spacing = 10,
+                            Children = new Element[]
+                            {
+                                new SwitchElement { Checked = switchOn, OnCheckedChange = v => setSwitchOn(v) },
+                                Text($"开关 {(switchOn ? "开" : "关")}", 13, Foreground),
+                            },
+                        },
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Row,
+                            Spacing = 10,
+                            Children = new Element[]
+                            {
+                                new CheckboxElement { Checked = checkOn, OnCheckedChange = v => setCheckOn(v) },
+                                Text($"复选 {(checkOn ? "选中" : "未选")}", 13, Foreground),
+                            },
+                        },
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Row,
+                            Spacing = 10,
+                            Children = new Element[]
+                            {
+                                new RadioButtonElement { Selected = radioSel == 0, OnSelectedChange = _ => setRadioSel(0) },
+                                Text("选项甲", 13, Foreground),
+                                new RadioButtonElement { Selected = radioSel == 1, OnSelectedChange = _ => setRadioSel(1) },
+                                Text("选项乙", 13, Foreground),
+                                new RadioButtonElement { Selected = radioSel == 2, OnSelectedChange = _ => setRadioSel(2) },
+                                Text("选项丙", 13, Foreground),
                             },
                         },
                         Text("TreeView（扁平化：父子共享一个滚动器，点根节点展开/收起）：", 12, Dim),

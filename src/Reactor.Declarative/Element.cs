@@ -11,6 +11,9 @@ public enum ElementKind
     Text,
     TextField,
     Image,
+    Switch,
+    Checkbox,
+    RadioButton,
     Scroll,
     LazyList,
     Grid,
@@ -139,6 +142,58 @@ public sealed record ImageElement : Element
 
     /// <summary>无障碍内容描述。</summary>
     public string? ContentDescription { get; init; }
+}
+
+/// <summary>
+/// 开关元素（对应 Compose Material3 <c>Switch</c>）：受控选中态 + 切换回调。
+/// </summary>
+public sealed record SwitchElement : Element
+{
+    public override ElementKind Kind => ElementKind.Switch;
+
+    /// <summary>当前选中状态（受控）。</summary>
+    public required bool Checked { get; init; }
+
+    /// <summary>切换回调（参数为期望的新状态）。</summary>
+    public required Action<bool> OnCheckedChange { get; init; }
+
+    /// <summary>是否可操作（默认是）。</summary>
+    public bool Enabled { get; init; } = true;
+}
+
+/// <summary>
+/// 复选框元素（对应 Compose Material3 <c>Checkbox</c>）：受控选中态 + 切换回调。
+/// </summary>
+public sealed record CheckboxElement : Element
+{
+    public override ElementKind Kind => ElementKind.Checkbox;
+
+    /// <summary>当前选中状态（受控）。</summary>
+    public required bool Checked { get; init; }
+
+    /// <summary>切换回调（参数为期望的新状态）。</summary>
+    public required Action<bool> OnCheckedChange { get; init; }
+
+    /// <summary>是否可操作（默认是）。</summary>
+    public bool Enabled { get; init; } = true;
+}
+
+/// <summary>
+/// 单选按钮元素（对应 Compose Material3 <c>RadioButton</c>）：受控选中态 + 选择回调；
+/// 分组互斥由调用方状态管理（同 Compose）。
+/// </summary>
+public sealed record RadioButtonElement : Element
+{
+    public override ElementKind Kind => ElementKind.RadioButton;
+
+    /// <summary>当前是否选中（受控）。</summary>
+    public required bool Selected { get; init; }
+
+    /// <summary>选择回调（点中时报告切换后状态；分组互斥由调用方据此切换）。</summary>
+    public required Action<bool> OnSelectedChange { get; init; }
+
+    /// <summary>是否可操作（默认是）。</summary>
+    public bool Enabled { get; init; } = true;
 }
 
 /// <summary>
