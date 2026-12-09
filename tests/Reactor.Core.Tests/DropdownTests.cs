@@ -1,0 +1,89 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Reactor.Core;
+using Xunit;
+
+namespace Reactor.Core.Tests;
+
+/// <summary>下拉菜单契约：菜单项激活、菜单落位锚点下方、本体只占锚点尺寸。</summary>
+public sealed class DropdownTests
+{
+    [Fact]
+    public void MenuItem_Click_And_Space_Activate_Disabled_Ignores()
+    {
+        var clicks = 0;
+        var item = MakeItem(() => clicks++);
+        Layout(item, 120, 36);
+        var processor = new PointerInputEventProcessor();
+
+        Send(processor, item, PointerEventType.Press, new Point(60, 18));
+        Send(processor, item, PointerEventType.Release, new Point(60, 18));
+        Assert.Equal(1, clicks);
+
+        var owner = new FocusOwner(item);
+        Assert.True(owner.RequestFocus(item.Modifiers.Find<Focusable>()!));
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Enter, KeyEventType.KeyDown)));
+        Assert.Equal(2, clicks);
+
+        var disabledClicks = 0;
+        var disabled = MakeItem(() => disabledClicks++, enabled: false);
+        Layout(disabled, 120, 36);
+        Send(processor, disabled, PointerEventType.Press, new Point(60, 18));
+        Send(processor, disabled, PointerEventType.Release, new Point(60, 18));
+        Assert.Equal(0, disabledClicks);
+    }
+
+    [Fact]
+    public void Dropdown_Occupies_Only_Anchor_And_Menu_Sits_Below_It()
+    {
+        var dropdown = new DropdownMenuNode();
+        var anchor = new ContainerNode(new FixedSize(100, 32));
+        var popup = new PopupNode();
+        popup.Add(new ContainerNode(new FixedSize(120, 90)));
+        dropdown.Add(anchor, popup);
+
+        dropdown.Measure(Constraints.Loose(400, 300), new MeasureContext());
+
+        Assert.Equal(100, dropdown.Size.Width);
+        Assert.Equal(32, dropdown.Size.Height);
+        Assert.Equal(32, popup.ContentBounds.Y);
+        Assert.Equal(120, popup.ContentBounds.Width);
+    }
+
+    [Fact]
+    public void Dropdown_Without_Menu_Measures_As_Anchor()
+    {
+        var dropdown = new DropdownMenuNode();
+        dropdown.Add(new ContainerNode(new FixedSize(80, 24)));
+
+        dropdown.Measure(Constraints.Loose(400, 300), new MeasureContext());
+
+        Assert.Equal(80, dropdown.Size.Width);
+        Assert.Equal(24, dropdown.Size.Height);
+    }
+
+    static MenuItemNode MakeItem(Action onClick, bool enabled = true)
+    {
+        var item = new MenuItemNode(onClick, enabled);
+        item.Add(new ContainerNode(new FixedSize(40, 16)));
+        return item;
+    }
+
+    static void Layout(Node node, double width, double height)
+    {
+        node.Measure(Constraints.Tight(width, height), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+    }
+
+    static void Send(PointerInputEventProcessor processor, Node root, PointerEventType type, Point position) =>
+        processor.Process(root, new PointerEvent(
+            type,
+            new[]
+            {
+                new PointerInputChange(
+                    1, position, position,
+                    pressed: type == PointerEventType.Press,
+                    previousPressed: type == PointerEventType.Release),
+            }));
+}

@@ -218,6 +218,25 @@ public sealed class Reconciler
         TabElement tab => tab.Children,
         TabRowElement tabRow => tabRow.Children,
         ButtonElement button => button.Children,
+        MenuItemElement item => item.Children,
+        DropdownMenuElement dropdown => new Element[]
+        {
+            dropdown.Anchor,
+            new PopupElement
+            {
+                IsOpen = dropdown.Expanded,
+                DismissOnOutsideClick = true,
+                OnDismissRequest = dropdown.OnDismissRequest,
+                Content = new ContainerElement
+                {
+                    Layout = LayoutKind.Column,
+                    Modifier = new ClipElement(radius: CornerRadius.All(4))
+                        .Then(new BackgroundElement(Color.FromRgb(0x2D, 0x2D, 0x30)))
+                        .Then(new BorderElement(Color.FromRgb(0x3F, 0x3F, 0x46), 1)),
+                    Children = dropdown.Items,
+                },
+            },
+        },
         ScrollElement scroll => scroll.Children,
         PopupElement popup => popup.IsOpen ? new[] { popup.Content } : Array.Empty<Element>(),
         _ => Array.Empty<Element>(),

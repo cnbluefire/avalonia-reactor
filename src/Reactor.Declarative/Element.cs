@@ -20,6 +20,8 @@ public enum ElementKind
     Tab,
     TabRow,
     Button,
+    DropdownMenu,
+    MenuItem,
     Scroll,
     LazyList,
     Grid,
@@ -310,6 +312,45 @@ public sealed record ButtonElement : Element
 
     /// <summary>按钮内容（通常单个文本）。</summary>
     public IReadOnlyList<Element> Children { get; init; } = Array.Empty<Element>();
+}
+
+/// <summary>
+/// 菜单项元素（对应 Compose Material3 <c>DropdownMenuItem</c>）：点击激活回调 + 内容。
+/// </summary>
+public sealed record MenuItemElement : Element
+{
+    public override ElementKind Kind => ElementKind.MenuItem;
+
+    /// <summary>激活回调（可空；通常选值并关闭菜单）。</summary>
+    public Action? OnClick { get; init; }
+
+    /// <summary>是否可操作（默认是）。</summary>
+    public bool Enabled { get; init; } = true;
+
+    /// <summary>项内容（通常单个文本）。</summary>
+    public IReadOnlyList<Element> Children { get; init; } = Array.Empty<Element>();
+}
+
+/// <summary>
+/// 下拉菜单元素（对应 Compose Material3 <c>DropdownMenu</c>）：锚点元素 + 展开状态 +
+/// 菜单项列表；协调器把它合成为锚点 + PopupElement（菜单容器为竖排面板），
+/// 外点/Escape 经 <see cref="OnDismissRequest"/> 上报，展开由 <see cref="Expanded"/> 驱动。
+/// </summary>
+public sealed record DropdownMenuElement : Element
+{
+    public override ElementKind Kind => ElementKind.DropdownMenu;
+
+    /// <summary>锚点元素（按钮等，通常自带展开切换逻辑）。</summary>
+    public required Element Anchor { get; init; }
+
+    /// <summary>是否展开（受控）。</summary>
+    public required bool Expanded { get; init; }
+
+    /// <summary>菜单项（MenuItemElement 列表）。</summary>
+    public IReadOnlyList<Element> Items { get; init; } = Array.Empty<Element>();
+
+    /// <summary>请求关闭回调（外点/Escape；通常置 Expanded 为 false）。</summary>
+    public Action? OnDismissRequest { get; init; }
 }
 
 /// <summary>

@@ -41,6 +41,8 @@ public sealed class NodeFactory
             TabElement tab => new TabNode(tab.Selected, tab.OnClick, tab.Enabled),
             TabRowElement tabRow => new TabRowNode(tabRow.Spacing),
             ButtonElement button => new ButtonNode(button.Variant, button.OnClick, button.Enabled),
+            MenuItemElement item => new MenuItemNode(item.OnClick, item.Enabled),
+            DropdownMenuElement dropdown => new DropdownMenuNode(),
             ScrollElement scroll => new ScrollNode(scroll.State, scroll.Orientation, _frameClock, scroll.OverscrollEffect, scroll.NestedScrollConnection),
             LazyListElement lazy => new LazyListNode(
                 lazy.State,
@@ -145,6 +147,8 @@ public sealed class NodeFactory
         ElementKind.Tab => NodeKind.Custom,
         ElementKind.TabRow => NodeKind.Custom,
         ElementKind.Button => NodeKind.Custom,
+        ElementKind.DropdownMenu => NodeKind.Custom,
+        ElementKind.MenuItem => NodeKind.Custom,
         ElementKind.Scroll => NodeKind.Custom,
         ElementKind.LazyList => NodeKind.Custom,
         ElementKind.Grid => NodeKind.Custom,
@@ -239,6 +243,15 @@ public sealed class NodeFactory
                 buttonNode.Variant = button.Variant;
                 buttonNode.OnClick = button.OnClick;
                 buttonNode.Enabled = button.Enabled;
+                break;
+
+            case MenuItemElement item when node is MenuItemNode itemNode:
+                itemNode.OnClick = item.OnClick;
+                itemNode.Enabled = item.Enabled;
+                break;
+
+            case DropdownMenuElement:
+                // 无标量属性：展开与否经 ChildrenOf 合成的 PopupElement 子元素驱动。
                 break;
 
             case ScrollElement scroll when node is ScrollNode scrollNode:

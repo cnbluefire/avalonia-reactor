@@ -615,6 +615,16 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M39 下拉菜单 DropdownMenu（2026-12-10 定）
+
+> 对齐 Compose Material3 DropdownMenu：锚点按钮 + 浮层菜单（复用 PopupNode 的模态/外点关闭/Escape）；菜单项 MenuItem 可点击、悬停底色、焦点 Space/Enter 激活，打开时首项自动聚焦、方向键靠默认焦点搜索导航。DropdownMenuNode 本体只占锚点尺寸，菜单溢出绘制与命中（命中测试递归越界子节点）。
+
+- [x] `MenuItemNode`/`DropdownMenuNode`（Core）：打开沿聚焦首项、菜单置于锚点下方
+- [x] `MenuItemElement`/`DropdownMenuElement`（Declarative，合成 PopupElement）+ ChildrenOf
+- [x] 测试：菜单项激活/禁用、菜单落位锚点下方、本体尺寸只占锚点、UIA Invoke；Demo 下拉区；全量 560（Core 404 / Declarative 41 / Rendering 103 / Pixel 12）
+
+---
+
 #### M31 文本框密码模式（2026-12-10 定）
 
 > TextField.Password：显示掩码为 •（换行符保留，多行行数不变），光标/选区按真实偏移绘制（掩码后查询同源）；复制/剪切禁用（粘贴照常）；语义 Text/EditableText 只暴露掩码长度，SetText 动作仍写真实值，UIA Value 因而读到掩码。
@@ -699,3 +709,4 @@ dotnet test
 | 2026-12-10 | 进度指示器（M36） | 新增 Core `StrokeArcOp` 弧线原语（0°=3 点钟、顺时针为正）供圆形进度；`LinearProgressNode`/`CircularProgressNode` 受控分数 0..1（钳制、NaN 视为不确定），确定型写 `ProgressBarRangeInfo` 只读语义、不确定型由帧时钟相位循环（量测时启动、转确定即停）；后端整圆走 EllipseGeometry、圆弧以 3° 步进折线逼近（ArcTo 端点参数化选圆心歧义实测踩坑）；全量 542 个测试（Core 390 / Declarative 40 / Rendering 100 / Pixel 12） |
 | 2026-12-10 | 标签页 Tab（M37） | `TabNode` 受控 Selected + OnClick（Clickable 按下/抬起 + 焦点 Space/Enter），内容居中量测、选中底部 accent 指示条（高 3）、聚焦描边，语义 Role=Tab + Selected；`TabRowNode` 复用 RowLayout 策略并标记 SelectableGroup（单选组、行级滑动指示与 roving tabindex 未做）；声明层 Tab/TabRow 元素 + ChildrenOf 枚举；UIA TabItem + SelectionItem/Selection 已通（Select 复用 Clickable 的 OnClick）；全量 548 个测试（Core 395 / Declarative 40 / Rendering 101 / Pixel 12） |
 | 2026-12-10 | 按钮 Button（M38） | `ButtonNode` 三变体（Filled 实心/Outlined 描边/Text 纯文本）：内容居中量测（24×8 内边距、最小 64×40），Clickable 激活 + Space/Enter；悬停/按下底色由专用观察节点在指针状态变化时触发重绘（填充变亮、按下变暗；描边/文本为白色低透明底），聚焦描边、禁用灰显；语义 Role=Button（OnClick 由 Clickable 抄入，UIA Button+Invoke 通）；全量 555 个测试（Core 401 / Declarative 40 / Rendering 102 / Pixel 12） |
+| 2026-12-10 | 下拉菜单 DropdownMenu（M39） | `DropdownMenuNode` 只占锚点尺寸、菜单浮层从锚点下方溢出展开（命中测试递归越界子节点使其可点），打开沿自动聚焦首项；`MenuItemNode` 横排内容量测、悬停/按下底色、Space/Enter 激活；声明层经 ChildrenOf 合成 PopupElement（模态/外点关闭/Escape 全复用 PopupNode），菜单面板为竖排容器（Clip+底+边）；已知限制：位于无限高滚动内容内时外点监听范围受 PopupNode 宿主尺寸限制（有界宿主正常）；全量 560 个测试（Core 404 / Declarative 41 / Rendering 103 / Pixel 12） |

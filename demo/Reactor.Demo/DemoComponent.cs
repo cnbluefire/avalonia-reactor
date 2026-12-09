@@ -65,6 +65,10 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
         // 按钮点击计数（三变体共用，禁用按钮不计）。
         var (buttonClicks, setButtonClicks) = UseState(0);
 
+        // 下拉菜单展开态与选中值。
+        var (menuOpen, setMenuOpen) = UseState(false);
+        var (menuChoice, setMenuChoice) = UseState("未选择");
+
         // 进度值离散写入：填充靠左轴心缩放，变化由组合层动画补间（见 Progress）。
         // 性能对比条：同一目标（点击奇偶切换 0/1）走布局宽度动画，量测其逐帧布局文本成本。
         var layoutProgress = AnimateValueAsState(
@@ -484,6 +488,24 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
                                 new ButtonElement { Variant = ButtonVariant.Text, OnClick = () => setButtonClicks(buttonClicks + 1), Children = new[] { Text("纯文本", 13, Foreground) } },
                                 new ButtonElement { Variant = ButtonVariant.Filled, Enabled = false, Children = new[] { Text("禁用", 13, Foreground) } },
                                 Text($"已点 {buttonClicks} 次", 13, Dim),
+                            },
+                        },
+                        Text("下拉菜单（点锚点展开，选一项关闭；展开后方向键/Space 可键盘选）：", 12, Dim),
+                        new DropdownMenuElement
+                        {
+                            Expanded = menuOpen,
+                            OnDismissRequest = () => setMenuOpen(false),
+                            Anchor = new ButtonElement
+                            {
+                                Variant = ButtonVariant.Outlined,
+                                OnClick = () => setMenuOpen(!menuOpen),
+                                Children = new[] { Text(menuChoice, 13, Foreground) },
+                            },
+                            Items = new Element[]
+                            {
+                                new MenuItemElement { OnClick = () => { setMenuChoice("选项甲"); setMenuOpen(false); }, Children = new[] { Text("选项甲", 13, Foreground) } },
+                                new MenuItemElement { OnClick = () => { setMenuChoice("选项乙"); setMenuOpen(false); }, Children = new[] { Text("选项乙", 13, Foreground) } },
+                                new MenuItemElement { OnClick = () => { setMenuChoice("选项丙"); setMenuOpen(false); }, Children = new[] { Text("选项丙", 13, Foreground) } },
                             },
                         },
                         Text("TreeView（扁平化：父子共享一个滚动器，点根节点展开/收起）：", 12, Dim),

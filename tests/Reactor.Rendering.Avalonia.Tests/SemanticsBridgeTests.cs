@@ -774,6 +774,24 @@ public sealed class SemanticsBridgeTests
     }
 
     [Fact]
+    public void Menu_Item_Invoke_Provider_Fires_OnClick()
+    {
+        var clicks = 0;
+        var item = new MenuItemNode(() => clicks++);
+        item.Add(new ContainerNode(new FixedSize(60, 20)));
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(item);
+
+        var control = Arrange(root, 200, 100);
+        var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
+        var itemPeer = Assert.Single(peer.GetChildren());
+
+        Assert.Equal(AutomationControlType.Button, itemPeer.GetAutomationControlType());
+        itemPeer.GetProvider<IInvokeProvider>()!.Invoke();
+        Assert.Equal(1, clicks);
+    }
+
+    [Fact]
     public void Static_Text_Has_No_Value_Provider()
     {
         var label = new ContainerNode(new FixedSize(40, 40));
