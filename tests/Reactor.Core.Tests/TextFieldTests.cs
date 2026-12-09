@@ -406,6 +406,53 @@ public sealed class TextFieldTests
         Assert.Equal("secreZZ", node.Value);
     }
 
+    [Fact]
+    public void Preedit_Draws_Underlined_Composed_Text()
+    {
+        var (node, owner, _) = Build("hello");
+        Assert.True(PressKey(owner, Key.End));
+
+        node.SetPreeditText("X", 0);
+        node.Measure(Constraints.Loose(200, 100), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+
+        var list = new DrawList();
+        node.Draw(list, new DrawContext());
+        var stroke = list.Ops.OfType<StrokeRoundedRectOp>().Single();
+        // 组字段在 caret 5 处：x=8+40=48、宽 8（一个 X）。
+        Assert.Equal(48, stroke.Rect.X);
+        Assert.Equal(8, stroke.Rect.Width);
+        Assert.True(node.IsComposing);
+    }
+
+    [Fact]
+    public void Preedit_Commit_Inserts_And_Clears()
+    {
+        var (node, owner, _) = Build("hello");
+        Assert.True(PressKey(owner, Key.End));
+        node.SetPreeditText("X", 1);
+
+        Assert.True(Type(owner, "X"));
+        Assert.Equal("helloX", node.Value);
+        Assert.False(node.IsComposing);
+    }
+
+    [Fact]
+    public void Preedit_Cancel_Restores_Original_Display()
+    {
+        var (node, owner, _) = Build("hello");
+        Assert.True(PressKey(owner, Key.End));
+
+        node.SetPreeditText("XYZ", 1);
+        node.Measure(Constraints.Loose(200, 100), new MeasureContext());
+        Assert.Equal(80, node.MeasuredSize.Width);
+
+        node.SetPreeditText(null, null);
+        node.Measure(Constraints.Loose(200, 100), new MeasureContext());
+        Assert.Equal(56, node.MeasuredSize.Width);
+        Assert.Equal("hello", node.Value);
+    }
+
     static (TextFieldNode Node, FocusOwner Owner, Func<string?> Changed) BuildMultiline(string initial, double height = 200)
     {
         var clock = new ManualFrameClock();

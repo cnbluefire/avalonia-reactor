@@ -41,6 +41,14 @@ public sealed class CompositionRoot : Control
     private SemanticsOwner? _semanticsOwner;
     private IFrameScheduler? _frameScheduler;
     private AvaloniaFrameClock? _frameClock;
+    private TextFieldTextInputMethodClient? _imeClient;
+
+    static CompositionRoot()
+    {
+        // 焦点在本控件上时，IME 客户端请求由本控件应答（绑定当前焦点文本框；无则不设，平台无 IME）。
+        InputElement.TextInputMethodClientRequestedEvent.AddClassHandler<CompositionRoot>(
+            (root, e) => root.OnTextInputMethodClientRequested(e));
+    }
 
     public CompositionRoot(ITextShaper textShaper)
     {
@@ -252,8 +260,37 @@ public sealed class CompositionRoot : Control
         new SemanticsAutomationPeer(this, _semanticsBridge);
 
     /// <summary>把 Core 键盘事件交给焦点树；返回 true 表示已消费。</summary>
-    public bool DispatchKey(KeyEvent keyEvent) =>
-        _focusOwner?.DispatchKeyEvent(keyEvent) == true;
+    public bool DispatchKey(KeyEvent keyEvent)
+    {
+        var handled = _focusOwner?.DispatchKeyEvent(keyEvent) == true;
+        if (handled)
+            _imeClient?.NotifyTextChanged();
+
+        return handled;
+    }
+
+    /// <summary>IME 客户端请求：焦点链上最近的文本框接管（禁用时不提供）。</summary>
+    private void OnTextInputMethodClientRequested(global::Avalonia.Input.TextInput.TextInputMethodClientRequestedEventArgs e)
+    {
+        for (var node = _focusOwner?.FocusedNode; node is not null; node = node.Parent)
+        {
+            if (node is TextFieldNode field)
+            {
+                if (field.Enabled)
+                    e.Client = GetOrCreateImeClient(field);
+
+                return;
+            }
+        }
+    }
+
+    private TextFieldTextInputMethodClient GetOrCreateImeClient(TextFieldNode field)
+    {
+        if (_imeClient is not null && ReferenceEquals(_imeClient.Field, field))
+            return _imeClient;
+
+        return _imeClient = new TextFieldTextInputMethodClient(this, field);
+    }
 
     /// <summary>当前顶层的平台剪贴板包装（未入视觉树/无顶层时为 null，文本框剪贴板快捷键随之为无操作）。</summary>
     internal Reactor.Core.IClipboard? GetClipboard()

@@ -39,6 +39,8 @@ public sealed class TextFieldNode : Node
     private bool _singleLine = true;
     private bool _password;
     private float _scrollOffsetY;
+    private string? _preeditText;
+    private int _preeditCursor;
     private bool _focused;
     private bool _caretVisible = true;
     private CancellationTokenSource? _blinkStop;
@@ -201,6 +203,47 @@ public sealed class TextFieldNode : Node
     /// <summary>本节点焦点（供测试/Demo 读取闪烁与键盘就绪状态）。</summary>
     internal bool IsFocused => _focused;
 
+    /// <summary>当前是否处于 IME 组字中。</summary>
+    public bool IsComposing => _preeditText is not null;
+
+    /// <summary>有效光标（组字时落在组字串内）。</summary>
+    internal int EffectiveCaret => _preeditText is not null ? SelectionStart + _preeditCursor : _caret;
+
+    /// <summary>给 IME 的周围文本（密码模式返回掩码串，长度与真实值一致）。</summary>
+    internal string SurroundingTextForIme => MaskedText(_value);
+
+    /// <summary>设置/清除组字文本（平台 IME 客户端调用；空串视同清除）。</summary>
+    internal void SetPreeditText(string? text, int? cursorPos)
+    {
+        _preeditText = string.IsNullOrEmpty(text) ? null : text;
+        _preeditCursor = _preeditText is null
+            ? 0
+            : Math.Clamp(cursorPos ?? _preeditText.Length, 0, _preeditText.Length);
+        InvalidateMeasure();
+    }
+
+    /// <summary>IME 设置选区（只动选区不改文本）。</summary>
+    internal void SetSelectionFromIme(int start, int end)
+    {
+        _anchor = Math.Clamp(start, 0, _value.Length);
+        _caret = Math.Clamp(end, 0, _value.Length);
+        ResetBlink();
+    }
+
+    /// <summary>有效光标在根坐标系的矩形（供 IME 客户端定位候选窗）。</summary>
+    internal Rect GetCaretRectInRoot()
+    {
+        if (_query is null)
+            return Rect.Empty;
+
+        var rect = _query.GetCursorRect(EffectiveCaret);
+        return new Rect(
+            Position.X + PadX + rect.X,
+            Position.Y + PadY + rect.Y - (_singleLine ? 0 : _scrollOffsetY),
+            Math.Max(1.5, rect.Width),
+            rect.Height);
+    }
+
     /// <summary>聚焦到文本尾（无选区）并令光标可见——常用于打开对话框自动聚焦。</summary>
     public void FocusAndPlaceCaretAtEnd()
     {
@@ -216,6 +259,7 @@ public sealed class TextFieldNode : Node
         if (!_enabled)
             return false;
 
+        _preeditText = null;
         _caret = _anchor = newText.Length;
         OnValueChange?.Invoke(newText);
         ResetBlink();
@@ -236,6 +280,9 @@ public sealed class TextFieldNode : Node
 
         _focused = focused;
         _caretVisible = true;
+        if (!focused)
+            _preeditText = null;
+
         if (focused)
             StartBlink();
         else
@@ -295,7 +342,9 @@ public sealed class TextFieldNode : Node
 
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
-        var displayText = _value.Length > 0 ? MaskedText(_value) : (_placeholder ?? string.Empty);
+        var displayText = _preeditText is not null
+            ? MaskedText(_value[..SelectionStart] + _preeditText + _value[SelectionEnd..])
+            : _value.Length > 0 ? MaskedText(_value) : (_placeholder ?? string.Empty);
         var shapeMaxWidth = _singleLine
             ? double.PositiveInfinity
             : double.IsInfinity(constraints.MaxWidth)
@@ -316,7 +365,7 @@ public sealed class TextFieldNode : Node
         if (!_singleLine && _query is not null)
         {
             var viewportHeight = Math.Max(0, size.Height - PadY * 2);
-            var caretRect = _query.GetCursorRect(Math.Clamp(_caret, 0, displayText.Length));
+            var caretRect = _query.GetCursorRect(Math.Clamp(EffectiveCaret, 0, displayText.Length));
             if (caretRect.Y < _scrollOffsetY)
                 _scrollOffsetY = (float)caretRect.Y;
             else if (caretRect.Bottom > _scrollOffsetY + viewportHeight)
@@ -348,8 +397,8 @@ public sealed class TextFieldNode : Node
         var showingPlaceholder = _value.Length == 0 && _layoutText.Length > 0;
         var lineHeight = _query.GetLineBottom(0) - _query.GetLineTop(0);
 
-        // 选区高亮（仅真实文本）：有范围查询时按段绘制（多行正确），否则单行近似矩形。
-        if (!showingPlaceholder && SelectionStart < SelectionEnd)
+        // 选区高亮（仅真实文本；组字时改画下划线）；有范围查询时按段绘制（多行正确），否则单行近似矩形。
+        if (!showingPlaceholder && SelectionStart < SelectionEnd && _preeditText is null)
         {
             if (_layout is ITextLayoutRangeQuery rangeQuery)
             {
@@ -375,9 +424,23 @@ public sealed class TextFieldNode : Node
         var textColor = !_enabled ? DisabledColor : showingPlaceholder ? PlaceholderColor : _style.Color;
         scope.Text(_layout, origin, textColor);
 
+        // 组字下划线：选区起点到组字末尾的单行线段（多行组字按查询行定位）。
+        if (_preeditText is not null && _preeditText.Length > 0)
+        {
+            var line = _query.GetLineForOffset(SelectionStart);
+            var x1 = _query.GetHorizontalPosition(SelectionStart);
+            var x2 = _query.GetHorizontalPosition(SelectionStart + _preeditText.Length);
+            var y = origin.Y + _query.GetLineBottom(line) - 2;
+            scope.Stroke(
+                new Rect(origin.X + x1, y, Math.Max(1, x2 - x1), 1),
+                CornerRadius.Zero,
+                _style.Color,
+                1);
+        }
+
         if (_focused && _enabled && _caretVisible)
         {
-            var rect = _query.GetCursorRect(_caret);
+            var rect = _query.GetCursorRect(EffectiveCaret);
             scope.Fill(
                 new Rect(origin.X + rect.X, origin.Y + rect.Y, 1.5, Math.Max(1, rect.Height)),
                 CornerRadius.Zero,
@@ -391,6 +454,7 @@ public sealed class TextFieldNode : Node
         if (!_enabled)
             return;
 
+        _preeditText = null;
         _focusable.RequestFocus();
         var offset = OffsetForPosition(localPosition);
         if (tripleClick)
@@ -653,6 +717,7 @@ public sealed class TextFieldNode : Node
 
     void InsertText(string text)
     {
+        _preeditText = null;
         var start = SelectionStart;
         var newValue = _value[..start] + text + _value[SelectionEnd..];
         _caret = _anchor = start + text.Length;
@@ -693,13 +758,14 @@ public sealed class TextFieldNode : Node
 
     void DeleteRange(int start, int end)
     {
+        _preeditText = null;
         var newValue = _value[..start] + _value[end..];
         _caret = _anchor = start;
         OnValueChange?.Invoke(newValue);
         ResetBlink();
     }
 
-    void CopySelection()
+    internal void CopySelection()
     {
         if (_password || SelectionStart >= SelectionEnd)
             return;
@@ -711,7 +777,7 @@ public sealed class TextFieldNode : Node
         _ = WriteClipboardAsync(clipboard, _value[SelectionStart..SelectionEnd]);
     }
 
-    void CutSelection()
+    internal void CutSelection()
     {
         if (_password || SelectionStart >= SelectionEnd)
             return;
@@ -720,7 +786,7 @@ public sealed class TextFieldNode : Node
         DeleteRange(SelectionStart, SelectionEnd);
     }
 
-    async Task PasteAsync()
+    internal async Task PasteAsync()
     {
         var clipboard = _clipboardProvider?.Invoke();
         if (clipboard is null)

@@ -657,6 +657,34 @@ public sealed class SemanticsBridgeTests
     }
 
     [Fact]
+    public void TextInputMethodClient_Bridges_Selection_And_Caret()
+    {
+        TextFieldNode node = null!;
+        node = new TextFieldNode(new FixedTextShaper(), "hello", v => node.Value = v);
+        node.Measure(new Constraints(200, 200, 40, 40), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+
+        var client = new TextFieldTextInputMethodClient(new global::Avalonia.Controls.Border(), node);
+        Assert.Equal("hello", client.SurroundingText);
+        Assert.True(client.SupportsPreedit);
+
+        client.Selection = new global::Avalonia.Input.TextInput.TextSelection(1, 3);
+        Assert.Equal(1, node.SelectionStart);
+        Assert.Equal(3, node.SelectionEnd);
+
+        var caret = client.CursorRectangle;
+        Assert.Equal(32, caret.X);
+        Assert.Equal(4, caret.Y);
+
+        client.SetPreeditText("X", 1);
+        Assert.True(node.IsComposing);
+
+        client.ExecuteContextMenuAction(global::Avalonia.Input.TextInput.ContextMenuAction.SelectAll);
+        Assert.Equal(0, node.SelectionStart);
+        Assert.Equal(5, node.SelectionEnd);
+    }
+
+    [Fact]
     public void Scroll_Percent_Change_Raises_Property_Event()
     {
         var value = 0f;

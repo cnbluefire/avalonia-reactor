@@ -543,6 +543,16 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M32 IME 组字支持（2026-12-10 定）
+
+> 对齐 Avalonia 的 TextInputMethodClient 模型（TextBox 同款）：CompositionRoot 注册类处理器按焦点取客户端（无文本框焦点不提供）；客户端桥接 TextFieldNode 的选区/周围文本/光标矩形；组字文本在选区处渲染并加下划线、光标落在组字内，提交走既有 TextInput 插入并清组字，取消只清组字不改值。
+
+- [x] TextFieldNode 组字状态（Core）：组字显示/提交/取消、IME 选区与光标矩形内部接口
+- [x] TextInputMethodClient 桥与宿主注册（Rendering）
+- [x] 测试：组字下划线绘制、提交插入、取消恢复、客户端选区读写与光标矩形；全量 518（Core 371 / Declarative 40 / Rendering 96 / Pixel 11）
+
+---
+
 #### M31 文本框密码模式（2026-12-10 定）
 
 > TextField.Password：显示掩码为 •（换行符保留，多行行数不变），光标/选区按真实偏移绘制（掩码后查询同源）；复制/剪切禁用（粘贴照常）；语义 Text/EditableText 只暴露掩码长度，SetText 动作仍写真实值，UIA Value 因而读到掩码。
