@@ -32,7 +32,8 @@ public sealed class NodeFactory
                 lazy.BeyondBoundsItemCount,
                 _frameClock,
                 lazy.OverscrollEffect,
-                lazy.NestedScrollConnection),
+                lazy.NestedScrollConnection,
+                lazy.AnimateItems),
             LazyGridElement grid => new LazyGridNode(
                 grid.State,
                 new LazyGridMaterializer(this, grid),
@@ -159,7 +160,8 @@ public sealed class NodeFactory
                     lazy.BeyondBoundsItemCount,
                     new LazyListMaterializer(this, lazy),
                     lazy.OverscrollEffect,
-                    lazy.NestedScrollConnection);
+                    lazy.NestedScrollConnection,
+                    lazy.AnimateItems);
                 break;
 
             case LazyGridElement grid when node is LazyGridNode gridNode:

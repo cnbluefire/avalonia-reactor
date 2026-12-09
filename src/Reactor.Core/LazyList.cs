@@ -201,6 +201,20 @@ public sealed class LazyListNode : Node, IScrollViewport
     /// <summary>缓存窗口方向：+1 向后（偏移增大/朝列表末端）、−1 向前（朝列表首端），随滚动增量符号翻转并持久。</summary>
     private int _cacheDirection = 1;
 
+    /// <summary>项动画规格：位移弹簧（stiffness 400，对应 Compose 放置动画的中低刚度弹簧口径）。</summary>
+    private static readonly SpringSpec<float> ItemPlacementSpec = new(dampingRatio: 1f, stiffness: 400f);
+
+    /// <summary>项入场淡入规格（150ms 缓出）。</summary>
+    private static readonly TweenSpec<float> ItemFadeSpec = new(150, easing: EasingFunctions.EaseOut);
+
+    /// <summary>上次测量时各存活项节点的文档坐标（主轴绝对起点）：位移动画的检测基线。</summary>
+    private readonly Dictionary<Node, float> _prevDocPositions = new();
+
+    /// <summary>在途项动画（节点 → 动画状态；动画对象是命令式同步进来的子节点，引用稳定）。</summary>
+    private readonly Dictionary<Node, ItemAnimationState> _itemAnimations = new();
+
+    private bool _hasAnimationBaseline;
+
     public LazyListNode(
         LazyListState state,
         ILazyListMaterializer materializer,
@@ -209,7 +223,8 @@ public sealed class LazyListNode : Node, IScrollViewport
         int beyondBoundsItemCount = 0,
         MonotonicFrameClock? clock = null,
         IOverscrollEffect? overscrollEffect = null,
-        INestedScrollConnection? nestedScrollConnection = null)
+        INestedScrollConnection? nestedScrollConnection = null,
+        bool animateItems = false)
         : base(NodeKind.Custom)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -222,6 +237,7 @@ public sealed class LazyListNode : Node, IScrollViewport
         Materializer = materializer;
         Spacing = spacing;
         BeyondBoundsItemCount = beyondBoundsItemCount;
+        AnimateItems = animateItems;
         _content = new ContainerNode(CreateContentPolicy(orientation, spacing));
         Add(_content);
 
@@ -257,6 +273,9 @@ public sealed class LazyListNode : Node, IScrollViewport
     /// <summary>可见区前后各额外物化并摆放的项数（对应 Compose 的 beyondBoundsItemCount；默认 0，与现行 Compose 默认一致）。</summary>
     internal int BeyondBoundsItemCount { get; private set; }
 
+    /// <summary>是否启用项动画（数据变化引起的位移补间与新项淡入；Compose 的 animateItem 对应物，列表级开关）。</summary>
+    internal bool AnimateItems { get; private set; }
+
     /// <summary>声明层更新配置时调用：换状态/朝向/间距并重建内容布局策略。</summary>
     internal void ApplyConfig(
         LazyListState state,
@@ -265,7 +284,8 @@ public sealed class LazyListNode : Node, IScrollViewport
         int beyondBoundsItemCount,
         ILazyListMaterializer materializer,
         IOverscrollEffect? overscrollEffect = null,
-        INestedScrollConnection? nestedScrollConnection = null)
+        INestedScrollConnection? nestedScrollConnection = null,
+        bool animateItems = false)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(materializer);
@@ -277,6 +297,7 @@ public sealed class LazyListNode : Node, IScrollViewport
         Materializer = materializer;
         Spacing = spacing;
         BeyondBoundsItemCount = beyondBoundsItemCount;
+        AnimateItems = animateItems;
         Orientation = orientation;
         ((ContainerNode)_content).MeasurePolicy = CreateContentPolicy(orientation, spacing);
         _hasMeasured = false;
@@ -413,6 +434,11 @@ public sealed class LazyListNode : Node, IScrollViewport
         var total = EstimateTotal(count, state);
         State.MaxValue = Math.Max(0f, (float)(total - viewportAxis));
         _behavior.ClampOffset();
+
+        if (AnimateItems)
+            UpdateItemAnimations(windowStart);
+        else if (_itemAnimations.Count > 0)
+            ClearAllItemAnimations();
 
         _hasMeasured = true;
         _lastMeasureOffset = State.Offset;
@@ -562,5 +588,235 @@ public sealed class LazyListNode : Node, IScrollViewport
                 ? (float)children[k].MeasuredSize.Height
                 : (float)children[k].MeasuredSize.Width;
         }
+    }
+
+    /// <summary>单项的在途动画状态（位移与不透明度各一只动画值，共用一个 GraphicsLayer 与取消令牌）。</summary>
+    private sealed class ItemAnimationState(GraphicsLayer layer)
+    {
+        public GraphicsLayer Layer { get; } = layer;
+
+        public Animatable<float, AnimationVector1D> OffsetAnim { get; } = new(0f, TwoWayConverters.Float);
+
+        public Animatable<float, AnimationVector1D> OpacityAnim { get; } = new(1f, TwoWayConverters.Float);
+
+        public CancellationTokenSource? Stop { get; set; }
+    }
+
+    /// <summary>
+    /// 项动画更新（每次测量末尾）：以文档坐标（窗口起点 + 项前累计占用）为基线比较存活项——
+    /// 坐标变化即数据变化引起的位移（纯滚动不改变文档坐标），以弹簧位移补间归位；
+    /// 基线外的新项仅在偏移与上次测量相同（数据变化）时淡入，滚动入窗不淡入。
+    /// 首测只建基线。在途动画值在本趟写入各自图层（值变化经快照跟踪自动续测，直到停稳）。
+    /// </summary>
+    void UpdateItemAnimations(float windowStart)
+    {
+        var vertical = Orientation == ScrollOrientation.Vertical;
+        var children = _content.Children;
+        var current = new Dictionary<Node, float>(children.Count);
+        var pos = windowStart;
+        for (var k = 0; k < children.Count; k++)
+        {
+            var child = children[k];
+            current[child] = pos;
+            pos += (vertical ? (float)child.MeasuredSize.Height : (float)child.MeasuredSize.Width) +
+                   (float)Spacing;
+        }
+
+        var offsetUnchanged = Math.Abs(State.Offset - _lastMeasureOffset) < 0.5f;
+
+        if (!_hasAnimationBaseline)
+        {
+            _prevDocPositions.Clear();
+            foreach (var pair in current)
+                _prevDocPositions[pair.Key] = pair.Value;
+
+            _hasAnimationBaseline = true;
+            return;
+        }
+
+        foreach (var pair in current)
+        {
+            var child = pair.Key;
+            if (_prevDocPositions.TryGetValue(child, out var prevPos))
+            {
+                var delta = prevPos - pair.Value;
+                if (Math.Abs(delta) > 0.5f)
+                    StartPlacementAnimation(child, delta);
+            }
+            else if (offsetUnchanged)
+            {
+                StartFadeIn(child);
+            }
+        }
+
+        _prevDocPositions.Clear();
+        foreach (var pair in current)
+            _prevDocPositions[pair.Key] = pair.Value;
+
+        // 离窗项的动画取消并遗忘（节点可能日后以同实例回窗，此时按新项处理）。
+        List<Node>? gone = null;
+        foreach (var node in _itemAnimations.Keys)
+        {
+            if (!current.ContainsKey(node))
+                (gone ??= []).Add(node);
+        }
+
+        if (gone is not null)
+        {
+            foreach (var node in gone)
+            {
+                CancelItemAnimation(node);
+                _itemAnimations.Remove(node);
+            }
+        }
+
+        ApplyItemAnimationValues(current);
+    }
+
+    void ApplyItemAnimationValues(Dictionary<Node, float> current)
+    {
+        List<Node>? settled = null;
+        foreach (var pair in _itemAnimations)
+        {
+            if (!current.ContainsKey(pair.Key))
+                continue;
+
+            var entry = pair.Value;
+            ApplyEntry(entry);
+            if (entry.OffsetAnim.Value == 0f && !entry.OffsetAnim.IsRunning &&
+                entry.OpacityAnim.Value == 1f && !entry.OpacityAnim.IsRunning)
+            {
+                entry.Layer.Transform = System.Numerics.Matrix3x2.Identity;
+                entry.Layer.Opacity = 1;
+                (settled ??= []).Add(pair.Key);
+            }
+        }
+
+        if (settled is not null)
+        {
+            foreach (var node in settled)
+            {
+                CancelItemAnimation(node);
+                _itemAnimations.Remove(node);
+            }
+        }
+    }
+
+    void ApplyEntry(ItemAnimationState entry)
+    {
+        var offset = entry.OffsetAnim.Value;
+        entry.Layer.Transform = offset == 0f
+            ? System.Numerics.Matrix3x2.Identity
+            : Orientation == ScrollOrientation.Vertical
+                ? System.Numerics.Matrix3x2.CreateTranslation(0f, offset)
+                : System.Numerics.Matrix3x2.CreateTranslation(offset, 0f);
+        entry.Layer.Opacity = entry.OpacityAnim.Value;
+    }
+
+    ItemAnimationState GetOrCreateEntry(Node item)
+    {
+        if (_itemAnimations.TryGetValue(item, out var existing))
+            return existing;
+
+        // 项自带的 GraphicsLayer 若已存在则复用之（动画会写其变换/不透明度，项应避免同时用图层变换）。
+        var layer = item.Modifiers.Find<GraphicsLayer>() ?? new GraphicsLayer();
+        if (!item.Modifiers.FindAll<GraphicsLayer>().Contains(layer))
+            item.Modifiers.AddPinned(layer);
+
+        var entry = new ItemAnimationState(layer)
+        {
+            Stop = new CancellationTokenSource(),
+        };
+        entry.OffsetAnim.SnapTo(0f);
+        entry.OpacityAnim.SnapTo(1f);
+        _itemAnimations[item] = entry;
+        return entry;
+    }
+
+    void StartPlacementAnimation(Node item, float delta)
+    {
+        var entry = GetOrCreateEntry(item);
+        entry.Stop?.Cancel();
+        entry.Stop?.Dispose();
+        entry.OffsetAnim.SetFromDriver(delta, new AnimationVector1D(0f));
+        ApplyEntry(entry);
+
+        var clock = _behavior.FrameClock;
+        if (clock is null)
+        {
+            entry.OffsetAnim.SnapTo(0f);
+            ApplyEntry(entry);
+            return;
+        }
+
+        var stop = new CancellationTokenSource();
+        entry.Stop = stop;
+        _ = AnimateOffsetAsync(entry, stop.Token);
+    }
+
+    void StartFadeIn(Node item)
+    {
+        var entry = GetOrCreateEntry(item);
+        entry.Stop?.Cancel();
+        entry.Stop?.Dispose();
+        entry.OpacityAnim.SnapTo(0f);
+        ApplyEntry(entry);
+
+        var clock = _behavior.FrameClock;
+        if (clock is null)
+        {
+            entry.OpacityAnim.SnapTo(1f);
+            ApplyEntry(entry);
+            return;
+        }
+
+        var stop = new CancellationTokenSource();
+        entry.Stop = stop;
+        _ = AnimateOpacityAsync(entry, stop.Token);
+    }
+
+    async Task AnimateOffsetAsync(ItemAnimationState entry, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await entry.OffsetAnim.AnimateTo(0f, ItemPlacementSpec, _behavior.FrameClock!, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    async Task AnimateOpacityAsync(ItemAnimationState entry, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await entry.OpacityAnim.AnimateTo(1f, ItemFadeSpec, _behavior.FrameClock!, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    void CancelItemAnimation(Node item)
+    {
+        if (!_itemAnimations.TryGetValue(item, out var entry))
+            return;
+
+        entry.Stop?.Cancel();
+        entry.Stop?.Dispose();
+        entry.Stop = null;
+    }
+
+    void ClearAllItemAnimations()
+    {
+        foreach (var entry in _itemAnimations.Values)
+        {
+            entry.Stop?.Cancel();
+            entry.Stop?.Dispose();
+            entry.Layer.Transform = System.Numerics.Matrix3x2.Identity;
+            entry.Layer.Opacity = 1;
+        }
+
+        _itemAnimations.Clear();
     }
 }

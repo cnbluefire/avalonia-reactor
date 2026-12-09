@@ -140,6 +140,9 @@ public sealed record LazyListElement : Element
 
     /// <summary>嵌套滚动连接（包裹本容器的逻辑滚动/飞行派发；null 无拦截）。</summary>
     public INestedScrollConnection? NestedScrollConnection { get; init; }
+
+    /// <summary>是否启用项动画（数据变化位移补间 + 新项淡入；默认关，对应 Compose 的 animateItem 列表级开关）。</summary>
+    public bool AnimateItems { get; init; }
 }
 
 /// <summary>

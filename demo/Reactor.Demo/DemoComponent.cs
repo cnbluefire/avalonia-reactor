@@ -321,6 +321,7 @@ public sealed class DemoComponent(Action? openSecondWindow = null) : Component
                                         treeRows[i],
                                         () => setTreeExpanded(treeExpanded ^ (1 << treeRows[i].Root))),
                                     KeySelector = i => treeRows[i].Label,
+                                    AnimateItems = true,
                                     BeyondBoundsItemCount = 4,
                                 },
                             },

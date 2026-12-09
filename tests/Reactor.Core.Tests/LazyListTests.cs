@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Reactor.Core;
 using Xunit;
 
@@ -436,6 +437,90 @@ public sealed class LazyListTests
         Assert.Equal(100, state.Offset);
     }
 
+    [Fact]
+    public async Task Insert_At_Top_Animates_Surviving_Items_And_Fades_New_Item()
+    {
+        var clock = new ManualFrameClock();
+        var ids = new List<int>();
+        for (var i = 0; i < 100; i++)
+            ids.Add(i);
+        var materializer = new KeyedMaterializer(() => ids);
+        var state = new LazyListState();
+        var node = new LazyListNode(
+            state, materializer, beyondBoundsItemCount: 0, clock: clock, animateItems: true);
+        Layout(node);
+
+        RecordingNode NodeOf(int id) =>
+            node.Content.Children.Cast<RecordingNode>().Single(n => n.Index == id);
+
+        // 顶部插入新项：存活项文档坐标后移 30 → 位移 -30 起步（视觉停在原地）；新项从透明淡入。
+        ids.Insert(0, -1);
+        node.InvalidateMeasure();
+        Layout(node);
+
+        var layer0 = NodeOf(0).Modifiers.Find<GraphicsLayer>();
+        Assert.NotNull(layer0);
+        Assert.Equal(-30f, layer0!.Transform.M32);
+
+        var layerNew = NodeOf(-1).Modifiers.Find<GraphicsLayer>();
+        Assert.NotNull(layerNew);
+        Assert.Equal(0, layerNew!.Opacity);
+
+        for (var i = 0; i < 300; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(2);
+            if (i % 10 == 9)
+                Layout(node);
+            if (layer0.Transform.M32 == 0f && layerNew.Opacity == 1)
+                break;
+        }
+
+        Layout(node);
+        Assert.Equal(0, layer0.Transform.M32);
+        Assert.Equal(1, layerNew.Opacity);
+    }
+
+    [Fact]
+    public void Scrolling_Does_Not_Trigger_Item_Animations()
+    {
+        var ids = new List<int>();
+        for (var i = 0; i < 100; i++)
+            ids.Add(i);
+        var materializer = new KeyedMaterializer(() => ids);
+        var state = new LazyListState();
+        var node = new LazyListNode(
+            state, materializer, beyondBoundsItemCount: 0, clock: new ManualFrameClock(), animateItems: true);
+        Layout(node);
+
+        state.ScrollTo(300);
+        Layout(node);
+
+        // 纯滚动入窗的项没有图层、不淡入（文档坐标本就没变）。
+        foreach (var child in node.Content.Children)
+            Assert.Null(child.Modifiers.Find<GraphicsLayer>());
+    }
+
+    [Fact]
+    public void AnimateItems_Off_Creates_No_Layers()
+    {
+        var ids = new List<int>();
+        for (var i = 0; i < 100; i++)
+            ids.Add(i);
+        var materializer = new KeyedMaterializer(() => ids);
+        var state = new LazyListState();
+        var node = new LazyListNode(
+            state, materializer, beyondBoundsItemCount: 0, clock: new ManualFrameClock());
+        Layout(node);
+
+        ids.Insert(0, -1);
+        node.InvalidateMeasure();
+        Layout(node);
+
+        foreach (var child in node.Content.Children)
+            Assert.Null(child.Modifiers.Find<GraphicsLayer>());
+    }
+
     static void Layout(LazyListNode node)
     {
         node.Measure(Constraints.Tight(100, 100), new MeasureContext());
@@ -488,6 +573,46 @@ public sealed class LazyListTests
                 {
                     content.Children.RemoveAt(k);
                     content.Children.Insert(k, node);
+                }
+                else
+                {
+                    content.Children.Add(node);
+                }
+            }
+        }
+    }
+
+    /// <summary>按项 id 复用节点的物化器（插入/重排场景用）：窗口外节点保留在字典里待回窗复用。</summary>
+    private sealed class KeyedMaterializer(Func<List<int>> ids) : ILazyListMaterializer
+    {
+        private readonly Dictionary<int, RecordingNode> _byId = new();
+
+        public int Count => ids().Count;
+
+        public void SyncWindow(LazyListNode owner, int firstIndex, int lastIndex)
+        {
+            var content = owner.Content;
+            var list = ids();
+            var desired = Math.Max(0, lastIndex - firstIndex + 1);
+            while (content.Children.Count > desired)
+                content.Children.RemoveAt(content.Children.Count - 1);
+
+            for (var k = 0; k < desired; k++)
+            {
+                var id = list[firstIndex + k];
+                if (!_byId.TryGetValue(id, out var node))
+                {
+                    node = new RecordingNode(id, new Size(100, 30));
+                    _byId[id] = node;
+                }
+
+                if (k < content.Children.Count)
+                {
+                    if (!ReferenceEquals(content.Children[k], node))
+                    {
+                        content.Children.RemoveAt(k);
+                        content.Children.Insert(k, node);
+                    }
                 }
                 else
                 {

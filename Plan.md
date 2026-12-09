@@ -435,6 +435,16 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M20 列表项动画 animateItem（2026-12-10 定）
+
+> 对齐 Compose `Modifier.animateItem` 的可观察行为（列表级开关适配）：数据变化使存活项文档坐标变化时以弹簧位移补间归位；偏移不变时的新入窗项淡入；纯滚动不触发。消失项淡出留待既有 Transition 元素离场机制，不在此期。
+
+- [x] LazyList 项动画核心（Core）：文档位移检测、位移弹簧、入场淡入、滚动豁免、关闭时零开销
+- [x] `LazyListElement.AnimateItems`（Declarative）+ Demo TreeView 展开/收起演示
+- [x] 测试：插入顶项存活项位移归零、新项淡入、滚动不触发、关闭开关无层；全量 461（Core 322 / Declarative 39 / Rendering 89 / Pixel 11）
+
+---
+
 ## 4. 验收命令
 
 ```powershell

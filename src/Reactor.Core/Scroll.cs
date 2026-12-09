@@ -162,6 +162,9 @@ internal class ScrollBehavior
 
     /// <summary>帧时钟（子类吸附动画用；同实例直接引用）。</summary>
     protected MonotonicFrameClock? Clock => _clock;
+
+    /// <summary>帧时钟（所属节点驱动项动画等子动画时用）。</summary>
+    internal MonotonicFrameClock? FrameClock => _clock;
     private CancellationTokenSource? _flingStop;
     private CancellationTokenSource? _overscrollIdleStop;
 
