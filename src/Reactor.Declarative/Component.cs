@@ -86,6 +86,82 @@ public sealed class RenderContext
         return (SnapshotState<T>)slot.Value!;
     }
 
+    /// <summary>
+    /// 可动画值钩子：同一位置跨渲染返回同一份 <see cref="Animatable{T,V}"/>。
+    /// 读取它的 <see cref="Animatable{T,V}.Value"/> 会被快照跟踪（组合/测量/绘制阶段均可），
+    /// 因此 <see cref="Animatable{T,V}.AnimateTo"/> 逐帧写值时观察者自动更新，动画停下后不再请求帧。
+    /// 组件销毁时自动停止动画。
+    /// </summary>
+    public Animatable<T, V> UseAnimatable<T, V>(T initialValue, TwoWayConverter<T, V> converter)
+        where V : AnimationVector
+    {
+        var slot = NextSlot();
+
+        if (!slot.HasValue)
+        {
+            var animatable = new Animatable<T, V>(initialValue, converter);
+            slot.Value = animatable;
+            slot.HasValue = true;
+            slot.Cleanup = animatable.Stop;
+        }
+
+        return (Animatable<T, V>)slot.Value!;
+    }
+
+    /// <summary>
+    /// 声明式动画值（对应 Compose 的 <c>animateValueAsState</c>）：
+    /// 每次渲染比较目标值，变了就自动发起动画（朝上次目标的当前速度重定向）。
+    /// 第一次渲染直接以目标值为初值，不产生动画。需要在渲染上下文里配置过帧时钟。
+    /// </summary>
+    public Animatable<T, V> AnimateValueAsState<T, V>(
+        T targetValue,
+        AnimationSpec<T> animationSpec,
+        TwoWayConverter<T, V> converter)
+        where V : AnimationVector
+    {
+        ArgumentNullException.ThrowIfNull(animationSpec);
+
+        var animatable = UseAnimatable(targetValue, converter);
+
+        if (!EqualityComparer<T>.Default.Equals(animatable.TargetValue, targetValue))
+        {
+            var clock = FrameClock ?? throw new InvalidOperationException(
+                "AnimateValueAsState 需要帧时钟：请在创建 ComponentEngine 时注入 frameClock" +
+                "（生产经渲染层 ReactorHost 自动接好，测试注入手动时钟）。");
+
+            _ = animatable.AnimateTo(targetValue, animationSpec, clock);
+        }
+
+        return animatable;
+    }
+
+    /// <summary>
+    /// 状态转换钩子（对应 Compose 的 <c>updateTransition</c>）：
+    /// 每次渲染把当前状态同步给转换对象，不同于上次状态时自动重定向其绑定的动画。
+    /// </summary>
+    public Transition<S> UseTransition<S>(S state)
+    {
+        var slot = NextSlot();
+
+        if (!slot.HasValue)
+        {
+            var clock = FrameClock ?? throw new InvalidOperationException(
+                "UseTransition 需要帧时钟：请在创建 ComponentEngine 时注入 frameClock" +
+                "（生产经渲染层 ReactorHost 自动接好，测试注入手动时钟）。");
+
+            var transition = new Transition<S>(state, clock);
+            slot.Value = transition;
+            slot.HasValue = true;
+            slot.Cleanup = transition.Dispose;
+        }
+
+        var result = (Transition<S>)slot.Value!;
+        if (!EqualityComparer<S>.Default.Equals(result.State, state))
+            result.SetTargetState(state);
+
+        return result;
+    }
+
     public T UseMemo<T>(Func<T> factory, params object?[] dependencies)
     {
         var slot = NextSlot();
@@ -188,6 +264,23 @@ public abstract class Component
     /// <summary>�?<see cref="RenderContext.UseSnapshotState{T}"/>�?/summary>
     protected SnapshotState<T> UseSnapshotState<T>(T initialValue) =>
         RequireContext().UseSnapshotState(initialValue);
+
+    /// <summary>见 <see cref="RenderContext.UseAnimatable{T,V}"/>。</summary>
+    protected Animatable<T, V> UseAnimatable<T, V>(T initialValue, TwoWayConverter<T, V> converter)
+        where V : AnimationVector =>
+        RequireContext().UseAnimatable(initialValue, converter);
+
+    /// <summary>见 <see cref="RenderContext.AnimateValueAsState{T,V}"/>。</summary>
+    protected Animatable<T, V> AnimateValueAsState<T, V>(
+        T targetValue,
+        AnimationSpec<T> animationSpec,
+        TwoWayConverter<T, V> converter)
+        where V : AnimationVector =>
+        RequireContext().AnimateValueAsState(targetValue, animationSpec, converter);
+
+    /// <summary>见 <see cref="RenderContext.UseTransition{S}"/>。</summary>
+    protected Transition<S> UseTransition<S>(S state) =>
+        RequireContext().UseTransition(state);
 
     protected T UseMemo<T>(Func<T> factory, params object?[] dependencies) =>
         RequireContext().UseMemo(factory, dependencies);

@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using Reactor.Core;
 using Reactor.Declarative;
 using Xunit;
@@ -174,6 +175,61 @@ public sealed class RecomposerTests
 
         host.Render();
         Assert.Same(first, component.State);
+    }
+
+    [Fact]
+    public async Task AnimateValueAsState_Animates_While_Running_And_Stops_At_Target()
+    {
+        var component = new ProgressComponent();
+        var scheduler = new ManualRecomposerScheduler();
+        var clock = new ManualFrameClock();
+        using var host = new ComponentEngine(
+            component, new FixedTextShaper(), scheduler: scheduler, frameClock: clock);
+        host.Mount();
+
+        Assert.Equal(0f, component.Progress!.Value);
+
+        component.SetClicks!(5);
+        scheduler.RunFrame();
+
+        // 推进时钟并处理帧间失效，直到动画到达目标（0.5）。
+        for (var i = 0; i < 50 && component.Progress!.Value < 0.5f; i++)
+        {
+            clock.Advance(100_000_000);
+            await Task.Delay(5);
+            scheduler.RunFrame();
+        }
+
+        Assert.Equal(0.5f, component.Progress!.Value);
+        var settledCount = host.CompositionCount;
+        Assert.True(settledCount > 2, $"动画期间应有多次重组，实际 CompositionCount={settledCount}");
+
+        // 静止后不再请求帧：推进时钟 + 处理调度也不应再重组。
+        clock.Advance(100_000_000);
+        await Task.Delay(5);
+        scheduler.RunFrame();
+
+        Assert.Equal(settledCount, host.CompositionCount);
+    }
+
+    private sealed class ProgressComponent : Component
+    {
+        public Action<int>? SetClicks;
+        public Animatable<float, AnimationVector1D>? Progress;
+
+        public override Element Render()
+        {
+            var (clicks, setClicks) = UseState(0);
+            SetClicks = setClicks;
+
+            var progress = AnimateValueAsState(
+                Math.Min(clicks, 10) / 10f,
+                new TweenSpec<float>(durationMillis: 300, easing: EasingFunctions.Linear),
+                TwoWayConverters.Float);
+            Progress = progress;
+
+            return new TextElement { Text = progress.Value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) };
+        }
     }
 
     [Fact]

@@ -19,19 +19,15 @@ public sealed class DemoComponent : Component
     private static readonly Color Button = Color.Hex(0x2D2D30);
     private static readonly Color Track = Color.Hex(0x3A3A3D);
 
-    private Action<double>? _setPulse;
-    private double _pulse;
-
-    /// <summary>窗口计时器每帧调用一次；只更新一个状态，不会重建整棵节点树。</summary>
-    public void AdvancePulse() => _setPulse?.Invoke((_pulse + 0.006) % 1.0);
-
     public override Element Render()
     {
         var (clicks, setClicks) = UseState(0);
-        var (pulse, setPulse) = UseState(0.0);
 
-        _setPulse = setPulse;
-        _pulse = pulse;
+        // 进度由点击次数声明式驱动：目标值变化时自动补间，动画停下后零帧请求。
+        var progress = AnimateValueAsState(
+            Math.Clamp(clicks, 0, 10) / 10f,
+            new TweenSpec<float>(durationMillis: 300, easing: EasingFunctions.Linear),
+            TwoWayConverters.Float);
 
         var click = ButtonElement("点我 +1", () => setClicks(clicks + 1));
         var reset = ButtonElement("重置", () => setClicks(0));
@@ -44,7 +40,7 @@ public sealed class DemoComponent : Component
             Children = new Element[]
             {
                 Text($"点击：{clicks} 次", 15, Foreground),
-                Progress(pulse),
+                Progress(progress.Value),
                 Text("布局、命中测试、绘制指令都在 Reactor.Core；Avalonia 只负责合成。", 12, Dim),
             },
         };

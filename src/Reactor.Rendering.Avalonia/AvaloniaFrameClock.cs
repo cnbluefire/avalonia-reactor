@@ -40,10 +40,12 @@ internal sealed class TopLevelFrameScheduler : IFrameScheduler
     {
         ArgumentNullException.ThrowIfNull(onFrame);
 
+        // 动画循环的续体可能跑在线程池上（Animatable 用 ConfigureAwait(false)）：
+        // 帧请求统一收敛回 UI 线程再登记，而不是在这里抛错断掉动画。
         if (!Dispatcher.UIThread.CheckAccess())
         {
-            throw new InvalidOperationException(
-                "Reactor 帧时钟必须在 Avalonia UI 线程上请求帧。");
+            Dispatcher.UIThread.Post(() => RequestFrame(onFrame));
+            return;
         }
 
         var topLevel = TopLevel.GetTopLevel(_owner);

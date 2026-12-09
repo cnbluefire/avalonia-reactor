@@ -321,7 +321,7 @@ Reactor.Rendering.Avalonia
 
 - [x] `Animatable` 快照化：值存进 `SnapshotState<T>`（与 Compose 实现同构），`AnimateTo`/`SnapTo` 写快照，读值即订阅；验收：节点在 measure 中读动画值，动画推进自动失效
 - [x] Render 读取跟踪：组合阶段的快照读建立订阅，值变即请求重组合，停止读取自动撤销；验收：Render 读状态、写入后挂起重组、推帧后计数变化
-- [ ] 显式钩子 `UseAnimatable` + 声明式钩子 `AnimateValueAsState`（目标变化自动重定向）+ `Transition` 自动重定向（状态快照变化自动 `SetTargetState` 等价行为，保留手动入口兼容）
+- [x] 显式钩子 `UseAnimatable` + 声明式钩子 `AnimateValueAsState`（目标变化自动重定向）+ `UseTransition` 自动同步重定向（渲染时同步状态即自动 `SetTargetState`；`Transition<S>` 改名 `StateTransition<S>` 避开将来进/出过渡同名，待办）
 - [ ] 组合显式动画绑定层：`GraphicsLayer` 增加动画规格字段（Tween/Repeat → 后端 `StartAnimation`，约定终值先行写入、到点 `StopAnimation`，重定向靠起点当前值平滑）；Spring 走 Core 直驱；双驱动禁令（同属性绑定时定死一层）
 - [ ] 规格补齐：`SpringSpec`（刚度/阻尼比，Core 直驱；关键帧采样烘焙后置）、`Repeatable`/`InfiniteRepeatable` 包装（两层共用语义）
 - [ ] 滚动与抛掷切换到组合动画：拖动期 Core 写偏移、松手按速度算时长与缓动转组合动画、运行期按需时钟低频回写快照供命中/滚动条读取（与 WinUI Storyboard 的同插值双频更新同构）
@@ -386,3 +386,4 @@ dotnet test
 | 2026-12-09 | Demo 纯净化 | 删除 demo 验收工具文件（`SelfTest.cs`/`Screenshot.cs`/`LayerLab.cs`/`TextBench.cs`/`FixedTextShaper.cs`）及 `Program.cs` 的四个命令行分支，demo 只保留纯 GUI 窗口（`Program`/`App`/`DemoWindow`/`DemoComponent`/csproj 共 5 文件）；性能数据保留在 `ComposeAlignment.md` 第 14 节 |
 | 2026-12-09 | M7 命名与组装层 | 声明层 `ReactorHost` 改名 `ComponentEngine`（含可选帧时钟注入参数）；渲染层新增组装类 `ReactorHost`（内部接线调度器/帧时钟/文本整形，只暴露 `View`）；`CompositionRoot` 不变；Demo 改用组装类；全量 333 测试绿，真实鼠标点击验证 |
 | 2026-12-09 | M8 动画地基 | 快照系统泛化：观察者抽象（节点/组合订阅共用）、组合阶段位、提交差分共用助手；`Animatable` 背靠 `SnapshotState<T>`（读值即订阅，与 Compose 同构）；引擎组合时开启组合跟踪（值变请求重组）、帧时钟挂到渲染上下文；新增 2 个 Core + 2 个 Declarative 测试，全量 337 个测试 |
+| 2026-12-09 | M8 动画钩子与 Demo 改造 | 声明层新增 `UseAnimatable`/`AnimateValueAsState`/`UseTransition` 三钩子（帧时钟由引擎上下文提供，未注入明确报错）；帧调度器跨线程请求收敛回 UI 线程（修复动画续体在线程池上请求帧被吞掉、动画停在第一帧的故障）；Demo 删除定时器脉冲，进度改声明式动画（点击驱动、停稳零渲染，日志实测 13 帧到达目标后停止）；全量 338 个测试 |
