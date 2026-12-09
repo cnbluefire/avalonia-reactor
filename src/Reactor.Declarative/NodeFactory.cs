@@ -64,7 +64,8 @@ public sealed class NodeFactory
                 _frameClock,
                 scrollbar.Thickness,
                 scrollbar.ThumbColor,
-                scrollbar.TrackColor),
+                scrollbar.TrackColor,
+                scrollbar.Visibility),
             ContainerElement container => new ContainerNode(CreateLayout(container)),
             _ => throw new NotSupportedException($"Unsupported element type: {element.GetType().Name}"),
         };
@@ -204,7 +205,8 @@ public sealed class NodeFactory
                     scrollbar.Orientation,
                     scrollbar.Thickness,
                     scrollbar.ThumbColor,
-                    scrollbar.TrackColor);
+                    scrollbar.TrackColor,
+                    scrollbar.Visibility);
                 break;
 
             default:

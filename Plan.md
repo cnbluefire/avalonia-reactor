@@ -426,6 +426,15 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M19 滚动条可见性（2026-12-10 定）
+
+> 对齐 WinUI ScrollView 的 `ScrollingScrollBarVisibility{Auto, Visible, Hidden}` 与 ScrollBar 指示器 2 秒无指示倒计时：Hidden 不绘制且collapsed 为零尺寸（Auto 且不可滚动时同）；Auto 时滚动中/悬停/拖动滑块显示，停后 2 秒淡出（120ms 补间）；Visible 常显（既有行为）。
+
+- [x] `ScrollbarVisibility` + Auto 显隐状态机（Core）与元素属性（Declarative）
+- [x] 测试：Auto 静止隐藏/滚动显示/超时淡出、悬停显示、Hidden 折叠、Visible 不可滚常显；全量 458（Core 319 / Declarative 39 / Rendering 89 / Pixel 11）；Demo 虚拟列表滚动条改 Auto
+
+---
+
 ## 4. 验收命令
 
 ```powershell

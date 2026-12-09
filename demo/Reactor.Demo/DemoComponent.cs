@@ -203,7 +203,7 @@ public sealed class DemoComponent(Action? openSecondWindow = null) : Component
                                         },
                                     },
                                 },
-                                new ScrollbarElement { State = _lazyState },
+                                new ScrollbarElement { State = _lazyState, Visibility = ScrollbarVisibility.Auto },
                             },
                         },
                         Text("虚拟网格（3 列，1000 格，格间隙 4px）：", 12, Dim),

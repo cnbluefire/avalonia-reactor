@@ -118,6 +118,97 @@ public sealed class ScrollbarTests
         Assert.Equal(new Rect(45, 2, 30, 8), thumb.Rect);
     }
 
+    [Fact]
+    public void Auto_Collapses_When_Not_Scrollable_Visible_Does_Not()
+    {
+        var auto = new ScrollbarNode(new ScrollState(), visibility: ScrollbarVisibility.Auto);
+        auto.Measure(Constraints.Loose(500, 500), new MeasureContext());
+        Assert.Equal(new Size(0, 0), auto.MeasuredSize);
+
+        var visible = new ScrollbarNode(new ScrollState(), visibility: ScrollbarVisibility.Visible);
+        visible.Measure(Constraints.Loose(500, 500), new MeasureContext());
+        Assert.Equal(new Size(12, 500), visible.MeasuredSize);
+    }
+
+    [Fact]
+    public void Hidden_Collapses_And_Draws_Nothing()
+    {
+        var state = new ScrollState { MaxValue = 900 };
+        var node = new ScrollbarNode(state, visibility: ScrollbarVisibility.Hidden);
+        node.Measure(Constraints.Loose(500, 500), new MeasureContext());
+        Assert.Equal(new Size(0, 0), node.MeasuredSize);
+
+        node.Measure(Constraints.Tight(12, 100), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+        var list = new DrawList();
+        node.Draw(list, new DrawContext());
+        Assert.Empty(list.Ops);
+    }
+
+    [Fact]
+    public async Task Auto_Shows_While_Scrolling_And_Hides_After_Delay()
+    {
+        var clock = new ManualFrameClock();
+        var state = new ScrollState { MaxValue = 900 };
+        var node = new ScrollbarNode(state, clock: clock, visibility: ScrollbarVisibility.Auto);
+        Layout(node);
+
+        var idle = new DrawList();
+        node.Draw(idle, new DrawContext());
+        Assert.Empty(idle.Ops);
+
+        _ = state.Animatable.AnimateTo(450, new TweenSpec<float>(200), clock);
+        node.Draw(new DrawList(), new DrawContext()); // 观察到滚动中 → 进入显示窗口
+        for (var i = 0; i < 40 && node.IndicatorOpacity < 0.99f; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(2);
+        }
+
+        Assert.Equal(1f, node.IndicatorOpacity);
+        var shown = new DrawList();
+        node.Draw(shown, new DrawContext());
+        Assert.Equal(2, shown.Ops.Count);
+
+        for (var i = 0; i < 300 && node.IndicatorOpacity > 0.01f; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(2);
+        }
+
+        Assert.True(node.IndicatorOpacity <= 0.01f, $"停滚 2 秒后应淡出，实际 {node.IndicatorOpacity}");
+        var hidden = new DrawList();
+        node.Draw(hidden, new DrawContext());
+        Assert.Empty(hidden.Ops);
+    }
+
+    [Fact]
+    public async Task Auto_Shows_On_Hover()
+    {
+        var clock = new ManualFrameClock();
+        var state = new ScrollState { MaxValue = 900 };
+        var node = new ScrollbarNode(state, clock: clock, visibility: ScrollbarVisibility.Auto);
+        Layout(node);
+
+        node.SetHovered(true);
+        for (var i = 0; i < 40 && node.IndicatorOpacity < 0.99f; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(2);
+        }
+
+        Assert.Equal(1f, node.IndicatorOpacity);
+
+        node.SetHovered(false);
+        for (var i = 0; i < 300 && node.IndicatorOpacity > 0.01f; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(2);
+        }
+
+        Assert.True(node.IndicatorOpacity <= 0.01f, $"离开悬停 2 秒后应淡出，实际 {node.IndicatorOpacity}");
+    }
+
     static void Layout(ScrollbarNode node)
     {
         node.Measure(Constraints.Tight(12, 100), new MeasureContext());

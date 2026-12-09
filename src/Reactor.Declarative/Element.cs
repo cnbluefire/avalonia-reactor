@@ -285,4 +285,7 @@ public sealed record ScrollbarElement : Element
 
     /// <summary>轨道颜色；null 用默认半透明。</summary>
     public Color? TrackColor { get; init; }
+
+    /// <summary>可见性（默认 Visible 常显；Auto 滚动/悬停时显示，Hidden 隐藏且不占位）。</summary>
+    public ScrollbarVisibility Visibility { get; init; } = ScrollbarVisibility.Visible;
 }
