@@ -8,6 +8,9 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (Array.IndexOf(args, "--selftest") >= 0)
+            return SelfTest.Run();
+
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 

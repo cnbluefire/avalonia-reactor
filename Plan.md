@@ -212,7 +212,7 @@ Reactor.Rendering.Avalonia
 ### M4 演示与验收
 
 - [x] 把 `demo/Proto.*` 迁移到新项目：新增 `demo/Reactor.Demo`，界面由 `DemoComponent`（声明层）和 `CompositionRoot` 承载，点击/进度/重置都走新 Core；补齐声明层缺失的 `ClickableElement` 描述符
-- [ ] `--selftest`
+- [x] `--selftest`：`demo/Reactor.Demo` 内用确定性 `FixedTextShaper` 跑 18 项检查（布局、padding、点击手势、modifier 顺序命中区、clip 命中、绘制指令平衡、示例树点击计数），不启动 Avalonia
 - [ ] `--screenshot`
 - [ ] `--layerlab`
 - [ ] `--textbench`
@@ -340,3 +340,4 @@ dotnet test
 | 2026-12-08 | P2 Composition 像素端到端 | 新增独立测试项目 `Reactor.Rendering.Avalonia.PixelTests`：Avalonia headless 平台 + Skia 放进真实窗口，`CompositionRoot` / `CompositionNodeTree` 走完整合成，从帧缓冲读像素验证子视觉顺序与相对偏移、`ZIndex` 重排、圆角 `Clip`、覆盖视觉（`Border` 盖住子视觉）、`GraphicsLayer` scale/opacity；`PixelReader` 按 `Bitmap.Format` 处理 headless 的 RGBA 与离屏的 BGRA；6 个像素测试；307 个测试通过 |
 | 2026-12-09 | P4 单视觉 clip 作用域 | `CompositionNodeVisual` 的主视觉不再承载 `Clip`：有 clip 时自内容拆到独立内容视觉，子节点进入按 modifier 顺序嵌套的 `CompositionContainerVisual` 容器，覆盖内容留在容器外；多个 clip 求交，clip 前的 draw 不再误裁；无 clip 节点仍只有主视觉。单元测试改用 `ClipVisuals`；新增 4 个像素测试（背景在 clip 前不裁、子视觉被裁、覆盖边框不裁、嵌套 clip 交集），并把圆角 clip 像素测试的 modifier 顺序改为 `Clip` 在 `Background` 之前以符合 Compose 语义；312 个测试通过 |
 | 2026-12-09 | M4 迁移 Proto 示例 | 新增 `demo/Reactor.Demo` 项目并加入解决方案：`DemoComponent` 用 `ReactorHost` + 声明层 `ContainerElement` / `TextElement` 重建点击计数、重置、进度条和卡片；`DemoWindow` 只负责把根节点交给 `CompositionRoot`、提交后同步和计时器驱动；补齐 `ClickableElement` 描述符和复用测试；313 个测试通过 |
+| 2026-12-09 | M4 `--selftest` | 新增确定性 `FixedTextShaper` 与 18 项无 UI 检查：Column 尺寸/摆放、Padding 尺寸/偏移、PointerInputEventProcessor 点击、`Padding(8).Clickable` 与 `Clickable.Padding(8)` 命中区差异、Clip 命中、DrawList 文本/填充/平衡、示例树布局与点击计数；`dotnet run -- --selftest` 可直接作为 CI 步骤 |
