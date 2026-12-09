@@ -233,6 +233,53 @@ public sealed class RecomposerTests
     }
 
     [Fact]
+    public async Task WithAnimation_Spec_Overrides_Declared_Spec_On_Next_Render()
+    {
+        var component = new AmbientProgressComponent();
+        var scheduler = new ManualRecomposerScheduler();
+        var clock = new ManualFrameClock();
+        using var host = new ComponentEngine(
+            component, new FixedTextShaper(), scheduler: scheduler, frameClock: clock);
+        host.Mount();
+
+        // 声明处是 10000ms 长动画；环境事务给出 100ms 短动画，setter 写下时捕获它。
+        AnimationAmbient.WithAnimation(
+            new TweenSpec<float>(durationMillis: 100, easing: EasingFunctions.Linear),
+            () => component.SetClicks!(5));
+        scheduler.RunFrame();
+
+        for (var i = 0; i < 20 && component.Progress!.Value < 0.5f; i++)
+        {
+            clock.Advance(100_000_000);
+            await Task.Delay(5);
+            scheduler.RunFrame();
+        }
+
+        // 若用声明规格，200ms 后进度仅约 0.01；到达 0.5 证明环境规格生效。
+        Assert.Equal(0.5f, component.Progress!.Value);
+    }
+
+    private sealed class AmbientProgressComponent : Component
+    {
+        public Action<int>? SetClicks;
+        public Animatable<float, AnimationVector1D>? Progress;
+
+        public override Element Render()
+        {
+            var (clicks, setClicks) = UseState(0);
+            SetClicks = setClicks;
+
+            var progress = AnimateValueAsState(
+                Math.Min(clicks, 10) / 10f,
+                new TweenSpec<float>(durationMillis: 10_000, easing: EasingFunctions.Linear),
+                TwoWayConverters.Float);
+            Progress = progress;
+
+            return new TextElement { Text = progress.Value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) };
+        }
+    }
+
+    [Fact]
     public void Snapshot_Read_In_Render_Requests_Recomposition_On_Write()
     {
         var component = new SnapshotRenderComponent(readTracked: true);

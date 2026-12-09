@@ -321,7 +321,8 @@ Reactor.Rendering.Avalonia
 
 - [x] `Animatable` 快照化：值存进 `SnapshotState<T>`（与 Compose 实现同构），`AnimateTo`/`SnapTo` 写快照，读值即订阅；验收：节点在 measure 中读动画值，动画推进自动失效
 - [x] Render 读取跟踪：组合阶段的快照读建立订阅，值变即请求重组合，停止读取自动撤销；验收：Render 读状态、写入后挂起重组、推帧后计数变化
-- [x] 显式钩子 `UseAnimatable` + 声明式钩子 `AnimateValueAsState`（目标变化自动重定向）+ `UseTransition` 自动同步重定向（渲染时同步状态即自动 `SetTargetState`；`Transition<S>` 改名 `StateTransition<S>` 避开将来进/出过渡同名，待办）
+- [x] 显式钩子 `UseAnimatable` + 声明式钩子 `AnimateValueAsState`（目标变化自动重定向）+ `UseTransition` 自动同步重定向（渲染时同步状态即自动 `SetTargetState`；`Transition<S>` 已改名 `StateTransition<S>` 避开进/出过渡同名）
+- [x] 环境动画事务 `AnimationAmbient.WithAnimation`（SwiftUI 式）：`AsyncLocal` 传递 + setter 写下时捕获快照，下一轮渲染首个声明式动画消费并覆盖声明处规格；快照直写不捕获（其 setter 无钩子入口，后续按需扩展）
 - [x] 组合显式动画绑定层：`GraphicsLayer` 增加动画规格字段与 `GraphicsLayerElement` 描述符（Tween → 后端显式 `StartAnimation`，终值先行写入、停播无缝，重定向以当前显示值为起点；未知缓动与 Spring/Repeat 本期按立即生效）；同属性禁止双驱动（组合或立即二选一，绑定器内保证）
 - [x] 规格补齐：`SpringSpec`（刚度/阻尼比，Core 直驱，闭式解含速度连续；组合烘焙后置）、`RepeatableSpec`/`InfiniteRepeatableSpec` 包装（Core 层切片轮换；组合绑定器已支持解包映射次数/方向）
 - [x] 滚动容器与惯性飞行（Core 层）：`ScrollNode`（单子节点无限轴测量、视口钳制、偏移摆放并裁剪，内置裁剪+拖动钉住节点不被描述符重建清掉）+ `ScrollState`（快照背靠动画值，拖动写/松手按速度投影转 Tween 惯性，时钟由工厂注入、缺省直接落点）+ `PointerInputChange.TimestampNanos`；`Node.Invalidated` 事件让宿主在纯快照失效时也重排（滚动不经重组上屏的关键信号）
@@ -392,3 +393,4 @@ dotnet test
 | 2026-12-09 | M8 弹簧与重复规格 + 帧调度修复 | `SpringSpec`（临界/欠/过阻尼闭式解、速度连续）与 `RepeatableSpec`/`InfiniteRepeatableSpec`（Restart/Reverse 切片）；绑定器支持重复规格解包（终值按模式计算）；帧调度修复：`Animatable` 续体回 UI 同步上下文、重组调度改渲染优先级同帧结算、帧请求跨线程收敛——实测步进从抖动 17–43ms 收敛为稳定约 31ms（布局动画受 RAF 相位限制两帧一步，纯视觉动画由组合层全速）；新增 6 个 Core 测试，全量 346 个测试 |
 | 2026-12-09 | M8 滚动容器 | `ScrollNode` + `ScrollState`（快照背靠动画值）：单子节点无限轴测量、视口钳制、偏移仅失效摆放；拖动跟随（事件时间戳估速）+ 松手惯性飞行（Tween 投影）；声明层 `ScrollElement` 与工厂/协调器接线；修饰符链新增钉住内部节点机制（解决工厂 `Set` 清空节点自带拖动/裁剪节点的故障）；`Node.Invalidated` 事件 + 宿主订阅（纯快照失效也触发重排的关键信号，已由桌面拖动实测：列表从第 1 行滚到第 10 行含惯性）；新增 4 个 Core + 1 个修饰符测试，全量 351 个测试 |
 | 2026-12-09 | M8 执行器接缝与组合抛掷 | `Animatable` 加内部执行器属性（时钟执行器抽出为默认实现）；渲染层组合执行器绑滚动动画值→内容视觉 Offset：服务端关键帧插值、隔帧回写快照供命中读取、终值先行停播无缝；同步时在节点树中按当前内容视觉重新绑定；新增执行器委派测试；桌面快拖实测惯性到底（行 6–10 可见） |
+| 2026-12-09 | M8 改名与环境事务 | `Transition<S>` 改名 `StateTransition<S>`（钩子名不变，避开将来进/出过渡的微软形状同名）；新增 `AnimationAmbient.WithAnimation/WithAnimationAsync`（AsyncLocal 事务 + setter 捕获，声明式动画首个消费并覆盖声明规格），含作用域与覆盖行为测试 |

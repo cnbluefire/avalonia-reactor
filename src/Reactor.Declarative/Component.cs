@@ -37,6 +37,7 @@ public sealed class RenderContext
 {
     private readonly List<HookSlot> _slots = new();
     private readonly Action _onStateChanged;
+    private AnimationSpec<float>? _pendingSpec;
     private int _cursor;
 
     public RenderContext(Action? onStateChanged = null)
@@ -65,6 +66,12 @@ public sealed class RenderContext
                 return;
 
             slot.Value = value;
+
+            // 状态写下时捕获环境动画规格（微软 spec 042 式）：调度跳板可能丢执行上下文，
+            // 把意图快照在这里，下一轮渲染的声明式动画直接消费。
+            if (AnimationAmbient.Capture() is { } ambient)
+                _pendingSpec = ambient;
+
             _onStateChanged();
         });
 
@@ -121,6 +128,10 @@ public sealed class RenderContext
     {
         ArgumentNullException.ThrowIfNull(animationSpec);
 
+        // 环境事务规格（setter 写下时捕获）优先于声明处规格，本轮渲染由首个声明式动画消费。
+        var ambientSpec = _pendingSpec as AnimationSpec<T>;
+        _pendingSpec = null;
+
         var animatable = UseAnimatable(targetValue, converter);
 
         if (!EqualityComparer<T>.Default.Equals(animatable.TargetValue, targetValue))
@@ -129,7 +140,7 @@ public sealed class RenderContext
                 "AnimateValueAsState 需要帧时钟：请在创建 ComponentEngine 时注入 frameClock" +
                 "（生产经渲染层 ReactorHost 自动接好，测试注入手动时钟）。");
 
-            _ = animatable.AnimateTo(targetValue, animationSpec, clock);
+            _ = animatable.AnimateTo(targetValue, ambientSpec ?? animationSpec, clock);
         }
 
         return animatable;
