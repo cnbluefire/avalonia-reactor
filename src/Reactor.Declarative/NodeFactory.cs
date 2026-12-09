@@ -25,6 +25,11 @@ public sealed class NodeFactory
             TextElement text => new TextNode(_textShaper, text.Text, text.Style, text.MaxWidth),
             TextFieldElement field => new TextFieldNode(
                 _textShaper, field.Value, field.OnValueChange, field.Placeholder, field.Style, _frameClock, field.Enabled, field.SingleLine),
+            ImageElement image => new ImageNode(image.Image, image.ContentDescription)
+            {
+                Stretch = image.Stretch,
+                DesiredSize = image.DesiredSize,
+            },
             ScrollElement scroll => new ScrollNode(scroll.State, scroll.Orientation, _frameClock, scroll.OverscrollEffect, scroll.NestedScrollConnection),
             LazyListElement lazy => new LazyListNode(
                 lazy.State,
@@ -119,6 +124,7 @@ public sealed class NodeFactory
     {
         ElementKind.Text => NodeKind.Text,
         ElementKind.TextField => NodeKind.Custom,
+        ElementKind.Image => NodeKind.Image,
         ElementKind.Scroll => NodeKind.Custom,
         ElementKind.LazyList => NodeKind.Custom,
         ElementKind.Grid => NodeKind.Custom,
@@ -152,6 +158,13 @@ public sealed class NodeFactory
                 fieldNode.Enabled = field.Enabled;
                 fieldNode.SingleLine = field.SingleLine;
                 fieldNode.OnValueChange = field.OnValueChange;
+                break;
+
+            case ImageElement image when node is ImageNode imageNode:
+                imageNode.Image = image.Image;
+                imageNode.Stretch = image.Stretch;
+                imageNode.DesiredSize = image.DesiredSize;
+                imageNode.SetContentDescription(image.ContentDescription);
                 break;
 
             case ScrollElement scroll when node is ScrollNode scrollNode:

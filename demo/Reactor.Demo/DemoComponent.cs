@@ -9,9 +9,10 @@ namespace Reactor.Demo;
 /// 迁移自 <c>demo/Proto.Core</c> 的示例界面，但完全走新的声明层：
 /// 组件只返回不可变 <see cref="Element"/>，布局/命中/绘制/合成都在 Core 与渲染后端里。
 /// </summary>
-public sealed class DemoComponent(Action? openSecondWindow = null) : Component
+public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoImage = null) : Component
 {
     private readonly Action? _openSecondWindow = openSecondWindow;
+    private readonly IImage? _demoImage = demoImage;
 
     private static readonly Color Page = Color.Hex(0x1E1E1E);
     private static readonly Color Card = Color.Hex(0x252526);
@@ -179,6 +180,18 @@ public sealed class DemoComponent(Action? openSecondWindow = null) : Component
                             Modifier = new SizeElement(320, 72).Then(Clip(6)).Then(Background(Button)),
                         },
                         ButtonElement("滚到标记行（BringIntoView）", () => _markerRequester.BringIntoView()),
+                        Text("图片 Stretch（同一 96×96 位图）：", 12, Dim),
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Row,
+                            Spacing = 8,
+                            Children = new Element[]
+                            {
+                                StretchDemo("Fill（拉伸）", Stretch.Fill),
+                                StretchDemo("Uniform（等比）", Stretch.Uniform),
+                                StretchDemo("UniformToFill（裁剪）", Stretch.UniformToFill),
+                            },
+                        },
                         Text("虚拟列表（1000 行，窗口外不建节点，拖动/滚轮，右侧滚动条可拖滑块/点轨道翻页）：", 12, Dim),
                         Text($"偏移={_lazyState.Offset:0} 首项={_lazyState.FirstVisibleIndex}", 11, Dim),
                         new ContainerElement
@@ -397,6 +410,34 @@ public sealed class DemoComponent(Action? openSecondWindow = null) : Component
         public float OnPreScroll(float availableDelta, NestedScrollSource source) =>
             source == NestedScrollSource.UserInput ? availableDelta : 0f;
     }
+
+    /// <summary>单个 Stretch 演示格：100×80 盒内放图片 + 下方标签。</summary>
+    private Element StretchDemo(string label, Stretch stretch) =>
+        new ContainerElement
+        {
+            Layout = LayoutKind.Column,
+            Spacing = 4,
+            Children = new Element[]
+            {
+                new ContainerElement
+                {
+                    Layout = LayoutKind.Box,
+                    Modifier = new SizeElement(100, 80).Then(Clip(6)).Then(Background(Button)),
+                    Children = new Element[]
+                    {
+                        _demoImage is null
+                            ? Text("无图片", 11, Dim)
+                            : new ImageElement
+                            {
+                                Image = _demoImage,
+                                Stretch = stretch,
+                                ContentDescription = label,
+                            },
+                    },
+                },
+                Text(label, 11, Dim),
+            },
+        };
 
     private static Element ButtonElement(string label, Action onClick) =>
         new ContainerElement

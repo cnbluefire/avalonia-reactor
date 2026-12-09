@@ -22,7 +22,7 @@ public sealed class DemoWindow : Window
         Height = 900;
         Background = new SolidColorBrush(Avalonia.Media.Color.Parse("#1E1E1E"));
 
-        _host = new ReactorHost(new DemoComponent(OpenSecondWindow));
+        _host = new ReactorHost(new DemoComponent(OpenSecondWindow, CreateDemoImage()));
         Content = _host.View;
 
         Closed += (_, _) => _host.Dispose();
@@ -33,6 +33,33 @@ public sealed class DemoWindow : Window
     {
         var window = new SecondWindow();
         window.Show();
+    }
+
+    /// <summary>程序生成的演示位图（四象限色块 + 中心白圆，96×96）：供图片 Stretch 对比演示。</summary>
+    private static AvaloniaImage CreateDemoImage()
+    {
+        var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(
+            new Avalonia.PixelSize(96, 96));
+        using (var context = bitmap.CreateDrawingContext())
+        {
+            context.DrawRectangle(
+                new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Colors.Red), null,
+                new Avalonia.Rect(0, 0, 48, 48));
+            context.DrawRectangle(
+                new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Colors.LimeGreen), null,
+                new Avalonia.Rect(48, 0, 48, 48));
+            context.DrawRectangle(
+                new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Colors.RoyalBlue), null,
+                new Avalonia.Rect(0, 48, 48, 48));
+            context.DrawRectangle(
+                new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Colors.Gold), null,
+                new Avalonia.Rect(48, 48, 48, 48));
+            context.DrawEllipse(
+                new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Colors.White), null,
+                new Avalonia.Point(48, 48), 14, 14);
+        }
+
+        return new AvaloniaImage(bitmap);
     }
 
     /// <summary>演示用第二窗口：独立 ReactorHost 承载简单组件，可自关。</summary>

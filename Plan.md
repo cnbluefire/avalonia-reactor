@@ -504,6 +504,16 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M27 图片元素链路（2026-12-10 定）
+
+> ImageNode 已存在但 Stretch 被忽略（恒铺满）。本期补齐 rect 计算（Fill/None 居中/Uniform 等比/UniformToFill 裁剪）与失效，声明层 ImageElement + 工厂接线 + 内容描述语义，Demo 以程序生成位图三行对比四种 Stretch。
+
+- [x] ImageNode Stretch 落地 + 属性失效（Core）
+- [x] `ImageElement`（Declarative）+ Demo 图片区（程序生成位图）
+- [x] 测试：四种 Stretch 的目标矩形、UniformToFill 裁剪、属性变更失效、声明层挂载；全量 502（Core 359 / Declarative 40 / Rendering 92 / Pixel 11）
+
+---
+
 ## 4. 验收命令
 
 ```powershell

@@ -1306,19 +1306,97 @@ public enum Stretch
     UniformToFill,
 }
 
-/// <summary>图片节点。Core 只持有 IImage，具体纹理由后端解释。</summary>
+/// <summary>图片节点。Core 只持有 IImage，具体纹理由后端解释；Stretch 决定图片在节点bounds 内的矩形。</summary>
 public sealed class ImageNode : Node
 {
-    public ImageNode(IImage image) : base(NodeKind.Image)
+    private IImage _image;
+    private Stretch _stretch = Stretch.Uniform;
+    private Size? _desiredSize;
+    private readonly Semantics? _semantics;
+
+    public ImageNode(IImage image, string? contentDescription = null) : base(NodeKind.Image)
     {
-        Image = image;
+        _image = image ?? throw new ArgumentNullException(nameof(image));
+        if (contentDescription is not null)
+        {
+            _semantics = new Semantics { Name = contentDescription };
+            Modifiers.AddPinned(_semantics);
+        }
     }
 
-    public IImage Image { get; set; }
+    public IImage Image
+    {
+        get => _image;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (ReferenceEquals(_image, value))
+                return;
 
-    public Stretch Stretch { get; set; } = Stretch.Uniform;
+            _image = value;
+            InvalidateMeasure();
+        }
+    }
 
-    public Size? DesiredSize { get; set; }
+    /// <summary>图片在节点内的摆放方式（默认 Uniform 等比居中）。</summary>
+    public Stretch Stretch
+    {
+        get => _stretch;
+        set
+        {
+            if (_stretch == value)
+                return;
+
+            _stretch = value;
+            InvalidateDraw();
+        }
+    }
+
+    /// <summary>期望尺寸（为空时用图片自然尺寸）。</summary>
+    public Size? DesiredSize
+    {
+        get => _desiredSize;
+        set
+        {
+            if (_desiredSize == value)
+                return;
+
+            _desiredSize = value;
+            InvalidateMeasure();
+        }
+    }
+
+    /// <summary>无障碍内容描述（声明层更新时同步到钉住的语义节点）。</summary>
+    internal void SetContentDescription(string? description)
+    {
+        if (_semantics is not null)
+            _semantics.Name = description;
+    }
+
+    /// <summary>Stretch 的目标矩形（bounds 内，居中；尺寸非正时原样返回 bounds）。</summary>
+    internal Rect GetDestRect(Rect bounds)
+    {
+        var imageSize = _image.Size;
+        if (Stretch == Stretch.Fill || imageSize.Width <= 0 || imageSize.Height <= 0 ||
+            bounds.Width <= 0 || bounds.Height <= 0)
+        {
+            return bounds;
+        }
+
+        var scale = Stretch switch
+        {
+            Stretch.None => 1d,
+            Stretch.UniformToFill => Math.Max(bounds.Width / imageSize.Width, bounds.Height / imageSize.Height),
+            _ => Math.Min(bounds.Width / imageSize.Width, bounds.Height / imageSize.Height),
+        };
+        var width = imageSize.Width * scale;
+        var height = imageSize.Height * scale;
+        return new Rect(
+            bounds.X + (bounds.Width - width) / 2,
+            bounds.Y + (bounds.Height - height) / 2,
+            width,
+            height);
+    }
 
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
@@ -1326,6 +1404,19 @@ public sealed class ImageNode : Node
         return scope.Layout(size.Width, size.Height, _ => { });
     }
 
-    protected override void DrawCore(DrawScope scope) =>
-        scope.Image(Image, scope.SpaceBounds);
+    protected override void DrawCore(DrawScope scope)
+    {
+        var bounds = scope.SpaceBounds;
+        var dest = GetDestRect(bounds);
+        if (Stretch == Stretch.UniformToFill && dest != bounds)
+        {
+            scope.PushClip(bounds, CornerRadius.Zero);
+            scope.Image(Image, dest);
+            scope.Pop();
+        }
+        else
+        {
+            scope.Image(Image, dest);
+        }
+    }
 }

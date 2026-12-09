@@ -10,6 +10,7 @@ public enum ElementKind
     Container,
     Text,
     TextField,
+    Image,
     Scroll,
     LazyList,
     Grid,
@@ -111,6 +112,27 @@ public sealed record TextFieldElement : Element
 
     /// <summary>是否单行（默认是；多行时 Enter 插入换行、按宽换行并内部纵滚）。</summary>
     public bool SingleLine { get; init; } = true;
+}
+
+/// <summary>
+/// 图片元素（对应 Compose 的 <c>Image</c>）：持有后端图片句柄（Core 只认尺寸），
+/// Stretch 决定在节点内的摆放；尺寸缺省取图片自然尺寸（DesiredSize 可覆盖）。
+/// </summary>
+public sealed record ImageElement : Element
+{
+    public override ElementKind Kind => ElementKind.Image;
+
+    /// <summary>后端图片句柄（尺寸由它决定；业务侧用后端包构造，如 AvaloniaImage）。</summary>
+    public required IImage Image { get; init; }
+
+    /// <summary>摆放方式（默认 Uniform 等比居中）。</summary>
+    public Stretch Stretch { get; init; } = Stretch.Uniform;
+
+    /// <summary>期望尺寸（含 Modifier 的 SizeElement 时由约束决定，此为自然尺寸替代）。</summary>
+    public Size? DesiredSize { get; init; }
+
+    /// <summary>无障碍内容描述。</summary>
+    public string? ContentDescription { get; init; }
 }
 
 /// <summary>
