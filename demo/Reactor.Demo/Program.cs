@@ -3,23 +3,14 @@ using Avalonia;
 
 namespace Reactor.Demo;
 
+/// <summary>
+/// Demo 入口：直接启动桌面窗口。界面全部由声明层组件渲染（见 <see cref="DemoComponent"/>）。
+/// </summary>
 public static class Program
 {
     [STAThread]
     public static int Main(string[] args)
     {
-        if (Array.IndexOf(args, "--selftest") >= 0)
-            return SelfTest.Run();
-
-        if (Array.IndexOf(args, "--screenshot") >= 0)
-            return Screenshot.Run(args);
-
-        if (Array.IndexOf(args, "--layerlab") >= 0)
-            return LayerLab.Run();
-
-        if (Array.IndexOf(args, "--textbench") >= 0)
-            return TextBench.Run();
-
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 

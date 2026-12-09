@@ -213,10 +213,10 @@ Reactor.Rendering.Avalonia
 ### M4 演示与验收
 
 - [x] 把 `demo/Proto.*` 迁移到新项目：新增 `demo/Reactor.Demo`，界面由 `DemoComponent`（声明层）和 `CompositionRoot` 承载，点击/进度/重置都走新 Core；补齐声明层缺失的 `ClickableElement` 描述符
-- [x] `--selftest`：`demo/Reactor.Demo` 内用确定性 `FixedTextShaper` 跑 19 项检查（布局、padding、点击手势、modifier 顺序命中区、clip 命中、绘制指令平衡、示例树点击计数、重组合批处理），不启动 Avalonia
-- [x] `--screenshot [path]`：headless 平台 + Skia 建真实窗口，走 `CompositionRoot` 完整合成后从帧缓冲导出 PNG（默认 `demo.png`）
-- [x] `--layerlab`：headless 窗口里给节点加计数 modifier + `GraphicsLayer`，分四段统计自身内容重录次数：稳态 0、只改 Transform 0、显式 `InvalidateDraw` 1、之后回到 0；输出 PASS/FAIL 与退出码
-- [x] `--textbench`：headless + Skia 下量整形和绘制终段成本。整形分 `AvaloniaTextShaper.Create` / 裸 `FormattedText` / 裸 `TextLayout`；绘制在 `RenderTargetBitmap` 的立即 Skia 上下文里量 `DrawText(FormattedText)` / `TextLayout.Draw` / `DrawGlyphRun` / 缩放字形 / 位图 blit / 矩形，含 5 项正确性检查
+- [x] ~~`--selftest`：demo 内 19 项无 UI 检查~~（2026-12-09 已移除：demo 只保留纯 GUI 窗口，验收工具文件删除；性能与重录数据保留在 `ComposeAlignment.md` 第 14 节）
+- [x] ~~`--screenshot [path]`：headless 帧缓冲导出 PNG~~（2026-12-09 同上移除）
+- [x] ~~`--layerlab`：分四段统计自身内容重录次数~~（2026-12-09 同上移除）
+- [x] ~~`--textbench`：文本整形与绘制终段成本测量~~（2026-12-09 同上移除）
 - [x] 记录性能数据：`ComposeAlignment.md` 第 14 节记录 Release 口径的文本整形/绘制区间、`--layerlab` 的重录次数、313 个测试和 18 项 selftest 的规模；结论是整形约占文本成本大头，复用 `TextLayout` 比 `FormattedText` 每次重画快约 10 倍，层变换不触发内容重录
 
 ### M5 Compose 对齐（协调器以下、光栅化器以上）
@@ -362,3 +362,4 @@ dotnet test
 | 2026-12-09 | M6 状态与失效调度 | 新增 `Recomposer` + `IRecomposerScheduler`（同步/手动/Avalonia 帧调度三档）；`SetState` 只标记待办、同批合并成一次组合、组合期写入同批再跑一轮（上限 100）；`ReactorHost` 新增 `CompositionCount`/`HasPendingRecomposition` 并删除旧 `RenderScheduler`；Demo 计时器改走帧调度；新增 9 个 Declarative 测试 + 1 项 selftest（共 19 项），全量 322 个测试（Core 205 / Rendering 83 / Declarative 24 / Pixel 10） |
 | 2026-12-09 | M6 快照状态收尾 | Core 新增 `SnapshotState<T>` + `StateObservationTracker`（线程静态帧栈、弱引用按阶段订阅、停止读取自动撤销、`Peek` 无跟踪）；Node 的 measure/arrange/draw/intrinsic 入口接跟踪，缓存命中的测量不更新观察；声明层 `UseSnapshotState` 写入不触发重组合；新增 9 个 Core + 1 个 Declarative 测试，全量 332 个测试（Core 214 / Rendering 83 / Declarative 25 / Pixel 10） |
 | 2026-12-09 | 桌面端可见性与输入修复 | 纯文本改走缓存 `TextLayout` 绘制（已测量 `FormattedText` 在桌面 Skia 静默丢字）；`PlacementScope` 按层空间尺寸对齐（内边距内居中不再叠加）；`CompositionRoot.Render` 画透明全幅矩形使组合命中测试能命中宿主、真实鼠标点击恢复（像素/UIA/真实点击三方验证）；`PointerInputChange` 新增 `PointerKind`（鼠标/触摸/笔）经 `InputTranslator` 映射 Avalonia 统一指针类型；全量 333 个测试 |
+| 2026-12-09 | Demo 纯净化 | 删除 demo 验收工具文件（`SelfTest.cs`/`Screenshot.cs`/`LayerLab.cs`/`TextBench.cs`/`FixedTextShaper.cs`）及 `Program.cs` 的四个命令行分支，demo 只保留纯 GUI 窗口（`Program`/`App`/`DemoWindow`/`DemoComponent`/csproj 共 5 文件）；性能数据保留在 `ComposeAlignment.md` 第 14 节 |
