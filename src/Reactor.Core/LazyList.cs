@@ -65,13 +65,14 @@ public sealed class LazyListNode : Node, IScrollViewport
         ScrollOrientation orientation = ScrollOrientation.Vertical,
         double spacing = 0,
         double beyondBoundsPixels = 256,
-        MonotonicFrameClock? clock = null)
+        MonotonicFrameClock? clock = null,
+        IOverscrollEffect? overscrollEffect = null)
         : base(NodeKind.Custom)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(materializer);
         State = state;
-        _behavior = new ScrollBehavior(state, orientation, clock);
+        _behavior = new ScrollBehavior(state, orientation, clock, overscrollEffect);
         Materializer = materializer;
         Spacing = spacing;
         BeyondBoundsPixels = beyondBoundsPixels;
@@ -86,6 +87,9 @@ public sealed class LazyListNode : Node, IScrollViewport
     public LazyListState State { get; private set; }
 
     ScrollState IScrollViewport.State => State;
+
+    // 虚拟列表恒走快照时钟执行器（见 IScrollViewport.UseCompositionExecutor 说明）。
+    bool IScrollViewport.UseCompositionExecutor => false;
 
     public ScrollOrientation Orientation
     {
@@ -108,12 +112,15 @@ public sealed class LazyListNode : Node, IScrollViewport
         ScrollOrientation orientation,
         double spacing,
         double beyondBoundsPixels,
-        ILazyListMaterializer materializer)
+        ILazyListMaterializer materializer,
+        IOverscrollEffect? overscrollEffect = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(materializer);
         State = state;
         _behavior.State = state;
+        if (overscrollEffect is not null)
+            _behavior.OverscrollEffect = overscrollEffect;
         Materializer = materializer;
         Spacing = spacing;
         BeyondBoundsPixels = beyondBoundsPixels;
@@ -149,7 +156,8 @@ public sealed class LazyListNode : Node, IScrollViewport
             : Math.Clamp(estimate, minAxis, maxAxis);
 
         State.MaxValue = Math.Max(0f, (float)(estimate - viewportAxis));
-        State.ClampOffset();
+        _behavior.ContainerAxis = (float)viewportAxis;
+        _behavior.ClampOffset();
         var offset = State.Offset;
 
         var contentConstraints = vertical
@@ -183,7 +191,7 @@ public sealed class LazyListNode : Node, IScrollViewport
         // 总量随真实尺寸修正后同步给滚动状态（钳制可能再触发下一帧重测，届时窗口自愈）。
         var total = EstimateTotal(count, state);
         State.MaxValue = Math.Max(0f, (float)(total - viewportAxis));
-        State.ClampOffset();
+        _behavior.ClampOffset();
 
         var size = constraints.Constrain(placeable!.MeasuredSize);
         return scope.Layout(size.Width, size.Height, s =>

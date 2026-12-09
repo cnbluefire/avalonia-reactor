@@ -136,7 +136,51 @@ public sealed class ScrollTests
     }
 
     [Fact]
-    public void Mouse_Wheel_Up_At_Top_Is_Not_Consumed()
+    public void Mouse_Wheel_Up_At_Top_Is_Not_Consumed_With_OverscrollDisabled()
+    {
+        var clock = new ManualFrameClock();
+        var state = new ScrollState();
+        var node = BuildScrollNode(state, contentHeight: 300, clock, IOverscrollEffect.None);
+        Layout(node);
+        var processor = new PointerInputEventProcessor();
+
+        var change = SendWheel(processor, node, new Point(10, 50), new Point(0, 1));
+
+        Assert.False(change.IsConsumed);
+        Assert.Equal(0, state.Offset);
+    }
+
+    [Fact]
+    public async Task Drag_Overscroll_Resists_And_Springs_Back_On_Release()
+    {
+        var clock = new ManualFrameClock();
+        var state = new ScrollState();
+        var effect = new SpringOverscrollEffect();
+        var node = BuildScrollNode(state, contentHeight: 300, clock, effect);
+        Layout(node);
+        var processor = new PointerInputEventProcessor();
+
+        // 顶端继续向下拉 30px：逻辑滚不动（不消费留给 Final），最外层吃成回弹，展示 = -Resist(30, 视口100)。
+        Send(processor, node, PointerEventType.Press, new Point(10, 50), pressed: true, previousPressed: false, timestamp: 0);
+        Send(processor, node, PointerEventType.Move, new Point(10, 80), pressed: true, previousPressed: true, timestamp: 16_000_000, previousPosition: new Point(10, 50));
+
+        var expected = effect.Resist(30, 100);
+        Assert.True(Math.Abs(state.Offset + expected) < 0.5f, $"越界展示应为 {-expected}，实际 {state.Offset}");
+
+        Send(processor, node, PointerEventType.Release, new Point(10, 80), pressed: false, previousPressed: true, timestamp: 32_000_000);
+
+        for (var i = 0; i < 100 && (state.IsScrollInProgress || state.Offset != 0f); i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(5);
+        }
+
+        Assert.Equal(0, state.Offset);
+        Assert.False(state.IsScrollInProgress);
+    }
+
+    [Fact]
+    public async Task Wheel_Overscroll_Returns_When_Idle()
     {
         var clock = new ManualFrameClock();
         var state = new ScrollState();
@@ -144,9 +188,17 @@ public sealed class ScrollTests
         Layout(node);
         var processor = new PointerInputEventProcessor();
 
-        var change = SendWheel(processor, node, new Point(10, 50), new Point(0, 1));
+        var change = SendWheel(processor, node, new Point(10, 50), new Point(0, 0.5));
 
-        Assert.False(change.IsConsumed);
+        Assert.True(change.IsConsumed);
+        Assert.True(state.Offset < 0, $"顶端上滚应吃出负越界，实际 {state.Offset}");
+
+        for (var i = 0; i < 100 && state.Offset != 0f; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(5);
+        }
+
         Assert.Equal(0, state.Offset);
     }
 
@@ -269,7 +321,7 @@ public sealed class ScrollTests
     }
 
     [Fact]
-    public void Nested_Wheel_Falls_To_Outer_Partially_Then_Stops()
+    public void Nested_Wheel_Falls_To_Outer_Partially_Then_Overscrolls_At_Outer_Limit()
     {
         var outerState = new ScrollState();
         var innerState = new ScrollState();
@@ -277,7 +329,7 @@ public sealed class ScrollTests
         innerState.ScrollTo(innerState.MaxValue);
         var processor = new PointerInputEventProcessor();
 
-        // 分数增量直通：内层到顶不消费，外层吃 32；再滚一格外层只够 18，到顶后整格不消费。
+        // 分数增量直通：内层到顶不消费，外层吃 32；再滚一格外层到顶（50）。
         var first = SendWheel(processor, outer, new Point(10, 50), new Point(0, -0.5));
         Assert.True(first.IsConsumed);
         Assert.Equal(32, outerState.Offset);
@@ -286,9 +338,16 @@ public sealed class ScrollTests
         Assert.True(second.IsConsumed);
         Assert.Equal(outerState.MaxValue, outerState.Offset);
 
+        // 两层都到顶：Final 趟最外层吃成回弹（展示越过 Max，但逻辑仍在顶）。
         var third = SendWheel(processor, outer, new Point(10, 50), new Point(0, -0.5));
-        Assert.False(third.IsConsumed);
+        Assert.True(third.IsConsumed);
+        Assert.True(outerState.Offset > outerState.MaxValue, $"外层应越界回弹，实际 {outerState.Offset} vs Max {outerState.MaxValue}");
         Assert.Equal(innerState.MaxValue, innerState.Offset);
+
+        // 反向滚一格：回弹跟手释放回边界。
+        var fourth = SendWheel(processor, outer, new Point(10, 50), new Point(0, 0.5));
+        Assert.True(fourth.IsConsumed);
+        Assert.Equal(outerState.MaxValue, outerState.Offset);
     }
 
     static ScrollNode BuildNested(ScrollState outerState, ScrollState innerState)
@@ -304,9 +363,9 @@ public sealed class ScrollTests
         return outer;
     }
 
-    static ScrollNode BuildScrollNode(ScrollState state, double contentHeight, MonotonicFrameClock? clock = null)
+    static ScrollNode BuildScrollNode(ScrollState state, double contentHeight, MonotonicFrameClock? clock = null, IOverscrollEffect? overscrollEffect = null)
     {
-        var scroll = new ScrollNode(state, ScrollOrientation.Vertical, clock);
+        var scroll = new ScrollNode(state, ScrollOrientation.Vertical, clock, overscrollEffect);
         scroll.Add(new FixedNode(new Size(100, contentHeight)));
         return scroll;
     }
@@ -324,7 +383,8 @@ public sealed class ScrollTests
         Point position,
         bool pressed,
         bool previousPressed,
-        long timestamp) =>
+        long timestamp,
+        Point? previousPosition = null) =>
         processor.Process(
             root,
             new PointerEvent(
@@ -334,7 +394,7 @@ public sealed class ScrollTests
                     new PointerInputChange(
                         1,
                         position,
-                        position,
+                        previousPosition ?? position,
                         pressed,
                         previousPressed,
                         timestampNanos: timestamp),

@@ -343,6 +343,15 @@ Reactor.Rendering.Avalonia
 - [x] 两种嵌套范式测试：扁平化单列表（Core 假物化器窗口/偏移/修正/计数/横向/空表 + Declarative 引擎窗口滑动）与独立嵌套滚动器（有界内层只物化约 5/100 项、嵌套拖动只滚内层、到顶交接外层、嵌套滚轮逐级让位）11 个新测试，全量 389
 - [x] Demo 双范式展示：1000 行虚拟列表（拖动验证窗口滑动）、扁平化 TreeView（点根节点收起/展开桌面验证）、嵌套独立滚动器（外层根 + 内层限高子列表；桌面端该区在窗口下沿下方，嵌套手势以单元测试为准）
 
+#### M10 越界回弹与页面滚动
+
+> 起因：嵌套快速拖动虚拟列表时画面错位（组合执行器终值先行写视觉偏移，与窗口按快照偏移同步冲突）；且拖/滚到边界硬停、没有回弹。参考 Compose 的 `OverscrollEffect`（`applyToScroll` 装饰 `performScroll` 吃剩余量、`applyToFling` 作结束信号、平台工厂给默认效果）适配落地。
+
+- [x] 虚拟列表退出组合执行器：`IScrollViewport.UseCompositionExecutor` 默认 true，`LazyListNode` 显式 false——其惯性/滚轮动画恒走快照时钟执行器，窗口与画面逐步同步（普通滚动器行为不变）
+- [x] `IOverscrollEffect` 接口 + 内置 `SpringOverscrollEffect`（递减抵抗曲线，渐近上限 35% 容器轴/至多 96px）+ `IOverscrollEffect.None` 硬钳制：默认开启（构造未传效果时给弹簧效果，元素层传 null 保持既有、传 None 关闭）；行为层双层偏移模型——原始量可越界、展示按曲线抵抗，逻辑消费过的事件丢弃钳制余量防与效果累计脱节；越界在 Final 趟由最外层容器吃下（无人消费才回弹，与既有让位链一致）；拖动松手弹簧收回、滚轮停滚 120ms 自动收回；测量钳制不打断手势中越界；适配说明：容器尺寸由行为层传入（效果无布局节点）、当前越界量可读（单动画值模型）、`ApplyToFling` 返回剩余速度
+- [x] Demo 最外层页面滚动器：整页-column 套 `ScrollElement`（内层优先、到顶让位页面、页面到顶回弹），窗口高度回 900
+- [x] 测试：拖动越界抵抗值+松手弹簧回位、滚轮越界停滚收回、嵌套双层到顶最外层回弹+反向跟手释放、关回弹恢复硬钳制不消费、虚拟列表快速飞行落点与窗口首项一致、执行器 opt-out 标志；全量 393（Core 261 / Declarative 34 / Rendering 88 / Pixel 10）；桌面坐标验证被截图捕获故障阻断（UIA Invoke 冒烟正常），手势逻辑以单元测试为准
+
 ---
 
 ## 4. 验收命令
@@ -412,3 +421,4 @@ dotnet test
 | 2026-12-09 | 进/出过渡播放层 | `VisualAnimationBinder.PlayEnter/PlayExit`（显式关键帧、终值先行，与 `GraphicsLayer` 动画共槽）；`CompositionNodeVisual` 状态机（首次同步播入场、离场标记播离场、复活停播恢复，过渡期普通同步跳过受影响属性）；`ComponentEngine` 接协调器离场回调，帧时钟逐帧看表到点摘除并经 `Committed` 同步宿主，复活/销毁取消等待；Demo 条件面板桌面验证全周期；全量 370 个测试（Core 239 / Declarative 33 / Rendering 88 / Pixel 10） |
 | 2026-12-09 | 滚轮滚动 | `ScrollPointerInputNode` 增加滚轮处理（鼠标整数格 64px/格 × 180ms 动画补间并累计目标、触控板分数增量直通——Avalonia 无 Touchpad 指针类型故以粒度区分）；到顶不消费让位外层、内层消费外层不重复、横向只吃 X；6 个新测试，全量 376 个测试（Core 245 / Declarative 33 / Rendering 88 / Pixel 10）；桌面真实滚轮注入在本机自动化通道下不可用（滚动工具的窗口坐标校验拒绝此窗口、Shell 级输入不达桌面会话），逻辑由处理器级测试覆盖（事件形态与 `TranslateWheel` 产物一致） |
 | 2026-12-10 | 虚拟列表（M9） | `LazyListNode` 窗口物化（估算总量/缓冲窗口/三轮收敛/尺寸缓存）+ `ILazyListMaterializer` 接缝 + `LazyListElement`；滚动行为抽为组合的 `ScrollBehavior`（普通与虚拟列表共用，`IScrollViewport` 接缝），嵌套拖动修双滚并支持到顶交接；共享滚动器（扁平化）与独立嵌套滚动器两种范式均测试覆盖；全量 389 个测试（Core 257 / Declarative 34 / Rendering 88 / Pixel 10）；桌面验证虚拟拖动换窗与扁平化 TreeView 收起 |
+| 2026-12-10 | 越界回弹与快速飞行修复（M10） | 虚拟列表退出组合执行器（快照时钟驱动、窗口与画面同步）；`IOverscrollEffect`/`SpringOverscrollEffect`（Compose 式装饰+剩余量+结束信号，双层偏移+Final 趟最外层回弹，松手弹簧/停滚 120ms 收回，`None` 硬钳制）；Demo 加最外层页面滚动器；全量 393 个测试（Core 261 / Declarative 34 / Rendering 88 / Pixel 10） |

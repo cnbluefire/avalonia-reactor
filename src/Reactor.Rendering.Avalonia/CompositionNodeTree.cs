@@ -80,7 +80,8 @@ public sealed class CompositionNodeTree
         visual.SyncChildren(desired);
 
         // 滚动容器（含虚拟列表）：把内容视觉的偏移动画执行器绑到滚动状态的动画值上（惯性飞行走组合层）。
-        if (node is IScrollViewport viewport && desired.Count == 1)
+        // 虚拟列表 opt-out（UseCompositionExecutor=false）：终值先行写视觉偏移会与窗口快照同步错位（快速飞行露白/错行）。
+        if (node is IScrollViewport viewport && viewport.UseCompositionExecutor && desired.Count == 1)
         {
             var animatable = viewport.State.Animatable;
             if (animatable.Executor is not CompositionAnimatableExecutor current ||

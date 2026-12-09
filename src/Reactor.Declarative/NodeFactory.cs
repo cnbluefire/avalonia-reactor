@@ -23,14 +23,15 @@ public sealed class NodeFactory
         Node node = element switch
         {
             TextElement text => new TextNode(_textShaper, text.Text, text.Style, text.MaxWidth),
-            ScrollElement scroll => new ScrollNode(scroll.State, scroll.Orientation, _frameClock),
+            ScrollElement scroll => new ScrollNode(scroll.State, scroll.Orientation, _frameClock, scroll.OverscrollEffect),
             LazyListElement lazy => new LazyListNode(
                 lazy.State,
                 new LazyListMaterializer(this, lazy),
                 lazy.Orientation,
                 lazy.Spacing,
                 lazy.BeyondBoundsPixels,
-                _frameClock),
+                _frameClock,
+                lazy.OverscrollEffect),
             ContainerElement container => new ContainerNode(CreateLayout(container)),
             _ => throw new NotSupportedException($"Unsupported element type: {element.GetType().Name}"),
         };
@@ -79,6 +80,13 @@ public sealed class NodeFactory
                     scrollNode.InvalidateMeasure();
                 }
 
+                if (scroll.OverscrollEffect is not null &&
+                    !ReferenceEquals(scrollNode.Behavior.OverscrollEffect, scroll.OverscrollEffect))
+                {
+                    scrollNode.Behavior.OverscrollEffect = scroll.OverscrollEffect;
+                    scrollNode.InvalidateMeasure();
+                }
+
                 break;
 
             case LazyListElement lazy when node is LazyListNode lazyNode:
@@ -87,7 +95,8 @@ public sealed class NodeFactory
                     lazy.Orientation,
                     lazy.Spacing,
                     lazy.BeyondBoundsPixels,
-                    new LazyListMaterializer(this, lazy));
+                    new LazyListMaterializer(this, lazy),
+                    lazy.OverscrollEffect);
                 break;
 
             default:

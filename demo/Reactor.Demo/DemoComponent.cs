@@ -81,18 +81,25 @@ public sealed class DemoComponent : Component
             }
         }
 
+        // 最外层套页面滚动器：整页内容超高时由它接管（内层列表优先、到顶让位页面，链式让位与回弹同前）。
         return new ContainerElement
         {
             Layout = LayoutKind.Box,
-            Modifier = FillMax().Then(Background(Page)).Then(Pad(28)),
+            Modifier = FillMax().Then(Background(Page)),
             Children = new Element[]
             {
-                new ContainerElement
+                new ScrollElement
                 {
-                    Layout = LayoutKind.Column,
-                    Spacing = 16,
+                    State = _pageState,
                     Children = new Element[]
                     {
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Column,
+                            Spacing = 16,
+                            Modifier = Pad(28),
+                            Children = new Element[]
+                            {
                         new TextElement
                         {
                             Text = "Reactor on Avalonia",
@@ -203,6 +210,8 @@ public sealed class DemoComponent : Component
                                 },
                             },
                         },
+                            },
+                        },
                     },
                 },
             },
@@ -227,6 +236,9 @@ public sealed class DemoComponent : Component
 
     // 滚动状态须长期持有（组件实例字段），元素每次渲染引用同一份。
     private readonly ScrollState _scrollState = new();
+
+    // 最外层页面滚动器状态（同上）。
+    private readonly ScrollState _pageState = new();
 
     // 虚拟列表状态（同上，长期持有）。
     private readonly LazyListState _lazyState = new();

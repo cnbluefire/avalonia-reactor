@@ -173,6 +173,54 @@ public sealed class LazyListTests
         Assert.Equal(30, state.Offset);
     }
 
+    [Fact]
+    public async Task Fast_Fling_Settles_At_Predicted_Window()
+    {
+        var materializer = new FakeMaterializer(() => 100, i => new Size(100, 30));
+        var state = new LazyListState();
+        var clock = new ManualFrameClock();
+        var node = new LazyListNode(state, materializer, beyondBoundsPixels: 0, clock: clock);
+        Layout(node);
+        var processor = new PointerInputEventProcessor();
+
+        void SendAt(PointerEventType type, double y, long ts) =>
+            processor.Process(node, new PointerEvent(type, new[]
+            {
+                new PointerInputChange(1, new Point(10, y), new Point(10, y), type == PointerEventType.Press, type != PointerEventType.Press, timestampNanos: ts),
+            }));
+
+        SendAt(PointerEventType.Press, 50, 0);
+        SendAt(PointerEventType.Move, 30, 16_000_000);
+        SendAt(PointerEventType.Move, 10, 32_000_000);
+        SendAt(PointerEventType.Release, 10, 48_000_000);
+
+        for (var i = 0; i < 60 && state.IsScrollInProgress; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(5);
+        }
+
+        Layout(node);
+
+        // 拖动 40（两段各 20）+ 速度 1250px/s 投影 312.5 → 落点 352.5；窗口首项 = 首个越过落点的项 (11)。
+        Assert.False(state.IsScrollInProgress);
+        Assert.True(Math.Abs(state.Offset - 352.5f) < 1f, $"落点应为 352.5，实际 {state.Offset}");
+        Assert.Equal(11, state.FirstVisibleIndex);
+        Assert.Equal(11, Indices(node)[0]);
+    }
+
+    [Fact]
+    public void LazyList_Opts_Out_Of_Composition_Executor()
+    {
+        var lazy = new LazyListNode(
+            new LazyListState(),
+            new FakeMaterializer(() => 0, i => new Size(10, 10)));
+        var scroll = new ScrollNode(new ScrollState());
+
+        Assert.False(((IScrollViewport)lazy).UseCompositionExecutor);
+        Assert.True(((IScrollViewport)scroll).UseCompositionExecutor);
+    }
+
     static void Layout(LazyListNode node)
     {
         node.Measure(Constraints.Tight(100, 100), new MeasureContext());

@@ -92,6 +92,9 @@ public sealed record ScrollElement : Element
 
     public ScrollOrientation Orientation { get; init; } = ScrollOrientation.Vertical;
 
+    /// <summary>越界回弹效果；null 用内置弹簧效果，<c>IOverscrollEffect.None</c> 为硬钳制。</summary>
+    public IOverscrollEffect? OverscrollEffect { get; init; }
+
     public IReadOnlyList<Element> Children { get; init; } = Array.Empty<Element>();
 }
 
@@ -124,4 +127,7 @@ public sealed record LazyListElement : Element
 
     /// <summary>视口外预取缓冲（像素）：窗口向两边各多物化的量，滚动时不露白。</summary>
     public double BeyondBoundsPixels { get; init; } = 256;
+
+    /// <summary>越界回弹效果；null 用内置弹簧效果，<c>IOverscrollEffect.None</c> 为硬钳制。</summary>
+    public IOverscrollEffect? OverscrollEffect { get; init; }
 }
