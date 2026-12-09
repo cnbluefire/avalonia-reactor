@@ -274,7 +274,7 @@ Reactor.Rendering.Avalonia
 - [x] modifier 顺序/生命周期测试
 - [x] layout modifier 测试（紧约束内缩、尺寸加内边距、叶子包裹、intrinsic、最外层优先、描述符复用）
 - [x] `NodeCoordinator` 测试（`Padding(8).Clickable{}` 与 `Clickable{}.Padding(8)` 命中区不同、嵌套坐标空间、输入本地化、clip 顺序）
-- [ ] 单视觉 clip 作用域：clip 之前的 draw modifier 仍会被 `CompositionVisual.Clip` 一并裁剪，多个 clip 只有最外层作用于子视觉；完全对齐需要按 clip 拆子视觉，与当前单主视觉层模型冲突
+- [x] 单视觉 clip 作用域：主视觉不再直接承载 `Clip`；有 clip 时自内容拆到独立内容视觉，子节点放进按顺序嵌套的 clip 容器，覆盖内容留在容器之外。clip 之前的 draw modifier 不再被误裁，多个 clip 通过嵌套容器求交，`Padding(8).Clip()` / `Clip().Padding(8)` 的裁剪范围随 modifier 顺序变化；无 clip 的节点仍只有一个主视觉，不付额外视觉成本
 
 #### P5 语义 / 焦点 / 动画 / 文本
 
@@ -338,3 +338,4 @@ dotnet test
 | 2026-12-08 | P5 UIA 补齐（二） | 新增 Core `ScrollAxisRange`/`ScrollByAction`/`ScrollToIndexAction`/`CollectionInfo`/`CollectionItemInfo`/`SelectionMode` 及对应语义键；`SelectableGroup` 父子 OR 合并，`ScrollBy`/`ScrollToIndex`/多选动作容器优先，滚动/集合信息重复报错；`Semantics` modifier 增加全部便利属性；`SemanticsNodePeer` 实现 `IScrollProvider`（百分比、视口占比、Small/Large 增量、`SetScrollPercent`，反向滚动取反并夹在 `[0,max]`）与 `ISelectionProvider`（`CanSelectMultiple`、`GetSelection`、最近容器 `SelectionContainer`）；`OnAddToSelection`/`OnRemoveFromSelection` 补齐 UIA 多选动作，未设置时显式报错；`CollectionInfo`/`CollectionItemInfo` 映射到 List/DataGrid/ListItem 控件类型；`SemanticsPeerSnapshot` 增加滚动与选择属性增量事件；新增 4 个 Core 语义测试和 8 个渲染 peer 测试；291 个测试通过 |
 | 2026-12-08 | P5 焦点补齐 | 新增 `FocusProperties`（`CanFocus`/`Next`/`Previous`/`Up`/`Down`/`Left`/`Right`/`Enter`/`Exit`）、`FocusPropertiesModifierNode`、`FocusGroupNode`、`FocusRequesterModifierNode`、`FocusEventModifierNode`/`FocusEventNode` 及对应 `ModifierNodeElement` 和 `FocusModifiers` 链式入口；`FocusRequester` 增加 `Default`/`Cancel` 占位值与子树绑定；`FocusOwner` 读取有效属性（外层覆盖内层、只作用于第一个焦点目标子节点），支持 `canFocus=false`、方向自定义/取消、`Enter`/`Exit` 重定向、焦点组优先的二维搜索；新增 `FocusTransaction`，`FocusChanged` 与焦点事件在提交时统一派发，`FocusEventModifierNode` 收到子树聚合状态；`In`/`Out` 保持进入子焦点树/退回最近可聚焦祖先；新增 9 个 Core 焦点测试和 1 个声明层 modifier 测试；301 个测试通过 |
 | 2026-12-08 | P2 Composition 像素端到端 | 新增独立测试项目 `Reactor.Rendering.Avalonia.PixelTests`：Avalonia headless 平台 + Skia 放进真实窗口，`CompositionRoot` / `CompositionNodeTree` 走完整合成，从帧缓冲读像素验证子视觉顺序与相对偏移、`ZIndex` 重排、圆角 `Clip`、覆盖视觉（`Border` 盖住子视觉）、`GraphicsLayer` scale/opacity；`PixelReader` 按 `Bitmap.Format` 处理 headless 的 RGBA 与离屏的 BGRA；6 个像素测试；307 个测试通过 |
+| 2026-12-09 | P4 单视觉 clip 作用域 | `CompositionNodeVisual` 的主视觉不再承载 `Clip`：有 clip 时自内容拆到独立内容视觉，子节点进入按 modifier 顺序嵌套的 `CompositionContainerVisual` 容器，覆盖内容留在容器外；多个 clip 求交，clip 前的 draw 不再误裁；无 clip 节点仍只有主视觉。单元测试改用 `ClipVisuals`；新增 4 个像素测试（背景在 clip 前不裁、子视觉被裁、覆盖边框不裁、嵌套 clip 交集），并把圆角 clip 像素测试的 modifier 顺序改为 `Clip` 在 `Background` 之前以符合 Compose 语义；312 个测试通过 |

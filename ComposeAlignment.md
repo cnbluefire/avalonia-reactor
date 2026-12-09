@@ -8,7 +8,8 @@
 > `CompositionRoot` 的指针输入接线和内缩/圆角裁剪映射。P4 已启动：不可变 `Modifier` 描述符、
 > 可变 `ModifierNode` 生命周期、分派基类和 `LayoutModifierNode` 测量分派已落地，
 > `Padding` / `Size` / `FillMax` / `Offset` modifier 已迁移；`NodeCoordinator` 链同时驱动
-> 命中、输入本地化和绘制/裁剪空间。单视觉模型下 clip 作用域仍有边界；P5 已开始，动画底座
+> 命中、输入本地化和绘制/裁剪空间；clip 作用域已按 modifier 顺序拆到内容视觉/嵌套 clip
+> 容器，多个 clip 求交。P5 已开始，动画底座
 > `MonotonicFrameClock` / `AnimationVector` / `TweenSpec` / `Animatable` / `Transition` 已落地，
 > `FocusOwner` + 键盘两趟与 Avalonia 键盘接线也已落地；语义树的 `SemanticsOwner` + 合并已完成，
 > UIA bridge 的基础映射（角色/名称/状态/Invoke/SetFocus）、Toggle/Selection/Expand/Scroll provider、
@@ -23,6 +24,8 @@
 - `CompositionNodeVisual`：一个 `Node` 对应一个主自定义视觉对象；它只承载该 Node 自身内容，
   子节点是它的 `CompositionVisual.Children`。如果 modifier 在内容之后继续画（例如 `Border`），
   会额外创建一个覆盖视觉，排在所有子视觉之后；没有这类内容时不创建。
+  有 `Clip` 时主视觉变为纯容器：自身内容拆到独立内容视觉（位于 clip 容器之前），子节点放进
+  按 modifier 顺序嵌套的 clip 容器，覆盖内容留在容器之外；没有 clip 的节点不付这些额外视觉成本。
 - `Node.DrawSelf` / `DrawSelfSections`：前者只记录节点自身（Modifier 链 + `DrawCore`），
   不包含子节点；后者在自身内容结束处打一个内部边界，把它切成“子节点之下”和“子节点之上”两层。
   旧后端 `Node.Draw` 仍把子节点包在 Modifier 链里，保证 Background / Clip / Border 的原有顺序。
@@ -40,10 +43,10 @@
 
 | Compose | 本项目 | 说明 |
 |---|---|---|
-| `LayoutNode` + `NodeCoordinator` 上的 `OwnedLayer` | 每个 `Node` 一个主 `CompositionCustomVisual`，必要时加一个覆盖视觉 | 层粒度比 Compose 更细；Compose 只在 clip/alpha/graphicsLayer 等需要时建层，我们总是每 Node 一个主视觉 |
+| `LayoutNode` + `NodeCoordinator` 上的 `OwnedLayer` | 每个 `Node` 一个主 `CompositionCustomVisual`；有 clip 时再加内容视觉与嵌套 clip 容器，必要时加覆盖视觉 | 层粒度仍比 Compose 细；不把 clip 直接写进主视觉，而是拆成容器，避免误裁 clip 之前的绘制 |
 | `OwnedLayer.drawLayer` 记录子树 | `Node.DrawSelfSections` 把自身内容切成子节点下/上两层，子节点各自记录 | 输出顺序对齐 Compose；重绘粒度更细，这是明确接受的差异 |
 | `GraphicsLayer` 属性 | `CompositionVisual` 的 `Opacity` / `Offset` / `Translation` / `Scale` / `RotationAngle` | 没有公开任意仿射入口；切变矩阵明确抛 `NotSupportedException` |
-| 层 clip / shape | `CompositionVisual.ClipToBounds` + `CompositionVisual.Clip` | 满矩形裁剪走 `ClipToBounds` 快路径；内缩/四角圆角走 `Clip`（`UnsafeAccessor` 访问 internal 属性，`StreamGeometry` 构造本地坐标圆角矩形） |
+| 层 clip / shape | `CompositionVisual.ClipToBounds` + `CompositionVisual.Clip`，作用在嵌套 clip 容器上 | 每个 `Clip` 一个容器并按顺序嵌套，多个 clip 求交；容器只裁子节点和之后的内容，clip 之前的自内容留在容器外。满矩形走 `ClipToBounds` 快路径；内缩/四角圆角走 `Clip`（`UnsafeAccessor` 访问 internal 属性，`StreamGeometry` 构造本地坐标圆角矩形） |
 | `RenderNode` 缓存 | 暂无（阻塞） | Avalonia 12.2.1 的 `CompositionVisual.CacheMode` 与 `CompositionCacheMode` / `CompositionBitmapCache` / `ServerCompositionBitmapCache` 都是 internal，没有公开工厂；已决定不做私有 API 反射桥。`LayerCachePolicy.Bitmap` 仍只在旧 `RasterCacheBinder`（`Visual.CacheMode`）路径生效 |
 
 ### 已知边界
@@ -221,16 +224,16 @@ Compose 是“测量返回一个 placement 闭包，父节点不直接改子节�
 | 复用 | 描述符更新时复用同一个 `Modifier.Node` | `Set` 同位置同类型保留节点；描述符相等则完全不动，变化时先 `Reset` 再 `Update` | 基本一致 |
 | Padding | `LayoutModifierNode` | `PaddingModifierNode` + `PaddingElement` | 基本一致（旧 `Padding` MeasurePolicy 仍保留） |
 | Size / FillMax / Offset | `LayoutModifierNode` | `SizeModifierNode` / `FillMaxModifierNode` / `OffsetModifierNode` + 描述符 | 基本一致（旧 MeasurePolicy 包装器仍保留） |
-| Clip | `graphicsLayer`/clip → 层 | Draw modifier + 命中/绘制按 coordinator 空间；`CompositionVisual.Clip` 按 clip 空间矩形映射 | 基本一致（单视觉下 clip 作用域仍有限制） |
-| Background / Border | `DrawModifierNode` | `DrawModifierNode`，按当前 layout 空间绘制 | 一致（受单视觉 clip 作用域限制） |
+| Clip | `graphicsLayer`/clip → 层 | Draw modifier + 命中/绘制按 coordinator 空间；有 clip 的 `Node` 拆出内容视觉与嵌套 clip 容器，`CompositionVisual.Clip` 按 clip 空间矩形映射，多个 clip 求交 | 基本一致（每个 `Clip` 多一层容器，仍复用同一 `Node` 视觉） |
+| Background / Border | `DrawModifierNode` | `DrawModifierNode`，按当前 layout 空间绘制；clip 之前的 draw 留在容器外，之后的内容进入 clip 容器 | 一致 |
 | graphicsLayer | Layout+Draw，创建层 | 标记 | 部分（已映射到 CompositionVisual） |
 | zIndex | `Modifier.zIndex` | `Node.ZIndex` | 部分 |
 | pointerInput | `PointerInputModifierNode` | `PointerInputModifierNode` 直接参与命中路径 | 基本一致 |
 
 **一句话：** modifier 已经分成“不可变 `Modifier` 描述 + 可变 `ModifierNode` 运行时”两层，
 生命周期和描述符复用都补上了；Layout modifier 已能包裹内容参与测量（Padding/Size/FillMax/
-Offset 已迁移），`NodeCoordinator` 链同时驱动命中和绘制空间；剩余差异主要是单视觉下的 clip
-作用域，以及 ParentData / KeyInput 等 modifier 种类未做。
+Offset 已迁移），`NodeCoordinator` 链同时驱动命中和绘制空间；clip 已按 modifier 顺序拆成
+内容视觉/嵌套容器，剩余差异是 ParentData / KeyInput 等 modifier 种类未做。
 
 ---
 
@@ -343,7 +346,7 @@ Offset 已迁移），`NodeCoordinator` 链同时驱动命中和绘制空间；�
   最终判定：每个 `Node` 的 `CompositionNodeVisual` 就是层，`CompositionNodeTree` 就是规划器；
   不再引入独立的层对象。
 - `GraphicsLayer` 直接映射到 `CompositionVisual` 的 alpha/transform；clip 走 `ClipToBounds`
-  或 internal `CompositionVisual.Clip`。
+  或 internal `CompositionVisual.Clip`，每个 `Clip` 一个嵌套容器，按 modifier 顺序求交。
 - `Node` 增加 `LayoutCoordinates`，坐标改相对父；命中做逆变换。（已落地：`Node.Coordinates`，
   `HitTest` 和指针事件本地化都走它。）
 - `ReactorRoot` / `LayerHost` 保留旧路径，不再按 `LayerPlan` 迁移；新路径是 `CompositionRoot`。
@@ -372,9 +375,11 @@ Offset 已迁移），`NodeCoordinator` 链同时驱动命中和绘制空间；�
 - 验收：`Padding(8).Clickable{}` 与 `Clickable{}.Padding(8)` 命中区差异已用测试验证；嵌套
   padding/offset 的坐标空间和指针本地位置也有测试；绘制测试覆盖 background/border/clip 的顺序、
   嵌套空间累计和叶子文本偏移。
-- 剩余（单视觉限制）：`CompositionVisual.Clip` 作用于整个节点视觉，clip 之前的 draw modifier
-  也会被一并裁剪；多个 clip 只有最外层会作用到子视觉。要完全对齐 Compose 的 clip 作用域，
-  需要按 clip 拆子视觉/层，这与“每个 Node 一个主视觉”的当前层模型冲突，暂不做。
+- [x] clip 作用域：主视觉不直接带 `Clip`。有 clip 时自内容拆到独立内容视觉，
+  子节点进入按顺序嵌套的 clip 容器，覆盖内容留在容器外；多个 clip 求交，
+  `Padding(8).Clip()` 与 `Clip().Padding(8)` 的裁剪范围随 modifier 顺序变化。
+  `CompositionVisual.Clip` 的单元测试改用 `ClipVisuals`，像素测试覆盖背景在 clip 前不裁、
+  子视觉被裁、覆盖边框不裁和嵌套 clip 交集。
 
 ### P5 语义/焦点/动画/文本
 

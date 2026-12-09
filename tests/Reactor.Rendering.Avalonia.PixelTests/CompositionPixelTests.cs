@@ -96,8 +96,8 @@ public sealed class CompositionPixelTests
         HeadlessComposition.Run(() =>
         {
             var child = new ContainerNode(new FixedSize(20, 20));
-            child.Modifiers.Add(new Background(Color.FromRgb(255, 0, 0)));
             child.Modifiers.Add(new Clip(radius: CornerRadius.All(10)));
+            child.Modifiers.Add(new Background(Color.FromRgb(255, 0, 0)));
 
             var padded = new ContainerNode(new BoxLayout());
             padded.Modifiers.Add(new PaddingModifierNode(Thickness.All(10)));
@@ -217,6 +217,151 @@ public sealed class CompositionPixelTests
                 Assert.InRange(pixel.G, 0, 3);
                 Assert.InRange(pixel.B, 0, 3);
                 Assert.Equal(255, pixel.A);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Background_Before_Clip_Paints_Outside_Clip_Rect()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var node = new ContainerNode(new FixedSize(40, 40));
+            node.Modifiers.Add(new Background(Color.FromRgb(255, 0, 0)));
+            node.Modifiers.Add(new Clip(Thickness.All(10)));
+
+            var root = new ContainerNode(new BoxLayout());
+            root.Add(node);
+
+            var control = new CompositionRoot(new AvaloniaTextShaper());
+            control.SetRoot(root);
+
+            var window = HeadlessComposition.Show(control, 40, 40);
+            try
+            {
+                using var frame = HeadlessComposition.Render(window);
+
+                // Background 在 clip 之前绘制，必须保持不裁剪：clip 矩形是 (10,10,20,20)，
+                // 但 (5,5) 仍然应该是红色，而不是窗口底色。
+                AssertPixel(PixelReader.Read(frame, 5, 5), 255, 0, 0);
+                AssertPixel(PixelReader.Read(frame, 20, 20), 255, 0, 0);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Child_Visuals_Are_Clipped_By_Node_Clip()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var child = new ContainerNode(new FixedSize(40, 40));
+            child.Modifiers.Add(new Background(Color.FromRgb(0, 0, 255)));
+
+            var node = new ContainerNode(new BoxLayout());
+            node.Modifiers.Add(new Clip(Thickness.All(10)));
+            node.Add(child);
+
+            var root = new ContainerNode(new BoxLayout());
+            root.Add(node);
+
+            var control = new CompositionRoot(new AvaloniaTextShaper());
+            control.SetRoot(root);
+
+            var window = HeadlessComposition.Show(control, 40, 40);
+            try
+            {
+                using var frame = HeadlessComposition.Render(window);
+
+                // 子视觉挂在 clip 容器里，超出 (10,10,20,20) 的部分不可见。
+                AssertPixel(PixelReader.Read(frame, 20, 20), 0, 0, 255);
+                AssertPixel(PixelReader.Read(frame, 5, 5), 0, 0, 0);
+                AssertPixel(PixelReader.Read(frame, 35, 35), 0, 0, 0);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Overlay_Border_After_Clip_Paints_Outside_Clip_Rect()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var child = new ContainerNode(new FixedSize(40, 40));
+            child.Modifiers.Add(new Background(Color.FromRgb(0, 0, 255)));
+
+            var node = new ContainerNode(new BoxLayout());
+            node.Modifiers.Add(new Border(Color.FromRgb(255, 255, 255), width: 4));
+            node.Modifiers.Add(new Clip(Thickness.All(10)));
+            node.Add(child);
+
+            var root = new ContainerNode(new BoxLayout());
+            root.Add(node);
+
+            var control = new CompositionRoot(new AvaloniaTextShaper());
+            control.SetRoot(root);
+
+            var window = HeadlessComposition.Show(control, 40, 40);
+            try
+            {
+                using var frame = HeadlessComposition.Render(window);
+
+                // Border 是 clip 之后的覆盖绘制，覆盖视觉在 clip 容器之外：
+                // 节点边缘的白色可见，说明它没有被 (10,10,20,20) 裁掉。
+                AssertPixel(PixelReader.Read(frame, 1, 20), 255, 255, 255);
+                AssertPixel(PixelReader.Read(frame, 5, 5), 0, 0, 0);
+                AssertPixel(PixelReader.Read(frame, 20, 20), 0, 0, 255);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Nested_Clips_Intersect_Instead_Of_Replacing()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var child = new ContainerNode(new FixedSize(40, 40));
+            child.Modifiers.Add(new Background(Color.FromRgb(0, 0, 255)));
+
+            var node = new ContainerNode(new BoxLayout());
+
+            // 第一个 clip 只保留上半部分：(0,0,40,20)。
+            node.Modifiers.Add(new Clip(new Thickness(0, 0, 0, 20)));
+
+            // 第二个 clip 只保留中间竖条：(10,0,20,40)。
+            node.Modifiers.Add(new Clip(new Thickness(10, 0, 10, 0)));
+            node.Add(child);
+
+            var root = new ContainerNode(new BoxLayout());
+            root.Add(node);
+
+            var control = new CompositionRoot(new AvaloniaTextShaper());
+            control.SetRoot(root);
+
+            var window = HeadlessComposition.Show(control, 40, 40);
+            try
+            {
+                using var frame = HeadlessComposition.Render(window);
+
+                // 交集是 (10,0,20,20)。只满足其中一个 clip 的位置都不可见。
+                AssertPixel(PixelReader.Read(frame, 20, 10), 0, 0, 255);
+                AssertPixel(PixelReader.Read(frame, 5, 10), 0, 0, 0);
+                AssertPixel(PixelReader.Read(frame, 30, 10), 0, 0, 0);
+                AssertPixel(PixelReader.Read(frame, 20, 30), 0, 0, 0);
             }
             finally
             {

@@ -175,7 +175,7 @@ public sealed class CompositionNodeVisualTests
         tree.SetRoot(root);
         tree.Update();
 
-        var visual = tree.RootVisual!.Children[0].Visual;
+        var visual = tree.RootVisual!.Children[0].ClipVisuals[0];
         Assert.True(visual.ClipToBounds);
 
         var bounds = GetClipBounds(visual);
@@ -201,7 +201,7 @@ public sealed class CompositionNodeVisualTests
         tree.SetRoot(root);
         tree.Update();
 
-        var visual = tree.RootVisual!.Children[0].Visual;
+        var visual = tree.RootVisual!.Children[0].ClipVisuals[0];
         Assert.NotNull(GetClipBounds(visual));
 
         // 四个角被圆弧切掉：左上角附近在圆外，中心在圆内。
@@ -221,7 +221,7 @@ public sealed class CompositionNodeVisualTests
         tree.SetRoot(root);
         tree.Update();
 
-        var visual = tree.RootVisual!.Children[0].Visual;
+        var visual = tree.RootVisual!.Children[0].ClipVisuals[0];
         var firstGeometry = CompositionClipMapper.GetClipIdentity(visual);
         Assert.NotNull(firstGeometry);
 
@@ -248,7 +248,7 @@ public sealed class CompositionNodeVisualTests
         tree.SetRoot(root);
         tree.Update();
 
-        var visual = tree.RootVisual!.Children[0].Visual;
+        var visual = tree.RootVisual!.Children[0].ClipVisuals[0];
         Assert.NotNull(GetClipBounds(visual));
 
         // 内缩和圆角都归零后，矩形 bool 裁剪已经足够，显式几何应被清空。
@@ -262,8 +262,44 @@ public sealed class CompositionNodeVisualTests
         first.Modifiers.Remove(clip);
         tree.Update();
 
-        Assert.Null(GetClipBounds(visual));
-        Assert.False(visual.ClipToBounds);
+        var nodeVisual = tree.RootVisual!.Children[0];
+        Assert.Empty(nodeVisual.ClipVisuals);
+        Assert.Null(GetClipBounds(nodeVisual.Visual));
+        Assert.False(nodeVisual.Visual.ClipToBounds);
+    }
+
+    [Fact]
+    public void Update_Moves_Self_Content_Into_Content_Visual_Only_While_Clip_Exists()
+    {
+        var (root, first, _) = BuildColumn();
+        first.Modifiers.Add(new Background(Color.FromRgb(1, 2, 3)));
+
+        var tree = new CompositionNodeTree(TestComposition.Compositor);
+        tree.SetRoot(root);
+        tree.Update();
+
+        var nodeVisual = tree.RootVisual!.Children[0];
+        Assert.Empty(nodeVisual.ClipVisuals);
+
+        // 没有 clip 时自内容仍由主视觉承载，不创建内容视觉。
+        Assert.Empty(nodeVisual.Visual.Children);
+
+        var clip = new Clip(Thickness.All(2));
+        first.Modifiers.Add(clip);
+        tree.Update();
+
+        // 出现 clip 后，自内容移到单独的内容视觉，后面才是 clip 容器。
+        var contentVisual = Assert.Single(nodeVisual.ClipVisuals);
+        Assert.Equal(2, nodeVisual.Visual.Children.Count);
+        Assert.IsType<CompositionCustomVisual>(nodeVisual.Visual.Children[0]);
+        Assert.Same(contentVisual, nodeVisual.Visual.Children[1]);
+
+        first.Modifiers.Remove(clip);
+        tree.Update();
+
+        // 移除 clip 后回到单主视觉，内容视觉和 clip 容器都被摘掉。
+        Assert.Empty(nodeVisual.ClipVisuals);
+        Assert.Empty(nodeVisual.Visual.Children);
     }
 
     [Fact]
@@ -276,7 +312,7 @@ public sealed class CompositionNodeVisualTests
         tree.SetRoot(root);
         tree.Update();
 
-        var visual = tree.RootVisual!.Children[0].Visual;
+        var visual = tree.RootVisual!.Children[0].ClipVisuals[0];
         Assert.NotNull(GetClipBounds(visual));
         Assert.False(ClipContains(visual, 10, 5));
     }
@@ -291,7 +327,7 @@ public sealed class CompositionNodeVisualTests
         tree.SetRoot(root);
         tree.Update();
 
-        var visual = tree.RootVisual!.Children[0].Visual;
+        var visual = tree.RootVisual!.Children[0].ClipVisuals[0];
 
         // 只有左上角是圆角；其他三个角保持直角。
         Assert.False(ClipContains(visual, 1, 1));
@@ -313,10 +349,11 @@ public sealed class CompositionNodeVisualTests
         tree.SetRoot(node);
         tree.Update();
 
-        var visual = tree.RootVisual!.Visual;
+        var visual = tree.RootVisual!.ClipVisuals[0];
         var bounds = GetClipBounds(visual);
 
         // 节点 28x18，内容区在 (4,4,20,10)；内缩 2 后是 (6,6,16,6)。
+        // padding 在 clip 前面，clip 的空间就是内容区，因此裁到内容区而不是整节点。
         Assert.NotNull(bounds);
         Assert.Equal(6, bounds.Value.X, 3);
         Assert.Equal(6, bounds.Value.Y, 3);
@@ -340,7 +377,7 @@ public sealed class CompositionNodeVisualTests
         tree.SetRoot(node);
         tree.Update();
 
-        var visual = tree.RootVisual!.Visual;
+        var visual = tree.RootVisual!.ClipVisuals[0];
         var bounds = GetClipBounds(visual);
 
         // clip 在外：先裁整个 (0,0,28,18)，再内缩 2。
@@ -364,7 +401,7 @@ public sealed class CompositionNodeVisualTests
         tree.SetRoot(node);
         tree.Update();
 
-        var visual = tree.RootVisual!.Visual;
+        var visual = tree.RootVisual!.ClipVisuals[0];
         var bounds = GetClipBounds(visual);
 
         // 没有内缩/圆角也不能退化成整节点裁剪：内容区仍要显式裁剪。
@@ -394,16 +431,20 @@ public sealed class CompositionNodeVisualTests
         tree.SetRoot(root);
         tree.Update();
 
-        var visual = tree.RootVisual!.Children[0].Visual;
-        Assert.True(visual.ClipToBounds);
-        Assert.Equal(0.25, visual.Opacity, 3);
-        Assert.True(visual.Visible);
-        Assert.Equal(3, visual.Translation.X, 3);
-        Assert.Equal(4, visual.Translation.Y, 3);
+        var nodeVisual = tree.RootVisual!.Children[0];
+
+        // 裁剪交给 clip 容器；opacity 和 layer 变换留在根视觉上，
+        // 这样覆盖内容和子节点都统一继承同一份变换。
+        Assert.True(nodeVisual.ClipVisuals[0].ClipToBounds);
+        Assert.Equal(0.25, nodeVisual.Visual.Opacity, 3);
+        Assert.True(nodeVisual.Visual.Visible);
+        Assert.Equal(3, nodeVisual.Visual.Translation.X, 3);
+        Assert.Equal(4, nodeVisual.Visual.Translation.Y, 3);
 
         first.IsVisible = false;
         tree.Update();
-        Assert.False(visual.Visible);
+        Assert.False(nodeVisual.Visual.Visible);
+        Assert.False(nodeVisual.ClipVisuals[0].Visible);
     }
 
     [Fact]
