@@ -304,7 +304,7 @@ Reactor.Rendering.Avalonia
 - [x] `CompositionRoot.CreateRecomposerScheduler()`；`Reactor.Rendering.Avalonia` 引用 `Reactor.Declarative` 只取调度接口（其余项目引用关系不变，Avalonia 命名空间仍只出现在渲染项目）
 - [x] Demo 计时器（16ms `DispatcherTimer`）改走帧调度：`AdvancePulse` 只写状态，组合与提交在下一帧发生
 - [x] 重组合测试（Declarative）：挂载同步 1 次、批内多次写入组合 1 次、组合期写入同批再跑一轮但对外只提交 1 次、无调度器帧时空转、显式 `Render` 后排队帧变空操作、`Dispose` 后排队帧变空操作、无限写状态抛异常；共 9 项新测试
-- [ ] 快照状态对象与读取跟踪（`measure`/`draw` 读状态自动失效）：**未做**。当前失效仍靠 `InvalidateMeasure`/`InvalidateDraw` 显式调用；快照（snapshot）状态需要 Core 侧状态容器与节点订阅模型，留作 M6 后续项
+- [x] 快照状态对象与读取跟踪（`measure`/`draw` 读状态自动失效）：Core 新增 `SnapshotState<T>`（弱引用观察者、按阶段失效、`Peek` 无跟踪读）+ `StateObservationTracker` 线程静态帧栈，挂在 `MeasureInternal`（缓存命中不跟踪）/`PlaceAt`/`Draw`/`DrawSelf`/`DrawSelfSections`/intrinsics 入口；声明层新增 `UseSnapshotState` 钩子（写入不触发重组合）；新增 9 个 Core 测试 + 1 个 Declarative 测试
 
 ---
 
@@ -359,4 +359,5 @@ dotnet test
 | 2026-12-09 | M4 `--textbench` | 新增 `TextBench`：headless + Skia 下量整形与绘制终段成本。整形对比 `AvaloniaTextShaper.Create` / 裸 `FormattedText` / 裸 `TextLayout`；绘制在 `RenderTargetBitmap` 的立即 Skia 上下文里量 `DrawText(FormattedText)` / `TextLayout.Draw` / `DrawGlyphRun` / 缩放字形 / 位图 blit / 矩形；附带 5 项正确性检查。实测发现 `FormattedText.Draw` 每次枚举都会重新 `FormatLine`，重复绘制会反复整形，复用 `TextLayout` 明显更便宜 |
 | 2026-12-09 | M4 性能数据 | `ComposeAlignment.md` 第 14 节记录 Release 口径：54 字符整形约 159–162us，`TextLayout.Draw` 约 14–15us，`DrawText(FormattedText)` 约 151–156us，`DrawGlyphRun` 约 12.5–13.4us，位图 blit 约 8–11us，矩形约 1.4–2.2us；`--layerlab` 验证层变换 0 次重录、显式失效 1 次；全量 313 个测试（Core 205 / Rendering 83 / Declarative 15 / Pixel 10）+ 18 项 selftest |
 | 2026-12-09 | M4 整屏文本实验 | `--textbench` 增加 14px 铺满 1000×1000（9059 字符 / 60 行）：`FormattedText` 每次重画约 5.75–6.01ms，复用整形 `TextLayout` 约 1.80–2.14ms，位图 blit 约 0.52–0.56ms；60 个独立单行节点趋势一致。结论：整屏文本下栅格化成为大头，整形缓存约 3×、位图再 3.5×；2ms/整屏仍在 60fps 预算内，位图缓存继续不做 |
-| 2026-12-09 | M6 状态与失效调度 | 新增 `Recomposer` + `IRecomposerScheduler`（同步/手动/Avalonia 帧调度三档）；`SetState` 只标记待办、同批合并成一次组合、组合期写入同批再跑一轮（上限 100）；`ReactorHost` 新增 `CompositionCount`/`HasPendingRecomposition` 并删除旧 `RenderScheduler`；Demo 计时器改走帧调度；快照状态与读取跟踪未做，留作后续项；新增 9 个 Declarative 测试 + 1 项 selftest（共 19 项），全量 322 个测试（Core 205 / Rendering 83 / Declarative 24 / Pixel 10） |
+| 2026-12-09 | M6 状态与失效调度 | 新增 `Recomposer` + `IRecomposerScheduler`（同步/手动/Avalonia 帧调度三档）；`SetState` 只标记待办、同批合并成一次组合、组合期写入同批再跑一轮（上限 100）；`ReactorHost` 新增 `CompositionCount`/`HasPendingRecomposition` 并删除旧 `RenderScheduler`；Demo 计时器改走帧调度；新增 9 个 Declarative 测试 + 1 项 selftest（共 19 项），全量 322 个测试（Core 205 / Rendering 83 / Declarative 24 / Pixel 10） |
+| 2026-12-09 | M6 快照状态收尾 | Core 新增 `SnapshotState<T>` + `StateObservationTracker`（线程静态帧栈、弱引用按阶段订阅、停止读取自动撤销、`Peek` 无跟踪）；Node 的 measure/arrange/draw/intrinsic 入口接跟踪，缓存命中的测量不更新观察；声明层 `UseSnapshotState` 写入不触发重组合；新增 9 个 Core + 1 个 Declarative 测试，全量 332 个测试（Core 214 / Rendering 83 / Declarative 25 / Pixel 10） |

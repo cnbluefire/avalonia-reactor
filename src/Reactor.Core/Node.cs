@@ -44,6 +44,7 @@ public abstract class Node : Placeable, Measurable
     private bool _isSelfDrawValid;
     private LayoutCoordinates? _coordinates;
     private NodeCoordinator[] _layoutCoordinators = Array.Empty<NodeCoordinator>();
+    private Dictionary<IStateObservation, int>? _observations;
 
     protected Node(NodeKind kind)
     {
@@ -196,6 +197,9 @@ public abstract class Node : Placeable, Measurable
             return;
         }
 
+        // 缓存命中时不执行、不更新观察；真正执行时，本轮读到的状态才会登记到本节点。
+        using var observationScope = StateObservationTracker.Begin(this, StateObservationPhase.Measure);
+
         var result = MeasureWithLayoutModifiers(constraints, scope);
         _measureResult = result;
         _measureScope = scope;
@@ -256,6 +260,9 @@ public abstract class Node : Placeable, Measurable
     /// <summary>Compose 的 Placeable.PlaceAt：设置相对父节点的位置，然后执行本节点的摆放闭包。</summary>
     public override void PlaceAt(double x, double y)
     {
+        // 摆放闭包在下面执行；闭包里读到的状态登记为 Arrange 阶段观察。
+        using var observationScope = StateObservationTracker.Begin(this, StateObservationPhase.Arrange);
+
         var changed = !_isPlaced ||
                       !_relativePosition.X.Equals(x) ||
                       !_relativePosition.Y.Equals(y);
@@ -298,6 +305,8 @@ public abstract class Node : Placeable, Measurable
 
     private double IntrinsicWithModifiers(Func<IntrinsicMeasurable, MeasureScope, double> measure)
     {
+        using var observationScope = StateObservationTracker.Begin(this, StateObservationPhase.Measure);
+
         var scope = IntrinsicScope();
         IntrinsicMeasurable content = new ContentIntrinsicMeasurable(this, scope, IntrinsicChildren());
 
@@ -355,6 +364,8 @@ public abstract class Node : Placeable, Measurable
         if (!IsVisible || Opacity <= 0)
             return;
 
+        using var observationScope = StateObservationTracker.Begin(this, StateObservationPhase.Draw);
+
         // modifier 链必须包住“自身内容 + 子节点”：
         // Background 在子节点之前，Border 在子节点之后，Clip 同时裁到子节点。
         var scope = new DrawScope(this, list, context);
@@ -378,6 +389,8 @@ public abstract class Node : Placeable, Measurable
     /// </summary>
     public void DrawSelf(DrawList list, DrawContext context)
     {
+        using var observationScope = StateObservationTracker.Begin(this, StateObservationPhase.Draw);
+
         // 可见性和透明度属于视觉/合成属性，不在这里拦截。
         // 否则把 Opacity 从 0 改回 1 时没有失效信号，内容会永远为空。
         var scope = new DrawScope(this, list, context);
@@ -398,6 +411,8 @@ public abstract class Node : Placeable, Measurable
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(overlay);
+
+        using var observationScope = StateObservationTracker.Begin(this, StateObservationPhase.Draw);
 
         var list = new DrawList();
         var scope = new DrawScope(this, list, context);
@@ -710,6 +725,64 @@ public abstract class Node : Placeable, Measurable
         IsDrawValid = false;
         _isSelfDrawValid = false;
         Parent?.InvalidateDraw();
+    }
+
+    /// <summary>
+    /// 提交一次执行读到的状态集合：本阶段读到的登记，之前登记过但本阶段没读到的撤销该阶段观察。
+    /// 其他阶段的观察位保持不变，所以同一状态可以同时供测量和绘制使用。
+    /// </summary>
+    internal void CommitObservations(HashSet<IStateObservation> reads, int phaseMask)
+    {
+        _observations ??= new Dictionary<IStateObservation, int>();
+
+        var additions = new List<(IStateObservation State, int Mask)>();
+        var removals = new List<(IStateObservation State, int Mask)>();
+        var updates = new List<(IStateObservation State, int Mask)>();
+        var drops = new List<IStateObservation>();
+
+        foreach (var (state, mask) in _observations)
+        {
+            var newMask = reads.Contains(state)
+                ? mask | phaseMask
+                : mask & ~phaseMask;
+
+            if (newMask == mask)
+                continue;
+
+            if (newMask == 0)
+                drops.Add(state);
+            else
+                updates.Add((state, newMask));
+
+            var added = newMask & ~mask;
+            if (added != 0)
+                additions.Add((state, added));
+
+            var removed = mask & ~newMask;
+            if (removed != 0)
+                removals.Add((state, removed));
+        }
+
+        foreach (var (state, mask) in updates)
+            _observations[state] = mask;
+
+        foreach (var state in drops)
+            _observations.Remove(state);
+
+        foreach (var state in reads)
+        {
+            if (_observations.ContainsKey(state))
+                continue;
+
+            _observations[state] = phaseMask;
+            additions.Add((state, phaseMask));
+        }
+
+        foreach (var (state, mask) in additions)
+            state.AddObservation(this, mask);
+
+        foreach (var (state, mask) in removals)
+            state.RemoveObservation(this, mask);
     }
 
     public override string ToString() => $"{Kind}#{Id.Value} {Bounds}";

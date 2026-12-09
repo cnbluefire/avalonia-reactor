@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Reactor.Core;
 
 namespace Reactor.Declarative;
 
@@ -68,6 +69,24 @@ public sealed class RenderContext
         });
 
         return ((T)slot.Value!, set);
+    }
+
+    /// <summary>
+    /// 可观察状态钩子：同一位置跨渲染返回同一份 <see cref="SnapshotState{T}"/>。
+    /// 它与 <see cref="UseState{T}"/> 的区别是写入不要求重组合——
+    /// 测量/绘制期间读它的节点会靠 Core 的观察关系自动失效。
+    /// </summary>
+    public SnapshotState<T> UseSnapshotState<T>(T initialValue)
+    {
+        var slot = NextSlot();
+
+        if (!slot.HasValue)
+        {
+            slot.Value = new SnapshotState<T>(initialValue);
+            slot.HasValue = true;
+        }
+
+        return (SnapshotState<T>)slot.Value!;
     }
 
     public T UseMemo<T>(Func<T> factory, params object?[] dependencies)
@@ -169,6 +188,10 @@ public abstract class Component
 
     protected (T Value, Action<T> Set) UseState<T>(T initialValue) =>
         RequireContext().UseState(initialValue);
+
+    /// <summary>见 <see cref="RenderContext.UseSnapshotState{T}"/>。</summary>
+    protected SnapshotState<T> UseSnapshotState<T>(T initialValue) =>
+        RequireContext().UseSnapshotState(initialValue);
 
     protected T UseMemo<T>(Func<T> factory, params object?[] dependencies) =>
         RequireContext().UseMemo(factory, dependencies);

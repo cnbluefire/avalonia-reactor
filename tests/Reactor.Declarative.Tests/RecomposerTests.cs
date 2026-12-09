@@ -161,6 +161,39 @@ public sealed class RecomposerTests
         Assert.False(recomposer.HasPendingWork);
     }
 
+    [Fact]
+    public void Snapshot_State_Is_Stable_And_Writes_Do_Not_Recompose()
+    {
+        var component = new SnapshotComponent();
+        var scheduler = new ManualRecomposerScheduler();
+        using var host = new ReactorHost(component, new FixedTextShaper(), scheduler: scheduler);
+        host.Mount();
+
+        var first = component.State;
+        Assert.NotNull(first);
+        Assert.Equal(1, host.CompositionCount);
+
+        // 写入快照状态：不要求重组合。
+        first!.Value = 42;
+
+        Assert.False(host.HasPendingRecomposition);
+        Assert.Equal(1, host.CompositionCount);
+
+        host.Render();
+        Assert.Same(first, component.State);
+    }
+
+    private sealed class SnapshotComponent : Component
+    {
+        public SnapshotState<int>? State;
+
+        public override Element Render()
+        {
+            State = UseSnapshotState(0);
+            return new TextElement { Text = State.Peek().ToString() };
+        }
+    }
+
     private sealed class CounterComponent : Component
     {
         public Action<int> Set = _ => throw new InvalidOperationException("尚未挂载");
