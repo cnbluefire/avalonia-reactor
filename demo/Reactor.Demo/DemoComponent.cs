@@ -9,8 +9,10 @@ namespace Reactor.Demo;
 /// 迁移自 <c>demo/Proto.Core</c> 的示例界面，但完全走新的声明层：
 /// 组件只返回不可变 <see cref="Element"/>，布局/命中/绘制/合成都在 Core 与渲染后端里。
 /// </summary>
-public sealed class DemoComponent : Component
+public sealed class DemoComponent(Action? openSecondWindow = null) : Component
 {
+    private readonly Action? _openSecondWindow = openSecondWindow;
+
     private static readonly Color Page = Color.Hex(0x1E1E1E);
     private static readonly Color Card = Color.Hex(0x252526);
     private static readonly Color CardBorder = Color.Hex(0x3F3F46);
@@ -38,6 +40,10 @@ public sealed class DemoComponent : Component
 
         // 虚拟列表嵌套连接是否拦截拖动（演示 INestedScrollConnection 前置全消费）。
         var (blockLazy, setBlockLazy) = UseState(false);
+
+        // 菜单/对话框浮层开合状态。
+        var (showMenu, setShowMenu) = UseState(false);
+        var (showDialog, setShowDialog) = UseState(false);
 
         // 进度值离散写入：填充靠左轴心缩放，变化由组合层动画补间（见 Progress）。
         // 性能对比条：同一目标（点击奇偶切换 0/1）走布局宽度动画，量测其逐帧布局文本成本。
@@ -216,6 +222,61 @@ public sealed class DemoComponent : Component
                                     ItemCount = () => 1000,
                                     ItemFactory = i => Text($"格 {i + 1}", 13, Foreground),
                                     KeySelector = i => i,
+                                },
+                            },
+                        },
+                        Text("菜单与对话框（Popup 叠层：外点或浮层内按 Escape 关闭；多窗口另开）：", 12, Dim),
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Box,
+                            Modifier = new SizeElement(320, 190).Then(Background(Card)),
+                            Children = new Element[]
+                            {
+                                new ContainerElement
+                                {
+                                    Layout = LayoutKind.Column,
+                                    Spacing = 8,
+                                    Children = new Element[]
+                                    {
+                                        ButtonElement("菜单", () => setShowMenu(!showMenu)),
+                                        ButtonElement("打开对话框", () => setShowDialog(true)),
+                                        ButtonElement("打开第二窗口", () => _openSecondWindow?.Invoke()),
+                                    },
+                                },
+                                new PopupElement
+                                {
+                                    IsOpen = showMenu,
+                                    OffsetY = 38,
+                                    OnDismissRequest = () => setShowMenu(false),
+                                    Content = new ContainerElement
+                                    {
+                                        Layout = LayoutKind.Column,
+                                        Spacing = 4,
+                                        Modifier = new SizeElement(150, 140).Then(Clip(6)).Then(Background(Button)).Then(Pad(6)),
+                                        Children = new Element[]
+                                        {
+                                            ButtonElement("条目一", () => setShowMenu(false)),
+                                            ButtonElement("条目二", () => setShowMenu(false)),
+                                            ButtonElement("条目三", () => setShowMenu(false)),
+                                        },
+                                    },
+                                },
+                                new PopupElement
+                                {
+                                    IsOpen = showDialog,
+                                    Placement = PopupPlacement.Center,
+                                    OnDismissRequest = () => setShowDialog(false),
+                                    Content = new ContainerElement
+                                    {
+                                        Layout = LayoutKind.Column,
+                                        Spacing = 10,
+                                        Modifier = new SizeElement(240, 110).Then(Clip(8)).Then(Background(Button)).Then(Pad(14)),
+                                        Children = new Element[]
+                                        {
+                                            Text("这是对话框：外点或浮层内 Escape 关闭。", 13, Foreground),
+                                            ButtonElement("关闭", () => setShowDialog(false)),
+                                        },
+                                    },
                                 },
                             },
                         },

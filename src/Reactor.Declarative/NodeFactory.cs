@@ -45,6 +45,7 @@ public sealed class NodeFactory
                 grid.OverscrollEffect,
                 grid.NestedScrollConnection,
                 grid.SpanSelector),
+            PopupElement popup => CreatePopup(popup),
             ScrollbarElement scrollbar => new ScrollbarNode(
                 scrollbar.State,
                 scrollbar.Orientation,
@@ -61,6 +62,24 @@ public sealed class NodeFactory
         return node;
     }
 
+    /// <summary>浮层节点：打开时把内容元素建成唯一子节点（关闭时不建、节点尺寸为 0）；后续开闭由协调器按 ChildrenOf 增删子节点。</summary>
+    private PopupNode CreatePopup(PopupElement popup)
+    {
+        var node = new PopupNode
+        {
+            Placement = popup.Placement,
+            OffsetX = popup.OffsetX,
+            OffsetY = popup.OffsetY,
+            DismissOnOutsideClick = popup.DismissOnOutsideClick,
+            OnDismissRequest = popup.OnDismissRequest,
+        };
+
+        if (popup.IsOpen)
+            node.Add(Create(popup.Content));
+
+        return node;
+    }
+
     /// <summary>
     /// 判断节点类型能否代表元素继续用（仅类型层面）。身份级复用（Key/位置）由协调器按身份路径决定，
     /// 本方法只回答“种类对不对”。
@@ -74,6 +93,7 @@ public sealed class NodeFactory
         ElementKind.Scroll => NodeKind.Custom,
         ElementKind.LazyList => NodeKind.Custom,
         ElementKind.Grid => NodeKind.Custom,
+        ElementKind.Popup => NodeKind.Custom,
         ElementKind.Scrollbar => NodeKind.Custom,
         _ => NodeKind.Container,
     };
@@ -140,6 +160,15 @@ public sealed class NodeFactory
                     grid.OverscrollEffect,
                     grid.NestedScrollConnection,
                     grid.SpanSelector);
+                break;
+
+            case PopupElement popup when node is PopupNode popupNode:
+                popupNode.Placement = popup.Placement;
+                popupNode.OffsetX = popup.OffsetX;
+                popupNode.OffsetY = popup.OffsetY;
+                popupNode.DismissOnOutsideClick = popup.DismissOnOutsideClick;
+                popupNode.OnDismissRequest = popup.OnDismissRequest;
+                popupNode.InvalidateMeasure();
                 break;
 
             case ScrollbarElement scrollbar when node is ScrollbarNode scrollbarNode:

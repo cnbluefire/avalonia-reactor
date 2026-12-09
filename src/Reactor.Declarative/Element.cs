@@ -12,6 +12,7 @@ public enum ElementKind
     Scroll,
     LazyList,
     Grid,
+    Popup,
     Scrollbar,
 }
 
@@ -183,6 +184,36 @@ public sealed record LazyGridElement : Element
 
     /// <summary>嵌套滚动连接（包裹本容器的逻辑滚动/飞行派发；null 无拦截）。</summary>
     public INestedScrollConnection? NestedScrollConnection { get; init; }
+}
+
+/// <summary>
+/// 浮层元素（对应 Compose 的 <c>Popup</c>）：打开时在宿主内叠层显示 Content；须置于 Box 类叠层宿主中
+/// （靠后子节点层级更高）。关闭由 <see cref="OnDismissRequest"/> 翻转 <see cref="IsOpen"/> 驱动。
+/// </summary>
+public sealed record PopupElement : Element
+{
+    public override ElementKind Kind => ElementKind.Popup;
+
+    /// <summary>是否打开（关闭时不测量、不拦截输入）。</summary>
+    public required bool IsOpen { get; init; }
+
+    /// <summary>浮层内容（打开时才进入节点树）。</summary>
+    public required Element Content { get; init; }
+
+    /// <summary>内容摆放角（默认左上）。</summary>
+    public PopupPlacement Placement { get; init; } = PopupPlacement.TopLeft;
+
+    /// <summary>摆放偏移（像素）。</summary>
+    public double OffsetX { get; init; }
+
+    /// <summary>摆放偏移（像素）。</summary>
+    public double OffsetY { get; init; }
+
+    /// <summary>点击内容外是否请求关闭（默认是）。</summary>
+    public bool DismissOnOutsideClick { get; init; } = true;
+
+    /// <summary>请求关闭回调（外点/Escape；通常翻转 IsOpen）。</summary>
+    public Action? OnDismissRequest { get; init; }
 }
 
 /// <summary>

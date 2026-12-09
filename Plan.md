@@ -397,6 +397,16 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M16 Popup/Dialog/Menu 与多窗口（2026-12-10 定）
+
+> Compose 的 Popup 在桌面端是独立顶层层；本框架适配为窗内叠层节点：`PopupNode` 占满宿主（须置于 Box 类叠层宿主的末子节点）、内容按 placement 摆放并钳进宿主范围；打开期间模态（下层兄弟不再命中），外点关闭（Initial 趟拦截+消费）、Escape 经焦点路径关闭（焦点在浮层内时）。多窗口为应用层多 ReactorHost（各引擎/帧时钟独立），Demo 演示第二窗口。
+
+- [x] `PopupNode`（Core）：placement 摆放与钳制、外点关闭、Escape 关闭、关闭态零尺寸
+- [x] `PopupElement` + 工厂/协调（Core/Declarative）
+- [x] 测试：摆放/钳制、外点关闭且下层不响应、内点不关闭、Escape、关闭态不拦截、声明层开关（Core 6 + Declarative 1）；Demo 菜单+对话框+第二窗口（多窗口为多 ReactorHost 应用层模式）；全量 439（Core 301 / Declarative 38 / Rendering 89 / Pixel 11）
+
+---
+
 ## 4. 验收命令
 
 ```powershell

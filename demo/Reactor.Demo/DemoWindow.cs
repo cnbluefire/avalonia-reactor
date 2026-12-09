@@ -1,5 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Media;
+using Reactor.Core;
+using Reactor.Declarative;
 using Reactor.Rendering.Avalonia;
 
 namespace Reactor.Demo;
@@ -20,9 +22,60 @@ public sealed class DemoWindow : Window
         Height = 900;
         Background = new SolidColorBrush(Color.Parse("#1E1E1E"));
 
-        _host = new ReactorHost(new DemoComponent());
+        _host = new ReactorHost(new DemoComponent(OpenSecondWindow));
         Content = _host.View;
 
         Closed += (_, _) => _host.Dispose();
+    }
+
+    /// <summary>打开第二个顶层窗口（多窗口即多个独立 ReactorHost，各自引擎/帧时钟互不影响）。</summary>
+    private void OpenSecondWindow()
+    {
+        var window = new SecondWindow();
+        window.Show();
+    }
+
+    /// <summary>演示用第二窗口：独立 ReactorHost 承载简单组件，可自关。</summary>
+    private sealed class SecondWindow : Window
+    {
+        private readonly ReactorHost _host;
+
+        public SecondWindow()
+        {
+            Title = "第二个窗口";
+            Width = 360;
+            Height = 220;
+            Background = new SolidColorBrush(Color.Parse("#1E1E1E"));
+
+            _host = new ReactorHost(new SecondComponent(() => Close()));
+            Content = _host.View;
+
+            Closed += (_, _) => _host.Dispose();
+        }
+    }
+
+    private sealed class SecondComponent(Action onClose) : Component
+    {
+        public override Element Render() =>
+            new ContainerElement
+            {
+                Layout = LayoutKind.Column,
+                Spacing = 12,
+                Modifier = new PaddingElement(new Thickness(16)),
+                Children = new Element[]
+                {
+                    new TextElement { Text = "独立第二窗口（独立引擎/帧时钟）" },
+                    new ContainerElement
+                    {
+                        Layout = LayoutKind.Box,
+                        Modifier = new ClickableElement(onClose)
+                            .Then(new PaddingElement(new Thickness(10, 6))),
+                        Children = new Element[]
+                        {
+                            new TextElement { Text = "关闭此窗口" },
+                        },
+                    },
+                },
+            };
     }
 }

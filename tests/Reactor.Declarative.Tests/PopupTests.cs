@@ -1,0 +1,83 @@
+using System;
+using Reactor.Core;
+using Reactor.Declarative;
+using Xunit;
+
+namespace Reactor.Declarative.Tests;
+
+/// <summary>声明层浮层：外点关闭翻转打开状态后内容离开节点树。</summary>
+public sealed class PopupTests
+{
+    [Fact]
+    public void Popup_Outside_Press_Closes_Via_Dismiss_Callback()
+    {
+        var scheduler = new ManualRecomposerScheduler();
+        var component = new PopupComponent();
+        using var engine = new ComponentEngine(
+            component, new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        root.Measure(Constraints.Loose(500, 500), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var popup = Find<PopupNode>(root);
+        Assert.Single(popup.Children);
+
+        var processor = new PointerInputEventProcessor();
+        processor.Process(root, new PointerEvent(
+            PointerEventType.Press,
+            new[]
+            {
+                // 宿主 200x200，内容在 (10,10) 起 80x40：点 (190,190) 为外点。
+                new PointerInputChange(1, new Point(190, 190), new Point(190, 190), pressed: true, previousPressed: false),
+            }));
+        scheduler.RunFrame();
+
+        Assert.Empty(popup.Children);
+    }
+
+    private static T Find<T>(Node node) where T : Node
+    {
+        if (node is T match)
+            return match;
+
+        foreach (var child in node.Children)
+        {
+            try
+            {
+                return Find<T>(child);
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        }
+
+        throw new InvalidOperationException($"未找到 {typeof(T).Name}。");
+    }
+
+    private sealed class PopupComponent : Component
+    {
+        public override Element Render()
+        {
+            var (open, setOpen) = UseState(true);
+
+            return new ContainerElement
+            {
+                Layout = LayoutKind.Box,
+                Modifier = new SizeElement(200, 200),
+                Children = new Element[]
+                {
+                    new PopupElement
+                    {
+                        IsOpen = open,
+                        OffsetX = 10,
+                        OffsetY = 10,
+                        OnDismissRequest = () => setOpen(false),
+                        Content = new TextElement { Text = "浮层内容" },
+                    },
+                },
+            };
+        }
+    }
+}
