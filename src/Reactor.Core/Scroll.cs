@@ -225,6 +225,15 @@ internal sealed class ScrollBehavior
     /// <summary>滚轮一格的像素距离（指针节点换算用）。</summary>
     internal const float WheelPixelsPerNotchValue = WheelPixelsPerNotch;
 
+    /// <summary>嵌套滚动连接（无则 null）：包裹本容器的逻辑滚动/飞行派发（见 <see cref="INestedScrollConnection"/>）。</summary>
+    internal INestedScrollConnection? Connection { get; set; }
+
+    /// <summary>把连接声称的消费量钳到 [0, available]（同号区间）：反号按 0、超幅按 available 计（防御口径）。</summary>
+    static float ClampConsumed(float consumed, float available) =>
+        available >= 0f
+            ? Math.Clamp(consumed, 0f, available)
+            : Math.Clamp(consumed, available, 0f);
+
     /// <summary>当前展示越界量（带符号）：摆放时叠加到逻辑偏移上（节点布局闭包读取，自动跟踪失效）。</summary>
     internal float OverscrollDisplay => OverscrollEffect.CurrentOverscroll;
 
@@ -249,14 +258,38 @@ internal sealed class ScrollBehavior
         OverscrollEffect.ApplyToScroll(delta, source, ContainerAxis, PerformLogical);
 
     /// <summary>
-    /// 拖动逻辑滚动（Main 趟）：无越界存量时只做逻辑位移（钳制），越界深度不在此结算——
-    /// 内层先行消费逻辑位移，到顶不消费留给外层；全部滚不动时 Final 趟由最内层效果吃成回弹。
-    /// 已持有越界存量时增量改经效果结算（释放/累积跟手）。返回总消费量（逻辑+越界部分）。
+    /// 拖动逻辑滚动（Main 趟）：经嵌套连接派发（<see cref="DispatchRawDelta"/>，来源 UserInput）。
+    /// 无越界存量时逻辑位移只钳界内、越界深度不在此结算——内层先行，到顶不消费留给外层；
+    /// 全部滚不动时 Final 趟由最内层效果吃成回弹（连接的后置消费若吃下剩余则事件已消费、不回弹）。
+    /// 返回总消费量（前置+逻辑+后置）。
     /// </summary>
-    internal float LogicalScrollBy(float delta) =>
-        OverscrollEffect.CurrentOverscroll != 0f
-            ? ApplyScroll(delta, NestedScrollSource.UserInput)
-            : PerformLogical(delta);
+    internal float LogicalScrollBy(float delta) => DispatchRawDelta(delta, NestedScrollSource.UserInput);
+
+    /// <summary>
+    /// 一次滚动增量的嵌套派发（对应 Compose ScrollableNode 的 dispatchRawDelta 骨架）：
+    /// 连接前置消费 → 逻辑滚动（越界存续中经效果结算，否则钳界逻辑位移）→ 连接后置消费剩余。
+    /// 返回总消费量。调用方（指针节点）以“消费非零即消费事件”沿用既有嵌套让位：部分消费的
+    /// 事件剩余不传给外层（与既有到界交接粒度一致，见类文档适配说明）。
+    /// </summary>
+    internal float DispatchRawDelta(float delta, NestedScrollSource source)
+    {
+        var connection = Connection;
+        var consumedPre = connection is null
+            ? 0f
+            : ClampConsumed(connection.OnPreScroll(delta, source), delta);
+        var remaining = delta - consumedPre;
+
+        var consumedChild = OverscrollEffect.CurrentOverscroll != 0f
+            ? ApplyScroll(remaining, source)
+            : PerformLogical(remaining);
+
+        var leftover = remaining - consumedChild;
+        var consumedPost = connection is null || leftover == 0f
+            ? 0f
+            : ClampConsumed(connection.OnPostScroll(consumedChild, leftover, source), leftover);
+
+        return consumedPre + consumedChild + consumedPost;
+    }
 
     /// <summary>
     /// 滚轮逻辑滚动：鼠标整数格走速度脉冲（即时一截+衰减续行，连滚叠加）、触控板分数经效果直落；
@@ -280,16 +313,17 @@ internal sealed class ScrollBehavior
         if (!animate || _clock is null)
         {
             // 越界存续中：增量经效果结算（释放/累积）；否则只做逻辑位移（越界深度留给 Final 趟）。
+            // 两条路径统一经嵌套连接派发（无连接时行为与旧直通一致）。
             if (amountAtEntry != 0f)
             {
-                var consumed = ApplyScroll(deltaPixels, NestedScrollSource.Wheel);
+                var consumed = DispatchRawDelta(deltaPixels, NestedScrollSource.Wheel);
                 if (OverscrollEffect.CurrentOverscroll != 0f)
                     ScheduleOverscrollReturn();
 
                 return consumed != 0f;
             }
 
-            return PerformLogical(deltaPixels) != 0f;
+            return DispatchRawDelta(deltaPixels, NestedScrollSource.Wheel) != 0f;
         }
         if (amountAtEntry != 0f)
         {
@@ -297,7 +331,7 @@ internal sealed class ScrollBehavior
             if (Math.Sign(deltaPixels) == Math.Sign(amountAtEntry))
                 return false;
 
-            return ApplyScroll(deltaPixels, NestedScrollSource.Wheel) != 0f;
+            return DispatchRawDelta(deltaPixels, NestedScrollSource.Wheel) != 0f;
         }
 
         // 鼠标整数格：速度脉冲模型（WinUI ScrollView 的 AddScrollVelocity 同款）——
@@ -455,22 +489,44 @@ internal sealed class ScrollBehavior
     }
 
     /// <summary>
-    /// 松手（Compose 的 applyToFling 信号位）：越界存续中先过效果（逻辑飞行由 performFling 执行、
-    /// 剩余速度吸收为回弹初速，未吸收的剩余再链式上传父级）；界内时按指数衰减飞行
-    /// （投影距离 v·τ 与旧 Tween 一致，落点不变；被边界截断的剩余速度在飞行结束后上传父级，
-    /// 无父级时由效果吸收成一次回弹脉冲）。
+    /// 松手（Compose 的 applyToFling 信号位）：连接在前后包裹——前置先行消费速度、飞行派发后
+    /// 后置消费被边界截断的剩余速度（在 <see cref="StartLogicalFling"/> 的剩余量变换点统一生效）；
+    /// 越界存续中先过效果（逻辑飞行由 performFling 执行、剩余速度吸收为回弹初速，未吸收的剩余再链式上传父级）；
+    /// 界内时按指数衰减飞行（投影距离 v·τ 与旧 Tween 一致，落点不变；被边界截断的剩余速度在飞行结束后上传父级，
+    /// 无父级时由效果吸收成一次回弹脉冲）。零速且无越界存量时直接返回（不取消在途飞行，见核心注释）。
     /// </summary>
     internal void BeginFling(float offsetVelocityPxPerSec)
+    {
+        var connection = Connection;
+        if (connection is null || offsetVelocityPxPerSec == 0f)
+        {
+            BeginFlingCore(offsetVelocityPxPerSec, leftoverTransform: null);
+            return;
+        }
+
+        var consumedPre = ClampConsumed(
+            connection.OnPreFling(offsetVelocityPxPerSec), offsetVelocityPxPerSec);
+        var remaining = offsetVelocityPxPerSec - consumedPre;
+        BeginFlingCore(remaining, leftover =>
+        {
+            var consumedPost = ClampConsumed(
+                connection.OnPostFling(remaining - leftover, leftover), leftover);
+            return leftover - consumedPost;
+        });
+    }
+
+    /// <summary>飞行核心（连接前置已扣减时以剩余速度调用）；leftoverTransform 在剩余速度确定时变换之（连接后置在此生效），null 表示不变换、照旧链上传。</summary>
+    void BeginFlingCore(float offsetVelocityPxPerSec, Func<float, float>? leftoverTransform)
     {
         if (OverscrollEffect.CurrentOverscroll != 0f)
         {
             float leftover = 0f;
             OverscrollEffect.ApplyToFling(offsetVelocityPxPerSec, v =>
             {
-                leftover = StartLogicalFling(v, chainOnComplete: false);
+                leftover = StartLogicalFling(v, chainOnComplete: false, leftoverTransform: null);
                 return v - leftover;
             });
-            ChainToParent(leftover);
+            ChainToParent(leftoverTransform?.Invoke(leftover) ?? leftover);
             return;
         }
 
@@ -479,11 +535,14 @@ internal sealed class ScrollBehavior
         if (offsetVelocityPxPerSec == 0f)
             return;
 
-        StartLogicalFling(offsetVelocityPxPerSec, chainOnComplete: true);
+        StartLogicalFling(offsetVelocityPxPerSec, chainOnComplete: true, leftoverTransform);
     }
 
-    /// <summary>逻辑衰减飞行：返回被边界截断的剩余速度（同向连续）；chainOnComplete 时完成后链式上传/回弹吸收。</summary>
-    float StartLogicalFling(float velocity, bool chainOnComplete)
+    /// <summary>
+    /// 逻辑衰减飞行：返回被边界截断的剩余速度（同向连续）；chainOnComplete 时完成后链式上传/回弹吸收，
+    /// 此时先把剩余量过 leftoverTransform（连接后置消费在此扣除）再传给链/在途飞行收尾。
+    /// </summary>
+    float StartLogicalFling(float velocity, bool chainOnComplete, Func<float, float>? leftoverTransform = null)
     {
         CancelFling();
         if (velocity == 0f)
@@ -498,7 +557,7 @@ internal sealed class ScrollBehavior
         {
             // 已贴在边界且速度指向界外：投影全额成为余量。
             if (chainOnComplete)
-                ChainToParent(velocity);
+                ChainToParent(leftoverTransform?.Invoke(velocity) ?? velocity);
             return velocity;
         }
 
@@ -510,11 +569,13 @@ internal sealed class ScrollBehavior
             leftoverVelocity = velocity * (1f - distance / totalDistance);
         }
 
+        var chainLeftover = leftoverTransform?.Invoke(leftoverVelocity) ?? leftoverVelocity;
+
         if (_clock is null)
         {
             State.ScrollTo(target);
             if (chainOnComplete)
-                ChainToParent(leftoverVelocity);
+                ChainToParent(chainLeftover);
             return leftoverVelocity;
         }
 
@@ -523,7 +584,7 @@ internal sealed class ScrollBehavior
 
         var stop = new CancellationTokenSource();
         _flingStop = stop;
-        _ = FlingAsync(target, chainOnComplete ? leftoverVelocity : 0f, stop.Token);
+        _ = FlingAsync(target, chainOnComplete ? chainLeftover : 0f, stop.Token);
         return leftoverVelocity;
     }
 
@@ -769,10 +830,14 @@ public sealed class ScrollNode : Node, IScrollViewport
         ScrollState state,
         ScrollOrientation orientation = ScrollOrientation.Vertical,
         MonotonicFrameClock? clock = null,
-        IOverscrollEffect? overscrollEffect = null)
+        IOverscrollEffect? overscrollEffect = null,
+        INestedScrollConnection? nestedScrollConnection = null)
         : base(NodeKind.Custom)
     {
-        _behavior = new ScrollBehavior(state, orientation, clock, overscrollEffect);
+        _behavior = new ScrollBehavior(state, orientation, clock, overscrollEffect)
+        {
+            Connection = nestedScrollConnection,
+        };
 
         Modifiers.AddPinned(new Clip());
         Modifiers.AddPinned(new ScrollPointerInputNode(_behavior));

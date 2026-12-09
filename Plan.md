@@ -383,7 +383,7 @@ Reactor.Rendering.Avalonia
 
 1. [x] 虚拟列表按 Compose 设计重做（2026-12-10）：删除自创的滞回跳过同步与速度预取；测量改 Compose `measureLazyList` 口径——项锚（首个可见项+其内偏移）填满视口 + `BeyondBoundsItemCount` 越界项（像素缓冲 API 替换为项数、默认 0）+ 缓存窗口（`LazyLayoutCacheWindow` 默认：ahead=可见项平均尺寸钳制在视口 10%~50%、behind=0、方向随测量间增量翻转并持久、首趟向前预取）；测试：方向跟随/静止持久、下限钳制、首项特高时屏外项重算释放、嵌套内外窗口；全量 411（Core 276 / Declarative 35 / Rendering 89 / Pixel 11）。适配差异（命令式整窗同步代替逐项子组合+异步预取、像素偏移代替项锚状态、保留总量估算供滚动条）见 LazyListNode 类文档
 2. [x] 滚动定位 API（`ScrollToItem`/`AnimateScrollToItem`，2026-12-10）：落在 LazyListState 对齐 Compose 同名 API——项锚 pending（首测前调用、动画在途时由节点在无动画测量解析并精炼）+ 已知项数时立即像素落位；动画定位远距离 teleport（>100 项且 >1500px 先跳邻近项再弹簧接近）、终点对齐项锚；帧时钟与取消钩子由 ScrollBehavior 挂到状态；拖动/滚轮/外部 ScrollTo 取消未决项锚；测试 5 则（落位/附加偏移/首测前/钳制与负索引异常/动画落点/拖动取消）；全量 416（Core 281 / Declarative 35 / Rendering 89 / Pixel 11）。Compose 的 requestScrollToItem 在像素模型下与 ScrollToItem 立即落位等价，未单列
-3. Popup/Dialog/Menu 与多窗口 **或** 完整 `NestedScrollConnection` 协议（二选一按应用形态定）
+3. [x] 完整 `NestedScrollConnection` 协议（2026-12-10）：`INestedScrollConnection`（OnPreScroll/OnPostScroll/OnPreFling/OnPostFling，一维像素口径、消费量同号钳制）；ScrollBehavior 以 DispatchRawDelta 包裹逻辑滚动（前置→逻辑/效果结算→后置），BeginFling 经剩余速度变换插入前/后飞行回调（后置消费从链式上传余量中扣除）；容器经构造参数与元素属性 NestedScrollConnection 挂接、重绑更新；后置消费吃下剩余即抑制 Final 回弹；测试 7 则（前置全拦/部分+超幅钳制/后置吃剩余防回弹/前置飞行全拦/后置飞行吃余量不断链外层/虚拟列表与声明层挂载）；全量 423（Core 287 / Declarative 36 / Rendering 89 / Pixel 11）。适配差异：连接挂容器自身而非任意布局节点经调度器传祖先链；程序化滚动不经连接；整数格滚轮速度脉冲路径不经连接；后置飞行在派发时以投影消费量报告（非飞行结束后）；部分消费事件剩余仍不传外层（既有让位粒度）
 
 ---
 

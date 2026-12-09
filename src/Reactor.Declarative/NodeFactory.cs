@@ -23,7 +23,7 @@ public sealed class NodeFactory
         Node node = element switch
         {
             TextElement text => new TextNode(_textShaper, text.Text, text.Style, text.MaxWidth),
-            ScrollElement scroll => new ScrollNode(scroll.State, scroll.Orientation, _frameClock, scroll.OverscrollEffect),
+            ScrollElement scroll => new ScrollNode(scroll.State, scroll.Orientation, _frameClock, scroll.OverscrollEffect, scroll.NestedScrollConnection),
             LazyListElement lazy => new LazyListNode(
                 lazy.State,
                 new LazyListMaterializer(this, lazy),
@@ -31,7 +31,8 @@ public sealed class NodeFactory
                 lazy.Spacing,
                 lazy.BeyondBoundsItemCount,
                 _frameClock,
-                lazy.OverscrollEffect),
+                lazy.OverscrollEffect,
+                lazy.NestedScrollConnection),
             ScrollbarElement scrollbar => new ScrollbarNode(
                 scrollbar.State,
                 scrollbar.Orientation,
@@ -95,6 +96,12 @@ public sealed class NodeFactory
                     scrollNode.InvalidateMeasure();
                 }
 
+                if (!ReferenceEquals(scrollNode.Behavior.Connection, scroll.NestedScrollConnection))
+                {
+                    scrollNode.Behavior.Connection = scroll.NestedScrollConnection;
+                    scrollNode.InvalidateMeasure();
+                }
+
                 break;
 
             case LazyListElement lazy when node is LazyListNode lazyNode:
@@ -104,7 +111,8 @@ public sealed class NodeFactory
                     lazy.Spacing,
                     lazy.BeyondBoundsItemCount,
                     new LazyListMaterializer(this, lazy),
-                    lazy.OverscrollEffect);
+                    lazy.OverscrollEffect,
+                    lazy.NestedScrollConnection);
                 break;
 
             case ScrollbarElement scrollbar when node is ScrollbarNode scrollbarNode:

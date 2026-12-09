@@ -36,6 +36,9 @@ public sealed class DemoComponent : Component
         // TreeView 展开位掩码（5 个根节点默认全展开）；行布局由它扁平化得到。
         var (treeExpanded, setTreeExpanded) = UseState((1 << 5) - 1);
 
+        // 虚拟列表嵌套连接是否拦截拖动（演示 INestedScrollConnection 前置全消费）。
+        var (blockLazy, setBlockLazy) = UseState(false);
+
         // 进度值离散写入：填充靠左轴心缩放，变化由组合层动画补间（见 Progress）。
         // 性能对比条：同一目标（点击奇偶切换 0/1）走布局宽度动画，量测其逐帧布局文本成本。
         var layoutProgress = AnimateValueAsState(
@@ -168,6 +171,7 @@ public sealed class DemoComponent : Component
                                 ButtonElement("跳到第 500 项", () => _lazyState.ScrollToItem(499)),
                                 ButtonElement("动画跳到第 800 项", () => _ = _lazyState.AnimateScrollToItem(799)),
                                 ButtonElement("回到顶部", () => _lazyState.ScrollToItem(0)),
+                                ButtonElement($"拦截拖动: {(blockLazy ? "开" : "关")}", () => setBlockLazy(!blockLazy)),
                             },
                         },
                         new ContainerElement
@@ -189,6 +193,7 @@ public sealed class DemoComponent : Component
                                             ItemFactory = i => Text($"虚拟行 {i + 1}", 13, Foreground),
                                             KeySelector = i => i,
                                             BeyondBoundsItemCount = 6,
+                                            NestedScrollConnection = blockLazy ? new BlockLazyConnection() : null,
                                         },
                                     },
                                 },
@@ -237,6 +242,13 @@ public sealed class DemoComponent : Component
                 },
             },
         };
+    }
+
+    /// <summary>演示用嵌套连接：前置全消费拖动增量（拖动不动；分数滚轮同样被拦截，整数格滚轮速度脉冲不经连接）。</summary>
+    private sealed class BlockLazyConnection : INestedScrollConnection
+    {
+        public float OnPreScroll(float availableDelta, NestedScrollSource source) =>
+            source == NestedScrollSource.UserInput ? availableDelta : 0f;
     }
 
     private static Element ButtonElement(string label, Action onClick) =>

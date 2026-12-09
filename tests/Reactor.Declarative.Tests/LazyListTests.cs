@@ -38,6 +38,43 @@ public sealed class LazyListTests
         engine.Dispose();
     }
 
+    [Fact]
+    public void LazyList_NestedScrollConnection_Blocks_Drag()
+    {
+        var state = new LazyListState();
+        var component = new BlockingLazyComponent(state);
+        var engine = new ComponentEngine(component, new FixedTextShaper());
+        engine.Mount();
+
+        var root = engine.Root!;
+        root.Measure(Constraints.Loose(500, 500), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var processor = new PointerInputEventProcessor();
+        processor.Process(root, new PointerEvent(
+            PointerEventType.Press,
+            new[]
+            {
+                new PointerInputChange(1, new Point(10, 50), new Point(10, 50), pressed: true, previousPressed: false),
+            }));
+        processor.Process(root, new PointerEvent(
+            PointerEventType.Move,
+            new[]
+            {
+                new PointerInputChange(1, new Point(10, 20), new Point(10, 50), pressed: true, previousPressed: true),
+            }));
+
+        Assert.Equal(0, state.Offset);
+
+        engine.Dispose();
+    }
+
+    /// <summary>前置全消费的连接（经元素属性挂载）。</summary>
+    private sealed class BlockAllConnection : INestedScrollConnection
+    {
+        public float OnPreScroll(float availableDelta, NestedScrollSource source) => availableDelta;
+    }
+
     private static T Find<T>(Node node) where T : Node
     {
         if (node is T match)
@@ -55,6 +92,27 @@ public sealed class LazyListTests
         }
 
         throw new InvalidOperationException($"未找到 {typeof(T).Name}。");
+    }
+
+    private sealed class BlockingLazyComponent(LazyListState state) : Component
+    {
+        public override Element Render() =>
+            new ContainerElement
+            {
+                Layout = LayoutKind.Box,
+                Modifier = new SizeElement(200, 64),
+                Children = new Element[]
+                {
+                    new LazyListElement
+                    {
+                        State = state,
+                        ItemCount = () => 1000,
+                        ItemFactory = i => new TextElement { Text = $"item {i}" },
+                        KeySelector = i => i,
+                        NestedScrollConnection = new BlockAllConnection(),
+                    },
+                },
+            };
     }
 
     private sealed class LazyComponent(LazyListState state) : Component

@@ -386,6 +386,39 @@ public sealed class LazyListTests
         Assert.Equal(81, state.FirstVisibleIndex);
     }
 
+    [Fact]
+    public void NestedConnection_PreScroll_Blocks_LazyList_Drag()
+    {
+        var materializer = new FakeMaterializer(() => 100, i => new Size(100, 30));
+        var state = new LazyListState();
+        var node = new LazyListNode(
+            state, materializer, beyondBoundsItemCount: 0,
+            nestedScrollConnection: new BlockAllConnection());
+        Layout(node);
+        var processor = new PointerInputEventProcessor();
+
+        processor.Process(node, new PointerEvent(
+            PointerEventType.Press,
+            new[]
+            {
+                new PointerInputChange(1, new Point(10, 50), new Point(10, 50), pressed: true, previousPressed: false),
+            }));
+        processor.Process(node, new PointerEvent(
+            PointerEventType.Move,
+            new[]
+            {
+                new PointerInputChange(1, new Point(10, 20), new Point(10, 50), pressed: true, previousPressed: true),
+            }));
+
+        Assert.Equal(0, state.Offset);
+    }
+
+    /// <summary>前置全消费的连接（拦截拖动）。</summary>
+    private sealed class BlockAllConnection : INestedScrollConnection
+    {
+        public float OnPreScroll(float availableDelta, NestedScrollSource source) => availableDelta;
+    }
+
     static void Layout(LazyListNode node)
     {
         node.Measure(Constraints.Tight(100, 100), new MeasureContext());

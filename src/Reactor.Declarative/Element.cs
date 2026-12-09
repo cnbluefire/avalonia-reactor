@@ -96,6 +96,9 @@ public sealed record ScrollElement : Element
     /// <summary>越界回弹效果；null 用内置弹簧效果，<c>IOverscrollEffect.None</c> 为硬钳制。</summary>
     public IOverscrollEffect? OverscrollEffect { get; init; }
 
+    /// <summary>嵌套滚动连接（包裹本容器的逻辑滚动/飞行派发；null 无拦截）。</summary>
+    public INestedScrollConnection? NestedScrollConnection { get; init; }
+
     public IReadOnlyList<Element> Children { get; init; } = Array.Empty<Element>();
 }
 
@@ -131,6 +134,9 @@ public sealed record LazyListElement : Element
 
     /// <summary>越界回弹效果；null 用内置弹簧效果，<c>IOverscrollEffect.None</c> 为硬钳制。</summary>
     public IOverscrollEffect? OverscrollEffect { get; init; }
+
+    /// <summary>嵌套滚动连接（包裹本容器的逻辑滚动/飞行派发；null 无拦截）。</summary>
+    public INestedScrollConnection? NestedScrollConnection { get; init; }
 }
 
 /// <summary>

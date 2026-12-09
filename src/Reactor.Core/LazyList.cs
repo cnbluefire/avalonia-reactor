@@ -208,13 +208,17 @@ public sealed class LazyListNode : Node, IScrollViewport
         double spacing = 0,
         int beyondBoundsItemCount = 0,
         MonotonicFrameClock? clock = null,
-        IOverscrollEffect? overscrollEffect = null)
+        IOverscrollEffect? overscrollEffect = null,
+        INestedScrollConnection? nestedScrollConnection = null)
         : base(NodeKind.Custom)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(materializer);
         State = state;
-        _behavior = new ScrollBehavior(state, orientation, clock, overscrollEffect);
+        _behavior = new ScrollBehavior(state, orientation, clock, overscrollEffect)
+        {
+            Connection = nestedScrollConnection,
+        };
         Materializer = materializer;
         Spacing = spacing;
         BeyondBoundsItemCount = beyondBoundsItemCount;
@@ -258,7 +262,8 @@ public sealed class LazyListNode : Node, IScrollViewport
         double spacing,
         int beyondBoundsItemCount,
         ILazyListMaterializer materializer,
-        IOverscrollEffect? overscrollEffect = null)
+        IOverscrollEffect? overscrollEffect = null,
+        INestedScrollConnection? nestedScrollConnection = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(materializer);
@@ -266,6 +271,7 @@ public sealed class LazyListNode : Node, IScrollViewport
         _behavior.State = state;
         if (overscrollEffect is not null)
             _behavior.OverscrollEffect = overscrollEffect;
+        _behavior.Connection = nestedScrollConnection;
         Materializer = materializer;
         Spacing = spacing;
         BeyondBoundsItemCount = beyondBoundsItemCount;

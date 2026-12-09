@@ -517,9 +517,169 @@ public sealed class ScrollTests
         Assert.Equal(0, outerState.Offset);
     }
 
-    static ScrollNode BuildNested(ScrollState outerState, ScrollState innerState, MonotonicFrameClock? clock = null)
+    [Fact]
+    public void NestedConnection_PreScroll_Consumes_All_Blocks_Drag()
     {
-        var inner = new ScrollNode(innerState, ScrollOrientation.Vertical, clock);
+        var connection = new RecordingConnection
+        {
+            PreScroll = (available, _) => available,
+        };
+        var state = new ScrollState();
+        var node = BuildScrollNode(state, contentHeight: 1000, nestedScrollConnection: connection);
+        Layout(node);
+        var processor = new PointerInputEventProcessor();
+
+        Send(processor, node, PointerEventType.Press, new Point(10, 50), pressed: true, previousPressed: false, timestamp: 0);
+        Send(processor, node, PointerEventType.Move, new Point(10, 20), pressed: true, previousPressed: true, timestamp: 16_000_000, previousPosition: new Point(10, 50));
+
+        Assert.Equal(0, state.Offset);
+        Assert.Equal(new[] { (30f, NestedScrollSource.UserInput) }, connection.PreScrollCalls);
+        Assert.Empty(connection.PostScrollCalls);
+    }
+
+    [Fact]
+    public void NestedConnection_PostScroll_Consumes_Leftover_Prevents_Bounce()
+    {
+        var connection = new RecordingConnection
+        {
+            PostScroll = (_, available, _) => available,
+        };
+        var state = new ScrollState();
+        var node = BuildScrollNode(state, contentHeight: 1000, nestedScrollConnection: connection);
+        Layout(node);
+        var processor = new PointerInputEventProcessor();
+
+        // 顶端继续下拉：逻辑滚动 0、后置吃下全部剩余 → 事件已消费，Final 不再回弹。
+        Send(processor, node, PointerEventType.Press, new Point(10, 50), pressed: true, previousPressed: false, timestamp: 0);
+        Send(processor, node, PointerEventType.Move, new Point(10, 80), pressed: true, previousPressed: true, timestamp: 16_000_000, previousPosition: new Point(10, 50));
+
+        Assert.Equal(0, Display(node));
+        Assert.Equal(new[] { (0f, -30f, NestedScrollSource.UserInput) }, connection.PostScrollCalls);
+    }
+
+    [Fact]
+    public void NestedConnection_PreScroll_Partial_And_Clamped()
+    {
+        var connection = new RecordingConnection
+        {
+            PreScroll = (available, _) => 10f,
+        };
+        var state = new ScrollState();
+        var node = BuildScrollNode(state, contentHeight: 1000, nestedScrollConnection: connection);
+        Layout(node);
+        var processor = new PointerInputEventProcessor();
+
+        Send(processor, node, PointerEventType.Press, new Point(10, 50), pressed: true, previousPressed: false, timestamp: 0);
+        Send(processor, node, PointerEventType.Move, new Point(10, 20), pressed: true, previousPressed: true, timestamp: 16_000_000, previousPosition: new Point(10, 50));
+
+        // 增量 30：前置先行 10，逻辑滚动剩余 20。
+        Assert.Equal(20, state.Offset);
+
+        // 超幅声称被钳制：返回 9999 只按 available 计，不反向/不溢出。
+        connection.PreScroll = (_, _) => 9999f;
+        Send(processor, node, PointerEventType.Move, new Point(10, 0), pressed: true, previousPressed: true, timestamp: 32_000_000, previousPosition: new Point(10, 20));
+        Assert.Equal(20, state.Offset);
+    }
+
+    [Fact]
+    public void NestedConnection_PreFling_Consumes_All_No_Fling()
+    {
+        var connection = new RecordingConnection
+        {
+            PreFling = available => available,
+        };
+        var clock = new ManualFrameClock();
+        var state = new ScrollState();
+        var node = BuildScrollNode(state, contentHeight: 1000, clock, nestedScrollConnection: connection);
+        Layout(node);
+
+        node.Behavior.BeginFling(2000);
+
+        Assert.False(state.IsScrollInProgress);
+        Assert.Equal(new[] { 2000f }, connection.PreFlingCalls);
+        Assert.Equal(0, state.Offset);
+    }
+
+    [Fact]
+    public async Task NestedConnection_PostFling_Consumes_Leftover_No_Parent_Chain()
+    {
+        var connection = new RecordingConnection
+        {
+            PostFling = (_, available) => available,
+        };
+        var clock = new ManualFrameClock();
+        var outerState = new ScrollState();
+        var innerState = new ScrollState();
+        var outer = BuildNested(outerState, innerState, clock, connection);
+        var inner = InnerOf(outer);
+        Layout(outer);
+
+        innerState.ScrollTo(140);
+        inner.Behavior.BeginFling(2000);
+
+        // 后置在派发时即收到投影消费量：内层飞 10px 到顶，剩余速度 1960 全被连接吃下。
+        Assert.Single(connection.PostFlingCalls);
+        var (consumed, available) = connection.PostFlingCalls[0];
+        Assert.True(Math.Abs(consumed - 40f) < 1f, $"consumed 应约 40，实际 {consumed}");
+        Assert.True(Math.Abs(available - 1960f) < 1f, $"available 应约 1960，实际 {available}");
+
+        for (var i = 0; i < 100 && (innerState.IsScrollInProgress || outerState.IsScrollInProgress); i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(2);
+        }
+
+        Assert.Equal(150, innerState.Offset);
+        Assert.Equal(0, outerState.Offset);
+    }
+
+    /// <summary>记录型嵌套连接：各回调可注入行为（默认不消费），调用参数留档供断言。</summary>
+    private sealed class RecordingConnection : INestedScrollConnection
+    {
+        public Func<float, NestedScrollSource, float>? PreScroll { get; set; }
+
+        public Func<float, float, NestedScrollSource, float>? PostScroll { get; set; }
+
+        public Func<float, float>? PreFling { get; set; }
+
+        public Func<float, float, float>? PostFling { get; set; }
+
+        public List<(float Available, NestedScrollSource Source)> PreScrollCalls { get; } = [];
+
+        public List<(float Consumed, float Available, NestedScrollSource Source)> PostScrollCalls { get; } = [];
+
+        public List<float> PreFlingCalls { get; } = [];
+
+        public List<(float Consumed, float Available)> PostFlingCalls { get; } = [];
+
+        public float OnPreScroll(float availableDelta, NestedScrollSource source)
+        {
+            PreScrollCalls.Add((availableDelta, source));
+            return PreScroll?.Invoke(availableDelta, source) ?? 0f;
+        }
+
+        public float OnPostScroll(float consumedDelta, float availableDelta, NestedScrollSource source)
+        {
+            PostScrollCalls.Add((consumedDelta, availableDelta, source));
+            return PostScroll?.Invoke(consumedDelta, availableDelta, source) ?? 0f;
+        }
+
+        public float OnPreFling(float availableVelocity)
+        {
+            PreFlingCalls.Add(availableVelocity);
+            return PreFling?.Invoke(availableVelocity) ?? 0f;
+        }
+
+        public float OnPostFling(float consumedVelocity, float availableVelocity)
+        {
+            PostFlingCalls.Add((consumedVelocity, availableVelocity));
+            return PostFling?.Invoke(consumedVelocity, availableVelocity) ?? 0f;
+        }
+    }
+
+    static ScrollNode BuildNested(ScrollState outerState, ScrollState innerState, MonotonicFrameClock? clock = null, INestedScrollConnection? innerConnection = null)
+    {
+        var inner = new ScrollNode(innerState, ScrollOrientation.Vertical, clock, null, innerConnection);
         inner.Add(new FixedNode(new Size(100, 300)));
         var wrapper = new ContainerNode(new FixedSize(100, 150, new ColumnLayout()));
         wrapper.Add(inner);
@@ -536,9 +696,9 @@ public sealed class ScrollTests
     /// <summary>展示偏移 = 逻辑位 + 当前越界量（节点摆放实际用的值）。</summary>
     static float Display(ScrollNode node) => node.State.Offset + node.Behavior.OverscrollDisplay;
 
-    static ScrollNode BuildScrollNode(ScrollState state, double contentHeight, MonotonicFrameClock? clock = null, IOverscrollEffect? overscrollEffect = null)
+    static ScrollNode BuildScrollNode(ScrollState state, double contentHeight, MonotonicFrameClock? clock = null, IOverscrollEffect? overscrollEffect = null, INestedScrollConnection? nestedScrollConnection = null)
     {
-        var scroll = new ScrollNode(state, ScrollOrientation.Vertical, clock, overscrollEffect);
+        var scroll = new ScrollNode(state, ScrollOrientation.Vertical, clock, overscrollEffect, nestedScrollConnection);
         scroll.Add(new FixedNode(new Size(100, contentHeight)));
         return scroll;
     }
