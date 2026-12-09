@@ -111,12 +111,14 @@ public sealed class MeasureResult
     {
         Width = width;
         Height = height;
-        PlaceChildren = placeChildren ?? throw new ArgumentNullException(nameof(placeChildren));
+        _placeChildren = placeChildren ?? throw new ArgumentNullException(nameof(placeChildren));
         AlignmentLines = alignmentLines ?? EmptyAlignmentLines;
     }
 
     private static readonly IReadOnlyDictionary<AlignmentLine, double> EmptyAlignmentLines =
         new Dictionary<AlignmentLine, double>();
+
+    private readonly Action<PlacementScope> _placeChildren;
 
     public double Width { get; }
 
@@ -124,7 +126,15 @@ public sealed class MeasureResult
 
     public IReadOnlyDictionary<AlignmentLine, double> AlignmentLines { get; }
 
-    public Action<PlacementScope> PlaceChildren { get; }
+    /// <summary>
+    /// 执行摆放闭包。调用时把作用域尺寸设为本结果尺寸：闭包属于哪一层内容空间，
+    /// 就以该空间尺寸做居中/右对齐等计算，而不是整个节点尺寸。
+    /// </summary>
+    public void PlaceChildren(PlacementScope scope)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        _placeChildren(scope.WithSpaceSize(new Size(Width, Height)));
+    }
 }
 
 /// <summary>
@@ -169,19 +179,37 @@ public sealed class PlacementScope
         LayoutDirection parentLayoutDirection,
         double offsetX = 0,
         double offsetY = 0)
+        : this(owner, density, parentLayoutDirection, offsetX, offsetY, null)
+    {
+    }
+
+    private PlacementScope(
+        Node owner,
+        Density density,
+        LayoutDirection parentLayoutDirection,
+        double offsetX,
+        double offsetY,
+        Size? spaceSize)
     {
         Owner = owner;
         Density = density;
         ParentLayoutDirection = parentLayoutDirection;
         OffsetX = offsetX;
         OffsetY = offsetY;
+        _spaceSize = spaceSize;
     }
+
+    private readonly Size? _spaceSize;
 
     public Node Owner { get; }
 
-    public double ParentWidth => Owner.Size.Width;
+    /// <summary>
+    /// 当前摆放空间的宽：由产生闭包的 <see cref="MeasureResult"/> 尺寸决定；
+    /// 没有显式空间尺寸时退回整个节点尺寸。
+    /// </summary>
+    public double ParentWidth => _spaceSize?.Width ?? Owner.Size.Width;
 
-    public double ParentHeight => Owner.Size.Height;
+    public double ParentHeight => _spaceSize?.Height ?? Owner.Size.Height;
 
     public Density Density { get; }
 
@@ -204,7 +232,10 @@ public sealed class PlacementScope
     }
 
     public PlacementScope WithOffset(double x, double y) =>
-        new(Owner, Density, ParentLayoutDirection, OffsetX + x, OffsetY + y);
+        new(Owner, Density, ParentLayoutDirection, OffsetX + x, OffsetY + y, _spaceSize);
+
+    internal PlacementScope WithSpaceSize(Size size) =>
+        new(Owner, Density, ParentLayoutDirection, OffsetX, OffsetY, size);
 }
 
 /// <summary>

@@ -22,6 +22,25 @@ public sealed class LayoutModifierTests
     }
 
     [Fact]
+    public void Centered_Child_Is_Centered_In_Content_Space_Not_In_Padded_Size()
+    {
+        var layout = new BoxLayout
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var box = new ContainerNode(layout).Add(new FixedNode(new Size(20, 10)));
+        box.Modifiers.Set(new PaddingElement(Thickness.All(10)));
+
+        box.Measure(Constraints.Tight(100, 80), new MeasureContext());
+        box.Place(Point.Zero, new PlacementContext());
+
+        // 内容空间是 80x60（已减内边距），居中偏移是 (40,35)（含一次内边距 10）。
+        // 若按整体尺寸算居中会得到 (40,45)。
+        Assert.Equal(new Point(40, 35), box.Children[0].Position);
+    }
+
+    [Fact]
     public void Padding_Adds_Insets_To_Measured_Size()
     {
         var box = new ContainerNode(new BoxLayout()).Add(new FixedNode(new Size(50, 30)));
