@@ -11,11 +11,13 @@ public sealed class NodeFactory
 {
     private readonly ITextShaper _textShaper;
     private readonly MonotonicFrameClock? _frameClock;
+    private readonly Func<IClipboard?>? _clipboardProvider;
 
-    public NodeFactory(ITextShaper textShaper, MonotonicFrameClock? frameClock = null)
+    public NodeFactory(ITextShaper textShaper, MonotonicFrameClock? frameClock = null, Func<IClipboard?>? clipboardProvider = null)
     {
         _textShaper = textShaper;
         _frameClock = frameClock;
+        _clipboardProvider = clipboardProvider;
     }
 
     public Node Create(Element element)
@@ -24,7 +26,7 @@ public sealed class NodeFactory
         {
             TextElement text => new TextNode(_textShaper, text.Text, text.Style, text.MaxWidth),
             TextFieldElement field => new TextFieldNode(
-                _textShaper, field.Value, field.OnValueChange, field.Placeholder, field.Style, _frameClock, field.Enabled, field.SingleLine),
+                _textShaper, field.Value, field.OnValueChange, field.Placeholder, field.Style, _frameClock, field.Enabled, field.SingleLine, _clipboardProvider),
             ImageElement image => new ImageNode(image.Image, image.ContentDescription)
             {
                 Stretch = image.Stretch,

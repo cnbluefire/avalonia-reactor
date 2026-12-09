@@ -27,12 +27,13 @@ public sealed class ComponentEngine : IDisposable
         ITextShaper textShaper,
         INodeMutator? mutator = null,
         IRecomposerScheduler? scheduler = null,
-        MonotonicFrameClock? frameClock = null)
+        MonotonicFrameClock? frameClock = null,
+        Func<IClipboard?>? clipboardProvider = null)
     {
         _rootComponent = rootComponent ?? throw new ArgumentNullException(nameof(rootComponent));
         _mutator = mutator ?? new NodeMutator();
         _reconciler = new Reconciler(
-            new NodeFactory(textShaper, frameClock),
+            new NodeFactory(textShaper, frameClock, clipboardProvider),
             onNodeExiting: OnNodeExiting,
             onNodeExitCancelled: OnNodeExitCancelled);
         _context = new RenderContext(RequestRender);

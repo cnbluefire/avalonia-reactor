@@ -255,6 +255,13 @@ public sealed class CompositionRoot : Control
     public bool DispatchKey(KeyEvent keyEvent) =>
         _focusOwner?.DispatchKeyEvent(keyEvent) == true;
 
+    /// <summary>当前顶层的平台剪贴板包装（未入视觉树/无顶层时为 null，文本框剪贴板快捷键随之为无操作）。</summary>
+    internal Reactor.Core.IClipboard? GetClipboard()
+    {
+        var platform = TopLevel.GetTopLevel(this)?.Clipboard;
+        return platform is null ? null : new AvaloniaClipboard(platform);
+    }
+
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);

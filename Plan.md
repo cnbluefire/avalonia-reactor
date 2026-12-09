@@ -524,6 +524,16 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M29 文本框剪贴板（2026-12-10 定）
+
+> Ctrl+C/X/V 经 Core 的 IClipboard 接缝（宿主按需从顶层解析、工厂/引擎注入，可测替身）；复制选区、剪切=复制+删除、粘贴异步取文本后插入。TextInput 通道保持不变（Avalonia 桌面 Ctrl+V 不走 TextInput，无双插入）。
+
+- [x] `IClipboard` 接缝 + TextField Ctrl+C/X/V（Core）
+- [x] AvaloniaClipboard 包装与宿主解析注入（Rendering/Declarative 引擎参数）
+- [x] 测试：复制/剪切/粘贴、无剪贴板不崩；全量 510（Core 364 / Declarative 40 / Rendering 95 / Pixel 11）
+
+---
+
 ## 4. 验收命令
 
 ```powershell

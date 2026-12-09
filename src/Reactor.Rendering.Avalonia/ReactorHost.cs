@@ -27,7 +27,8 @@ public sealed class ReactorHost : IDisposable
             rootComponent,
             textShaper,
             scheduler: _surface.CreateRecomposerScheduler(),
-            frameClock: _surface.FrameClock);
+            frameClock: _surface.FrameClock,
+            clipboardProvider: _surface.GetClipboard);
         _engine.Committed += OnEngineCommitted;
         _engine.Mount();
         SyncRoot();

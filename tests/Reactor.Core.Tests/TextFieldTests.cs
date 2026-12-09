@@ -10,7 +10,7 @@ namespace Reactor.Core.Tests;
 public sealed class TextFieldTests
 {
     private static (TextFieldNode Node, FocusOwner Owner, Func<string?> Changed) Build(
-        string initial = "", bool enabled = true)
+        string initial = "", bool enabled = true, IClipboard? clipboard = null)
     {
         var clock = new ManualFrameClock();
         string? changed = null;
@@ -22,7 +22,8 @@ public sealed class TextFieldTests
                 changed = v;
                 node.Value = v;
             },
-            placeholder: "PH", clock: clock, enabled: enabled);
+            placeholder: "PH", clock: clock, enabled: enabled,
+            clipboardProvider: clipboard is null ? null : () => clipboard);
         node.Measure(Constraints.Loose(200, 100), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
         var owner = new FocusOwner(node);
@@ -275,6 +276,48 @@ public sealed class TextFieldTests
         Assert.Null(changed());
     }
 
+    [Fact]
+    public void Copy_And_Cut_Use_Clipboard()
+    {
+        var fake = new FakeClipboard();
+        var (node, owner, _) = Build("hello", clipboard: fake);
+
+        Assert.True(PressKey(owner, Key.End));
+        Assert.True(PressKey(owner, Key.Left, KeyboardModifiers.Shift));
+        Assert.True(PressKey(owner, Key.Left, KeyboardModifiers.Shift));
+
+        Assert.True(PressKey(owner, Key.Unknown, KeyboardModifiers.Ctrl, symbol: "c"));
+        Assert.Equal("lo", fake.Text);
+        Assert.Equal("hello", node.Value);
+
+        Assert.True(PressKey(owner, Key.Unknown, KeyboardModifiers.Ctrl, symbol: "x"));
+        Assert.Equal("lo", fake.Text);
+        Assert.Equal("hel", node.Value);
+        Assert.Equal(3, node.CaretOffset);
+    }
+
+    [Fact]
+    public void Paste_Inserts_Clipboard_Text()
+    {
+        var fake = new FakeClipboard { Text = "XYZ" };
+        var (node, owner, _) = Build("hello", clipboard: fake);
+
+        Assert.True(PressKey(owner, Key.Unknown, KeyboardModifiers.Ctrl, symbol: "v"));
+        Assert.Equal("XYZhello", node.Value);
+        Assert.Equal(3, node.CaretOffset);
+    }
+
+    [Fact]
+    public void Clipboard_Without_Provider_Is_NoOp_But_Consumed()
+    {
+        var (node, owner, _) = Build("hello");
+        Assert.True(PressKey(owner, Key.End));
+        Assert.True(PressKey(owner, Key.Left, KeyboardModifiers.Shift));
+
+        Assert.True(PressKey(owner, Key.Unknown, KeyboardModifiers.Ctrl, symbol: "c"));
+        Assert.Equal("hello", node.Value);
+    }
+
     static (TextFieldNode Node, FocusOwner Owner, Func<string?> Changed) BuildMultiline(string initial, double height = 200)
     {
         var clock = new ManualFrameClock();
@@ -295,6 +338,21 @@ public sealed class TextFieldTests
         Assert.NotNull(focusable);
         Assert.True(owner.RequestFocus(focusable!));
         return (node, owner, () => changed);
+    }
+
+    /// <summary>内存剪贴板替身（同步完成任务，与真实平台的已完成快照同路）。</summary>
+    private sealed class FakeClipboard : IClipboard
+    {
+        public string? Text { get; set; }
+
+        public System.Threading.Tasks.Task<string?> GetTextAsync() =>
+            System.Threading.Tasks.Task.FromResult(Text);
+
+        public System.Threading.Tasks.Task SetTextAsync(string text)
+        {
+            Text = text;
+            return System.Threading.Tasks.Task.CompletedTask;
+        }
     }
 
     /// <summary>按字符宽 8 换行的测试整形器（行界/偏移查询齐备）。</summary>

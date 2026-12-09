@@ -25,6 +25,7 @@ public sealed class TextFieldNode : Node
 
     private readonly TextMeasurer _measurer;
     private readonly MonotonicFrameClock? _clock;
+    private readonly Func<IClipboard?>? _clipboardProvider;
     private readonly Focusable _focusable = new();
     private readonly Semantics _semantics = new();
 
@@ -53,12 +54,14 @@ public sealed class TextFieldNode : Node
         TextStyle style = default,
         MonotonicFrameClock? clock = null,
         bool enabled = true,
-        bool singleLine = true)
+        bool singleLine = true,
+        Func<IClipboard?>? clipboardProvider = null)
         : base(NodeKind.Custom)
     {
         ArgumentNullException.ThrowIfNull(shaper);
         _measurer = new TextMeasurer(shaper);
         _clock = clock;
+        _clipboardProvider = clipboardProvider;
         _style = style.Equals(default(TextStyle)) ? TextStyle.Default : style;
         _value = value ?? string.Empty;
         _placeholder = placeholder;
@@ -402,6 +405,23 @@ public sealed class TextFieldNode : Node
             return true;
         }
 
+        // Ctrl+C/X/V 剪贴板（符号单字符识别；无提供者时仍消费、无操作）。
+        if (keyEvent.IsCtrlPressed && keyEvent.Symbol is { Length: 1 } symbol)
+        {
+            switch (char.ToLowerInvariant(symbol[0]))
+            {
+                case 'c':
+                    CopySelection();
+                    return true;
+                case 'x':
+                    CutSelection();
+                    return true;
+                case 'v':
+                    _ = PasteAsync();
+                    return true;
+            }
+        }
+
         var shift = keyEvent.IsShiftPressed;
         switch (keyEvent.Key)
         {
@@ -584,6 +604,61 @@ public sealed class TextFieldNode : Node
         _caret = _anchor = start;
         OnValueChange?.Invoke(newValue);
         ResetBlink();
+    }
+
+    void CopySelection()
+    {
+        if (SelectionStart >= SelectionEnd)
+            return;
+
+        var clipboard = _clipboardProvider?.Invoke();
+        if (clipboard is null)
+            return;
+
+        _ = WriteClipboardAsync(clipboard, _value[SelectionStart..SelectionEnd]);
+    }
+
+    void CutSelection()
+    {
+        if (SelectionStart >= SelectionEnd)
+            return;
+
+        CopySelection();
+        DeleteRange(SelectionStart, SelectionEnd);
+    }
+
+    async Task PasteAsync()
+    {
+        var clipboard = _clipboardProvider?.Invoke();
+        if (clipboard is null)
+            return;
+
+        string? text;
+        try
+        {
+            text = await clipboard.GetTextAsync();
+        }
+        catch (Exception)
+        {
+            return;
+        }
+
+        if (string.IsNullOrEmpty(text) || !_enabled)
+            return;
+
+        InsertText(text);
+    }
+
+    static async Task WriteClipboardAsync(IClipboard clipboard, string text)
+    {
+        try
+        {
+            await clipboard.SetTextAsync(text);
+        }
+        catch (Exception)
+        {
+            // 剪贴板写入失败不影响编辑（与平台吞吐一致）。
+        }
     }
 
     /// <summary>单行等宽回退查询：后端布局未实现 ITextLayoutQuery 时按字符均宽估算（测试替身与极简后端用）。</summary>
