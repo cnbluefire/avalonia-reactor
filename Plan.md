@@ -464,6 +464,16 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M23 BringIntoView 与滚动语义接线（2026-12-10 定）
+
+> 对齐 Compose 的 BringIntoViewRequester + Scrollable 的 BringIntoViewSpec 与语义滚动：请求器把矩形沿祖先链逐个滚动容器最小滚动使其可见（分页按页锚定）；三类滚动容器自动设置 ScrollAxisRange/ScrollBy（ScrollToIndex 仅列表/网格/分页），使既有 IScrollProvider 真正暴露；UIA BringIntoView 落到同一路径。
+
+- [x] `BringIntoViewRequester` + 祖先链滚动（Core）：最小滚动、嵌套逐层、分页整页对齐
+- [x] 容器滚动语义接线（AxisRange/ScrollBy/ScrollToIndex）+ UIA BringIntoViewCore 落地
+- [x] 测试：最小滚动三态（下方/上方/已可见）、嵌套双容器、列表项、分页页对齐、滚动语义暴露与 UIA BringIntoView；Demo 标记行跳转；全量 477（Core 335 / Declarative 39 / Rendering 92 / Pixel 11）
+
+---
+
 ## 4. 验收命令
 
 ```powershell

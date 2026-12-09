@@ -405,6 +405,50 @@ internal sealed class PagerScrollBehavior : ScrollBehavior
         return applied == 0f ? 0f : LogicalScrollBy(applied);
     }
 
+    /// <summary>
+    /// 分页的 BringIntoView：滚到与矩形重叠最多的那一页（完全可见时不动）；
+    /// 矩形跨页时优先当前已部分可见的那页。
+    /// </summary>
+    internal override float BringIntoView(Rect rectInContentSpace)
+    {
+        if (PageStepPx <= 0 || PageCount <= 0)
+            return base.BringIntoView(rectInContentSpace);
+
+        var vertical = Orientation == ScrollOrientation.Vertical;
+        var start = vertical ? rectInContentSpace.Y : rectInContentSpace.X;
+        var size = vertical ? rectInContentSpace.Height : rectInContentSpace.Width;
+
+        var firstPage = Math.Clamp((int)Math.Floor(start / PageStepPx), 0, PageCount - 1);
+        var lastPage = Math.Clamp(
+            (int)Math.Floor((start + Math.Max(size - 1, 0)) / PageStepPx), 0, PageCount - 1);
+
+        var viewStart = State.Offset;
+        var viewEnd = viewStart + ContainerAxis;
+        var bestPage = firstPage;
+        var bestOverlap = float.NegativeInfinity;
+        for (var page = firstPage; page <= lastPage; page++)
+        {
+            var pageStart = page * PageStepPx;
+            var pageEnd = pageStart + PageSizePx;
+            var overlap = Math.Min(pageEnd, viewEnd) - Math.Max(pageStart, viewStart);
+            if (overlap > bestOverlap)
+            {
+                bestOverlap = overlap;
+                bestPage = page;
+            }
+        }
+
+        var targetPx = Math.Clamp(bestPage * PageStepPx, 0f, State.MaxValue);
+        if (targetPx == State.Offset)
+            return 0f;
+
+        CancelFling();
+        CancelWheelAnimation();
+        var before = State.Offset;
+        LogicalScrollBy(targetPx - before);
+        return State.Offset - before;
+    }
+
     internal override bool ScrollByWheel(float deltaPixels, bool animate)
     {
         if (PageStepPx <= 0 || PageCount <= 0 || OverscrollEffect.CurrentOverscroll != 0f)
@@ -634,6 +678,15 @@ public sealed class PagerNode : Node, IScrollViewport
         Modifiers.AddPinned(new Focusable());
         Modifiers.AddPinned(new ScrollKeyInputNode(_behavior));
         Modifiers.AddPinned(_semantics);
+        ScrollSemantics.Refresh(_semantics, _behavior);
+        _semantics.ScrollToIndex = index =>
+        {
+            if (index < 0 || index >= Materializer.PageCount)
+                return false;
+
+            State.ScrollToPage(index);
+            return true;
+        };
     }
 
     /// <summary>滚动状态（长期持有；页语义属性见 <see cref="PagerState.CurrentPage"/>）。</summary>
@@ -644,7 +697,11 @@ public sealed class PagerNode : Node, IScrollViewport
     public ScrollOrientation Orientation
     {
         get => _behavior.Orientation;
-        internal set => _behavior.Orientation = value;
+        internal set
+        {
+            _behavior.Orientation = value;
+            ScrollSemantics.Refresh(_semantics, _behavior);
+        }
     }
 
     internal IPagerPageMaterializer Materializer { get; set; }
@@ -807,6 +864,7 @@ public sealed class PagerNode : Node, IScrollViewport
         return scope.Layout(size.Width, size.Height, s =>
         {
             var shift = State.Offset + _behavior.OverscrollDisplay - windowStart;
+            _behavior.LastPlacedOffset = State.Offset;
             if (vertical)
                 s.Place(placeable, 0, -shift);
             else

@@ -569,6 +569,35 @@ public sealed class SemanticsBridgeTests
     }
 
     [Fact]
+    public void Scroll_Container_Exposes_ScrollProvider_And_BringIntoView_Works()
+    {
+        var state = new ScrollState();
+        var content = new ContainerNode(new ColumnLayout());
+        content.Add(new ContainerNode(new FixedSize(100, 250)));
+        var marker = new ContainerNode(new FixedSize(100, 20, new BoxLayout()));
+        marker.Modifiers.Add(new Semantics { Name = "marker" });
+        content.Add(marker);
+        content.Add(new ContainerNode(new FixedSize(100, 730)));
+        var scroller = new ScrollNode(state);
+        scroller.Add(content);
+
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(scroller);
+
+        var control = Arrange(root, 100, 100);
+        var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
+        var scrollPeer = Assert.Single(peer.GetChildren());
+
+        Assert.IsAssignableFrom<IScrollProvider>(
+            scrollPeer.GetProvider<IScrollProvider>());
+
+        var markerPeer = Assert.Single(scrollPeer.GetChildren());
+        markerPeer.BringIntoView();
+
+        Assert.Equal(170, state.Offset);
+    }
+
+    [Fact]
     public void Scroll_Percent_Change_Raises_Property_Event()
     {
         var value = 0f;

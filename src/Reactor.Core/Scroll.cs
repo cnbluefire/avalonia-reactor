@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -246,6 +247,9 @@ internal class ScrollBehavior
     /// <summary>是否在越界端绘制发光（默认开；IOverscrollEffect.None 时越界量恒 0、天然无发光）。</summary>
     internal bool OverscrollGlowEnabled { get; set; } = true;
 
+    /// <summary>最近一次摆放（Place）时用的偏移：偏移已变但尚未重新摆放时，BringIntoView 换算据此扣除待摆放增量。</summary>
+    internal float LastPlacedOffset { get; set; }
+
     internal void ScrollBy(float delta) => LogicalScrollBy(delta);
 
     /// <summary>
@@ -276,6 +280,104 @@ internal class ScrollBehavior
 
     /// <summary>键盘滚动的入口（默认同拖动逻辑滚动）；分页行为重写为整页步进（见 PagerScrollBehavior）。</summary>
     internal virtual float KeyboardScrollBy(float delta) => LogicalScrollBy(delta);
+
+    /// <summary>
+    /// 把内容坐标矩形滚进可见区（最小滚动，对应 Compose ScrollableNode 的 BringIntoViewSpec 默认实现）：
+    /// 矩形已在 [Offset, Offset+视口] 内时不动；越上沿对齐上沿、越下沿对齐下沿。返回实际滚动增量。
+    /// 分页行为重写为整页对齐（见 PagerScrollBehavior）。
+    /// </summary>
+    internal virtual float BringIntoView(Rect rectInContentSpace)
+    {
+        if (ContainerAxis <= 0)
+            return 0f;
+
+        var vertical = Orientation == ScrollOrientation.Vertical;
+        var start = vertical ? rectInContentSpace.Y : rectInContentSpace.X;
+        var size = vertical ? rectInContentSpace.Height : rectInContentSpace.Width;
+        var offset = State.Offset;
+
+        float target;
+        if (start < offset)
+            target = (float)start;
+        else if (start + size > offset + ContainerAxis)
+            target = (float)(start + size - ContainerAxis);
+        else
+            return 0f;
+
+        target = Math.Clamp(target, 0f, State.MaxValue);
+        if (target == offset)
+            return 0f;
+
+        CancelFling();
+        CancelWheelAnimation();
+        var before = State.Offset;
+        LogicalScrollBy(target - before);
+        return State.Offset - before;
+    }
+
+    /// <summary>
+    /// 沿祖先链把源节点矩形滚进每个滚动容器的可见区（内层先行，逐层以已滚增量修正根坐标矩形）：
+    /// 每层先把矩形换算到该容器内容坐标（本地点 + 当前偏移），最小滚动后按实际增量反向平移根矩形。
+    /// 矩形按纯平移换算（旋转/缩放祖先下仅近似，见类文档）；布局变更尚未发生时靠增量修正保持一致。
+    /// 返回是否发生过任何滚动。
+    /// </summary>
+    internal static bool BringIntoViewNode(Node source, Rect? rectInSourceLocal = null)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+
+        var local = rectInSourceLocal ?? new Rect(0, 0, source.Size.Width, source.Size.Height);
+        var corners = new[]
+        {
+            source.Coordinates.LocalToWindow(new Point(local.X, local.Y)),
+            source.Coordinates.LocalToWindow(new Point(local.Right, local.Y)),
+            source.Coordinates.LocalToWindow(new Point(local.X, local.Bottom)),
+            source.Coordinates.LocalToWindow(new Point(local.Right, local.Bottom)),
+        };
+        var minX = corners.Min(p => p.X);
+        var minY = corners.Min(p => p.Y);
+        var maxX = corners.Max(p => p.X);
+        var maxY = corners.Max(p => p.Y);
+        var rootRect = new Rect(minX, minY, maxX - minX, maxY - minY);
+
+        var scrolled = false;
+        for (var ancestor = source.Parent; ancestor is not null; ancestor = ancestor.Parent)
+        {
+            if (ancestor is not IScrollViewport viewport)
+                continue;
+
+            var behavior = viewport.Behavior;
+            var vertical = behavior.Orientation == ScrollOrientation.Vertical;
+
+            // 摆放矩阵滞后于逻辑偏移时先扣除待摆放增量（上次摆放后的偏移变化），使连发两次 BringIntoView 也幂等。
+            var pendingDelta = viewport.State.Offset - behavior.LastPlacedOffset;
+            if (pendingDelta != 0f)
+            {
+                rootRect = vertical
+                    ? new Rect(rootRect.X, rootRect.Y - pendingDelta, rootRect.Width, rootRect.Height)
+                    : new Rect(rootRect.X - pendingDelta, rootRect.Y, rootRect.Width, rootRect.Height);
+            }
+
+            var localOrigin = ancestor.Coordinates.WindowToLocal(new Point(rootRect.X, rootRect.Y));
+            if (localOrigin is null)
+                continue;
+
+            var localRect = new Rect(localOrigin.Value.X, localOrigin.Value.Y, rootRect.Width, rootRect.Height);
+            var contentRect = vertical
+                ? new Rect(localRect.X, localRect.Y + viewport.State.Offset, localRect.Width, localRect.Height)
+                : new Rect(localRect.X + viewport.State.Offset, localRect.Y, localRect.Width, localRect.Height);
+
+            var applied = behavior.BringIntoView(contentRect);
+            if (applied == 0f)
+                continue;
+
+            scrolled = true;
+            rootRect = vertical
+                ? new Rect(rootRect.X, rootRect.Y - applied, rootRect.Width, rootRect.Height)
+                : new Rect(rootRect.X - applied, rootRect.Y, rootRect.Width, rootRect.Height);
+        }
+
+        return scrolled;
+    }
 
     /// <summary>
     /// 一次滚动增量的嵌套派发（对应 Compose ScrollableNode 的 dispatchRawDelta 骨架）：
@@ -960,6 +1062,31 @@ internal sealed class OverscrollGlowDrawNode(ScrollBehavior behavior) : DrawModi
     }
 }
 
+/// <summary>滚动容器的语义接线共享逻辑：按当前朝向设置轴范围与滚动动作（换朝向时刷新，另一轴置空）。</summary>
+internal static class ScrollSemantics
+{
+    internal static void Refresh(Semantics semantics, ScrollBehavior behavior)
+    {
+        var range = new ScrollAxisRange(() => behavior.State.Offset, () => behavior.State.MaxValue);
+        if (behavior.Orientation == ScrollOrientation.Vertical)
+        {
+            semantics.HorizontalScrollAxisRange = null;
+            semantics.VerticalScrollAxisRange = range;
+        }
+        else
+        {
+            semantics.VerticalScrollAxisRange = null;
+            semantics.HorizontalScrollAxisRange = range;
+        }
+
+        semantics.ScrollBy = (x, y) =>
+        {
+            var delta = behavior.Orientation == ScrollOrientation.Vertical ? y : x;
+            return delta != 0f && behavior.LogicalScrollBy(delta) != 0f;
+        };
+    }
+}
+
 /// <summary>
 /// 单子节点滚动容器（对应 Compose 的 <c>Modifier.verticalScroll</c>/<c>horizontalScroll</c>）：
 /// 内容在滚动方向上以无限约束测量，自身尺寸钳制到父约束（视口），内容按负偏移摆放并裁剪到视口。
@@ -970,6 +1097,7 @@ internal sealed class OverscrollGlowDrawNode(ScrollBehavior behavior) : DrawModi
 public sealed class ScrollNode : Node, IScrollViewport
 {
     private readonly ScrollBehavior _behavior;
+    private readonly Semantics _semantics = new();
 
     public ScrollNode(
         ScrollState state,
@@ -989,6 +1117,8 @@ public sealed class ScrollNode : Node, IScrollViewport
         Modifiers.AddPinned(new OverscrollGlowDrawNode(_behavior));
         Modifiers.AddPinned(new Focusable());
         Modifiers.AddPinned(new ScrollKeyInputNode(_behavior));
+        Modifiers.AddPinned(_semantics);
+        ScrollSemantics.Refresh(_semantics, _behavior);
     }
 
     public ScrollState State
@@ -1000,7 +1130,11 @@ public sealed class ScrollNode : Node, IScrollViewport
     public ScrollOrientation Orientation
     {
         get => _behavior.Orientation;
-        internal set => _behavior.Orientation = value;
+        internal set
+        {
+            _behavior.Orientation = value;
+            ScrollSemantics.Refresh(_semantics, _behavior);
+        }
     }
 
     /// <summary>组合的滚动行为（同包节点与工厂接缝）。</summary>
@@ -1031,6 +1165,7 @@ public sealed class ScrollNode : Node, IScrollViewport
         return scope.Layout(viewport.Width, viewport.Height, s =>
         {
             // 展示偏移 = 逻辑位 + 越界量（越界动画值独立，变化只失效摆放）。
+            Behavior.LastPlacedOffset = State.Offset;
             var offset = State.Offset + Behavior.OverscrollDisplay;
             if (Orientation == ScrollOrientation.Vertical)
                 s.Place(placeable, 0, -offset);

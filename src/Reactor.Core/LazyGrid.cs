@@ -356,6 +356,15 @@ public sealed class LazyGridNode : Node, IScrollViewport
         Modifiers.AddPinned(new Focusable());
         Modifiers.AddPinned(new ScrollKeyInputNode(_behavior));
         Modifiers.AddPinned(_semantics);
+        ScrollSemantics.Refresh(_semantics, _behavior);
+        _semantics.ScrollToIndex = index =>
+        {
+            if (index < 0 || index >= Materializer.Count)
+                return false;
+
+            State.ScrollToItem(index);
+            return true;
+        };
     }
 
     /// <summary>滚动状态（长期持有；与列表共用同一内存布局，估算按行走）。</summary>
@@ -366,7 +375,11 @@ public sealed class LazyGridNode : Node, IScrollViewport
     public ScrollOrientation Orientation
     {
         get => _behavior.Orientation;
-        internal set => _behavior.Orientation = value;
+        internal set
+        {
+            _behavior.Orientation = value;
+            ScrollSemantics.Refresh(_semantics, _behavior);
+        }
     }
 
     internal ILazyGridMaterializer Materializer { get; set; }
@@ -587,6 +600,7 @@ public sealed class LazyGridNode : Node, IScrollViewport
         return scope.Layout(size.Width, size.Height, s =>
         {
             var shift = State.Offset + _behavior.OverscrollDisplay - windowStart;
+            _behavior.LastPlacedOffset = State.Offset;
             if (vertical)
                 s.Place(placeable, 0, -shift);
             else

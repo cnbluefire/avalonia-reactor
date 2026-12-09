@@ -166,6 +166,7 @@ public sealed class DemoComponent(Action? openSecondWindow = null) : Component
                                 },
                             },
                         },
+                        ButtonElement("滚到标记行（BringIntoView）", () => _markerRequester.BringIntoView()),
                         Text("虚拟列表（1000 行，窗口外不建节点，拖动/滚轮，右侧滚动条可拖滑块/点轨道翻页）：", 12, Dim),
                         Text($"偏移={_lazyState.Offset:0} 首项={_lazyState.FirstVisibleIndex}", 11, Dim),
                         new ContainerElement
@@ -384,6 +385,9 @@ public sealed class DemoComponent(Action? openSecondWindow = null) : Component
     private readonly LazyListState _lazyState = new();
     private readonly LazyGridState _gridState = new();
     private readonly PagerState _pagerState = new();
+
+    /// <summary>普通滚动列中标记行的 BringIntoView 请求器（演示用，跨渲染复用同一实例）。</summary>
+    private readonly BringIntoViewRequester _markerRequester = new();
     private readonly LazyListState _treeState = new();
     private readonly LazyListState _nestedOuterState = new();
     private readonly LazyListState[] _nestedInnerStates = CreateStates(5);
@@ -537,11 +541,14 @@ public sealed class DemoComponent(Action? openSecondWindow = null) : Component
             Children = new Element[] { Text("过渡面板（淡入 + 上滑）", 13, Foreground) },
         };
 
-    private static Element[] ScrollRows()
+    private Element[] ScrollRows()
     {
         var rows = new Element[10];
         for (var i = 0; i < rows.Length; i++)
             rows[i] = Text($"滚动行 {i + 1}：拖动我试试", 13, Foreground);
+
+        // 第 8 行为标记行：挂 BringIntoView 请求器，点上方按钮可滚到它。
+        rows[7] = rows[7] with { Modifier = Modifier.Empty.BringIntoViewRequester(_markerRequester) };
 
         return rows;
     }

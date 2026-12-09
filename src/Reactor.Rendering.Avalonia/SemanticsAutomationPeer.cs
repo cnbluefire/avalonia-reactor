@@ -319,7 +319,8 @@ internal sealed class SemanticsNodePeer : ControlAutomationPeer,
 
     protected override void BringIntoViewCore()
     {
-        // 语义树没有自己的滚动容器；滚动由上层滚动语义处理。
+        if (Node.LayoutNode is { } layoutNode)
+            ScrollBehavior.BringIntoViewNode(layoutNode);
     }
 
     protected override string? GetAcceleratorKeyCore() => null;
