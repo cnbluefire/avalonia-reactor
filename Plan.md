@@ -407,6 +407,16 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M17 Pager 水平吸附分页（2026-12-10 定）
+
+> 按 Compose `HorizontalPager`/`VerticalPager` 设计：`PagerState`（CurrentPage/SettledPage/TargetPage/CurrentPageOffsetFraction 由像素偏移现算）+ `PageSize.Fill/Fixed` + 页距 + `PagerSnapDistance.atMost`（默认 1）+ SnapFlingBehavior 目标页计算（衰减投影 → snapDistance 修正 → 速度阈值 400px/s 与位置阈值判定）以弹簧动画单段达成（Compose 两段式 approach+snap 的可观察落点一致）；滚轮整数格步进一页、分数增量停滚后吸附。
+
+- [x] `PagerState`/`PageSize`/`IPagerSnapDistance`/`PagerNode` + 吸附行为（Core）：页面物化窗口（可见页+越界页+缓存 ahead 一页）、ScrollToPage/AnimateScrollToPage（远距 teleport）
+- [x] `PagerElement` + 工厂/重绑 + 声明层分页物化器（Core/Declarative）
+- [x] 测试：物化窗口、慢释放吸附最近页、快释放前进一页（atMost）、滚轮步进、页距、定位/动画、末页限位（Core 9 + Declarative 1）；Demo 分页区；全量 449（Core 310 / Declarative 39 / Rendering 89 / Pixel 11）
+
+---
+
 ## 4. 验收命令
 
 ```powershell

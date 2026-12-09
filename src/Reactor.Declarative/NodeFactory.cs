@@ -45,6 +45,18 @@ public sealed class NodeFactory
                 grid.OverscrollEffect,
                 grid.NestedScrollConnection,
                 grid.SpanSelector),
+            PagerElement pager => new PagerNode(
+                pager.State,
+                new PagerMaterializer(this, pager),
+                pager.Orientation,
+                pager.PageSize,
+                pager.PageSpacing,
+                pager.BeyondBoundsPageCount,
+                pager.SnapPositionalThreshold,
+                pager.SnapDistance,
+                _frameClock,
+                pager.OverscrollEffect,
+                pager.NestedScrollConnection),
             PopupElement popup => CreatePopup(popup),
             ScrollbarElement scrollbar => new ScrollbarNode(
                 scrollbar.State,
@@ -93,6 +105,7 @@ public sealed class NodeFactory
         ElementKind.Scroll => NodeKind.Custom,
         ElementKind.LazyList => NodeKind.Custom,
         ElementKind.Grid => NodeKind.Custom,
+        ElementKind.Pager => NodeKind.Custom,
         ElementKind.Popup => NodeKind.Custom,
         ElementKind.Scrollbar => NodeKind.Custom,
         _ => NodeKind.Container,
@@ -160,6 +173,20 @@ public sealed class NodeFactory
                     grid.OverscrollEffect,
                     grid.NestedScrollConnection,
                     grid.SpanSelector);
+                break;
+
+            case PagerElement pager when node is PagerNode pagerNode:
+                pagerNode.ApplyConfig(
+                    pager.State,
+                    pager.Orientation,
+                    pager.PageSize,
+                    pager.PageSpacing,
+                    pager.BeyondBoundsPageCount,
+                    pager.SnapPositionalThreshold,
+                    pager.SnapDistance,
+                    new PagerMaterializer(this, pager),
+                    pager.OverscrollEffect,
+                    pager.NestedScrollConnection);
                 break;
 
             case PopupElement popup when node is PopupNode popupNode:

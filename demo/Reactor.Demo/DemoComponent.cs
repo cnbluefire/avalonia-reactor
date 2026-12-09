@@ -280,6 +280,32 @@ public sealed class DemoComponent(Action? openSecondWindow = null) : Component
                                 },
                             },
                         },
+                        Text($"分页（20 页，松手吸附翻页）：当前页={_pagerState.CurrentPage + 1}/20 偏离={_pagerState.CurrentPageOffsetFraction:0.00}", 11, Dim),
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Box,
+                            Modifier = new SizeElement(320, 120).Then(Clip(8)).Then(Background(Card)),
+                            Children = new Element[]
+                            {
+                                new PagerElement
+                                {
+                                    State = _pagerState,
+                                    PageCount = () => 20,
+                                    PageContent = i => new ContainerElement
+                                    {
+                                        Layout = LayoutKind.Box,
+                                        HorizontalAlignment = HorizontalAlignment.Center,
+                                        VerticalAlignment = VerticalAlignment.Center,
+                                        Modifier = new SizeElement(320, 120),
+                                        Children = new Element[]
+                                        {
+                                            Text($"第 {i + 1} 页", 16, Foreground),
+                                        },
+                                    },
+                                    KeySelector = i => i,
+                                },
+                            },
+                        },
                         Text("TreeView（扁平化：父子共享一个滚动器，点根节点展开/收起）：", 12, Dim),
                         new ContainerElement
                         {
@@ -356,6 +382,7 @@ public sealed class DemoComponent(Action? openSecondWindow = null) : Component
     // 虚拟列表状态（同上，长期持有）。
     private readonly LazyListState _lazyState = new();
     private readonly LazyGridState _gridState = new();
+    private readonly PagerState _pagerState = new();
     private readonly LazyListState _treeState = new();
     private readonly LazyListState _nestedOuterState = new();
     private readonly LazyListState[] _nestedInnerStates = CreateStates(5);

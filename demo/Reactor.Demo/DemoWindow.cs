@@ -20,7 +20,7 @@ public sealed class DemoWindow : Window
         Title = "Reactor on Avalonia — 新项目";
         Width = 900;
         Height = 900;
-        Background = new SolidColorBrush(Color.Parse("#1E1E1E"));
+        Background = new SolidColorBrush(Avalonia.Media.Color.Parse("#1E1E1E"));
 
         _host = new ReactorHost(new DemoComponent(OpenSecondWindow));
         Content = _host.View;
@@ -45,7 +45,7 @@ public sealed class DemoWindow : Window
             Title = "第二个窗口";
             Width = 360;
             Height = 220;
-            Background = new SolidColorBrush(Color.Parse("#1E1E1E"));
+            Background = new SolidColorBrush(Avalonia.Media.Color.Parse("#1E1E1E"));
 
             _host = new ReactorHost(new SecondComponent(() => Close()));
             Content = _host.View;
@@ -61,7 +61,7 @@ public sealed class DemoWindow : Window
             {
                 Layout = LayoutKind.Column,
                 Spacing = 12,
-                Modifier = new PaddingElement(new Thickness(16)),
+                Modifier = new PaddingElement(Reactor.Core.Thickness.All(16)),
                 Children = new Element[]
                 {
                     new TextElement { Text = "独立第二窗口（独立引擎/帧时钟）" },
@@ -69,7 +69,7 @@ public sealed class DemoWindow : Window
                     {
                         Layout = LayoutKind.Box,
                         Modifier = new ClickableElement(onClose)
-                            .Then(new PaddingElement(new Thickness(10, 6))),
+                            .Then(new PaddingElement(new Reactor.Core.Thickness(10, 6, 10, 6))),
                         Children = new Element[]
                         {
                             new TextElement { Text = "关闭此窗口" },

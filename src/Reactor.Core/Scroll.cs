@@ -144,7 +144,7 @@ internal sealed class ExponentialDecayAnimationSpec : AnimationSpec<float>
 /// 摆放展示 = 逻辑位 + 当前越界量。增量经效果装饰结算：先释放已有越界、再逻辑滚动、
 /// 剩余吃成回弹（整数格滚轮除外：到界停住、事件留给外层）。松手走 ApplyToFling 收尾。
 /// </summary>
-internal sealed class ScrollBehavior
+internal class ScrollBehavior
 {
     /// <summary>滚轮一格对应的像素数：约三行文字高。触控板分数增量按比例折算。</summary>
     private const float WheelPixelsPerNotch = 64f;
@@ -159,6 +159,9 @@ internal sealed class ScrollBehavior
     private const long OverscrollIdleNanos = 120_000_000L;
 
     private readonly MonotonicFrameClock? _clock;
+
+    /// <summary>帧时钟（子类吸附动画用；同实例直接引用）。</summary>
+    protected MonotonicFrameClock? Clock => _clock;
     private CancellationTokenSource? _flingStop;
     private CancellationTokenSource? _overscrollIdleStop;
 
@@ -295,7 +298,7 @@ internal sealed class ScrollBehavior
     /// 滚轮逻辑滚动：鼠标整数格走速度脉冲（即时一截+衰减续行，连滚叠加）、触控板分数经效果直落；
     /// 已在边界时整数格不消费（留给外层容器），分数增量由效果吃成回弹（停滚后自动收回）。
     /// </summary>
-    internal bool ScrollByWheel(float deltaPixels, bool animate)
+    internal virtual bool ScrollByWheel(float deltaPixels, bool animate)
     {
         if (State is LazyListState lazy)
             lazy.PendingScrollToItem = null;
@@ -481,7 +484,7 @@ internal sealed class ScrollBehavior
         }
     }
 
-    internal void CancelFling()
+    internal virtual void CancelFling()
     {
         _flingStop?.Cancel();
         _flingStop?.Dispose();
@@ -515,8 +518,8 @@ internal sealed class ScrollBehavior
         });
     }
 
-    /// <summary>飞行核心（连接前置已扣减时以剩余速度调用）；leftoverTransform 在剩余速度确定时变换之（连接后置在此生效），null 表示不变换、照旧链上传。</summary>
-    void BeginFlingCore(float offsetVelocityPxPerSec, Func<float, float>? leftoverTransform)
+    /// <summary>飞行核心（连接前置已扣减时以剩余速度调用；子类可重写替换飞行策略，如分页吸附）；leftoverTransform 在剩余速度确定时变换之（连接后置在此生效），null 表示不变换、照旧链上传。</summary>
+    internal virtual void BeginFlingCore(float offsetVelocityPxPerSec, Func<float, float>? leftoverTransform)
     {
         if (OverscrollEffect.CurrentOverscroll != 0f)
         {
@@ -588,7 +591,7 @@ internal sealed class ScrollBehavior
         return leftoverVelocity;
     }
 
-    void ChainToParent(float leftoverVelocity)
+    internal void ChainToParent(float leftoverVelocity)
     {
         if (leftoverVelocity == 0f)
             return;
