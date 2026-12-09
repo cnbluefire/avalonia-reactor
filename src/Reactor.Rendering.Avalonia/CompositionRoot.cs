@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Rendering.Composition;
 using Reactor.Core;
 using Reactor.Declarative;
@@ -15,8 +16,13 @@ namespace Reactor.Rendering.Avalonia;
 /// <list type="bullet">
 /// <item>测量/摆放仍由 Core 的 Node 树完成；</item>
 /// <item>真正的渲染对象是 <see cref="CompositionNodeTree"/> 里的每个 CompositionCustomVisual；</item>
-/// <item>它只把根视觉挂到 <see cref="ElementComposition"/> 上，不重写 Render，也不重放 DrawList。</item>
+/// <item>它只把根视觉挂到 <see cref="ElementComposition"/> 上，不重放 DrawList；</item>
+/// <item>它重写 Render 只画一笔透明全幅矩形（见 <see cref="Render"/>），目的是让组合命中测试能命中宿主自身。</item>
 /// </list>
+///
+/// 输入走宿主自身的指针路由：组合命中测试按渲染数据边界剪枝子树，
+/// 没有渲染数据的宿主永远不会成为命中目标（与 Avalonia 控件混排时事件也会错过宿主）。
+/// 指针由 <see cref="InputTranslator"/> 统一翻译（鼠标/触摸/笔同一条流）后交给 Core 命中测试。
 ///
 /// 因此它不是“Control 级 ReactorVisual”；Node 级视觉对象在 Control 和协调器之下。
 /// </summary>
@@ -138,6 +144,17 @@ public sealed class CompositionRoot : Control
         _semanticsOwner?.Update();
 
         return finalSize;
+    }
+
+    /// <summary>
+    /// 只画一笔透明全幅矩形，不画任何实际内容。
+    /// 组合命中测试按本控件渲染数据的边界剪枝子树；边界为空时宿主永远命不中、
+    /// 指针事件到不了这里。实际内容由子组合视觉绘制（见类说明）。
+    /// </summary>
+    public override void Render(DrawingContext context)
+    {
+        base.Render(context);
+        context.FillRectangle(Brushes.Transparent, new global::Avalonia.Rect(Bounds.Size));
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)

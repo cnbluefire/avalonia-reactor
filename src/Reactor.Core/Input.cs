@@ -50,6 +50,14 @@ public enum PointerEventPass
     Final,
 }
 
+/// <summary>按键/触控设备类型。对应 Compose 的 PointerType（鼠标/触摸/笔）。</summary>
+public enum PointerKind
+{
+    Mouse,
+    Touch,
+    Pen,
+}
+
 /// <summary>
 /// 一个指针的状态变化。对应 Compose 的 PointerInputChange：
 /// 位置、按下状态、滚动增量，以及“是否已被某个内层节点消费”。
@@ -71,7 +79,8 @@ public sealed class PointerInputChange
         bool pressed,
         bool previousPressed,
         Point scrollDelta = default,
-        bool isInitiallyConsumed = false)
+        bool isInitiallyConsumed = false,
+        PointerKind kind = PointerKind.Mouse)
         : this(
             id,
             position,
@@ -79,7 +88,8 @@ public sealed class PointerInputChange
             pressed,
             previousPressed,
             scrollDelta,
-            new ConsumedState { Value = isInitiallyConsumed })
+            new ConsumedState { Value = isInitiallyConsumed },
+            kind)
     {
     }
 
@@ -90,7 +100,8 @@ public sealed class PointerInputChange
         bool pressed,
         bool previousPressed,
         Point scrollDelta,
-        ConsumedState consumed)
+        ConsumedState consumed,
+        PointerKind kind)
     {
         Id = id;
         Position = position;
@@ -98,6 +109,7 @@ public sealed class PointerInputChange
         Pressed = pressed;
         PreviousPressed = previousPressed;
         ScrollDelta = scrollDelta;
+        Kind = kind;
         _consumed = consumed;
     }
 
@@ -113,6 +125,9 @@ public sealed class PointerInputChange
 
     public Point ScrollDelta { get; }
 
+    /// <summary>产生这次变化的设备类型（鼠标/触摸/笔）。</summary>
+    public PointerKind Kind { get; }
+
     public Point PositionChange => new(Position.X - PreviousPosition.X, Position.Y - PreviousPosition.Y);
 
     public bool IsConsumed => _consumed.Value;
@@ -124,7 +139,7 @@ public sealed class PointerInputChange
     /// 这样内层节点消费后，外层在同一趟里能读到。
     /// </summary>
     public PointerInputChange WithPositions(Point position, Point previousPosition) =>
-        new(Id, position, previousPosition, Pressed, PreviousPressed, ScrollDelta, _consumed);
+        new(Id, position, previousPosition, Pressed, PreviousPressed, ScrollDelta, _consumed, Kind);
 }
 
 /// <summary>

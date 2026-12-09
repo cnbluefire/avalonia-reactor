@@ -112,6 +112,14 @@ public sealed class InputTranslator
         _ => PointerButtons.None,
     };
 
+    /// <summary>把 Avalonia 的统一指针类型映射到 Core。Avalonia 在 Windows 上已把 WM_POINTER 的鼠标/触摸/笔归一化到这里。</summary>
+    public static PointerKind MapKind(PointerType type) => type switch
+    {
+        PointerType.Touch => PointerKind.Touch,
+        PointerType.Pen => PointerKind.Pen,
+        _ => PointerKind.Mouse,
+    };
+
     public static PointerButtons ButtonOf(PointerPointProperties properties)
     {
         var buttons = PointerButtons.None;
@@ -195,7 +203,9 @@ public sealed class InputTranslator
             previousPosition,
             pressed,
             previousPressed,
-            scrollDelta);
+            scrollDelta,
+            isInitiallyConsumed: false,
+            kind: MapKind(e.Pointer.Type));
 
         _lastPositions[pointerId] = position;
         _lastPressed[pointerId] = pressed;
