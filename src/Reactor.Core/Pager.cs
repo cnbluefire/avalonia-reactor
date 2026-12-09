@@ -384,6 +384,27 @@ internal sealed class PagerScrollBehavior : ScrollBehavior
             : Math.Clamp(startPage + Math.Sign(velocity), 0, PageCount - 1);
     }
 
+    /// <summary>
+    /// 键盘滚动改为整页步进：PageUp/PageDown 翻一页，Home/End 到首末页（以吸附边界像素为落点，经连接派发）。
+    /// </summary>
+    internal override float KeyboardScrollBy(float delta)
+    {
+        if (PageStepPx <= 0 || PageCount <= 0 || delta == 0f)
+            return base.KeyboardScrollBy(delta);
+
+        int targetPage;
+        if (delta == -State.Offset)
+            targetPage = 0;
+        else if (delta == State.MaxValue - State.Offset)
+            targetPage = PageCount - 1;
+        else
+            targetPage = Math.Clamp(FirstVisiblePage + Math.Sign(delta), 0, PageCount - 1);
+
+        var targetPx = Math.Clamp(targetPage * PageStepPx, 0f, State.MaxValue);
+        var applied = targetPx - State.Offset;
+        return applied == 0f ? 0f : LogicalScrollBy(applied);
+    }
+
     internal override bool ScrollByWheel(float deltaPixels, bool animate)
     {
         if (PageStepPx <= 0 || PageCount <= 0 || OverscrollEffect.CurrentOverscroll != 0f)
@@ -607,6 +628,8 @@ public sealed class PagerNode : Node, IScrollViewport
 
         Modifiers.AddPinned(new Clip());
         Modifiers.AddPinned(new ScrollPointerInputNode(_behavior));
+        Modifiers.AddPinned(new Focusable());
+        Modifiers.AddPinned(new ScrollKeyInputNode(_behavior));
     }
 
     /// <summary>滚动状态（长期持有；页语义属性见 <see cref="PagerState.CurrentPage"/>）。</summary>

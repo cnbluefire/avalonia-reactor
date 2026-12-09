@@ -417,6 +417,15 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M18 输入完整性（2026-12-10 定）
+
+> Shift+滚轮按 WinUI 惯例交换轴向（竖直容器不响应、横向容器接住）；键盘 PageUp/PageDown/Home/End 滚动（对齐 Compose Scrollable 的 Page 键口径：±视口直滚、不用动画，Home/End 为扩展，方向键仍移动焦点），滚动容器成为可聚焦目标；触摸/笔拖动增 18px 滑动阈值（鼠标豁免），超限部分才滚动。
+
+- [x] Shift+滚轮轴交换、键盘滚动（容器可聚焦 + Page/Home/End）、触摸滑动阈值（Core）
+- [x] 测试：Shift 轴交换双向、Page/Home/End 与到界不消费、触摸阈值内外、列表/分页键盘滚动；全量 454（Core 315 / Declarative 39 / Rendering 89 / Pixel 11）
+
+---
+
 ## 4. 验收命令
 
 ```powershell

@@ -268,6 +268,9 @@ internal class ScrollBehavior
     /// </summary>
     internal float LogicalScrollBy(float delta) => DispatchRawDelta(delta, NestedScrollSource.UserInput);
 
+    /// <summary>键盘滚动的入口（默认同拖动逻辑滚动）；分页行为重写为整页步进（见 PagerScrollBehavior）。</summary>
+    internal virtual float KeyboardScrollBy(float delta) => LogicalScrollBy(delta);
+
     /// <summary>
     /// 一次滚动增量的嵌套派发（对应 Compose ScrollableNode 的 dispatchRawDelta 骨架）：
     /// 连接前置消费 → 逻辑滚动（越界存续中经效果结算，否则钳界逻辑位移）→ 连接后置消费剩余。
@@ -647,6 +650,12 @@ internal sealed class ScrollPointerInputNode : PointerInputModifierNode
     private long _lastTimestamp;
     private float _fingerVelocity;
 
+    /// <summary>触摸/笔拖动的滑动阈值（像素，距按下点的累计轴向位移；鼠标不设阈值——桌面鼠标拖动即时跟手）。</summary>
+    private const float TouchSlopPx = 18f;
+
+    private float _accumulatedAxisDelta;
+    private bool _slopExceeded;
+
     public ScrollPointerInputNode(ScrollBehavior behavior)
     {
         _behavior = behavior ?? throw new ArgumentNullException(nameof(behavior));
@@ -697,7 +706,7 @@ internal sealed class ScrollPointerInputNode : PointerInputModifierNode
                 return;
 
             var vertical = _behavior.Orientation == ScrollOrientation.Vertical;
-            if (pointerEvent.Type == PointerEventType.Move && _dragging && change.Id == _trackedId)
+            if (pointerEvent.Type == PointerEventType.Move && _dragging && change.Id == _trackedId && _slopExceeded)
             {
                 var axisChange = vertical ? change.PositionChange.Y : change.PositionChange.X;
                 if (_behavior.TryApplyOverscroll((float)-axisChange, NestedScrollSource.UserInput))
@@ -705,7 +714,7 @@ internal sealed class ScrollPointerInputNode : PointerInputModifierNode
             }
             else if (pointerEvent.Type == PointerEventType.Scroll)
             {
-                var notchDelta = vertical ? change.ScrollDelta.Y : change.ScrollDelta.X;
+                var notchDelta = WheelAxisDelta(pointerEvent, change);
                 // 鼠标整数格不吃回弹（只有触控板分数增量/拖动才回弹）；整数格到界直接停住。
                 var isNotch = Math.Abs(notchDelta) >= 1 && notchDelta == Math.Round(notchDelta);
                 if (!isNotch && notchDelta != 0 &&
@@ -736,6 +745,8 @@ internal sealed class ScrollPointerInputNode : PointerInputModifierNode
                 _lastAxisPos = axisPos;
                 _lastTimestamp = change.TimestampNanos;
                 _fingerVelocity = 0;
+                _accumulatedAxisDelta = 0;
+                _slopExceeded = change.Kind == PointerKind.Mouse;
                 _behavior.CancelFling();
                 _behavior.CancelWheelAnimation();
                 CancelAncestorScrolling();
@@ -749,9 +760,25 @@ internal sealed class ScrollPointerInputNode : PointerInputModifierNode
                 var delta = axisPos - _lastAxisPos;
                 _lastAxisPos = axisPos;
 
-                // 内层已消费这次移动：只保持跟踪（位置已更新，不跳变），不滚动、不更新松手速度。
+                if (!_slopExceeded)
+                    _accumulatedAxisDelta += delta;
+
+                // 内层已消费这次移动：只保持跟踪（位置与阈值累计已更新，不跳变），不滚动、不更新松手速度。
                 if (change.IsConsumed)
                     break;
+
+                if (!_slopExceeded)
+                {
+                    // 未过滑动阈值的触摸移动不滚动也不消费（点击仍可由内层控件受理）；越过阈值时只滚超额部分。
+                    if (Math.Abs(_accumulatedAxisDelta) <= TouchSlopPx)
+                    {
+                        _lastTimestamp = change.TimestampNanos;
+                        break;
+                    }
+
+                    _slopExceeded = true;
+                    delta = _accumulatedAxisDelta - Math.Sign(_accumulatedAxisDelta) * TouchSlopPx;
+                }
 
                 var applied = _behavior.LogicalScrollBy(-delta);
                 UpdateVelocity(delta, change.TimestampNanos);
@@ -766,9 +793,7 @@ internal sealed class ScrollPointerInputNode : PointerInputModifierNode
                 if (change.IsConsumed)
                     break;
 
-                var notchDelta = _behavior.Orientation == ScrollOrientation.Vertical
-                    ? change.ScrollDelta.Y
-                    : change.ScrollDelta.X;
+                var notchDelta = WheelAxisDelta(pointerEvent, change);
                 if (notchDelta == 0)
                     break;
 
@@ -786,6 +811,8 @@ internal sealed class ScrollPointerInputNode : PointerInputModifierNode
                 if (_dragging && change.Id == _trackedId)
                 {
                     _dragging = false;
+                    _accumulatedAxisDelta = 0;
+                    _slopExceeded = false;
                     _behavior.BeginFling(-_fingerVelocity);
                 }
 
@@ -793,11 +820,26 @@ internal sealed class ScrollPointerInputNode : PointerInputModifierNode
 
             case PointerEventType.Cancel:
                 _dragging = false;
+                _accumulatedAxisDelta = 0;
+                _slopExceeded = false;
                 break;
         }
     }
 
     public override void OnCancelPointerInput() => _dragging = false;
+
+    /// <summary>
+    /// 滚轮在本容器的轴向增量：按住 Shift 时与 WinUI 惯例一致交换轴向
+    ///（竖直容器的 Shift+滚轮读横向增量——通常为 0 而不消费，事件留给横向容器；横向容器读竖直增量）。
+    /// </summary>
+    float WheelAxisDelta(PointerEvent pointerEvent, PointerInputChange change)
+    {
+        var vertical = _behavior.Orientation == ScrollOrientation.Vertical;
+        if ((pointerEvent.KeyboardModifiers & KeyboardModifiers.Shift) != 0)
+            return vertical ? (float)change.ScrollDelta.X : (float)change.ScrollDelta.Y;
+
+        return vertical ? (float)change.ScrollDelta.Y : (float)change.ScrollDelta.X;
+    }
 
     void UpdateVelocity(float delta, long timestampNanos)
     {
@@ -815,6 +857,40 @@ internal sealed class ScrollPointerInputNode : PointerInputModifierNode
         }
 
         _lastTimestamp = timestampNanos;
+    }
+}
+
+/// <summary>
+/// 滚动容器的键盘滚动节点（对应 Compose ScrollableNode 的 PageUp/PageDown 键处理）：
+/// Main 趟从焦点向根派发时，PageDown/PageUp 以视口尺寸直滚、Home/End 到两端（扩展，Compose 无此二键），
+/// Ctrl+Page 不处理；实际滚了才消费，到界不消费并向外层容器继续派发。本容器须可聚焦
+///（构造时钉入 Focusable），焦点在容器内任意后代时路径也会经过本节点。
+/// </summary>
+internal sealed class ScrollKeyInputNode(ScrollBehavior behavior) : KeyInputModifierNode
+{
+    public override bool OnKeyEvent(KeyEvent keyEvent, KeyEventPass pass)
+    {
+        if (pass != KeyEventPass.Main ||
+            keyEvent.Type != KeyEventType.KeyDown ||
+            keyEvent.IsCtrlPressed)
+        {
+            return false;
+        }
+
+        var delta = keyEvent.Key switch
+        {
+            Key.PageDown => behavior.ContainerAxis,
+            Key.PageUp => -behavior.ContainerAxis,
+            Key.Home => -behavior.State.Offset,
+            Key.End => behavior.State.MaxValue - behavior.State.Offset,
+            _ => 0f,
+        };
+        if (delta == 0f)
+            return false;
+
+        behavior.CancelFling();
+        behavior.CancelWheelAnimation();
+        return behavior.KeyboardScrollBy(delta) != 0f;
     }
 }
 
@@ -844,6 +920,8 @@ public sealed class ScrollNode : Node, IScrollViewport
 
         Modifiers.AddPinned(new Clip());
         Modifiers.AddPinned(new ScrollPointerInputNode(_behavior));
+        Modifiers.AddPinned(new Focusable());
+        Modifiers.AddPinned(new ScrollKeyInputNode(_behavior));
     }
 
     public ScrollState State

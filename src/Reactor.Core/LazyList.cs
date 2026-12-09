@@ -227,6 +227,8 @@ public sealed class LazyListNode : Node, IScrollViewport
 
         Modifiers.AddPinned(new Clip());
         Modifiers.AddPinned(new ScrollPointerInputNode(_behavior));
+        Modifiers.AddPinned(new Focusable());
+        Modifiers.AddPinned(new ScrollKeyInputNode(_behavior));
     }
 
     /// <summary>滚动状态（长期持有，与组合行为内部引用同一实例）。</summary>

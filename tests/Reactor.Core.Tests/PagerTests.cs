@@ -181,6 +181,30 @@ public sealed class PagerTests
         Assert.Equal(9, state.CurrentPage);
     }
 
+    [Fact]
+    public void Keyboard_PageKey_Steps_Whole_Pages()
+    {
+        var materializer = new FakePagerMaterializer(() => 10);
+        var state = new PagerState();
+        var node = new PagerNode(state, materializer);
+        Layout(node);
+
+        var focusable = node.Modifiers.Find<Focusable>();
+        Assert.NotNull(focusable);
+        var owner = new FocusOwner(node);
+        Assert.True(owner.RequestFocus(focusable!));
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.PageDown, KeyEventType.KeyDown)));
+        Assert.Equal(100, state.Offset);
+        Assert.Equal(1, state.CurrentPage);
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.End, KeyEventType.KeyDown)));
+        Assert.Equal(900, state.Offset);
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Home, KeyEventType.KeyDown)));
+        Assert.Equal(0, state.Offset);
+    }
+
     static async Task AdvanceUntilSettled(ManualFrameClock clock, PagerState state)
     {
         for (var i = 0; i < 600 && state.IsScrollInProgress; i++)

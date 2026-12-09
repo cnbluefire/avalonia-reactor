@@ -419,6 +419,23 @@ public sealed class LazyListTests
         public float OnPreScroll(float availableDelta, NestedScrollSource source) => availableDelta;
     }
 
+    [Fact]
+    public void Keyboard_PageDown_Scrolls_By_Viewport()
+    {
+        var materializer = new FakeMaterializer(() => 100, i => new Size(100, 30));
+        var state = new LazyListState();
+        var node = new LazyListNode(state, materializer, beyondBoundsItemCount: 0);
+        Layout(node);
+
+        var focusable = node.Modifiers.Find<Focusable>();
+        Assert.NotNull(focusable);
+        var owner = new FocusOwner(node);
+        Assert.True(owner.RequestFocus(focusable!));
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.PageDown, KeyEventType.KeyDown)));
+        Assert.Equal(100, state.Offset);
+    }
+
     static void Layout(LazyListNode node)
     {
         node.Measure(Constraints.Tight(100, 100), new MeasureContext());

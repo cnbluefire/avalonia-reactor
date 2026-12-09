@@ -677,6 +677,101 @@ public sealed class ScrollTests
         }
     }
 
+    [Fact]
+    public void Shift_Wheel_Swaps_Axis_Vertical_Ignores_Horizontal_Receives()
+    {
+        // 竖直容器 + Shift：读横向增量（0）→ 不消费、事件留给外层。
+        var vState = new ScrollState();
+        var vNode = BuildScrollNode(vState, contentHeight: 1000);
+        Layout(vNode);
+        var vChange = SendWheelWithModifiers(vNode, new Point(0, -0.5), KeyboardModifiers.Shift);
+        Assert.False(vChange.IsConsumed);
+        Assert.Equal(0, vState.Offset);
+
+        // 横向容器 + Shift：读竖直增量直落。
+        var hState = new ScrollState();
+        var hNode = new ScrollNode(hState, ScrollOrientation.Horizontal);
+        hNode.Add(new FixedNode(new Size(1000, 100)));
+        Layout(hNode);
+        var hChange = SendWheelWithModifiers(hNode, new Point(0, -0.5), KeyboardModifiers.Shift);
+        Assert.True(hChange.IsConsumed);
+        Assert.Equal(32, hState.Offset);
+    }
+
+    [Fact]
+    public void Keyboard_Page_And_Home_End_Scroll_By_Viewport()
+    {
+        var state = new ScrollState();
+        var node = BuildScrollNode(state, contentHeight: 1000);
+        Layout(node);
+
+        var focusable = node.Modifiers.Find<Focusable>();
+        Assert.NotNull(focusable);
+        var owner = new FocusOwner(node);
+        Assert.True(owner.RequestFocus(focusable!));
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.PageDown, KeyEventType.KeyDown)));
+        Assert.Equal(100, state.Offset);
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.PageDown, KeyEventType.KeyDown)));
+        Assert.Equal(200, state.Offset);
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.PageUp, KeyEventType.KeyDown)));
+        Assert.Equal(100, state.Offset);
+
+        // Ctrl+PageDown 不处理（Compose 同口径）。
+        Assert.False(owner.DispatchKeyEvent(new KeyEvent(
+            Key.PageDown, KeyEventType.KeyDown, KeyboardModifiers.Ctrl)));
+        Assert.Equal(100, state.Offset);
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.End, KeyEventType.KeyDown)));
+        Assert.Equal(900, state.Offset);
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Home, KeyEventType.KeyDown)));
+        Assert.Equal(0, state.Offset);
+
+        // 已在顶端：PageUp 不消费（留给外层容器在焦点路径上继续处理）。
+        Assert.False(owner.DispatchKeyEvent(new KeyEvent(Key.PageUp, KeyEventType.KeyDown)));
+    }
+
+    [Fact]
+    public void Touch_Drag_Below_Slop_Does_Not_Scroll()
+    {
+        var state = new ScrollState();
+        var node = BuildScrollNode(state, contentHeight: 1000);
+        Layout(node);
+        var processor = new PointerInputEventProcessor();
+
+        void SendTouch(PointerEventType type, double y, long ts) =>
+            processor.Process(node, new PointerEvent(type, new[]
+            {
+                new PointerInputChange(
+                    1, new Point(10, y), new Point(10, y),
+                    pressed: type == PointerEventType.Press,
+                    previousPressed: type != PointerEventType.Press,
+                    kind: PointerKind.Touch, timestampNanos: ts),
+            }));
+
+        SendTouch(PointerEventType.Press, 50, 0);
+        SendTouch(PointerEventType.Move, 40, 16_000_000);
+        Assert.Equal(0, state.Offset);
+
+        // 累计 25px 越过 18px 阈值：只滚超额 7px。
+        SendTouch(PointerEventType.Move, 25, 32_000_000);
+        Assert.Equal(7, state.Offset);
+    }
+
+    static PointerInputChange SendWheelWithModifiers(Node root, Point delta, KeyboardModifiers modifiers)
+    {
+        var change = new PointerInputChange(
+            7, new Point(50, 50), new Point(50, 50), pressed: false, previousPressed: false,
+            scrollDelta: delta);
+        new PointerInputEventProcessor().Process(
+            root,
+            new PointerEvent(PointerEventType.Scroll, new[] { change }, keyboardModifiers: modifiers));
+        return change;
+    }
+
     static ScrollNode BuildNested(ScrollState outerState, ScrollState innerState, MonotonicFrameClock? clock = null, INestedScrollConnection? innerConnection = null)
     {
         var inner = new ScrollNode(innerState, ScrollOrientation.Vertical, clock, null, innerConnection);
