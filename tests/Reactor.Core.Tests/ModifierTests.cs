@@ -10,6 +10,36 @@ public sealed class ModifierTests
     private static readonly Color Second = Color.FromRgb(40, 50, 60);
 
     [Fact]
+    public void ClickableElement_Reuses_Node_And_Updates_Callback()
+    {
+        var node = new ContainerNode(new BoxLayout());
+        var clicks = 0;
+        Action first = () => clicks++;
+
+        node.Modifiers.Set(new ClickableElement(first));
+        var clickable = Assert.IsType<Clickable>(node.Modifiers[0]);
+        clickable.OnPointerEvent(
+            new PointerEvent(
+                PointerEventType.Press,
+                new[] { new PointerInputChange(1, Point.Zero, Point.Zero, true, false, default) }),
+            PointerEventPass.Main,
+            new Size(10, 10));
+        clickable.OnPointerEvent(
+            new PointerEvent(
+                PointerEventType.Release,
+                new[] { new PointerInputChange(1, Point.Zero, Point.Zero, false, true, default) }),
+            PointerEventPass.Main,
+            new Size(10, 10));
+        Assert.Equal(1, clicks);
+
+        Action second = () => clicks += 10;
+        node.Modifiers.Set(new ClickableElement(second));
+
+        Assert.Same(clickable, node.Modifiers[0]);
+        Assert.Equal(1, clicks); // 更新回调不触发旧回调。
+    }
+
+    [Fact]
     public void Then_Keeps_Outer_To_Inner_Order()
     {
         var node = new ContainerNode(new BoxLayout());

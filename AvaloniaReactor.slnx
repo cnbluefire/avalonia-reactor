@@ -10,4 +10,7 @@
     <Project Path="tests/Reactor.Rendering.Avalonia.PixelTests/Reactor.Rendering.Avalonia.PixelTests.csproj" />
     <Project Path="tests/Reactor.Rendering.Avalonia.Tests/Reactor.Rendering.Avalonia.Tests.csproj" />
   </Folder>
+  <Folder Name="/demo/">
+    <Project Path="demo/Reactor.Demo/Reactor.Demo.csproj" />
+  </Folder>
 </Solution>

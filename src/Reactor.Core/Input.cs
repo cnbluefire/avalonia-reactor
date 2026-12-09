@@ -310,6 +310,38 @@ public sealed class Clickable : PointerInputModifierNode
 }
 
 /// <summary>
+/// <see cref="Clickable"/> 的不可变描述符，对应 Compose 的 <c>Modifier.clickable</c>。
+/// 声明层用它描述点击回调和启用状态；运行时始终复用同一个 <see cref="Clickable"/> 节点，
+/// 描述符相等时不会清掉按下/hover 等瞬态状态。
+/// </summary>
+public sealed class ClickableElement : ModifierNodeElement<Clickable>
+{
+    public ClickableElement(Action? onClick = null)
+    {
+        OnClick = onClick;
+    }
+
+    public Action? OnClick { get; }
+
+    public bool Enabled { get; init; } = true;
+
+    protected override Clickable Create() => new(OnClick) { Enabled = Enabled };
+
+    protected override void Update(Clickable node)
+    {
+        node.OnClick = OnClick;
+        node.Enabled = Enabled;
+    }
+
+    public override bool Equals(object? obj) =>
+        obj is ClickableElement other &&
+        other.Enabled == Enabled &&
+        Equals(other.OnClick, OnClick);
+
+    public override int GetHashCode() => HashCode.Combine(Enabled, OnClick);
+}
+
+/// <summary>
 /// 记录按下时的命中路径。Compose 的 HitPathTracker 是一棵树：
 /// 同一父节点下的多个 pointer input 节点可以是兄弟；派发顺序由树决定。
 /// </summary>
