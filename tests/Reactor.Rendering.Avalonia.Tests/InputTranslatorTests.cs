@@ -40,6 +40,14 @@ public sealed class InputTranslatorTests
         Assert.Equal(4, point.Y);
     }
 
+    [Fact]
+    public void MapTimestamp_Converts_Millis_To_Nanos()
+    {
+        // Avalonia 时间戳是毫秒计数；Core 侧用单调纳秒，16ms 应为 16_000_000ns（速度估算依赖真实 dt）。
+        Assert.Equal(16_000_000L, InputTranslator.MapTimestamp(16UL));
+        Assert.Equal(1_500_000_000L, InputTranslator.MapTimestamp(1500UL));
+    }
+
     [Theory]
     [InlineData(AvaloniaKey.Tab, CoreKey.Tab)]
     [InlineData(AvaloniaKey.Enter, CoreKey.Enter)]

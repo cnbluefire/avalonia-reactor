@@ -104,6 +104,11 @@ public sealed class InputTranslator
 
     public static CorePoint ToCore(global::Avalonia.Point point) => new(point.X, point.Y);
 
+    /// <summary>
+    /// Avalonia 时间戳（ulong 毫秒）→ Core 单调纳秒（×1e6）。拖动速度估算依赖真实 dt，独立成函数锁住比例供回归测试。
+    /// </summary>
+    internal static long MapTimestamp(ulong timestampMillis) => (long)timestampMillis * 1_000_000L;
+
     public static PointerButtons MapButton(AvaloniaMouseButton button) => button switch
     {
         AvaloniaMouseButton.Left => PointerButtons.Primary,
@@ -206,7 +211,7 @@ public sealed class InputTranslator
             scrollDelta,
             isInitiallyConsumed: false,
             kind: MapKind(e.Pointer.Type),
-            timestampNanos: (long)e.Timestamp * 1_000_000L);
+            timestampNanos: MapTimestamp(e.Timestamp));
 
         _lastPositions[pointerId] = position;
         _lastPressed[pointerId] = pressed;

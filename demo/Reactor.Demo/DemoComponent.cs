@@ -158,6 +158,7 @@ public sealed class DemoComponent : Component
                             },
                         },
                         Text("虚拟列表（1000 行，窗口外不建节点，拖动/滚轮）：", 12, Dim),
+                        Text($"偏移={_lazyState.Offset:0} 首项={_lazyState.FirstVisibleIndex}", 11, Dim),
                         new ContainerElement
                         {
                             Layout = LayoutKind.Box,

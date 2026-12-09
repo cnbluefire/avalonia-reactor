@@ -50,8 +50,7 @@ public class ScrollState
 }
 
 /// <summary>
-/// 可滚动视口的最小契约（渲染层据此把组合惯性执行器绑到内容子节点的视觉上）。
-/// 普通滚动容器与虚拟列表都组合同一套滚动行为（见 <see cref="ScrollBehavior"/>），
+/// 可滚动视口的最小契约：普通滚动容器与虚拟列表都组合同一套滚动行为（见 <see cref="ScrollBehavior"/>），
 /// 只在“内容怎么来”上不同，故用此接口收口，不用继承。
 /// </summary>
 internal interface IScrollViewport
@@ -59,13 +58,6 @@ internal interface IScrollViewport
     ScrollState State { get; }
 
     ScrollOrientation Orientation { get; }
-
-    /// <summary>
-    /// 是否允许组合层执行器驱动惯性/滚轮动画。虚拟列表为 false：
-    /// 组合执行器“终值先行写视觉偏移”与窗口按快照偏移同步的模型冲突（快照滞后时窗口
-    /// 对不齐画面、快速飞行露出空白），故其动画恒走快照时钟执行器、逐步同步。
-    /// </summary>
-    bool UseCompositionExecutor => true;
 }
 
 /// <summary>

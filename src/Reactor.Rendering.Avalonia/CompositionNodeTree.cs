@@ -79,17 +79,9 @@ public sealed class CompositionNodeTree
 
         visual.SyncChildren(desired);
 
-        // 滚动容器（含虚拟列表）：把内容视觉的偏移动画执行器绑到滚动状态的动画值上（惯性飞行走组合层）。
-        // 虚拟列表 opt-out（UseCompositionExecutor=false）：终值先行写视觉偏移会与窗口快照同步错位（快速飞行露白/错行）。
-        if (node is IScrollViewport viewport && viewport.UseCompositionExecutor && desired.Count == 1)
-        {
-            var animatable = viewport.State.Animatable;
-            if (animatable.Executor is not CompositionAnimatableExecutor current ||
-                !ReferenceEquals(current.Visual, desired[0].Visual))
-            {
-                animatable.Executor = new CompositionAnimatableExecutor(desired[0].Visual, viewport.Orientation);
-            }
-        }
+        // 滚动动画恒走快照时钟执行器（UI 线程滚动，2026-12-10 起不再绑组合执行器）：
+        // 组合执行器“终值先行写视觉偏移”的服务端插值与快照偏移天然错位一拍，
+        // 嵌套飞行与虚拟窗口同步都会因此露白/错行，故滚动整条切回时钟驱动、偏移即画面。
     }
 
     private CompositionNodeVisual GetOrCreate(Node node)

@@ -22,8 +22,9 @@ public interface IAnimationState<T, V> where V : AnimationVector
 
 /// <summary>
 /// 动画执行器：决定一次 <see cref="Animatable{T,V}.AnimateTo"/> 如何被驱动。
-/// 默认是时钟逐帧执行（<see cref="ClockAnimationExecutor"/>）；渲染层可为纯视觉属性换上
-/// 组合执行器（服务端插值 + 低频回写快照），动画值本身（快照与观察）语义不变。
+/// 默认是时钟逐帧执行（<see cref="ClockAnimationExecutor"/>）；渲染层也可为纯视觉属性换上
+/// 自定义执行器（动画值本身的快照与观察语义不变）。滚动动画恒走时钟执行器（UI 线程滚动，
+/// 与布局/命中同源真值），组合层预览式插值只用于图层属性绑定（见 VisualAnimationBinder）。
 /// </summary>
 public interface IAnimationExecutor
 {

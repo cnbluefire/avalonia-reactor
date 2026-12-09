@@ -39,6 +39,25 @@ public sealed class LazyListTests
         var indices = Indices(node);
         Assert.Equal(new[] { 10, 11, 12, 13 }, indices);
         Assert.Equal(10, state.FirstVisibleIndex);
+
+        // 摆放对齐：窗口首项 (10) 的绝对起点 300 == 偏移 → 内容平移 0，首项恰在框顶。
+        Assert.Equal(0, node.Content.Children[0].Position.Y);
+    }
+
+    [Fact]
+    public void Placement_Accounts_For_Window_Start_With_BeyondBounds()
+    {
+        var materializer = new FakeMaterializer(() => 100, i => new Size(100, 30));
+        var state = new LazyListState();
+        var node = new LazyListNode(state, materializer, beyondBoundsPixels: 90);
+        Layout(node);
+
+        state.ScrollTo(300);
+        Layout(node);
+
+        // 窗口自 7 起（起点 210）：内容平移 -(300-210) = -90，首项在框顶上方 90px（缓冲）。
+        Assert.Equal(7, Indices(node)[0]);
+        Assert.Equal(-90, node.Content.Children[0].Position.Y);
     }
 
     [Fact]
@@ -207,18 +226,6 @@ public sealed class LazyListTests
         Assert.True(Math.Abs(state.Offset - 352.5f) < 1f, $"落点应为 352.5，实际 {state.Offset}");
         Assert.Equal(11, state.FirstVisibleIndex);
         Assert.Equal(11, Indices(node)[0]);
-    }
-
-    [Fact]
-    public void LazyList_Opts_Out_Of_Composition_Executor()
-    {
-        var lazy = new LazyListNode(
-            new LazyListState(),
-            new FakeMaterializer(() => 0, i => new Size(10, 10)));
-        var scroll = new ScrollNode(new ScrollState());
-
-        Assert.False(((IScrollViewport)lazy).UseCompositionExecutor);
-        Assert.True(((IScrollViewport)scroll).UseCompositionExecutor);
     }
 
     static void Layout(LazyListNode node)

@@ -88,9 +88,6 @@ public sealed class LazyListNode : Node, IScrollViewport
 
     ScrollState IScrollViewport.State => State;
 
-    // 虚拟列表恒走快照时钟执行器（见 IScrollViewport.UseCompositionExecutor 说明）。
-    bool IScrollViewport.UseCompositionExecutor => false;
-
     public ScrollOrientation Orientation
     {
         get => _behavior.Orientation;
@@ -188,6 +185,13 @@ public sealed class LazyListNode : Node, IScrollViewport
 
         state.FirstVisibleIndex = window.FirstVisible;
 
+        // 窗口首项在全量内容中的绝对起点：摆放时内容子节点从本地 0 堆叠，
+        // 须按 (偏移 − 窗口起点) 平移（直接按 -偏移 会把整个窗口再上移一个窗口起点，偏移越大错位越大、窗口全飞出框外）。
+        var average = AverageEstimate(state);
+        var windowStart = 0f;
+        for (var i = 0; i < window.First; i++)
+            windowStart += ItemOccupancy(state, average, i);
+
         // 总量随真实尺寸修正后同步给滚动状态（钳制可能再触发下一帧重测，届时窗口自愈）。
         var total = EstimateTotal(count, state);
         State.MaxValue = Math.Max(0f, (float)(total - viewportAxis));
@@ -196,11 +200,11 @@ public sealed class LazyListNode : Node, IScrollViewport
         var size = constraints.Constrain(placeable!.MeasuredSize);
         return scope.Layout(size.Width, size.Height, s =>
         {
-            var currentOffset = State.Offset;
+            var shift = State.Offset - windowStart;
             if (vertical)
-                s.Place(placeable, 0, -currentOffset);
+                s.Place(placeable, 0, -shift);
             else
-                s.Place(placeable, -currentOffset, 0);
+                s.Place(placeable, -shift, 0);
         });
     }
 
