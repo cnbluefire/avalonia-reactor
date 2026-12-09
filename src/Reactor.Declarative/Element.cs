@@ -115,6 +115,9 @@ public sealed record TextFieldElement : Element
 
     /// <summary>密码模式（默认关）：显示掩码、复制/剪切禁用、语义只暴露掩码。</summary>
     public bool Password { get; init; }
+
+    /// <summary>单行时按 Enter 的回调（为空时 Enter 不消费）。</summary>
+    public Action? OnDone { get; init; }
 }
 
 /// <summary>

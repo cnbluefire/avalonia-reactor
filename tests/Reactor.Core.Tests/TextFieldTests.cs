@@ -453,6 +453,19 @@ public sealed class TextFieldTests
         Assert.Equal("hello", node.Value);
     }
 
+    [Fact]
+    public void Enter_Invokes_OnDone_Only_When_Set()
+    {
+        var (node, owner, _) = Build("hi");
+        Assert.False(PressKey(owner, Key.Enter));
+
+        var done = false;
+        node.OnDone = () => done = true;
+        Assert.True(PressKey(owner, Key.Enter));
+        Assert.True(done);
+        Assert.Equal("hi", node.Value);
+    }
+
     static (TextFieldNode Node, FocusOwner Owner, Func<string?> Changed) BuildMultiline(string initial, double height = 200)
     {
         var clock = new ManualFrameClock();

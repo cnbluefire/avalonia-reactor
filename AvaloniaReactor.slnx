@@ -12,5 +12,6 @@
   </Folder>
   <Folder Name="/demo/">
     <Project Path="demo/Reactor.Demo/Reactor.Demo.csproj" />
+    <Project Path="demo/Reactor.AppDemo/Reactor.AppDemo.csproj" />
   </Folder>
 </Solution>

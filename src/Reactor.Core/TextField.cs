@@ -59,7 +59,8 @@ public sealed class TextFieldNode : Node
         bool enabled = true,
         bool singleLine = true,
         Func<IClipboard?>? clipboardProvider = null,
-        bool password = false)
+        bool password = false,
+        Action? onDone = null)
         : base(NodeKind.Custom)
     {
         ArgumentNullException.ThrowIfNull(shaper);
@@ -72,6 +73,7 @@ public sealed class TextFieldNode : Node
         _enabled = enabled;
         _singleLine = singleLine;
         _password = password;
+        OnDone = onDone;
         OnValueChange = onValueChange;
 
         _semantics.Role = SemanticsRole.TextField;
@@ -147,6 +149,9 @@ public sealed class TextFieldNode : Node
 
     /// <summary>文本变化回调（受控回写：调用方据此更新 Value，节点不自改文本）。</summary>
     public Action<string>? OnValueChange { get; set; }
+
+    /// <summary>单行时按 Enter 的回调（对应 Compose KeyboardActions.onDone）；为空时 Enter 不消费。</summary>
+    public Action? OnDone { get; set; }
 
     /// <summary>是否单行（默认是；多行时 Enter 插入换行、按宽换行并内部纵滚保证光标可见）。</summary>
     public bool SingleLine
@@ -622,7 +627,14 @@ public sealed class TextFieldNode : Node
                 return !_singleLine && MoveVertical(1, shift);
             case Key.Enter:
                 if (_singleLine)
-                    return false;
+                {
+                    if (OnDone is null)
+                        return false;
+
+                    OnDone();
+                    ResetBlink();
+                    return true;
+                }
 
                 InsertText("\n");
                 return true;

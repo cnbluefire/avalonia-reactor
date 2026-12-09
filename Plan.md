@@ -553,6 +553,16 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M33 示例应用（登录 + 搜索列表，2026-12-10 定）
+
+> 用已建组件串一个小应用并补途中缺口：TextField 的 onDone（单行 Enter 回调）。应用：登录页（用户名/密码/错误提示/禁用按钮，Enter 提交）→ 主页（搜索框过滤虚拟列表 + 选中详情 + 登出）。
+
+- [x] TextField onDone（Core + Declarative）
+- [x] Reactor.AppDemo 应用（登录校验、搜索过滤、选中详情、登出）
+- [x] 测试：onDone 触发与未设时不消费；全量 519（Core 372 / Declarative 40 / Rendering 96 / Pixel 11）；应用人工验收（登录对错、搜索过滤、选中）待用户手测
+
+---
+
 #### M31 文本框密码模式（2026-12-10 定）
 
 > TextField.Password：显示掩码为 •（换行符保留，多行行数不变），光标/选区按真实偏移绘制（掩码后查询同源）；复制/剪切禁用（粘贴照常）；语义 Text/EditableText 只暴露掩码长度，SetText 动作仍写真实值，UIA Value 因而读到掩码。
