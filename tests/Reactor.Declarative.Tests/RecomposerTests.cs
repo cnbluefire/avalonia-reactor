@@ -7,8 +7,7 @@ namespace Reactor.Declarative.Tests;
 
 /// <summary>
 /// 重组合调度的行为契约：状态写入只登记，执行时机由调度器决定，
-/// 同一批内合并成一次组合。
-/// </summary>
+/// 同一批内合并成一次组合�?/// </summary>
 public sealed class RecomposerTests
 {
     [Fact]
@@ -16,7 +15,7 @@ public sealed class RecomposerTests
     {
         var component = new CounterComponent();
         var scheduler = new ManualRecomposerScheduler();
-        using var host = new ReactorHost(component, new FixedTextShaper(), scheduler: scheduler);
+        using var host = new ComponentEngine(component, new FixedTextShaper(), scheduler: scheduler);
 
         host.Mount();
 
@@ -31,15 +30,14 @@ public sealed class RecomposerTests
     {
         var component = new CounterComponent();
         var scheduler = new ManualRecomposerScheduler();
-        using var host = new ReactorHost(component, new FixedTextShaper(), scheduler: scheduler);
+        using var host = new ComponentEngine(component, new FixedTextShaper(), scheduler: scheduler);
         host.Mount();
 
         component.Set(1);
         component.Set(2);
         component.Set(3);
 
-        // 写入没有触发任何组合。
-        Assert.Equal(1, host.CompositionCount);
+        // 写入没有触发任何组合�?        Assert.Equal(1, host.CompositionCount);
         Assert.True(host.HasPendingRecomposition);
         Assert.True(scheduler.HasPending);
 
@@ -54,26 +52,24 @@ public sealed class RecomposerTests
     {
         var component = new CounterComponent { WriteOnFirstRender = true };
         var scheduler = new ManualRecomposerScheduler();
-        using var host = new ReactorHost(component, new FixedTextShaper(), scheduler: scheduler);
+        using var host = new ComponentEngine(component, new FixedTextShaper(), scheduler: scheduler);
 
         var committed = 0;
         host.Committed += _ => committed++;
 
         host.Mount();
 
-        // 第一次组合写入状态 → 同一批里再跑一轮。
-        Assert.Equal(2, host.CompositionCount);
+        // 第一次组合写入状�?�?同一批里再跑一轮�?        Assert.Equal(2, host.CompositionCount);
         Assert.Equal(2, component.RenderCount);
 
-        // 但对外仍然只算“一次”提交结束。
-        Assert.Equal(1, committed);
+        // 但对外仍然只算“一次”提交结束�?        Assert.Equal(1, committed);
     }
 
     [Fact]
     public void Synchronous_Scheduler_Keeps_Immediate_Semantics()
     {
         var component = new CounterComponent();
-        using var host = new ReactorHost(component, new FixedTextShaper());
+        using var host = new ComponentEngine(component, new FixedTextShaper());
         host.Mount();
 
         component.Set(5);
@@ -87,7 +83,7 @@ public sealed class RecomposerTests
     {
         var component = new CounterComponent();
         var scheduler = new ManualRecomposerScheduler();
-        using var host = new ReactorHost(component, new FixedTextShaper(), scheduler: scheduler);
+        using var host = new ComponentEngine(component, new FixedTextShaper(), scheduler: scheduler);
         host.Mount();
 
         component.Set(1);
@@ -96,8 +92,7 @@ public sealed class RecomposerTests
         host.Render();
         Assert.Equal(2, host.CompositionCount);
 
-        // 排队的那一帧已经被提前执行过，不应再组合一次。
-        scheduler.RunFrame();
+        // 排队的那一帧已经被提前执行过，不应再组合一次�?        scheduler.RunFrame();
         Assert.Equal(2, host.CompositionCount);
     }
 
@@ -106,7 +101,7 @@ public sealed class RecomposerTests
     {
         var component = new CounterComponent();
         var scheduler = new ManualRecomposerScheduler();
-        var host = new ReactorHost(component, new FixedTextShaper(), scheduler: scheduler);
+        var host = new ComponentEngine(component, new FixedTextShaper(), scheduler: scheduler);
         host.Mount();
 
         component.Set(1);
@@ -131,7 +126,7 @@ public sealed class RecomposerTests
     public void Runaway_Recomposition_Throws_Instead_Of_Looping_Forever()
     {
         var component = new CounterComponent { AlwaysWrites = true };
-        using var host = new ReactorHost(component, new FixedTextShaper());
+        using var host = new ComponentEngine(component, new FixedTextShaper());
 
         var error = Assert.Throws<InvalidOperationException>(() => host.Mount());
 
@@ -155,8 +150,7 @@ public sealed class RecomposerTests
         scheduler.RunFrame();
         Assert.Equal(1, passes);
 
-        // 收敛之后没有待办。
-        scheduler.RunFrame();
+        // 收敛之后没有待办�?        scheduler.RunFrame();
         Assert.Equal(1, passes);
         Assert.False(recomposer.HasPendingWork);
     }
@@ -166,15 +160,14 @@ public sealed class RecomposerTests
     {
         var component = new SnapshotComponent();
         var scheduler = new ManualRecomposerScheduler();
-        using var host = new ReactorHost(component, new FixedTextShaper(), scheduler: scheduler);
+        using var host = new ComponentEngine(component, new FixedTextShaper(), scheduler: scheduler);
         host.Mount();
 
         var first = component.State;
         Assert.NotNull(first);
         Assert.Equal(1, host.CompositionCount);
 
-        // 写入快照状态：不要求重组合。
-        first!.Value = 42;
+        // 写入快照状态：不要求重组合�?        first!.Value = 42;
 
         Assert.False(host.HasPendingRecomposition);
         Assert.Equal(1, host.CompositionCount);

@@ -1,0 +1,62 @@
+using System;
+using Avalonia.Controls;
+using Reactor.Core;
+using Reactor.Declarative;
+
+namespace Reactor.Rendering.Avalonia;
+
+/// <summary>
+/// 组装成品：把逻辑引擎（<see cref="ComponentEngine"/>）与显示控件（<see cref="CompositionRoot"/>）
+/// 接线成一个可直接放进窗口的对象。
+///
+/// 这是生产场景的唯一入口：用户只传根组件，调度器、帧时钟与文本整形器都在内部创建并接好，
+/// 不需要手动传入或创建。无窗口/测试场景才直接使用 <see cref="ComponentEngine"/> 并注入手动调度。
+/// </summary>
+public sealed class ReactorHost : IDisposable
+{
+    private readonly ComponentEngine _engine;
+    private readonly CompositionRoot _surface;
+
+    public ReactorHost(Component rootComponent)
+    {
+        ArgumentNullException.ThrowIfNull(rootComponent);
+
+        var textShaper = new AvaloniaTextShaper();
+        _surface = new CompositionRoot(textShaper);
+        _engine = new ComponentEngine(
+            rootComponent,
+            textShaper,
+            scheduler: _surface.CreateRecomposerScheduler(),
+            frameClock: _surface.FrameClock);
+        _engine.Committed += OnEngineCommitted;
+        _engine.Mount();
+        SyncRoot();
+    }
+
+    /// <summary>可直接放进窗口的显示控件。</summary>
+    public Control View => _surface;
+
+    /// <summary>当前根节点（未挂载完成前为引擎的最新提交结果）。</summary>
+    public Node? Root => _engine.Root;
+
+    /// <summary>每轮组合结束后触发一次（引擎的转发）。</summary>
+    public event Action<Commit>? Committed
+    {
+        add => _engine.Committed += value;
+        remove => _engine.Committed -= value;
+    }
+
+    public void Dispose()
+    {
+        _engine.Committed -= OnEngineCommitted;
+        _engine.Dispose();
+    }
+
+    private void OnEngineCommitted(Commit commit) => SyncRoot();
+
+    private void SyncRoot()
+    {
+        if (_engine.Root is { } root)
+            _surface.SetRoot(root);
+    }
+}

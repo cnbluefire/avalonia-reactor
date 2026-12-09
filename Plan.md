@@ -310,10 +310,10 @@ Reactor.Rendering.Avalonia
 
 > 命名定稿（2026-12-09 讨论确认）：逻辑引擎、显示控件、组装成品三名各归其位，不再用 `ReactorView`/`RenderNodeHost` 等候选名（显示控件不持有任何组件，叫 View 名不副实；`CompositionRoot` 保持原名）。
 
-- [ ] 声明层 `ReactorHost` 改名为 `ComponentEngine`（文件与类改名，同步声明层测试与引用；保持 Avalonia-free 边界，测试注入接缝不变）
-- [ ] 渲染层新增组装类 `ReactorHost`：内部持有 `ComponentEngine` + `CompositionRoot`，接线调度器（`CreateRecomposerScheduler`）与帧时钟（`FrameClock`），对外只暴露构造（根组件）与 `View` 属性；`textShaper` 由组装层内部创建 `AvaloniaTextShaper`，用户不再传
-- [ ] `CompositionRoot` 保持原名与职责不变（只认 Node 树不懂组件）
-- [ ] Demo 改用组装类 `ReactorHost`，删除手动接线（宿主创建 + 事件转发 + 调度器传递）；时钟/调度器都不向用户暴露创建方式
+- [x] 声明层 `ReactorHost` 改名为 `ComponentEngine`（文件与类改名，同步声明层测试与引用；保持 Avalonia-free 边界，测试注入接缝不变；构造新增可选帧时钟参数供动画钩子使用）
+- [x] 渲染层新增组装类 `ReactorHost`：内部持有 `ComponentEngine` + `CompositionRoot`，接线调度器（`CreateRecomposerScheduler`）与帧时钟（`FrameClock`），对外只暴露构造（根组件）与 `View` 属性；`textShaper` 由组装层内部创建 `AvaloniaTextShaper`，用户不再传
+- [x] `CompositionRoot` 保持原名与职责不变（只认 Node 树不懂组件）
+- [x] Demo 改用组装类 `ReactorHost`，删除手动接线（宿主创建 + 事件转发 + 调度器传递）；时钟/调度器都不向用户暴露创建方式
 
 #### M8 动画系统
 
@@ -384,3 +384,4 @@ dotnet test
 | 2026-12-09 | M6 快照状态收尾 | Core 新增 `SnapshotState<T>` + `StateObservationTracker`（线程静态帧栈、弱引用按阶段订阅、停止读取自动撤销、`Peek` 无跟踪）；Node 的 measure/arrange/draw/intrinsic 入口接跟踪，缓存命中的测量不更新观察；声明层 `UseSnapshotState` 写入不触发重组合；新增 9 个 Core + 1 个 Declarative 测试，全量 332 个测试（Core 214 / Rendering 83 / Declarative 25 / Pixel 10） |
 | 2026-12-09 | 桌面端可见性与输入修复 | 纯文本改走缓存 `TextLayout` 绘制（已测量 `FormattedText` 在桌面 Skia 静默丢字）；`PlacementScope` 按层空间尺寸对齐（内边距内居中不再叠加）；`CompositionRoot.Render` 画透明全幅矩形使组合命中测试能命中宿主、真实鼠标点击恢复（像素/UIA/真实点击三方验证）；`PointerInputChange` 新增 `PointerKind`（鼠标/触摸/笔）经 `InputTranslator` 映射 Avalonia 统一指针类型；全量 333 个测试 |
 | 2026-12-09 | Demo 纯净化 | 删除 demo 验收工具文件（`SelfTest.cs`/`Screenshot.cs`/`LayerLab.cs`/`TextBench.cs`/`FixedTextShaper.cs`）及 `Program.cs` 的四个命令行分支，demo 只保留纯 GUI 窗口（`Program`/`App`/`DemoWindow`/`DemoComponent`/csproj 共 5 文件）；性能数据保留在 `ComposeAlignment.md` 第 14 节 |
+| 2026-12-09 | M7 命名与组装层 | 声明层 `ReactorHost` 改名 `ComponentEngine`（含可选帧时钟注入参数）；渲染层新增组装类 `ReactorHost`（内部接线调度器/帧时钟/文本整形，只暴露 `View`）；`CompositionRoot` 不变；Demo 改用组装类；全量 333 测试绿，真实鼠标点击验证 |

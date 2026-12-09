@@ -107,10 +107,10 @@ public sealed class ReconcilerTests
     }
 
     [Fact]
-    public void ReactorHost_Renders_And_Updates_State()
+    public void ComponentEngine_Renders_And_Updates_State()
     {
         var component = new StateComponent();
-        var host = new ReactorHost(component, new FixedTextShaper());
+        var host = new ComponentEngine(component, new FixedTextShaper());
 
         host.Mount();
         Assert.Equal("0", Assert.IsType<TextNode>(host.Root).Text);
@@ -121,10 +121,10 @@ public sealed class ReconcilerTests
     }
 
     [Fact]
-    public void ReactorHost_Reuses_Root_Node_Across_Renders()
+    public void ComponentEngine_Reuses_Root_Node_Across_Renders()
     {
         var component = new StateComponent();
-        var host = new ReactorHost(component, new FixedTextShaper());
+        var host = new ComponentEngine(component, new FixedTextShaper());
 
         host.Mount();
         var first = host.Root;

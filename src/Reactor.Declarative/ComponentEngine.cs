@@ -4,36 +4,39 @@ using Reactor.Core;
 namespace Reactor.Declarative;
 
 /// <summary>
-/// 持有根组件，驱动“状态变化 → 重组合 → 协调 → 提交”的循环。
-/// 它不关心具体控件，也不引用 Avalonia。
-///
-/// 状态变化不会直接触发渲染，而是交给 <see cref="Recomposer"/>：
-/// 同一批内的多次写入合并成一次组合，执行时机由 <see cref="IRecomposerScheduler"/> 决定
-/// （生产环境是下一帧，测试可以是手动推进）。
+/// 逻辑引擎：持有根组件，驱动“状态变化 → 重组合 → 协调 → 提交”的循环。
+/// 它不关心具体控件，也不引用 Avalonia；生产窗口经渲染层的组装类 <c>ReactorHost</c> 使用它，
+/// 本类型主要供无头测试与自研渲染宿主直接使用（调度器与时钟可注入）。
 /// </summary>
-public sealed class ReactorHost : IDisposable
+public sealed class ComponentEngine : IDisposable
 {
     private readonly Component _rootComponent;
     private readonly Reconciler _reconciler;
     private readonly RenderContext _context;
     private readonly Recomposer _recomposer;
     private readonly INodeMutator _mutator;
+    private readonly MonotonicFrameClock? _frameClock;
 
-    public ReactorHost(
+    public ComponentEngine(
         Component rootComponent,
         ITextShaper textShaper,
         INodeMutator? mutator = null,
-        IRecomposerScheduler? scheduler = null)
+        IRecomposerScheduler? scheduler = null,
+        MonotonicFrameClock? frameClock = null)
     {
         _rootComponent = rootComponent ?? throw new ArgumentNullException(nameof(rootComponent));
         _mutator = mutator ?? new NodeMutator();
         _reconciler = new Reconciler(new NodeFactory(textShaper));
         _context = new RenderContext(RequestRender);
         _rootComponent.Context = _context;
+        _frameClock = frameClock;
 
         _recomposer = new Recomposer(Compose, scheduler);
         _recomposer.Drained += OnDrained;
     }
+
+    /// <summary>注入的帧时钟（生产由渲染层组装时传入；未注入为 null，动画钩子会在需要时明确报错）。</summary>
+    internal MonotonicFrameClock? FrameClock => _frameClock;
 
     public Node? Root { get; private set; }
 

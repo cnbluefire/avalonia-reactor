@@ -5,7 +5,7 @@ using Reactor.Core;
 
 namespace Reactor.Declarative;
 
-/// <summary>一个可变的引用盒子，跨渲染保留同一个实例。</summary>
+/// <summary>一个可变的引用盒子，跨渲染保留同一个实例�?/summary>
 public sealed class Ref<T>
 {
     public Ref(T value)
@@ -17,8 +17,7 @@ public sealed class Ref<T>
 }
 
 /// <summary>
-/// 一个钩子槽位。保存 UseState 的值、UseEffect 的依赖和清理函数、UseMemo 的缓存。
-/// </summary>
+/// 一个钩子槽位。保�?UseState 的值、UseEffect 的依赖和清理函数、UseMemo 的缓存�?/// </summary>
 public sealed class HookSlot
 {
     public object? Value;
@@ -31,11 +30,9 @@ public sealed class HookSlot
 }
 
 /// <summary>
-/// 每个组件实例一份的钩子上下文。它保证同一位置的钩子跨渲染拿到同一个槽位。
-///
+/// 每个组件实例一份的钩子上下文。它保证同一位置的钩子跨渲染拿到同一个槽位�?///
 /// 状态写入只通知 <see cref="Recomposer"/>“需要重组合”，
-/// 具体在本批的哪一次组合里生效由它决定（见 <see cref="Recomposer"/>）。
-/// </summary>
+/// 具体在本批的哪一次组合里生效由它决定（见 <see cref="Recomposer"/>）�?/// </summary>
 public sealed class RenderContext
 {
     private readonly List<HookSlot> _slots = new();
@@ -72,10 +69,7 @@ public sealed class RenderContext
     }
 
     /// <summary>
-    /// 可观察状态钩子：同一位置跨渲染返回同一份 <see cref="SnapshotState{T}"/>。
-    /// 它与 <see cref="UseState{T}"/> 的区别是写入不要求重组合——
-    /// 测量/绘制期间读它的节点会靠 Core 的观察关系自动失效。
-    /// </summary>
+    /// 可观察状态钩子：同一位置跨渲染返回同一�?<see cref="SnapshotState{T}"/>�?    /// 它与 <see cref="UseState{T}"/> 的区别是写入不要求重组合—�?    /// 测量/绘制期间读它的节点会�?Core 的观察关系自动失效�?    /// </summary>
     public SnapshotState<T> UseSnapshotState<T>(T initialValue)
     {
         var slot = NextSlot();
@@ -143,7 +137,7 @@ public sealed class RenderContext
         return (Ref<T>)slot.Value!;
     }
 
-    /// <summary>组件卸载时调用所有已注册的清理函数。</summary>
+    /// <summary>组件卸载时调用所有已注册的清理函数�?/summary>
     public void DisposeEffects()
     {
         foreach (var slot in _slots)
@@ -177,9 +171,8 @@ public sealed class RenderContext
 }
 
 /// <summary>
-/// 有状态 UI 逻辑的基类。Render 返回一棵 Element 树；
-/// 钩子方法只读写 RenderContext，不直接创建或修改 Node。
-/// </summary>
+/// 有状�?UI 逻辑的基类。Render 返回一�?Element 树；
+/// 钩子方法只读�?RenderContext，不直接创建或修�?Node�?/// </summary>
 public abstract class Component
 {
     internal RenderContext? Context { get; set; }
@@ -189,7 +182,7 @@ public abstract class Component
     protected (T Value, Action<T> Set) UseState<T>(T initialValue) =>
         RequireContext().UseState(initialValue);
 
-    /// <summary>见 <see cref="RenderContext.UseSnapshotState{T}"/>。</summary>
+    /// <summary>�?<see cref="RenderContext.UseSnapshotState{T}"/>�?/summary>
     protected SnapshotState<T> UseSnapshotState<T>(T initialValue) =>
         RequireContext().UseSnapshotState(initialValue);
 
@@ -207,10 +200,10 @@ public abstract class Component
 
     private RenderContext RequireContext() =>
         Context ?? throw new InvalidOperationException(
-            "Component.Render must be called through ReactorHost/Reconciler.");
+            "Component.Render must be called through ComponentEngine/Reconciler.");
 }
 
-/// <summary>带参数的组件基类。参数变化时由宿主决定是否重新 Render。</summary>
+/// <summary>带参数的组件基类。参数变化时由宿主决定是否重�?Render�?/summary>
 public abstract class Component<TProps> : Component
 {
     public TProps Props { get; internal set; } = default!;

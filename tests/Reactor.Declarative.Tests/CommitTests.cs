@@ -62,10 +62,10 @@ public sealed class CommitTests
     }
 
     [Fact]
-    public void ReactorHost_Raises_Committed_With_Change_Set()
+    public void ComponentEngine_Raises_Committed_With_Change_Set()
     {
         var component = new StateComponent();
-        var host = new ReactorHost(component, new FixedTextShaper());
+        var host = new ComponentEngine(component, new FixedTextShaper());
 
         Commit? raised = null;
         host.Committed += commit => raised = commit;

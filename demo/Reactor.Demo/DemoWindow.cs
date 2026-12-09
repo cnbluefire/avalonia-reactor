@@ -2,21 +2,18 @@ using System;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Threading;
-using Reactor.Declarative;
 using Reactor.Rendering.Avalonia;
 
 namespace Reactor.Demo;
 
 /// <summary>
-/// 桌面窗口。它只做三件事：把声明层根节点交给 <see cref="CompositionRoot"/>、
-/// 在提交后同步根节点、用计时器驱动一个示例状态。
-/// 没有任何 Avalonia 布局或绘制逻辑。
+/// 桌面窗口。它只做三件事：用组装宿主承载声明层组件、用计时器驱动一个示例状态、
+/// 把宿主的显示控件放进窗口。没有手动接线：调度器、帧时钟、文本整形都在宿主内部。
 /// </summary>
 public sealed class DemoWindow : Window
 {
     private readonly DemoComponent _component = new();
     private readonly ReactorHost _host;
-    private readonly CompositionRoot _surface;
     private readonly DispatcherTimer _timer;
 
     public DemoWindow()
@@ -26,16 +23,8 @@ public sealed class DemoWindow : Window
         Height = 640;
         Background = new SolidColorBrush(Color.Parse("#1E1E1E"));
 
-        _surface = new CompositionRoot(new AvaloniaTextShaper());
-        _host = new ReactorHost(
-            _component,
-            new AvaloniaTextShaper(),
-            scheduler: _surface.CreateRecomposerScheduler());
-        _host.Committed += _ => SyncRoot();
-        _host.Mount();
-        SyncRoot();
-
-        Content = _surface;
+        _host = new ReactorHost(_component);
+        Content = _host.View;
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
         _timer.Tick += (_, _) => _component.AdvancePulse();
@@ -46,11 +35,5 @@ public sealed class DemoWindow : Window
             _timer.Stop();
             _host.Dispose();
         };
-    }
-
-    private void SyncRoot()
-    {
-        if (_host.Root is { } root)
-            _surface.SetRoot(root);
     }
 }
