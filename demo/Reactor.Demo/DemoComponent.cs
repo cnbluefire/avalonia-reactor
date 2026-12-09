@@ -26,10 +26,11 @@ public sealed class DemoComponent : Component
     {
         var (clicks, setClicks) = UseState(0);
 
-        // 进度由点击次数声明式驱动：目标值变化时自动补间，动画停下后零帧请求。
-        var progress = AnimateValueAsState(
-            Math.Clamp(clicks, 0, 10) / 10f,
-            new TweenSpec<float>(durationMillis: 300, easing: EasingFunctions.Linear),
+        // 进度值离散写入：填充靠左轴心缩放，变化由组合层动画补间（见 Progress）。
+        // 性能对比条：同一目标（点击奇偶切换 0/1）走布局宽度动画，量测其逐帧布局文本成本。
+        var layoutProgress = AnimateValueAsState(
+            clicks % 2 == 1 ? 1f : 0f,
+            new TweenSpec<float>(durationMillis: 600, easing: EasingFunctions.Linear),
             TwoWayConverters.Float);
 
         var click = ButtonElement("点我 +1", () => setClicks(clicks + 1));
@@ -43,7 +44,8 @@ public sealed class DemoComponent : Component
             Children = new Element[]
             {
                 Text($"点击：{clicks} 次", 15, Foreground),
-                Progress(progress.Value),
+                Text("组合缩放（不走布局）", 11, Dim),
+                Progress(Math.Clamp(clicks, 0, 10) / 10.0),
                 Text("布局、命中测试、绘制指令都在 Reactor.Core；Avalonia 只负责合成。", 12, Dim),
             },
         };
@@ -82,6 +84,19 @@ public sealed class DemoComponent : Component
                             Children = new Element[] { click, reset },
                         },
                         card,
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Column,
+                            Spacing = 8,
+                            Children = new Element[]
+                            {
+                                Text("性能对比（点 +1 观察三条运动）：", 12, Dim),
+                                Text("布局宽度 · 纯色块（逐帧布局）", 11, Dim),
+                                LayoutWidthBar(layoutProgress.Value),
+                                Text("布局宽度 · 文本（逐帧布局+文本重排）", 11, Dim),
+                                TextWidthBar(layoutProgress.Value),
+                            },
+                        },
                     },
                 },
             },
@@ -101,11 +116,40 @@ public sealed class DemoComponent : Component
             Children = new Element[] { Text(label, 14, Foreground) },
         };
 
+    // 进度填充动画规格：共享同一实例（描述符相等性按引用）。
+    private static readonly TweenSpec<float> ProgressTween = new(300, easing: EasingFunctions.Linear);
+
     private static Element Progress(double value)
     {
         const double width = 220;
         const double height = 8;
-        var fill = Math.Clamp(value, 0, 1) * width;
+
+        // 填充不参与布局：固定全宽矩形，靠左轴心缩放表达进度，由组合层动画补间（布局零变化）。
+        return new ContainerElement
+        {
+            Layout = LayoutKind.Box,
+            Modifier = new SizeElement(width, height).Then(Clip(height / 2)).Then(Background(Track)),
+            Children = new Element[]
+            {
+                new ContainerElement
+                {
+                    Layout = LayoutKind.None,
+                    Modifier = new SizeElement(width, height)
+                        .Then(new GraphicsLayerElement(
+                            transform: System.Numerics.Matrix3x2.CreateScale((float)Math.Max(Math.Clamp(value, 0, 1), 0.001), 1f),
+                            transformOrigin: new TransformOrigin(0, 0.5),
+                            animation: ProgressTween))
+                        .Then(Background(Accent)),
+                },
+            },
+        };
+    }
+
+    // 性能测试条（色块）：宽度逐帧变化走布局管线（量测/排列/绘制每帧重做），与组合缩放条对比。
+    private static Element LayoutWidthBar(float value)
+    {
+        const double width = 220;
+        const double height = 8;
 
         return new ContainerElement
         {
@@ -116,7 +160,41 @@ public sealed class DemoComponent : Component
                 new ContainerElement
                 {
                     Layout = LayoutKind.None,
-                    Modifier = new SizeElement(fill, height).Then(Background(Accent)),
+                    Modifier = new SizeElement(Math.Clamp(value, 0f, 1f) * width, height).Then(Background(Accent)),
+                },
+            },
+        };
+    }
+
+    // 性能测试条（文本）：宽度逐帧变化迫使文本在新宽度下重新整形/断行，量测文本布局成本。
+    private static Element TextWidthBar(float value)
+    {
+        const double width = 220;
+        const double height = 20;
+
+        return new ContainerElement
+        {
+            Layout = LayoutKind.Box,
+            Modifier = new SizeElement(width, height).Then(Clip(4)).Then(Background(Button)),
+            Children = new Element[]
+            {
+                new ContainerElement
+                {
+                    Layout = LayoutKind.Box,
+                    Modifier = new SizeElement(Math.Clamp(value, 0f, 1f) * width, height),
+                    Children = new Element[]
+                    {
+                        new TextElement
+                        {
+                            Text = "性能测试文本 ABCDEFGHIJ 0123456789",
+                            Style = TextStyle.Default with
+                            {
+                                FontSize = 12,
+                                Color = Foreground,
+                                Wrapping = TextWrapping.WrapWithOverflow,
+                            },
+                        },
+                    },
                 },
             },
         };
