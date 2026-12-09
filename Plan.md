@@ -361,6 +361,14 @@ Reactor.Rendering.Avalonia
 - [x] 按下/滚轮消费时取消所有祖先滚动器的在途飞行与回弹；零速松手不再误杀刚链上来的祖先飞行
 - [x] 测试：内层近界快速甩动链式落外层顶、按下取消祖先飞行；全量 397（Core 263 / Declarative 34 / Rendering 89 / Pixel 11）
 
+#### M12 滚动条
+
+> 样式取 WinUI ScrollBar（`microsoft-ui-xaml/controls/dev/CommonStyles/ScrollBar_themeresources.xaml`：轴宽 12、滑块最小长 30、圆角 3、轨道半透明、滑块 ControlStrongFillColorDefault）；API 学 Compose Desktop 的 `VerticalScrollbar(adapter)` 适配器形——滚动条与容器共享同一份滚动状态、几何由状态+自身轴长换算。
+
+- [x] `ScrollbarNode`（Core）：滑块几何（总量=轴长+MaxValue、最小长 30、起点按偏移比例钳制）、轨道+滑块绘制（钉住的 DrawModifierNode、悬停高亮）、滑块拖动按总量/轴长比例改偏移、轨道点击翻页动画（无时钟直落）、横向同构；滚轮不消费（穿过落到容器）
+- [x] `ScrollbarElement`（朝向/厚度/滑块与轨道颜色）+ 工厂创建/重绑；7 个新测试（Core 几何/绘制/拖动/翻页/横向 + Declarative 重绑），全量 404（Core 269 / Declarative 35 / Rendering 89 / Pixel 11）
+- [x] Demo 虚拟列表右侧并排滚动条（共享 LazyListState）
+
 ---
 
 ## 4. 验收命令
@@ -432,3 +440,4 @@ dotnet test
 | 2026-12-10 | 虚拟列表（M9） | `LazyListNode` 窗口物化（估算总量/缓冲窗口/三轮收敛/尺寸缓存）+ `ILazyListMaterializer` 接缝 + `LazyListElement`；滚动行为抽为组合的 `ScrollBehavior`（普通与虚拟列表共用，`IScrollViewport` 接缝），嵌套拖动修双滚并支持到顶交接；共享滚动器（扁平化）与独立嵌套滚动器两种范式均测试覆盖；全量 389 个测试（Core 257 / Declarative 34 / Rendering 88 / Pixel 10）；桌面验证虚拟拖动换窗与扁平化 TreeView 收起 |
 | 2026-12-10 | 越界回弹与快速飞行修复（M10） | 全面回归 UI 线程滚动（删除组合执行器绑定，偏移即画面）；`IOverscrollEffect`/`SpringOverscrollEffect`（Compose 式装饰+剩余量+结束信号，双层偏移+Final 趟最外层回弹，松手弹簧/停滚 120ms 收回，`None` 硬钳制）；Demo 加最外层页面滚动器；窗口摆放按 `-(偏移−窗口起点)` 修复快速甩动空白（根因：按 `-偏移` 摆放使整窗随窗口起点上移）+ 无头真实管线飞行回归；全量 395 个测试（Core 261 / Declarative 34 / Rendering 89 / Pixel 11）；桌面快速甩动验证偏移 2980、行落框内 |
 | 2026-12-10 | 嵌套惯性链（M11） | 衰减飞行（速度连续、落点不变）+ 边界截断剩余速度上传父级接续（父解析器沿父链）；按下/滚轮消费取消祖先在途飞行；原始量越界与视觉越界分开判定（前者贴边界飞行+上传）；全量 397 个测试（Core 263 / Declarative 34 / Rendering 89 / Pixel 11），以单元/无头测试为准（桌面坐标工具当时不可用） |
+| 2026-12-10 | 滚动条（M12） | `ScrollbarNode`/`ScrollbarElement`：WinUI 尺寸配色（宽 12/最小长 30/圆角 3）、共享 ScrollState 适配器（Compose VerticalScrollbar 形）、滑块拖动比例换算 + 轨道翻页动画 + 悬停高亮；7 个新测试，全量 404 个测试（Core 269 / Declarative 35 / Rendering 89 / Pixel 11） |

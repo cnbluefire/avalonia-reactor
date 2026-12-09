@@ -11,6 +11,7 @@ public enum ElementKind
     Text,
     Scroll,
     LazyList,
+    Scrollbar,
 }
 
 /// <summary>容器排列方式的声明式描述。</summary>
@@ -130,4 +131,29 @@ public sealed record LazyListElement : Element
 
     /// <summary>越界回弹效果；null 用内置弹簧效果，<c>IOverscrollEffect.None</c> 为硬钳制。</summary>
     public IOverscrollEffect? OverscrollEffect { get; init; }
+}
+
+/// <summary>
+/// 滚动条元素（对应 Compose Desktop 的 `VerticalScrollbar`/`HorizontalScrollbar`，样式取 WinUI ScrollBar）：
+/// 与滚动容器并排放置并共享同一份 <see cref="State"/>，支持滑块拖动与轨道翻页。
+/// 布局约定：沿滚动轴的长度应等于容器视口长度（同高/同宽），几何据此换算。
+/// </summary>
+public sealed record ScrollbarElement : Element
+{
+    public override ElementKind Kind => ElementKind.Scrollbar;
+
+    /// <summary>绑定的滚动状态（与容器共用同一份；虚拟列表传其 LazyListState）。</summary>
+    public required ScrollState State { get; init; }
+
+    /// <summary>滚动条朝向。</summary>
+    public ScrollOrientation Orientation { get; init; } = ScrollOrientation.Vertical;
+
+    /// <summary>轴宽（像素，默认 12）；滑块在其内缩 2px。</summary>
+    public double Thickness { get; init; } = 12;
+
+    /// <summary>滑块颜色；null 用默认中灰。</summary>
+    public Color? ThumbColor { get; init; }
+
+    /// <summary>轨道颜色；null 用默认半透明。</summary>
+    public Color? TrackColor { get; init; }
 }

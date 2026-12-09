@@ -32,6 +32,13 @@ public sealed class NodeFactory
                 lazy.BeyondBoundsPixels,
                 _frameClock,
                 lazy.OverscrollEffect),
+            ScrollbarElement scrollbar => new ScrollbarNode(
+                scrollbar.State,
+                scrollbar.Orientation,
+                _frameClock,
+                scrollbar.Thickness,
+                scrollbar.ThumbColor,
+                scrollbar.TrackColor),
             ContainerElement container => new ContainerNode(CreateLayout(container)),
             _ => throw new NotSupportedException($"Unsupported element type: {element.GetType().Name}"),
         };
@@ -53,6 +60,7 @@ public sealed class NodeFactory
         ElementKind.Text => NodeKind.Text,
         ElementKind.Scroll => NodeKind.Custom,
         ElementKind.LazyList => NodeKind.Custom,
+        ElementKind.Scrollbar => NodeKind.Custom,
         _ => NodeKind.Container,
     };
 
@@ -97,6 +105,15 @@ public sealed class NodeFactory
                     lazy.BeyondBoundsPixels,
                     new LazyListMaterializer(this, lazy),
                     lazy.OverscrollEffect);
+                break;
+
+            case ScrollbarElement scrollbar when node is ScrollbarNode scrollbarNode:
+                scrollbarNode.ApplyConfig(
+                    scrollbar.State,
+                    scrollbar.Orientation,
+                    scrollbar.Thickness,
+                    scrollbar.ThumbColor,
+                    scrollbar.TrackColor);
                 break;
 
             default:

@@ -157,22 +157,31 @@ public sealed class DemoComponent : Component
                                 },
                             },
                         },
-                        Text("虚拟列表（1000 行，窗口外不建节点，拖动/滚轮）：", 12, Dim),
+                        Text("虚拟列表（1000 行，窗口外不建节点，拖动/滚轮，右侧滚动条可拖滑块/点轨道翻页）：", 12, Dim),
                         Text($"偏移={_lazyState.Offset:0} 首项={_lazyState.FirstVisibleIndex}", 11, Dim),
                         new ContainerElement
                         {
-                            Layout = LayoutKind.Box,
-                            Modifier = new SizeElement(320, 110).Then(Clip(8)).Then(Background(Card)),
+                            Layout = LayoutKind.Row,
+                            Modifier = new SizeElement(332, 110).Then(Clip(8)).Then(Background(Card)),
                             Children = new Element[]
                             {
-                                new LazyListElement
+                                new ContainerElement
                                 {
-                                    State = _lazyState,
-                                    ItemCount = () => 1000,
-                                    ItemFactory = i => Text($"虚拟行 {i + 1}", 13, Foreground),
-                                    KeySelector = i => i,
-                                    BeyondBoundsPixels = 128,
+                                    Layout = LayoutKind.Box,
+                                    Modifier = new SizeElement(320, 110),
+                                    Children = new Element[]
+                                    {
+                                        new LazyListElement
+                                        {
+                                            State = _lazyState,
+                                            ItemCount = () => 1000,
+                                            ItemFactory = i => Text($"虚拟行 {i + 1}", 13, Foreground),
+                                            KeySelector = i => i,
+                                            BeyondBoundsPixels = 128,
+                                        },
+                                    },
                                 },
+                                new ScrollbarElement { State = _lazyState },
                             },
                         },
                         Text("TreeView（扁平化：父子共享一个滚动器，点根节点展开/收起）：", 12, Dim),
