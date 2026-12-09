@@ -213,12 +213,14 @@ internal sealed class ScrollBehavior
             return;
 
         var display = State.Offset;
+        // 越界存续期间展示由效果当前量决定（逻辑位 + 越界量），原始量只记逻辑位，两个账本在此对齐。
         var expected = OverscrollEffect.CurrentOverscroll != 0f
-            ? DisplayForRaw(_rawOffset)
+            ? Math.Clamp(_rawOffset, 0f, State.MaxValue) + OverscrollEffect.CurrentOverscroll
             : Math.Clamp(_rawOffset, 0f, State.MaxValue);
         if (display != expected)
         {
-            _rawOffset = display;
+            // 外部直写：逻辑位取展示的钳制部分，越界部分归效果（原始量不存抵抗后的展示值）。
+            _rawOffset = Math.Clamp(display, 0f, State.MaxValue);
             OverscrollEffect.SetOverscroll(display - Math.Clamp(display, 0f, State.MaxValue));
         }
     }
@@ -235,31 +237,49 @@ internal sealed class ScrollBehavior
             CancelReturn();
 
         SyncRaw();
+
+        // 越界存续中：增量先经效果结算（反向释放、继续越界累积），再算逻辑位，展示 = 逻辑位 + 当前越界量。
+        if (OverscrollEffect.CurrentOverscroll != 0f)
+            return ApplyThroughEffect(delta, NestedScrollSource.UserInput);
+
         var before = State.Offset;
-        var amountAtEntry = OverscrollEffect.CurrentOverscroll;
         var clampedBefore = Math.Clamp(_rawOffset, 0f, State.MaxValue);
         _rawOffset += delta;
         var clampedAfter = Math.Clamp(_rawOffset, 0f, State.MaxValue);
 
-        if (_rawOffset >= 0f && _rawOffset <= State.MaxValue)
-            OverscrollEffect.SetOverscroll(0f);
-
-        var display = amountAtEntry != 0f
-            ? DisplayForRaw(_rawOffset)
-            : clampedAfter;
+        var display = clampedAfter;
         State.Animatable.SnapTo(display);
 
-        // 本事件被逻辑消费（非越界续接）时丢弃钳制余量：原始量与效果侧累计保持一致，Final 不重复计。
-        if (amountAtEntry == 0f && clampedAfter != clampedBefore)
+        // 本事件被逻辑消费时丢弃钳制余量：原始量与效果侧累计保持一致，Final 不重复计。
+        if (clampedAfter != clampedBefore)
             _rawOffset = clampedAfter;
 
         return display - before;
     }
 
     /// <summary>
-    /// 滚轮逻辑滚动：原始量累计、展示目标钳到界内（鼠标走补间、触控板分数直落）；
-    /// 已在边界且无越界存量时返回 false 不消费（原始量已记下，留给 Final 趟吃回弹或外层容器）。
-    /// 部分越界被钳掉的余量在动画完成落点时丢弃（完整余量协议后置，注释于 ClearWheelTargetWhenDone）。
+    /// 越界持有期的统一结算（拖动续拖/滚轮释放）：增量经效果 ApplyToScroll
+    /// （先释放已有越界、再逻辑滚动、剩余继续累积越界），展示 = 钳制逻辑位 + 当前越界量。
+    /// 返回展示位移变化量。
+    /// </summary>
+    float ApplyThroughEffect(float delta, NestedScrollSource source)
+    {
+        var before = State.Offset;
+        OverscrollEffect.ApplyToScroll(delta, source, ContainerAxis, d =>
+        {
+            var clampedBefore = Math.Clamp(_rawOffset, 0f, State.MaxValue);
+            _rawOffset += d;
+            return Math.Clamp(_rawOffset, 0f, State.MaxValue) - clampedBefore;
+        });
+        State.Animatable.SnapTo(
+            Math.Clamp(_rawOffset, 0f, State.MaxValue) + OverscrollEffect.CurrentOverscroll);
+        return State.Offset - before;
+    }
+
+    /// <summary>
+    /// 滚轮逻辑滚动：鼠标整数格走速度脉冲（即时一截+衰减续行，连滚叠加）、触控板分数直落；
+    /// 已在边界且无越界存量时返回 false 不消费（留给外层容器；Final 趟按来源决定是否回弹）。
+    /// 原始量只在本容器消费时记账（见直落分支注释），避免嵌套下幻影余量与效果累计脱节。
     /// </summary>
     internal bool ScrollByWheel(float deltaPixels, bool animate)
     {
@@ -267,31 +287,42 @@ internal sealed class ScrollBehavior
             CancelReturn();
 
         SyncRaw();
+        if (ScrollDiagnostics.Enabled)
+        {
+            ScrollDiagnostics.Log(
+                $"[wheel-in] delta={deltaPixels:0.0} animate={animate} off={State.Offset:0} raw={_rawOffset:0} amt={OverscrollEffect.CurrentOverscroll:0}");
+        }
+
         var beforeDisplay = State.Offset;
+        var amountAtEntry = OverscrollEffect.CurrentOverscroll;
         var previousLogical = _wheelTarget ?? Math.Clamp(_rawOffset, 0f, State.MaxValue);
-        _rawOffset += deltaPixels;
-        var clamped = Math.Clamp(_rawOffset, 0f, State.MaxValue);
+        var candidateRaw = _rawOffset + deltaPixels;
+        var clamped = Math.Clamp(candidateRaw, 0f, State.MaxValue);
         CancelFling();
 
         if (!animate || _clock is null)
         {
-            _wheelTarget = null;
-            if (_rawOffset >= 0f && _rawOffset <= State.MaxValue)
-                OverscrollEffect.SetOverscroll(0f);
+            // 越界存续中：增量经效果结算（释放/累积），展示 = 逻辑位 + 当前越界量。
+            if (amountAtEntry != 0f)
+                return ApplyThroughEffect(deltaPixels, NestedScrollSource.Wheel) != 0f;
 
-            var display = OverscrollEffect.CurrentOverscroll != 0f
-                ? DisplayForRaw(_rawOffset)
-                : clamped;
+            var display = clamped;
             State.Animatable.SnapTo(display);
 
             var consumed = display != beforeDisplay;
-            if (consumed && OverscrollEffect.CurrentOverscroll == 0f)
-            {
-                // 逻辑消费掉的事件：钳制余量丢弃（与 LogicalScrollBy 同规则），原始量回到界内落点。
+            if (consumed)
                 _rawOffset = clamped;
-            }
 
             return consumed;
+        }
+
+        if (amountAtEntry != 0f)
+        {
+            // 越界存续中的整数格：只允许反向释放（经效果结算），同向外推不继续回弹、留给外层。
+            if (Math.Sign(deltaPixels) == Math.Sign(amountAtEntry))
+                return false;
+
+            return ApplyThroughEffect(deltaPixels, NestedScrollSource.Wheel) != 0f;
         }
 
         // 鼠标整数格：速度脉冲模型（WinUI ScrollView 的 AddScrollVelocity 同款）——
@@ -305,7 +336,6 @@ internal sealed class ScrollBehavior
         }
 
         var immediate = logicalDelta * 0.35f;
-        _rawOffset -= deltaPixels; // 上面已把整格记入原始量；即时段改由 LogicalScrollBy 记账，避免重复
         LogicalScrollBy(immediate);
         _wheelVelocity = Math.Clamp(
             _wheelVelocity + (logicalDelta - immediate) / WheelTauSeconds,
@@ -408,16 +438,24 @@ internal sealed class ScrollBehavior
             return false;
 
         SyncRaw();
-        var beyond = _rawOffset < 0f || _rawOffset > State.MaxValue;
-        if (!beyond && OverscrollEffect.CurrentOverscroll == 0f)
+        var beyond = OverscrollEffect.CurrentOverscroll != 0f ||
+            _rawOffset < 0f || _rawOffset > State.MaxValue ||
+            (deltaPixels > 0f && State.Offset >= State.MaxValue) ||
+            (deltaPixels < 0f && State.Offset <= 0f);
+        if (!beyond)
             return false;
 
-        var bound = _rawOffset < 0f || OverscrollEffect.CurrentOverscroll < 0f ? 0f : State.MaxValue;
+        var bound = _rawOffset < 0f || deltaPixels < 0f || OverscrollEffect.CurrentOverscroll < 0f ? 0f : State.MaxValue;
         var consumed = OverscrollEffect.ApplyToScroll(deltaPixels, source, ContainerAxis, _ => 0f);
         if (consumed == 0f)
             return false;
 
         State.Animatable.SnapTo(bound + OverscrollEffect.CurrentOverscroll);
+
+        // 不变量：原始量只存逻辑位（界内），越界深度只归效果——Final 吃下后立即钳回，
+        // 否则后续反向输入要先还清攒下的幻影原始量才动（表现为滚轮/拖动卡住）。
+        _rawOffset = Math.Clamp(_rawOffset, 0f, State.MaxValue);
+
         if (source == NestedScrollSource.Wheel)
             ScheduleOverscrollReturn();
 
@@ -669,6 +707,10 @@ internal sealed class ScrollPointerInputNode : PointerInputModifierNode
         if (pass == PointerEventPass.Final)
         {
             if (change.IsConsumed)
+                return;
+
+            // 路径里有更深的滚动容器时让位（回弹归被拖动/被命中的最内层容器，不归整页）。
+            if (HitPathTracker.CurrentDispatch?.HasDeeperScrollViewport(this) == true)
                 return;
 
             var vertical = _behavior.Orientation == ScrollOrientation.Vertical;

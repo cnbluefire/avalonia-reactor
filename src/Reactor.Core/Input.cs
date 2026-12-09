@@ -432,24 +432,76 @@ public sealed class HitPathTracker
 
     public void Clear() => _roots.Clear();
 
+    /// <summary>
+    /// 当前正在派发的跟踪器（线程静态，派发期间有效）：供 Final 趟判断路径中是否存在更深的滚动容器，
+    /// 使越界回弹由最内层（被拖动/被滚轮命中的那个）吃下，而不是最外层。
+    /// </summary>
+    internal static HitPathTracker? CurrentDispatch;
+
+    /// <summary>指定指针节点在命中路径树中是否还有更深的滚动视口后代（Final 趟让位判定）。</summary>
+    internal bool HasDeeperScrollViewport(PointerInputModifierNode node)
+    {
+        var stack = new Stack<PathNode>();
+        foreach (var root in _roots)
+            stack.Push(root);
+
+        while (stack.Count > 0)
+        {
+            var current = stack.Pop();
+            if (ReferenceEquals(current.Entry.PointerInputNode, node))
+            {
+                // 找到了自身：看子树里还有没有滚动视口。
+                var inner = new Stack<PathNode>();
+                foreach (var child in current.Children)
+                    inner.Push(child);
+
+                while (inner.Count > 0)
+                {
+                    var descendant = inner.Pop();
+                    if (descendant.Entry.Node is IScrollViewport)
+                        return true;
+
+                    foreach (var child in descendant.Children)
+                        inner.Push(child);
+                }
+
+                return false;
+            }
+
+            foreach (var child in current.Children)
+                stack.Push(child);
+        }
+
+        return false;
+    }
+
     /// <summary>按 Initial（外→内）、Main（内→外）、Final（外→内）三趟派发。</summary>
     public bool Dispatch(PointerEvent pointerEvent, Node root)
     {
         if (_roots.Count == 0 || pointerEvent.Changes.Count == 0)
             return false;
 
-        var dispatched = false;
+        var previous = CurrentDispatch;
+        CurrentDispatch = this;
+        try
+        {
+            var dispatched = false;
 
-        foreach (var node in _roots)
-            dispatched |= DispatchNode(node, pointerEvent, root, PointerEventPass.Initial);
+            foreach (var node in _roots)
+                dispatched |= DispatchNode(node, pointerEvent, root, PointerEventPass.Initial);
 
-        foreach (var node in _roots)
-            dispatched |= DispatchNode(node, pointerEvent, root, PointerEventPass.Main);
+            foreach (var node in _roots)
+                dispatched |= DispatchNode(node, pointerEvent, root, PointerEventPass.Main);
 
-        foreach (var node in _roots)
-            dispatched |= DispatchNode(node, pointerEvent, root, PointerEventPass.Final);
+            foreach (var node in _roots)
+                dispatched |= DispatchNode(node, pointerEvent, root, PointerEventPass.Final);
 
-        return dispatched;
+            return dispatched;
+        }
+        finally
+        {
+            CurrentDispatch = previous;
+        }
     }
 
     public void DispatchCancel()
