@@ -19,6 +19,7 @@ public enum ElementKind
     CircularProgress,
     Tab,
     TabRow,
+    Button,
     Scroll,
     LazyList,
     Grid,
@@ -288,6 +289,26 @@ public sealed record TabRowElement : Element
     public double Spacing { get; init; }
 
     /// <summary>行内标签。</summary>
+    public IReadOnlyList<Element> Children { get; init; } = Array.Empty<Element>();
+}
+
+/// <summary>
+/// 按钮元素（对应 Compose Material3 <c>Button</c>）：变体 + 点击回调 + 内容子节点。
+/// </summary>
+public sealed record ButtonElement : Element
+{
+    public override ElementKind Kind => ElementKind.Button;
+
+    /// <summary>按钮变体（默认 Filled）。</summary>
+    public ButtonVariant Variant { get; init; } = ButtonVariant.Filled;
+
+    /// <summary>激活回调（可空）。</summary>
+    public Action? OnClick { get; init; }
+
+    /// <summary>是否可操作（默认是）。</summary>
+    public bool Enabled { get; init; } = true;
+
+    /// <summary>按钮内容（通常单个文本）。</summary>
     public IReadOnlyList<Element> Children { get; init; } = Array.Empty<Element>();
 }
 

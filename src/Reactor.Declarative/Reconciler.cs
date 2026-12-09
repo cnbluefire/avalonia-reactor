@@ -217,6 +217,7 @@ public sealed class Reconciler
         ContainerElement container => container.Children,
         TabElement tab => tab.Children,
         TabRowElement tabRow => tabRow.Children,
+        ButtonElement button => button.Children,
         ScrollElement scroll => scroll.Children,
         PopupElement popup => popup.IsOpen ? new[] { popup.Content } : Array.Empty<Element>(),
         _ => Array.Empty<Element>(),

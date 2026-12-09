@@ -62,6 +62,9 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
         // 标签页选中行（状态由应用持有，分发给三个 Tab）。
         var (tabSel, setTabSel) = UseState(0);
 
+        // 按钮点击计数（三变体共用，禁用按钮不计）。
+        var (buttonClicks, setButtonClicks) = UseState(0);
+
         // 进度值离散写入：填充靠左轴心缩放，变化由组合层动画补间（见 Progress）。
         // 性能对比条：同一目标（点击奇偶切换 0/1）走布局宽度动画，量测其逐帧布局文本成本。
         var layoutProgress = AnimateValueAsState(
@@ -469,6 +472,20 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
                             },
                         },
                         Text($"面板内容：{new[] { "甲", "乙", "丙" }[tabSel]} 页正文", 13, Dim),
+                        Text("按钮三变体（悬停/按下变色，禁用不响应；聚焦后 Space 触发）：", 12, Dim),
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Row,
+                            Spacing = 10,
+                            Children = new Element[]
+                            {
+                                new ButtonElement { Variant = ButtonVariant.Filled, OnClick = () => setButtonClicks(buttonClicks + 1), Children = new[] { Text("实心", 13, Foreground) } },
+                                new ButtonElement { Variant = ButtonVariant.Outlined, OnClick = () => setButtonClicks(buttonClicks + 1), Children = new[] { Text("描边", 13, Foreground) } },
+                                new ButtonElement { Variant = ButtonVariant.Text, OnClick = () => setButtonClicks(buttonClicks + 1), Children = new[] { Text("纯文本", 13, Foreground) } },
+                                new ButtonElement { Variant = ButtonVariant.Filled, Enabled = false, Children = new[] { Text("禁用", 13, Foreground) } },
+                                Text($"已点 {buttonClicks} 次", 13, Dim),
+                            },
+                        },
                         Text("TreeView（扁平化：父子共享一个滚动器，点根节点展开/收起）：", 12, Dim),
                         new ContainerElement
                         {
