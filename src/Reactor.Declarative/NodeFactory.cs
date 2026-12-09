@@ -38,6 +38,8 @@ public sealed class NodeFactory
             SliderElement slider => new SliderNode(slider.Value, slider.OnValueChange, slider.Min, slider.Max, slider.Steps, slider.OnValueChangeFinished, slider.Enabled),
             LinearProgressElement linear => new LinearProgressNode(linear.Progress, _frameClock),
             CircularProgressElement circular => new CircularProgressNode(circular.Progress, _frameClock),
+            TabElement tab => new TabNode(tab.Selected, tab.OnClick, tab.Enabled),
+            TabRowElement tabRow => new TabRowNode(tabRow.Spacing),
             ScrollElement scroll => new ScrollNode(scroll.State, scroll.Orientation, _frameClock, scroll.OverscrollEffect, scroll.NestedScrollConnection),
             LazyListElement lazy => new LazyListNode(
                 lazy.State,
@@ -139,6 +141,8 @@ public sealed class NodeFactory
         ElementKind.Slider => NodeKind.Custom,
         ElementKind.LinearProgress => NodeKind.Custom,
         ElementKind.CircularProgress => NodeKind.Custom,
+        ElementKind.Tab => NodeKind.Custom,
+        ElementKind.TabRow => NodeKind.Custom,
         ElementKind.Scroll => NodeKind.Custom,
         ElementKind.LazyList => NodeKind.Custom,
         ElementKind.Grid => NodeKind.Custom,
@@ -217,6 +221,16 @@ public sealed class NodeFactory
 
             case CircularProgressElement circular when node is CircularProgressNode circularNode:
                 circularNode.Progress = circular.Progress;
+                break;
+
+            case TabElement tab when node is TabNode tabNode:
+                tabNode.Selected = tab.Selected;
+                tabNode.OnClick = tab.OnClick;
+                tabNode.Enabled = tab.Enabled;
+                break;
+
+            case TabRowElement tabRow when node is TabRowNode tabRowNode:
+                tabRowNode.Spacing = tabRow.Spacing;
                 break;
 
             case ScrollElement scroll when node is ScrollNode scrollNode:

@@ -723,6 +723,39 @@ public sealed class SemanticsBridgeTests
     }
 
     [Fact]
+    public void Tab_Selection_Provider_Reflects_Selected_And_Select_Activates()
+    {
+        var clicks = 0;
+        var row = new TabRowNode();
+        row.Add(
+            new TabNode(true, () => clicks++),
+            new TabNode(false, () => clicks++));
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(row);
+
+        var control = Arrange(root, 300, 100);
+        var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
+        var rowPeer = Assert.Single(peer.GetChildren());
+        var tabPeers = rowPeer.GetChildren();
+        Assert.Equal(2, tabPeers.Count);
+
+        Assert.Equal(AutomationControlType.TabItem, tabPeers[0].GetAutomationControlType());
+
+        var selection = rowPeer.GetProvider<ISelectionProvider>();
+        Assert.NotNull(selection);
+        Assert.False(selection!.CanSelectMultiple);
+        var selectedPeers = selection.GetSelection();
+        Assert.Single(selectedPeers);
+
+        var second = tabPeers[1].GetProvider<ISelectionItemProvider>()!;
+        Assert.NotNull(second);
+        Assert.False(second.IsSelected);
+
+        second.Select();
+        Assert.Equal(1, clicks);
+    }
+
+    [Fact]
     public void Static_Text_Has_No_Value_Provider()
     {
         var label = new ContainerNode(new FixedSize(40, 40));

@@ -215,6 +215,8 @@ public sealed class Reconciler
     static IReadOnlyList<Element> ChildrenOf(Element element) => element switch
     {
         ContainerElement container => container.Children,
+        TabElement tab => tab.Children,
+        TabRowElement tabRow => tabRow.Children,
         ScrollElement scroll => scroll.Children,
         PopupElement popup => popup.IsOpen ? new[] { popup.Content } : Array.Empty<Element>(),
         _ => Array.Empty<Element>(),

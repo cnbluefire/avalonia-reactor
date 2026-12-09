@@ -59,6 +59,9 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
         var (sliderVal, setSliderVal) = UseState(40f);
         var (stepVal, setStepVal) = UseState(2f);
 
+        // 标签页选中行（状态由应用持有，分发给三个 Tab）。
+        var (tabSel, setTabSel) = UseState(0);
+
         // 进度值离散写入：填充靠左轴心缩放，变化由组合层动画补间（见 Progress）。
         // 性能对比条：同一目标（点击奇偶切换 0/1）走布局宽度动画，量测其逐帧布局文本成本。
         var layoutProgress = AnimateValueAsState(
@@ -455,6 +458,17 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
                                 new CircularProgressElement { Progress = null },
                             },
                         },
+                        Text("标签页（点选或聚焦后 Space/方向键切换焦点）：", 12, Dim),
+                        new TabRowElement
+                        {
+                            Children = new Element[]
+                            {
+                                new TabElement { Selected = tabSel == 0, OnClick = () => setTabSel(0), Children = new[] { Text("甲页", 13, Foreground) } },
+                                new TabElement { Selected = tabSel == 1, OnClick = () => setTabSel(1), Children = new[] { Text("乙页", 13, Foreground) } },
+                                new TabElement { Selected = tabSel == 2, OnClick = () => setTabSel(2), Children = new[] { Text("丙页", 13, Foreground) } },
+                            },
+                        },
+                        Text($"面板内容：{new[] { "甲", "乙", "丙" }[tabSel]} 页正文", 13, Dim),
                         Text("TreeView（扁平化：父子共享一个滚动器，点根节点展开/收起）：", 12, Dim),
                         new ContainerElement
                         {

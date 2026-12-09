@@ -17,6 +17,8 @@ public enum ElementKind
     Slider,
     LinearProgress,
     CircularProgress,
+    Tab,
+    TabRow,
     Scroll,
     LazyList,
     Grid,
@@ -251,6 +253,42 @@ public sealed record CircularProgressElement : Element
 
     /// <summary>进度分数（null=不确定型）。</summary>
     public float? Progress { get; init; }
+}
+
+/// <summary>
+/// 标签元素（对应 Compose Material3 <c>Tab</c>）：受控选中态 + 点击激活回调，
+/// Children 为标签内容（通常单个文本）。
+/// </summary>
+public sealed record TabElement : Element
+{
+    public override ElementKind Kind => ElementKind.Tab;
+
+    /// <summary>是否被选中（受控）。</summary>
+    public required bool Selected { get; init; }
+
+    /// <summary>激活回调（点击或聚焦后 Space/Enter 触发；可空）。</summary>
+    public Action? OnClick { get; init; }
+
+    /// <summary>是否可操作（默认是）。</summary>
+    public bool Enabled { get; init; } = true;
+
+    /// <summary>标签内容。</summary>
+    public IReadOnlyList<Element> Children { get; init; } = Array.Empty<Element>();
+}
+
+/// <summary>
+/// 标签行元素（对应 Compose Material3 <c>TabRow</c>）：行排 Tab 并组成选择组，
+/// Children 应为 Tab 元素；选中状态由应用持有并分发给各 Tab。
+/// </summary>
+public sealed record TabRowElement : Element
+{
+    public override ElementKind Kind => ElementKind.TabRow;
+
+    /// <summary>标签间距。</summary>
+    public double Spacing { get; init; }
+
+    /// <summary>行内标签。</summary>
+    public IReadOnlyList<Element> Children { get; init; } = Array.Empty<Element>();
 }
 
 /// <summary>
