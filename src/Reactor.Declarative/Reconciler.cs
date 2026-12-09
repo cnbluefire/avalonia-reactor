@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Reactor.Core;
 
 namespace Reactor.Declarative;
@@ -30,9 +32,7 @@ public sealed class Reconciler
             return Create(element, mutator);
 
         _factory.Update(root, element);
-
-        if (element is ContainerElement container)
-            _children.Reconcile(root, container.Children, mutator);
+        ReconcileChildren(root, element, mutator);
 
         return root;
     }
@@ -41,12 +41,28 @@ public sealed class Reconciler
     {
         var node = _factory.Create(element);
 
-        if (element is ContainerElement container)
+        if (HasChildren(element))
         {
             _factory.Update(node, element);
-            _children.Reconcile(node, container.Children, mutator);
+            _children.Reconcile(node, ChildrenOf(element), mutator);
         }
 
         return node;
+    }
+
+    static bool HasChildren(Element element) =>
+        element is ContainerElement or ScrollElement;
+
+    static IReadOnlyList<Element> ChildrenOf(Element element) => element switch
+    {
+        ContainerElement container => container.Children,
+        ScrollElement scroll => scroll.Children,
+        _ => Array.Empty<Element>(),
+    };
+
+    void ReconcileChildren(Node node, Element element, INodeMutator mutator)
+    {
+        if (HasChildren(element))
+            _children.Reconcile(node, ChildrenOf(element), mutator);
     }
 }

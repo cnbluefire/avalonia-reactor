@@ -95,6 +95,9 @@ public sealed class CompositionRoot : Control
             if (_focusOwner is not null)
                 _focusOwner.FocusChanged -= OnFocusChanged;
 
+            if (_root is not null)
+                _root.Invalidated -= OnRootInvalidated;
+
             _semanticsOwner?.RemoveBridge(_semanticsBridge);
 
             _focusOwner = new FocusOwner(root);
@@ -102,6 +105,9 @@ public sealed class CompositionRoot : Control
 
             _semanticsOwner = new SemanticsOwner(root);
             _semanticsOwner.AddBridge(_semanticsBridge);
+
+            _root = root;
+            _root.Invalidated += OnRootInvalidated;
         }
 
         _root = root;
@@ -227,6 +233,12 @@ public sealed class CompositionRoot : Control
 
     /// <summary>焦点变化后刷新语义树，让 UIA 的 Focused 属性跟上。</summary>
     private void OnFocusChanged(Focusable? focused) => _semanticsOwner?.Update();
+
+    /// <summary>
+    /// Node 树任一阶段失效（经冒泡到根）时请求 Avalonia 重新布局。
+    /// 快照直写（如拖动滚动偏移、动画写值）不经重组提交，必须走这条信号才会上屏。
+    /// </summary>
+    private void OnRootInvalidated(Node node) => InvalidateMeasure();
 
     /// <summary>UIA 从这个 peer 进入语义树；子 peer 在 <see cref="AvaloniaSemanticsBridge"/> 里构建。</summary>
     protected override AutomationPeer OnCreateAutomationPeer() =>

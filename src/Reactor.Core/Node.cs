@@ -694,6 +694,12 @@ public abstract class Node : Placeable, Measurable, IStateObserver
         return null;
     }
 
+    /// <summary>
+    /// 本节点任一阶段被失效时触发（冒泡到根的路径上每个节点都会触发）。
+    /// 宿主层订阅根节点后，可在快照直写（不经重组提交）时也得到布局/重绘信号。
+    /// </summary>
+    public event Action<Node>? Invalidated;
+
     public void InvalidateMeasure()
     {
         if (!IsMeasureValid && !IsArrangeValid && !IsDrawValid && !_isSelfDrawValid)
@@ -703,6 +709,7 @@ public abstract class Node : Placeable, Measurable, IStateObserver
         IsArrangeValid = false;
         IsDrawValid = false;
         _isSelfDrawValid = false;
+        Invalidated?.Invoke(this);
         Parent?.InvalidateMeasure();
     }
 
@@ -714,6 +721,7 @@ public abstract class Node : Placeable, Measurable, IStateObserver
         IsArrangeValid = false;
         IsDrawValid = false;
         // 摆放只改视觉偏移，不改变本地内容几何；因此不强制重录自身 DrawList。
+        Invalidated?.Invoke(this);
         Parent?.InvalidateArrange();
     }
 
@@ -724,6 +732,7 @@ public abstract class Node : Placeable, Measurable, IStateObserver
 
         IsDrawValid = false;
         _isSelfDrawValid = false;
+        Invalidated?.Invoke(this);
         Parent?.InvalidateDraw();
     }
 

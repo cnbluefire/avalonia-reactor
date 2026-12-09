@@ -50,6 +50,8 @@ public sealed class ChildReconciler
 
             if (element is ContainerElement container)
                 Reconcile(node, container.Children, mutator);
+            else if (element is ScrollElement scroll)
+                Reconcile(node, scroll.Children, mutator);
 
             desired.Add(node);
         }

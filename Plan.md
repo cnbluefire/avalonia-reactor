@@ -324,7 +324,7 @@ Reactor.Rendering.Avalonia
 - [x] 显式钩子 `UseAnimatable` + 声明式钩子 `AnimateValueAsState`（目标变化自动重定向）+ `UseTransition` 自动同步重定向（渲染时同步状态即自动 `SetTargetState`；`Transition<S>` 改名 `StateTransition<S>` 避开将来进/出过渡同名，待办）
 - [x] 组合显式动画绑定层：`GraphicsLayer` 增加动画规格字段与 `GraphicsLayerElement` 描述符（Tween → 后端显式 `StartAnimation`，终值先行写入、停播无缝，重定向以当前显示值为起点；未知缓动与 Spring/Repeat 本期按立即生效）；同属性禁止双驱动（组合或立即二选一，绑定器内保证）
 - [x] 规格补齐：`SpringSpec`（刚度/阻尼比，Core 直驱，闭式解含速度连续；组合烘焙后置）、`RepeatableSpec`/`InfiniteRepeatableSpec` 包装（Core 层切片轮换；组合绑定器已支持解包映射次数/方向）
-- [ ] 滚动与抛掷切换到组合动画：拖动期 Core 写偏移、松手按速度算时长与缓动转组合动画、运行期按需时钟低频回写快照供命中/滚动条读取（与 WinUI Storyboard 的同插值双频更新同构）
+- [x] 滚动容器与惯性飞行（Core 层）：`ScrollNode`（单子节点无限轴测量、视口钳制、偏移摆放并裁剪，内置裁剪+拖动钉住节点不被描述符重建清掉）+ `ScrollState`（快照背靠动画值，拖动写/松手按速度投影转 Tween 惯性，时钟由工厂注入、缺省直接落点）+ `PointerInputChange.TimestampNanos`；`Node.Invalidated` 事件让宿主在纯快照失效时也重排（滚动不经重组上屏的关键信号）
 - [x] Demo 改造：进度条走声明式动画（布局值，Core 层，已完成）；标题透明度走组合层动画演示（点击奇偶切换淡入淡出，桌面实测）；`DispatcherTimer` 脉冲与同步时钟补丁已删除，静止时零帧请求；按钮按压反馈待手势状态透传后补
 
 ---
@@ -389,3 +389,4 @@ dotnet test
 | 2026-12-09 | M8 动画钩子与 Demo 改造 | 声明层新增 `UseAnimatable`/`AnimateValueAsState`/`UseTransition` 三钩子（帧时钟由引擎上下文提供，未注入明确报错）；帧调度器跨线程请求收敛回 UI 线程（修复动画续体在线程池上请求帧被吞掉、动画停在第一帧的故障）；Demo 删除定时器脉冲，进度改声明式动画（点击驱动、停稳零渲染，日志实测 13 帧到达目标后停止）；全量 338 个测试 |
 | 2026-12-09 | M8 组合显式动画绑定层 | `GraphicsLayer.Animation` 规格字段 + `GraphicsLayerElement` 描述符；`VisualAnimationBinder`（终值先行、显式 `StartAnimation`、重定向起点取当前显示值、未知缓动立即生效兑底）；变换分解抽为 `Decompose`；新增 2 个渲染测试（终值先行 + 缓动映射）；Demo 标题透明度组合层演示（600ms 淡变与恢复桌面实测）；全量 340 个测试 |
 | 2026-12-09 | M8 弹簧与重复规格 + 帧调度修复 | `SpringSpec`（临界/欠/过阻尼闭式解、速度连续）与 `RepeatableSpec`/`InfiniteRepeatableSpec`（Restart/Reverse 切片）；绑定器支持重复规格解包（终值按模式计算）；帧调度修复：`Animatable` 续体回 UI 同步上下文、重组调度改渲染优先级同帧结算、帧请求跨线程收敛——实测步进从抖动 17–43ms 收敛为稳定约 31ms（布局动画受 RAF 相位限制两帧一步，纯视觉动画由组合层全速）；新增 6 个 Core 测试，全量 346 个测试 |
+| 2026-12-09 | M8 滚动容器 | `ScrollNode` + `ScrollState`（快照背靠动画值）：单子节点无限轴测量、视口钳制、偏移仅失效摆放；拖动跟随（事件时间戳估速）+ 松手惯性飞行（Tween 投影）；声明层 `ScrollElement` 与工厂/协调器接线；修饰符链新增钉住内部节点机制（解决工厂 `Set` 清空节点自带拖动/裁剪节点的故障）；`Node.Invalidated` 事件 + 宿主订阅（纯快照失效也触发重排的关键信号，已由桌面拖动实测：列表从第 1 行滚到第 10 行含惯性）；新增 4 个 Core + 1 个修饰符测试，全量 351 个测试 |

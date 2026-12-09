@@ -27,7 +27,7 @@ public sealed class ComponentEngine : IDisposable
     {
         _rootComponent = rootComponent ?? throw new ArgumentNullException(nameof(rootComponent));
         _mutator = mutator ?? new NodeMutator();
-        _reconciler = new Reconciler(new NodeFactory(textShaper));
+        _reconciler = new Reconciler(new NodeFactory(textShaper, frameClock));
         _context = new RenderContext(RequestRender);
         _context.FrameClock = frameClock;
         _rootComponent.Context = _context;

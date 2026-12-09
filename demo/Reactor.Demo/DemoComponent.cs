@@ -97,6 +97,28 @@ public sealed class DemoComponent : Component
                                 TextWidthBar(layoutProgress.Value),
                             },
                         },
+                        Text("滚动列表（拖动内容）：", 12, Dim),
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Box,
+                            Modifier = new SizeElement(320, 120).Then(Clip(8)).Then(Background(Card)),
+                            Children = new Element[]
+                            {
+                                new ScrollElement
+                                {
+                                    State = _scrollState,
+                                    Children = new Element[]
+                                    {
+                                        new ContainerElement
+                                        {
+                                            Layout = LayoutKind.Column,
+                                            Spacing = 6,
+                                            Children = ScrollRows(),
+                                        },
+                                    },
+                                },
+                            },
+                        },
                     },
                 },
             },
@@ -118,6 +140,9 @@ public sealed class DemoComponent : Component
 
     // 进度填充动画规格：共享同一实例（描述符相等性按引用）。
     private static readonly TweenSpec<float> ProgressTween = new(300, easing: EasingFunctions.Linear);
+
+    // 滚动状态须长期持有（组件实例字段），元素每次渲染引用同一份。
+    private readonly ScrollState _scrollState = new();
 
     private static Element Progress(double value)
     {
@@ -198,6 +223,15 @@ public sealed class DemoComponent : Component
                 },
             },
         };
+    }
+
+    private static Element[] ScrollRows()
+    {
+        var rows = new Element[10];
+        for (var i = 0; i < rows.Length; i++)
+            rows[i] = Text($"滚动行 {i + 1}：拖动我试试", 13, Foreground);
+
+        return rows;
     }
 
     private static Element Text(string value, double size, Color color, bool bold = false) =>

@@ -80,7 +80,8 @@ public sealed class PointerInputChange
         bool previousPressed,
         Point scrollDelta = default,
         bool isInitiallyConsumed = false,
-        PointerKind kind = PointerKind.Mouse)
+        PointerKind kind = PointerKind.Mouse,
+        long timestampNanos = 0)
         : this(
             id,
             position,
@@ -89,7 +90,8 @@ public sealed class PointerInputChange
             previousPressed,
             scrollDelta,
             new ConsumedState { Value = isInitiallyConsumed },
-            kind)
+            kind,
+            timestampNanos)
     {
     }
 
@@ -101,7 +103,8 @@ public sealed class PointerInputChange
         bool previousPressed,
         Point scrollDelta,
         ConsumedState consumed,
-        PointerKind kind)
+        PointerKind kind,
+        long timestampNanos)
     {
         Id = id;
         Position = position;
@@ -110,6 +113,7 @@ public sealed class PointerInputChange
         PreviousPressed = previousPressed;
         ScrollDelta = scrollDelta;
         Kind = kind;
+        TimestampNanos = timestampNanos;
         _consumed = consumed;
     }
 
@@ -128,6 +132,12 @@ public sealed class PointerInputChange
     /// <summary>产生这次变化的设备类型（鼠标/触摸/笔）。</summary>
     public PointerKind Kind { get; }
 
+    /// <summary>
+    /// 事件时间戳（单调纳秒，平台时钟）。0 表示未知（合成事件）。
+    /// 手势速度估算（抛掷）依赖它；未提供时速度按零处理。
+    /// </summary>
+    public long TimestampNanos { get; }
+
     public Point PositionChange => new(Position.X - PreviousPosition.X, Position.Y - PreviousPosition.Y);
 
     public bool IsConsumed => _consumed.Value;
@@ -139,7 +149,7 @@ public sealed class PointerInputChange
     /// 这样内层节点消费后，外层在同一趟里能读到。
     /// </summary>
     public PointerInputChange WithPositions(Point position, Point previousPosition) =>
-        new(Id, position, previousPosition, Pressed, PreviousPressed, ScrollDelta, _consumed, Kind);
+        new(Id, position, previousPosition, Pressed, PreviousPressed, ScrollDelta, _consumed, Kind, TimestampNanos);
 }
 
 /// <summary>

@@ -205,7 +205,8 @@ public sealed class InputTranslator
             previousPressed,
             scrollDelta,
             isInitiallyConsumed: false,
-            kind: MapKind(e.Pointer.Type));
+            kind: MapKind(e.Pointer.Type),
+            timestampNanos: (long)e.Timestamp * 1_000_000L);
 
         _lastPositions[pointerId] = position;
         _lastPressed[pointerId] = pressed;

@@ -264,6 +264,18 @@ public sealed class ModifierChain : IReadOnlyList<ModifierNode>
 
     public void Add(ModifierNode modifier) => Insert(_items.Count, modifier);
 
+    /// <summary>
+    /// 挂一个内部节点：<see cref="Set"/> 重建链时保留它（相对顺序不变，始终在描述符节点之前）。
+    /// 供节点自身的基础设施使用（如滚动容器的裁剪与拖动节点），不走描述符相等比对。
+    /// </summary>
+    public void AddPinned(ModifierNode modifier)
+    {
+        ArgumentNullException.ThrowIfNull(modifier);
+        modifier.Attach(_owner);
+        _items.Add(new Entry(null, modifier, Pinned: true));
+        _owner.InvalidateMeasure();
+    }
+
     public void Insert(int index, ModifierNode modifier)
     {
         ArgumentNullException.ThrowIfNull(modifier);
@@ -313,17 +325,25 @@ public sealed class ModifierChain : IReadOnlyList<ModifierNode>
         var descriptors = new List<Modifier>();
         modifier.Collect(descriptors);
 
+        // 钉住的内部节点不参与描述符比对：原样保留在链首，描述符只对动态后缀重建。
+        var dynamic = new List<Entry>(_items.Count);
+        foreach (var entry in _items)
+        {
+            if (!entry.Pinned)
+                dynamic.Add(entry);
+        }
+
         var rebuilt = new List<Entry>(descriptors.Count);
-        var changed = descriptors.Count != _items.Count;
+        var changed = descriptors.Count != dynamic.Count;
         for (var i = 0; i < descriptors.Count; i++)
         {
             var element = descriptors[i];
             Modifier? existingElement = null;
             ModifierNode? existingNode = null;
-            if (i < _items.Count)
+            if (i < dynamic.Count)
             {
-                existingElement = _items[i].Element;
-                existingNode = _items[i].Node;
+                existingElement = dynamic[i].Element;
+                existingNode = dynamic[i].Node;
             }
 
             if (existingNode is not null && existingNode.GetType() == element.NodeType)
@@ -349,7 +369,7 @@ public sealed class ModifierChain : IReadOnlyList<ModifierNode>
         foreach (var entry in rebuilt)
             reused.Add(entry.Node);
 
-        foreach (var old in _items)
+        foreach (var old in dynamic)
         {
             if (!reused.Contains(old.Node))
             {
@@ -361,7 +381,15 @@ public sealed class ModifierChain : IReadOnlyList<ModifierNode>
         if (!changed)
             return;
 
+        var pinned = new List<Entry>(_items.Count);
+        foreach (var entry in _items)
+        {
+            if (entry.Pinned)
+                pinned.Add(entry);
+        }
+
         _items.Clear();
+        _items.AddRange(pinned);
         _items.AddRange(rebuilt);
         _owner.InvalidateMeasure();
     }
@@ -443,7 +471,7 @@ public sealed class ModifierChain : IReadOnlyList<ModifierNode>
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
     /// <summary>运行时节点 + 生成它的描述符。命令式 <see cref="Add"/> 的描述符为 null。</summary>
-    private readonly record struct Entry(Modifier? Element, ModifierNode Node);
+    private readonly record struct Entry(Modifier? Element, ModifierNode Node, bool Pinned = false);
 }
 
 /// <summary>给节点加背景色。绘制在内容之前。运行时节点，对应 Compose 的 DrawModifierNode。</summary>

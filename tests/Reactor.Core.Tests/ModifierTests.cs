@@ -6,6 +6,20 @@ namespace Reactor.Core.Tests;
 
 public sealed class ModifierTests
 {
+    [Fact]
+    public void Pinned_Modifiers_Survive_Set_At_Chain_Front()
+    {
+        var node = new ContainerNode(new BoxLayout());
+        var pinned = new Clip();
+        node.Modifiers.AddPinned(pinned);
+
+        node.Modifiers.Set(new BackgroundElement(Color.Hex(0x112233)));
+        node.Modifiers.Set(Modifier.Empty);
+
+        Assert.Same(pinned, node.Modifiers[0]);
+        Assert.Equal(1, node.Modifiers.Count);
+    }
+
     private static readonly Color First = Color.FromRgb(10, 20, 30);
     private static readonly Color Second = Color.FromRgb(40, 50, 60);
 

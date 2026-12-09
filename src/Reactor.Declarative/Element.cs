@@ -9,6 +9,7 @@ public enum ElementKind
 {
     Container,
     Text,
+    Scroll,
 }
 
 /// <summary>容器排列方式的声明式描述。</summary>
@@ -76,4 +77,19 @@ public sealed record TextElement : Element
     public TextStyle Style { get; init; } = TextStyle.Default;
 
     public double MaxWidth { get; init; } = double.PositiveInfinity;
+}
+
+/// <summary>
+/// 滚动元素：单子节点可滚动视口。滚动状态必须长期持有（经钩子保存后传入），
+/// 元素本身可丢弃；状态实例变化时按新状态重绑。
+/// </summary>
+public sealed record ScrollElement : Element
+{
+    public override ElementKind Kind => ElementKind.Scroll;
+
+    public required ScrollState State { get; init; }
+
+    public ScrollOrientation Orientation { get; init; } = ScrollOrientation.Vertical;
+
+    public IReadOnlyList<Element> Children { get; init; } = Array.Empty<Element>();
 }
