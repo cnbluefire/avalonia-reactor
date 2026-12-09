@@ -53,12 +53,21 @@ public sealed class ScrollState
 /// 单子节点滚动容器（对应 Compose 的 <c>Modifier.verticalScroll</c>/<c>horizontalScroll</c>）：
 /// 内容在滚动方向上以无限约束测量，自身尺寸钳制到父约束（视口），内容按负偏移摆放并裁剪到视口。
 /// 偏移变化只失效摆放阶段（不重测内容）；拖动跟手，松手后按速度进入惯性飞行（帧时钟由宿主注入，
-/// 未注入时惯性退化为直接落到预测位置）。
+/// 未注入时惯性退化为直接落到预测位置）；滚轮同在此处理（鼠标动画补间、触控板直通）。
 /// </summary>
 public sealed class ScrollNode : Node
 {
+    /// <summary>滚轮一格对应的像素数：约三行文字高。触控板分数增量按比例折算。</summary>
+    private const float WheelPixelsPerNotch = 64f;
+
+    /// <summary>鼠标滚轮动画规格（180ms 减速收尾）：连滚时按目标累计、重定向不跳变。</summary>
+    private static readonly TweenSpec<float> WheelSpec = new(180, easing: EasingFunctions.EaseOut);
+
     private readonly MonotonicFrameClock? _clock;
     private CancellationTokenSource? _flingStop;
+
+    /// <summary>鼠标滚轮动画在途的目标偏移；动画完成或被打断后回落到以当前偏移为基准。</summary>
+    private float? _wheelTarget;
 
     public ScrollNode(ScrollState state, ScrollOrientation orientation = ScrollOrientation.Vertical, MonotonicFrameClock? clock = null)
         : base(NodeKind.Custom)
@@ -68,7 +77,7 @@ public sealed class ScrollNode : Node
         _clock = clock;
 
         Modifiers.AddPinned(new Clip());
-        Modifiers.AddPinned(new ScrollDragNode(this));
+        Modifiers.AddPinned(new ScrollPointerInputNode(this));
     }
 
     public ScrollState State { get; internal set; }
@@ -107,6 +116,55 @@ public sealed class ScrollNode : Node
     float AxisOf(Size size) => Orientation == ScrollOrientation.Vertical ? (float)size.Height : (float)size.Width;
 
     internal void ScrollBy(float delta) => State.ScrollBy(delta);
+
+    /// <summary>
+    /// 滚轮滚动：以“当前动画目标（在途时）或当前偏移”为基准累计并钳制，返回是否实际滚了——
+    /// 已在顶/底返回 false 且不消费事件，外层容器在同一趟派发里接上（嵌套链）。
+    /// 鼠标整数格走动画补间（animate），触控板分数增量直接落点；无时钟时动画退化为直接落点。
+    /// </summary>
+    internal bool ScrollByWheel(float deltaPixels, bool animate)
+    {
+        var destination = _wheelTarget ?? State.Offset;
+        var clamped = Math.Clamp(destination + deltaPixels, 0f, State.MaxValue);
+        if (clamped == destination)
+            return false;
+
+        CancelFling();
+
+        if (!animate || _clock is null)
+        {
+            _wheelTarget = null;
+            State.ScrollTo(clamped);
+            return true;
+        }
+
+        _wheelTarget = clamped;
+        var animation = State.Animatable.AnimateTo(clamped, WheelSpec, _clock);
+        _ = ClearWheelTargetWhenDone(animation, clamped);
+        return true;
+    }
+
+    /// <summary>停掉在途的鼠标滚轮动画（拖动按下时调用）；当前值保留在原地。</summary>
+    internal void CancelWheelAnimation()
+    {
+        _wheelTarget = null;
+        State.Animatable.Stop();
+    }
+
+    async Task ClearWheelTargetWhenDone(Task animation, float destination)
+    {
+        try
+        {
+            await animation;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        // 已被下一格滚轮或拖动取代（目标已变/已清）时不误清。
+        if (_wheelTarget == destination)
+            _wheelTarget = null;
+    }
 
     internal void CancelFling()
     {
@@ -158,8 +216,12 @@ public sealed class ScrollNode : Node
         }
     }
 
-    /// <summary>拖动跟随手势：按下记录起点，移动按轴向增量滚动并估速，松手按速度交接惯性飞行。</summary>
-    private sealed class ScrollDragNode(ScrollNode owner) : PointerInputModifierNode
+    /// <summary>
+    /// 容器内的指针输入节点（名字取自基类 <see cref="PointerInputModifierNode"/>）：
+    /// 拖动跟随——按下记录起点，移动按轴向增量滚动并估速，松手按速度交接惯性飞行；
+    /// 滚轮滚动——同一 Main 趟处理，到顶不消费、让位外层容器。
+    /// </summary>
+    private sealed class ScrollPointerInputNode(ScrollNode owner) : PointerInputModifierNode
     {
         private bool _dragging;
         private long _trackedId;
@@ -186,6 +248,7 @@ public sealed class ScrollNode : Node
                     _lastTimestamp = change.TimestampNanos;
                     _fingerVelocity = 0;
                     owner.CancelFling();
+                    owner.CancelWheelAnimation();
                     change.Consume();
                     break;
 
@@ -198,6 +261,24 @@ public sealed class ScrollNode : Node
                     owner.ScrollBy(-delta);
                     UpdateVelocity(delta, change.TimestampNanos);
                     change.Consume();
+                    break;
+
+                case PointerEventType.Scroll:
+                    // 内层已消费时外层不再重复滚；本容器滚不动（到顶）时不消费，外层在同一趟接住。
+                    if (change.IsConsumed)
+                        break;
+
+                    var notchDelta = owner.Orientation == ScrollOrientation.Vertical
+                        ? change.ScrollDelta.Y
+                        : change.ScrollDelta.X;
+                    if (notchDelta == 0)
+                        break;
+
+                    // Avalonia 的 PointerType 分不出触摸板（统一报 Mouse）：棘轮鼠标发整数格、
+                    // 触控板发分数增量。整数格走动画补间、分数增量直接落点跟手——动画追连续小增量只会拖尾。
+                    var animate = Math.Abs(notchDelta) >= 1 && notchDelta == Math.Round(notchDelta);
+                    if (owner.ScrollByWheel((float)(-notchDelta * WheelPixelsPerNotch), animate))
+                        change.Consume();
                     break;
 
                 case PointerEventType.Release:
