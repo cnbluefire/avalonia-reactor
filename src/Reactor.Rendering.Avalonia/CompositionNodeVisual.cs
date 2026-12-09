@@ -92,8 +92,8 @@ public sealed class CompositionNodeVisual
         _hasClips = hasClips;
 
         Visual.Visible = _node.IsVisible;
-        var layerTween = layer?.Animation as TweenSpec<float>;
-        _animationBinder.ApplyOpacity(Visual, (float)Math.Clamp(opacity, 0, 1), layerTween);
+        var layerAnimation = layer?.Animation;
+        _animationBinder.ApplyOpacity(Visual, (float)Math.Clamp(opacity, 0, 1), layerAnimation);
         Visual.Size = new AvaloniaVector(_node.Size.Width, _node.Size.Height);
         Visual.Offset = new AvaloniaVector3D(_node.RelativePosition.X, _node.RelativePosition.Y, 0);
 
@@ -127,15 +127,15 @@ public sealed class CompositionNodeVisual
             _animationBinder.StopAll(Visual);
             CompositionTransformMapper.Reset(Visual);
         }
-        else if (layerTween is not null && VisualAnimationBinder.MapEasing(layerTween.Easing) is not null)
+        else if (VisualAnimationBinder.Supports(layerAnimation))
         {
             // 组合动画路径：终值先行写入基础属性，动画在服务端从当前显示值补间到终值。
             var (translation, scale, rotation) = CompositionTransformMapper.Decompose(layer.GetTransformMatrix(_node.Size));
             Visual.AnchorPoint = new AvaloniaVector(0, 0);
             Visual.CenterPoint = default;
-            _animationBinder.ApplyTranslation(Visual, translation, layerTween);
-            _animationBinder.ApplyScale(Visual, scale, layerTween);
-            _animationBinder.ApplyRotation(Visual, rotation, layerTween);
+            _animationBinder.ApplyTranslation(Visual, translation, layerAnimation);
+            _animationBinder.ApplyScale(Visual, scale, layerAnimation);
+            _animationBinder.ApplyRotation(Visual, rotation, layerAnimation);
         }
         else
         {

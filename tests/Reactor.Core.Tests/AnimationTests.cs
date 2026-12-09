@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Threading.Tasks;
 using Reactor.Core;
 using Xunit;
@@ -277,5 +277,122 @@ public sealed class AnimationTests
         await clock.AdvanceAsync(500_000_000, second);
         await second;
         Assert.Equal(0f, animatable.Value, 3);
+    }
+
+    [Fact]
+    public void Spring_CriticalDamping_Settles_Without_Overshoot()
+    {
+        var spec = new SpringSpec<float>(dampingRatio: 1f, stiffness: 100f)
+            .Vectorize(TwoWayConverters.Float);
+        var start = new AnimationVector1D(0f);
+        var target = new AnimationVector1D(1f);
+        var zero = new AnimationVector1D(0f);
+
+        var duration = spec.GetDurationNanos(start, target, zero);
+        Assert.True(duration > 0 && duration < long.MaxValue);
+
+        // 全程不超过目标，且在时刻序列上单调不减。
+        var previous = float.NegativeInfinity;
+        for (long t = 0; t <= duration; t += duration / 20)
+        {
+            var value = spec.GetValueFromNanos(t, start, target, zero)[0];
+            Assert.True(value <= 1.001f, $"t={t} value={value} 过冲");
+            Assert.True(value >= previous, $"t={t} value={value} 非单调（前值 {previous}）");
+            previous = value;
+        }
+
+        Assert.True(Math.Abs(spec.GetValueFromNanos(duration, start, target, zero)[0] - 1f) <= 0.011f);
+    }
+
+    [Fact]
+    public void Spring_Underdamped_Overshoots_Then_Settles()
+    {
+        var spec = new SpringSpec<float>(dampingRatio: 0.3f, stiffness: 100f)
+            .Vectorize(TwoWayConverters.Float);
+        var start = new AnimationVector1D(0f);
+        var target = new AnimationVector1D(1f);
+        var zero = new AnimationVector1D(0f);
+
+        var duration = spec.GetDurationNanos(start, target, zero);
+        Assert.True(duration > 0 && duration < long.MaxValue);
+
+        var overshot = false;
+        for (long t = 0; t <= duration; t += duration / 100)
+        {
+            if (spec.GetValueFromNanos(t, start, target, zero)[0] > 1.001f)
+                overshot = true;
+        }
+
+        Assert.True(overshot, "欠阻尼弹簧应有过冲");
+        Assert.True(Math.Abs(spec.GetValueFromNanos(duration, start, target, zero)[0] - 1f) <= 0.011f);
+    }
+
+    [Fact]
+    public async Task Spring_AnimateTo_Completes_At_Target()
+    {
+        var clock = new ManualFrameClock();
+        var animatable = new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float);
+
+        var task = animatable.AnimateTo(
+            1f,
+            new SpringSpec<float>(dampingRatio: 1f, stiffness: 200f),
+            clock);
+
+        await clock.AdvanceAsync(0, task);
+        Assert.True(animatable.IsRunning);
+
+        for (var i = 0; i < 40 && animatable.IsRunning; i++)
+            await clock.AdvanceAsync(100_000_000, task);
+
+        await task;
+        Assert.Equal(1f, animatable.Value, 3);
+        Assert.False(animatable.IsRunning);
+    }
+
+    [Fact]
+    public void Repeatable_Restart_Two_Iterations_Ends_At_Target()
+    {
+        var inner = new TweenSpec<float>(durationMillis: 1000, easing: EasingFunctions.Linear);
+        var spec = new RepeatableSpec<float>(2, inner).Vectorize(TwoWayConverters.Float);
+        var start = new AnimationVector1D(0f);
+        var target = new AnimationVector1D(10f);
+        var zero = new AnimationVector1D(0f);
+
+        Assert.Equal(2_000_000_000, spec.GetDurationNanos(start, target, zero));
+        Assert.Equal(5f, spec.GetValueFromNanos(500_000_000, start, target, zero)[0], 3);
+        // 第二轮中点：重启后再次走到一半。
+        Assert.Equal(5f, spec.GetValueFromNanos(1_500_000_000, start, target, zero)[0], 3);
+        Assert.Equal(10f, spec.GetValueFromNanos(2_000_000_000, start, target, zero)[0], 3);
+    }
+
+    [Fact]
+    public void Repeatable_Reverse_Two_Iterations_Ends_Back_At_Start()
+    {
+        var inner = new TweenSpec<float>(durationMillis: 1000, easing: EasingFunctions.Linear);
+        var spec = new RepeatableSpec<float>(2, inner, RepeatMode.Reverse).Vectorize(TwoWayConverters.Float);
+        var start = new AnimationVector1D(0f);
+        var target = new AnimationVector1D(10f);
+        var zero = new AnimationVector1D(0f);
+
+        // 第一轮中点上升、第二轮中点回落到同一中间值，终点回到起点。
+        Assert.Equal(5f, spec.GetValueFromNanos(500_000_000, start, target, zero)[0], 3);
+        Assert.Equal(5f, spec.GetValueFromNanos(1_500_000_000, start, target, zero)[0], 3);
+        Assert.Equal(0f, spec.GetValueFromNanos(2_000_000_000, start, target, zero)[0], 3);
+        Assert.True(spec.GetVelocityFromNanos(500_000_000, start, target, zero)[0] > 0);
+        Assert.True(spec.GetVelocityFromNanos(1_500_000_000, start, target, zero)[0] < 0);
+    }
+
+    [Fact]
+    public void InfiniteRepeatable_Never_Completes_And_Oscillates()
+    {
+        var inner = new TweenSpec<float>(durationMillis: 1000, easing: EasingFunctions.Linear);
+        var spec = new InfiniteRepeatableSpec<float>(inner, RepeatMode.Reverse).Vectorize(TwoWayConverters.Float);
+        var start = new AnimationVector1D(0f);
+        var target = new AnimationVector1D(10f);
+        var zero = new AnimationVector1D(0f);
+
+        Assert.Equal(long.MaxValue, spec.GetDurationNanos(start, target, zero));
+        Assert.Equal(0f, spec.GetValueFromNanos(2_000_000_000, start, target, zero)[0], 3);
+        Assert.Equal(5f, spec.GetValueFromNanos(2_500_000_000, start, target, zero)[0], 3);
     }
 }

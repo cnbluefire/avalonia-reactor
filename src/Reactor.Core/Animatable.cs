@@ -115,15 +115,15 @@ public sealed class Animatable<T, V> : IAnimationState<T, V> where V : Animation
         try
         {
             // 第一帧只用来锁定时钟起点；真正的值更新从下一帧开始。
+            // 续体回到捕获的同步上下文（生产为 Avalonia UI 线程）：写快照与失效通知同线程，
+            // 避免“线程池写值 → 再投递回 UI”的双跳延迟让动画步进隔帧且抖动。
             var startTimeNanos = await clock
-                .WithFrameNanos(time => time, cts.Token)
-                .ConfigureAwait(false);
+                .WithFrameNanos(time => time, cts.Token);
 
             while (true)
             {
                 var playTimeNanos = await clock
-                    .WithFrameNanos(time => time - startTimeNanos, cts.Token)
-                    .ConfigureAwait(false);
+                    .WithFrameNanos(time => time - startTimeNanos, cts.Token);
 
                 if (playTimeNanos >= durationNanos)
                 {
