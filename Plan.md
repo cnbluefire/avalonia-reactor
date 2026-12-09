@@ -584,6 +584,17 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M36 进度指示器 Linear/Circular Progress（2026-12-10 定）
+
+> 对齐 Compose Material3 LinearProgressIndicator/CircularProgressIndicator：确定型按分数 0..1 绘制、语义 ProgressBarRangeInfo（0..1，只读 RangeValue）；不确定型（Progress=null）由帧时钟驱动相位动画（仅在有钟且不确定时运行，转确定即停）。新增 Core `StrokeArcOp` 弧线原语（0°=3 点钟、顺时针为正）支撑圆弧。
+
+- [x] `StrokeArcOp` + DrawScope 弧线 API 与后端重放（Core/Rendering）
+- [x] `LinearProgressNode`/`CircularProgressNode`（Core）：确定/不确定、钳制、语义接线
+- [x] `LinearProgressElement`/`CircularProgressElement`（Declarative）+ Demo 进度区
+- [x] 测试：确定填充比例、弧扫掠角、不确定相位推进、语义有无、RangeValue 只读；像素测弧线落点（弧端点参数化不稳定，后端以 3° 步进折线逼近）；全量 542（Core 390 / Declarative 40 / Rendering 100 / Pixel 12）
+
+---
+
 #### M31 文本框密码模式（2026-12-10 定）
 
 > TextField.Password：显示掩码为 •（换行符保留，多行行数不变），光标/选区按真实偏移绘制（掩码后查询同源）；复制/剪切禁用（粘贴照常）；语义 Text/EditableText 只暴露掩码长度，SetText 动作仍写真实值，UIA Value 因而读到掩码。
@@ -665,3 +676,4 @@ dotnet test
 | 2026-12-10 | 滚动条（M12） | `ScrollbarNode`/`ScrollbarElement`：WinUI 尺寸配色（宽 12/最小长 30/圆角 3）、共享 ScrollState 适配器（Compose VerticalScrollbar 形）、滑块拖动比例换算 + 轨道翻页动画 + 悬停高亮；7 个新测试，全量 404 个测试（Core 269 / Declarative 35 / Rendering 89 / Pixel 11） |
 | 2026-12-10 | 滚轮手感（M13） | 鼠标整数格改速度脉冲衰减模型（WinUI AddScrollVelocity 同款：即时一截+速度续行、连滚叠加、解析积分防漂移）治迟钝与一顿一顿；整数格不回弹（触控板分数/拖动保留回弹）；帧时钟回调内预武装下一帧（一顿根因：续体登记晚于帧收集点被推到隔帧、步进 31ms；测量实测仅 0.7ms 均值非瓶颈）+ 环境变量诊断日志（REACTOR_SCROLL_DIAG）；回弹归属改最内层优先（Final 让位判定，此前内层拖到边会拉伸整页）且存续期增量统一经效果结算（修原始量幻影脱节）；全量 408 个测试（Core 273 / Declarative 35 / Rendering 89 / Pixel 11） |
 | 2026-12-10 | 滑杆 Slider（M35） | `SliderNode` 受控值 + OnValueChange/OnValueChangeFinished：轨道点跳+拖动、Steps 等分吸附、方向键小步/Page 大步/Home/End、禁用摘除 SetProgress；语义 `ProgressBarRangeInfo`（含 Steps）+ `SetProgress`、`SemanticsRole.Slider`、Peer `IRangeValueProvider`（Small/LargeChange 与键盘同源）+ RangeValue 属性变更事件；全量 534 个测试（Core 385 / Declarative 40 / Rendering 98 / Pixel 11） |
+| 2026-12-10 | 进度指示器（M36） | 新增 Core `StrokeArcOp` 弧线原语（0°=3 点钟、顺时针为正）供圆形进度；`LinearProgressNode`/`CircularProgressNode` 受控分数 0..1（钳制、NaN 视为不确定），确定型写 `ProgressBarRangeInfo` 只读语义、不确定型由帧时钟相位循环（量测时启动、转确定即停）；后端整圆走 EllipseGeometry、圆弧以 3° 步进折线逼近（ArcTo 端点参数化选圆心歧义实测踩坑）；全量 542 个测试（Core 390 / Declarative 40 / Rendering 100 / Pixel 12） |

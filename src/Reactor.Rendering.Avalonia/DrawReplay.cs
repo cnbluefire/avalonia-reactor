@@ -59,6 +59,10 @@ public sealed class DrawReplay
                             ToRoundedRect(stroke.Rect, stroke.Radius));
                         break;
 
+                    case StrokeArcOp arc:
+                        DrawArc(context, arc);
+                        break;
+
                     case DrawTextOp text:
                         DrawText(context, text);
                         break;
@@ -116,7 +120,58 @@ public sealed class DrawReplay
         }
     }
 
-    private static void DrawText(DrawingContext context, DrawTextOp op)
+    /// <summary>
+    /// 弧线重放：整圆走椭圆几何，其余以细步进折线沿圆逼近（避免端点参数化选圆心的歧义）。
+    /// 角度约定在 Core 侧定义（0°=3 点钟、顺时针为正），这里只换算端点坐标。
+    /// </summary>
+    private void DrawArc(DrawingContext context, StrokeArcOp arc)
+    {
+        if (arc.Radius <= 0 || arc.SweepAngleDegrees == 0 || arc.Width <= 0)
+            return;
+
+        var pen = new Pen(Brush(arc.Color), arc.Width);
+        var center = ToAvalonia(arc.Center);
+
+        if (Math.Abs(arc.SweepAngleDegrees) >= 360)
+        {
+            context.DrawGeometry(
+                null,
+                pen,
+                new EllipseGeometry(new AvaloniaRect(
+                    center.X - arc.Radius, center.Y - arc.Radius,
+                    arc.Radius * 2, arc.Radius * 2)));
+            return;
+        }
+
+        static AvaloniaPoint OnCircle(AvaloniaPoint c, double radius, double degrees)
+        {
+            var radians = degrees * Math.PI / 180.0;
+            return new AvaloniaPoint(
+                c.X + radius * Math.Cos(radians),
+                c.Y + radius * Math.Sin(radians));
+        }
+
+        var start = OnCircle(center, arc.Radius, arc.StartAngleDegrees);
+        var geometry = new StreamGeometry();
+        using (var ctx = geometry.Open())
+        {
+            ctx.BeginFigure(start, isFilled: false);
+
+            // 不用 ArcTo 的端点参数化（大弧/方向标志在两圆心间择一不稳定），改以 3° 步进的折线逼近圆弧。
+            var steps = Math.Max(1, (int)Math.Ceiling(Math.Abs(arc.SweepAngleDegrees) / 3.0));
+            for (var i = 1; i <= steps; i++)
+            {
+                var angle = arc.StartAngleDegrees + arc.SweepAngleDegrees * i / steps;
+                ctx.LineTo(OnCircle(center, arc.Radius, angle));
+            }
+
+            ctx.EndFigure(isClosed: false);
+        }
+
+        context.DrawGeometry(null, pen, geometry);
+    }
+
+    private void DrawText(DrawingContext context, DrawTextOp op)
     {
         if (op.Layout is AvaloniaTextLayout layout)
         {

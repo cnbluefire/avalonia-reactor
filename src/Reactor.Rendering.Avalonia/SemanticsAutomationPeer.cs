@@ -1090,6 +1090,11 @@ internal static class SemanticsFormatting
                 : AutomationControlType.DataItem;
         }
 
+        if (node.Config.Contains(SemanticsProperties.ProgressBarRangeInfo))
+        {
+            return AutomationControlType.ProgressBar;
+        }
+
         if (node.Config.Contains(SemanticsProperties.HorizontalScrollAxisRange) ||
             node.Config.Contains(SemanticsProperties.VerticalScrollAxisRange))
         {

@@ -688,6 +688,41 @@ public sealed class SemanticsBridgeTests
     }
 
     [Fact]
+    public void RangeValue_Provider_On_Determinate_Progress_Is_ReadOnly()
+    {
+        var node = new LinearProgressNode(0.4f);
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(node);
+
+        var control = Arrange(root, 200, 100);
+        var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
+        var progressPeer = Assert.Single(peer.GetChildren());
+        var provider = progressPeer.GetProvider<IRangeValueProvider>();
+
+        Assert.NotNull(provider);
+        Assert.Equal(AutomationControlType.ProgressBar, progressPeer.GetAutomationControlType());
+        Assert.True(provider!.IsReadOnly);
+        Assert.Equal(0.4d, provider.Value, precision: 6);
+        Assert.Throws<InvalidOperationException>(() => provider.SetValue(0.9));
+        Assert.Equal(0.4f, node.Progress);
+    }
+
+    [Fact]
+    public void Indeterminate_Progress_Has_No_RangeValue_Provider()
+    {
+        var node = new LinearProgressNode(null);
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(node);
+
+        var control = Arrange(root, 200, 100);
+        var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
+
+        // 不确定型语义为空，不进语义树（同 Compose：rangeInfo 只在确定型设置）。
+        Assert.DoesNotContain(peer.GetChildren(), child =>
+            child.GetProvider<IRangeValueProvider>() is not null);
+    }
+
+    [Fact]
     public void Static_Text_Has_No_Value_Provider()
     {
         var label = new ContainerNode(new FixedSize(40, 40));

@@ -15,6 +15,8 @@ public enum ElementKind
     Checkbox,
     RadioButton,
     Slider,
+    LinearProgress,
+    CircularProgress,
     Scroll,
     LazyList,
     Grid,
@@ -225,6 +227,30 @@ public sealed record SliderElement : Element
 
     /// <summary>是否可操作（默认是）。</summary>
     public bool Enabled { get; init; } = true;
+}
+
+/// <summary>
+/// 线性进度元素（对应 Compose Material3 <c>LinearProgressIndicator</c>）：
+/// Progress 为 0..1 的确定型分数，null 为不确定型动画。
+/// </summary>
+public sealed record LinearProgressElement : Element
+{
+    public override ElementKind Kind => ElementKind.LinearProgress;
+
+    /// <summary>进度分数（null=不确定型）。</summary>
+    public float? Progress { get; init; }
+}
+
+/// <summary>
+/// 圆形进度元素（对应 Compose Material3 <c>CircularProgressIndicator</c>）：
+/// Progress 为 0..1 的确定型分数，null 为不确定型动画。
+/// </summary>
+public sealed record CircularProgressElement : Element
+{
+    public override ElementKind Kind => ElementKind.CircularProgress;
+
+    /// <summary>进度分数（null=不确定型）。</summary>
+    public float? Progress { get; init; }
 }
 
 /// <summary>

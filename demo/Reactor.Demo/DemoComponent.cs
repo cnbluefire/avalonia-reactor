@@ -434,6 +434,27 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
                                 Text($"四档 {stepVal:0}", 13, Foreground),
                             },
                         },
+                        Text("进度指示器（确定跟随滑杆；不确定自动循环）：", 12, Dim),
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Row,
+                            Spacing = 10,
+                            Children = new Element[]
+                            {
+                                new LinearProgressElement { Progress = sliderVal / 100f },
+                                new LinearProgressElement { Progress = null },
+                            },
+                        },
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Row,
+                            Spacing = 10,
+                            Children = new Element[]
+                            {
+                                new CircularProgressElement { Progress = stepVal / 4f },
+                                new CircularProgressElement { Progress = null },
+                            },
+                        },
                         Text("TreeView（扁平化：父子共享一个滚动器，点根节点展开/收起）：", 12, Dim),
                         new ContainerElement
                         {

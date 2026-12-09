@@ -370,6 +370,36 @@ public sealed class CompositionPixelTests
         });
     }
 
+    [Fact]
+    public void Circular_Progress_Arc_Paints_Top_And_Right_Active_Quadrant()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var node = new CircularProgressNode(0.25f);
+            var root = new ContainerNode(new BoxLayout());
+            root.Add(node);
+
+            var control = new CompositionRoot(new AvaloniaTextShaper());
+            control.SetRoot(root);
+
+            var window = HeadlessComposition.Show(control, 40, 40);
+            try
+            {
+                using var frame = HeadlessComposition.Render(window);
+
+                // 圆心 (20,20)、半径 18、描边 4：确定型 0.25 从顶部顺时针扫到 3 点钟（端点正中像素在端帽外，避开断言）。
+                AssertPixel(PixelReader.Read(frame, 20, 2), 0x00, 0x78, 0xD4, tolerance: 24);
+                AssertPixel(PixelReader.Read(frame, 33, 7), 0x00, 0x78, 0xD4, tolerance: 24);
+                // 下半是轨道灰（0x3A3A40）。
+                AssertPixel(PixelReader.Read(frame, 20, 38), 0x3A, 0x3A, 0x40, tolerance: 24);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     private static void AssertPixel(
         (byte B, byte G, byte R, byte A) pixel,
         byte r,

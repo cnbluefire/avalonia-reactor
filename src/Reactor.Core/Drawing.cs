@@ -80,6 +80,14 @@ public sealed record FillLinearGradientOp(
 
 public sealed record StrokeRoundedRectOp(Rect Rect, CornerRadius Radius, Color Color, double Width) : DrawOp;
 
+/// <summary>
+/// 弧线描边（对应 Compose 的 <c>DrawArc(useCenter=false)</c>）：圆心 + 半径 + 起始角/扫掠角（度）。
+/// 角度约定与 Compose 画布一致：0° 在 3 点钟方向，正值顺时针（屏幕 y 向下）。
+/// </summary>
+public sealed record StrokeArcOp(
+    Point Center, double Radius, double StartAngleDegrees, double SweepAngleDegrees, double Width, Color Color)
+    : DrawOp;
+
 /// <summary>画一段已经整形好的文本。绝不携带字形，Core 不负责整形。</summary>
 public sealed record DrawTextOp(ITextLayout Layout, Point Origin, Color Color) : DrawOp;
 
@@ -233,6 +241,10 @@ public sealed class DrawScope
 
     public void Stroke(Rect rect, CornerRadius radius, Color color, double width) =>
         _list.Add(new StrokeRoundedRectOp(rect, radius, color, width));
+
+    /// <summary>弧线描边：角度为度数，0° 在 3 点钟、正值顺时针（同 Compose DrawArc）。</summary>
+    public void StrokeArc(Point center, double radius, double startAngleDegrees, double sweepAngleDegrees, double width, Color color) =>
+        _list.Add(new StrokeArcOp(center, radius, startAngleDegrees, sweepAngleDegrees, width, color));
 
     public void Text(ITextLayout layout, Point origin, Color color) =>
         _list.Add(new DrawTextOp(layout, origin, color));
