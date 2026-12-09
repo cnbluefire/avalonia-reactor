@@ -94,7 +94,9 @@ public sealed class AvaloniaTextShaper : ITextShaper, IAnnotatedTextShaper
             style.Color,
             text.Length,
             text,
-            () => CreatePlainQueryLayout(text, style, maxWidth, layoutDirection));
+            () => CreatePlainQueryLayout(text, style, maxWidth, layoutDirection),
+            typeface,
+            style.FontSize);
     }
 
     public ITextLayout Create(AnnotatedString text, TextStyle style, double maxWidth) =>
@@ -676,18 +678,26 @@ public sealed class AvaloniaTextLayout : ITextLayout, ITextLayoutRangeQuery
     private readonly bool _hasStyleOverrides;
     private TextLayout? _textLayout;
 
+    // 绘制用类型/字号留存：FormattedText 不公开这两个属性，而绘制必须新建实例（见 DrawTo）。
+    private readonly Typeface? _typeface;
+    private readonly double _fontSize;
+
     internal AvaloniaTextLayout(
         FormattedText formattedText,
         CoreColor color,
         int textLength,
         string text,
-        Func<TextLayout> queryLayoutFactory)
+        Func<TextLayout> queryLayoutFactory,
+        Typeface? typeface = null,
+        double fontSize = 0)
     {
         _formattedText = formattedText;
         Color = color;
         _textLength = textLength;
         _text = text;
         _queryLayoutFactory = queryLayoutFactory;
+        _typeface = typeface;
+        _fontSize = fontSize;
     }
 
     internal AvaloniaTextLayout(
@@ -724,10 +734,33 @@ public sealed class AvaloniaTextLayout : ITextLayout, ITextLayoutRangeQuery
     {
         if (_formattedText is { } formatted)
         {
-            if (!Color.Equals(color))
-                formatted.SetForegroundBrush(new ImmutableSolidColorBrush(AvaloniaTextShaper.ToAvalonia(color)));
+            // 已测量过的 FormattedText 在桌面 Skia 上静默丢字（测量走空上下文度量路径后行字形不可画）。
+            // 改走构建 TextLayout：整形结果缓存在本实例上，重复绘制只贴字形，不丢整形缓存。
+            // 仅当绘制颜色与整形颜色不同时才退回新鲜 FormattedText（需要换画刷，属罕见路径）。
+            if (Color.Equals(color))
+            {
+                QueryLayout.Draw(context, origin);
+                return;
+            }
 
-            context.DrawText(formatted, origin);
+            var fresh = new FormattedText(
+                _text,
+                CultureInfo.CurrentCulture,
+                formatted.FlowDirection,
+                _typeface!.Value,
+                _fontSize,
+                new ImmutableSolidColorBrush(AvaloniaTextShaper.ToAvalonia(color)))
+            {
+                TextAlignment = formatted.TextAlignment,
+            };
+
+            if (!double.IsInfinity(formatted.MaxTextWidth) && formatted.MaxTextWidth > 0)
+                fresh.MaxTextWidth = formatted.MaxTextWidth;
+
+            if (formatted.LineHeight > 0)
+                fresh.LineHeight = formatted.LineHeight;
+
+            context.DrawText(fresh, origin);
             return;
         }
 
