@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Reactor.Core\Reactor.Core.csproj" />
+    <ProjectReference Include="..\Reactor.Declarative\Reactor.Declarative.csproj" />
   </ItemGroup>
 
   <ItemGroup>

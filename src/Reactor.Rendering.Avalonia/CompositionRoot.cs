@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Rendering.Composition;
 using Reactor.Core;
+using Reactor.Declarative;
 
 namespace Reactor.Rendering.Avalonia;
 
@@ -32,6 +33,7 @@ public sealed class CompositionRoot : Control
     private CompositionNodeTree? _tree;
     private FocusOwner? _focusOwner;
     private SemanticsOwner? _semanticsOwner;
+    private IFrameScheduler? _frameScheduler;
     private AvaloniaFrameClock? _frameClock;
 
     public CompositionRoot(ITextShaper textShaper)
@@ -66,7 +68,16 @@ public sealed class CompositionRoot : Control
     /// 第一次取用时创建，真正请求帧时才要求宿主已经挂到窗口上。
     /// </summary>
     public MonotonicFrameClock FrameClock =>
-        _frameClock ??= new AvaloniaFrameClock(new TopLevelFrameScheduler(this));
+        _frameClock ??= new AvaloniaFrameClock(FrameScheduler);
+
+    /// <summary>
+    /// 把声明层的重组合接到同一个帧来源上：动画和重组合同拍，
+    /// 一帧内多次状态写入只组合一次。
+    /// </summary>
+    public IRecomposerScheduler CreateRecomposerScheduler() => new AvaloniaRecomposerScheduler(this);
+
+    private IFrameScheduler FrameScheduler =>
+        _frameScheduler ??= new TopLevelFrameScheduler(this);
 
     /// <summary>Core 的指针处理器。宿主可以在这里设置 <see cref="PointerInputEventProcessor.Context"/>。</summary>
     public PointerInputEventProcessor InputProcessor => _inputProcessor;

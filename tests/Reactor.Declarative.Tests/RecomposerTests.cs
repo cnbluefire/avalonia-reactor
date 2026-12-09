@@ -1,0 +1,187 @@
+using System;
+using Reactor.Core;
+using Reactor.Declarative;
+using Xunit;
+
+namespace Reactor.Declarative.Tests;
+
+/// <summary>
+/// 重组合调度的行为契约：状态写入只登记，执行时机由调度器决定，
+/// 同一批内合并成一次组合。
+/// </summary>
+public sealed class RecomposerTests
+{
+    [Fact]
+    public void Mount_Is_Synchronous_And_Composes_Once()
+    {
+        var component = new CounterComponent();
+        var scheduler = new ManualRecomposerScheduler();
+        using var host = new ReactorHost(component, new FixedTextShaper(), scheduler: scheduler);
+
+        host.Mount();
+
+        Assert.Equal(1, host.CompositionCount);
+        Assert.NotNull(host.Root);
+        Assert.False(host.HasPendingRecomposition);
+        Assert.False(scheduler.HasPending);
+    }
+
+    [Fact]
+    public void Many_State_Writes_In_One_Batch_Compose_Once()
+    {
+        var component = new CounterComponent();
+        var scheduler = new ManualRecomposerScheduler();
+        using var host = new ReactorHost(component, new FixedTextShaper(), scheduler: scheduler);
+        host.Mount();
+
+        component.Set(1);
+        component.Set(2);
+        component.Set(3);
+
+        // 写入没有触发任何组合。
+        Assert.Equal(1, host.CompositionCount);
+        Assert.True(host.HasPendingRecomposition);
+        Assert.True(scheduler.HasPending);
+
+        scheduler.RunFrame();
+
+        Assert.Equal(2, host.CompositionCount);
+        Assert.False(host.HasPendingRecomposition);
+    }
+
+    [Fact]
+    public void State_Written_During_Compose_Runs_Another_Pass_In_The_Same_Drain()
+    {
+        var component = new CounterComponent { WriteOnFirstRender = true };
+        var scheduler = new ManualRecomposerScheduler();
+        using var host = new ReactorHost(component, new FixedTextShaper(), scheduler: scheduler);
+
+        var committed = 0;
+        host.Committed += _ => committed++;
+
+        host.Mount();
+
+        // 第一次组合写入状态 → 同一批里再跑一轮。
+        Assert.Equal(2, host.CompositionCount);
+        Assert.Equal(2, component.RenderCount);
+
+        // 但对外仍然只算“一次”提交结束。
+        Assert.Equal(1, committed);
+    }
+
+    [Fact]
+    public void Synchronous_Scheduler_Keeps_Immediate_Semantics()
+    {
+        var component = new CounterComponent();
+        using var host = new ReactorHost(component, new FixedTextShaper());
+        host.Mount();
+
+        component.Set(5);
+
+        Assert.Equal(2, host.CompositionCount);
+        Assert.False(host.HasPendingRecomposition);
+    }
+
+    [Fact]
+    public void Explicit_Render_Runs_Pending_Work_And_Makes_Queued_Frame_NoOp()
+    {
+        var component = new CounterComponent();
+        var scheduler = new ManualRecomposerScheduler();
+        using var host = new ReactorHost(component, new FixedTextShaper(), scheduler: scheduler);
+        host.Mount();
+
+        component.Set(1);
+        Assert.True(scheduler.HasPending);
+
+        host.Render();
+        Assert.Equal(2, host.CompositionCount);
+
+        // 排队的那一帧已经被提前执行过，不应再组合一次。
+        scheduler.RunFrame();
+        Assert.Equal(2, host.CompositionCount);
+    }
+
+    [Fact]
+    public void Dispose_Makes_Pending_Frame_NoOp()
+    {
+        var component = new CounterComponent();
+        var scheduler = new ManualRecomposerScheduler();
+        var host = new ReactorHost(component, new FixedTextShaper(), scheduler: scheduler);
+        host.Mount();
+
+        component.Set(1);
+        host.Dispose();
+
+        scheduler.RunFrame();
+
+        Assert.Equal(1, host.CompositionCount);
+        Assert.False(host.HasPendingRecomposition);
+    }
+
+    [Fact]
+    public void Zero_Sized_Scheduler_Requests_Are_Not_Counted_As_Composition()
+    {
+        var scheduler = new ManualRecomposerScheduler();
+
+        Assert.False(scheduler.RunFrame());
+        Assert.False(scheduler.HasPending);
+    }
+
+    [Fact]
+    public void Runaway_Recomposition_Throws_Instead_Of_Looping_Forever()
+    {
+        var component = new CounterComponent { AlwaysWrites = true };
+        using var host = new ReactorHost(component, new FixedTextShaper());
+
+        var error = Assert.Throws<InvalidOperationException>(() => host.Mount());
+
+        Assert.Contains(Recomposer.MaxPassesPerDrain.ToString(), error.Message);
+    }
+
+    [Fact]
+    public void Recomposer_Coalesces_Without_Host()
+    {
+        var passes = 0;
+        var scheduler = new ManualRecomposerScheduler();
+        var recomposer = new Recomposer(() => passes++, scheduler);
+
+        recomposer.Invalidate();
+        recomposer.Invalidate();
+        recomposer.Invalidate();
+
+        Assert.Equal(0, passes);
+        Assert.True(recomposer.HasPendingWork);
+
+        scheduler.RunFrame();
+        Assert.Equal(1, passes);
+
+        // 收敛之后没有待办。
+        scheduler.RunFrame();
+        Assert.Equal(1, passes);
+        Assert.False(recomposer.HasPendingWork);
+    }
+
+    private sealed class CounterComponent : Component
+    {
+        public Action<int> Set = _ => throw new InvalidOperationException("尚未挂载");
+        public int RenderCount;
+        public bool WriteOnFirstRender;
+        public bool AlwaysWrites;
+        private bool _wrote;
+
+        public override Element Render()
+        {
+            RenderCount++;
+            var (value, set) = UseState(0);
+            Set = set;
+
+            if (AlwaysWrites || (WriteOnFirstRender && !_wrote))
+            {
+                _wrote = true;
+                set(value + 1);
+            }
+
+            return new TextElement { Text = value.ToString() };
+        }
+    }
+}

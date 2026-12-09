@@ -31,6 +31,9 @@ public sealed class HookSlot
 
 /// <summary>
 /// 每个组件实例一份的钩子上下文。它保证同一位置的钩子跨渲染拿到同一个槽位。
+///
+/// 状态写入只通知 <see cref="Recomposer"/>“需要重组合”，
+/// 具体在本批的哪一次组合里生效由它决定（见 <see cref="Recomposer"/>）。
 /// </summary>
 public sealed class RenderContext
 {
@@ -188,25 +191,4 @@ public abstract class Component
 public abstract class Component<TProps> : Component
 {
     public TProps Props { get; internal set; } = default!;
-}
-
-/// <summary>
-/// 把同一帧内的多次状态变化合并成一次渲染请求。
-/// </summary>
-public sealed class RenderScheduler
-{
-    private bool _scheduled;
-
-    public event Action? RenderRequested;
-
-    public void Request()
-    {
-        if (_scheduled)
-            return;
-
-        _scheduled = true;
-        RenderRequested?.Invoke();
-    }
-
-    internal void Reset() => _scheduled = false;
 }

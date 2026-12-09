@@ -27,7 +27,10 @@ public sealed class DemoWindow : Window
         Background = new SolidColorBrush(Color.Parse("#1E1E1E"));
 
         _surface = new CompositionRoot(new AvaloniaTextShaper());
-        _host = new ReactorHost(_component, new AvaloniaTextShaper());
+        _host = new ReactorHost(
+            _component,
+            new AvaloniaTextShaper(),
+            scheduler: _surface.CreateRecomposerScheduler());
         _host.Committed += _ => SyncRoot();
         _host.Mount();
         SyncRoot();

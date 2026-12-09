@@ -27,6 +27,7 @@ public static class SelfTest
         ClipExcludesOutside();
         DrawListHasTextAndFill();
         DemoTreeLaysOutAndClicks();
+        RecomposerBatching();
 
         Console.WriteLine();
         Console.WriteLine(_failures == 0
@@ -152,6 +153,32 @@ public static class SelfTest
         Check("demo.counter.changed", counter?.Text == "点击：1 次", counter?.Text ?? "<missing>");
     }
 
+    private static void RecomposerBatching()
+    {
+        var component = new TickComponent();
+        var scheduler = new ManualRecomposerScheduler();
+        using var host = new ReactorHost(component, new FixedTextShaper(), scheduler: scheduler);
+        host.Mount();
+
+        var afterMount = host.CompositionCount;
+
+        component.Bump();
+        component.Bump();
+        component.Bump();
+
+        var beforeFrame = host.CompositionCount;
+        var pendingBeforeFrame = host.HasPendingRecomposition;
+
+        scheduler.RunFrame();
+
+        var afterFrame = host.CompositionCount;
+
+        Check(
+            "recomposer.batch",
+            afterMount == 1 && beforeFrame == 1 && pendingBeforeFrame && afterFrame == 2,
+            $"mount={afterMount} before={beforeFrame} pending={pendingBeforeFrame} after={afterFrame}");
+    }
+
     private static void Press(PointerInputEventProcessor processor, Node root, Point point) =>
         processor.Process(
             root,
@@ -201,6 +228,29 @@ public static class SelfTest
         }
 
         return depth == 0;
+    }
+
+    /// <summary>计数组件：供 <see cref="RecomposerBatching"/> 验证同批多次写入只组合一次。</summary>
+    private sealed class TickComponent : Component
+    {
+        private Action<int>? _setCount;
+
+        public void Bump()
+        {
+            if (_setCount is null)
+                throw new InvalidOperationException("尚未挂载");
+            _setCount(_count + 1);
+        }
+
+        private int _count;
+
+        public override Element Render()
+        {
+            var (count, setCount) = UseState(0);
+            _count = count;
+            _setCount = setCount;
+            return new TextElement { Text = count.ToString() };
+        }
     }
 
     private static bool Near(double a, double b) => Math.Abs(a - b) < 0.01;

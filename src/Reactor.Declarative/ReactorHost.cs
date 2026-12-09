@@ -4,27 +4,35 @@ using Reactor.Core;
 namespace Reactor.Declarative;
 
 /// <summary>
-/// 持有根组件，驱动“状态变化 → 协调 → 提交”的循环。
+/// 持有根组件，驱动“状态变化 → 重组合 → 协调 → 提交”的循环。
 /// 它不关心具体控件，也不引用 Avalonia。
+///
+/// 状态变化不会直接触发渲染，而是交给 <see cref="Recomposer"/>：
+/// 同一批内的多次写入合并成一次组合，执行时机由 <see cref="IRecomposerScheduler"/> 决定
+/// （生产环境是下一帧，测试可以是手动推进）。
 /// </summary>
 public sealed class ReactorHost : IDisposable
 {
     private readonly Component _rootComponent;
     private readonly Reconciler _reconciler;
     private readonly RenderContext _context;
-    private readonly RenderScheduler _scheduler = new();
+    private readonly Recomposer _recomposer;
     private readonly INodeMutator _mutator;
-    private bool _isRendering;
-    private bool _renderAgain;
 
-    public ReactorHost(Component rootComponent, ITextShaper textShaper, INodeMutator? mutator = null)
+    public ReactorHost(
+        Component rootComponent,
+        ITextShaper textShaper,
+        INodeMutator? mutator = null,
+        IRecomposerScheduler? scheduler = null)
     {
         _rootComponent = rootComponent ?? throw new ArgumentNullException(nameof(rootComponent));
         _mutator = mutator ?? new NodeMutator();
         _reconciler = new Reconciler(new NodeFactory(textShaper));
         _context = new RenderContext(RequestRender);
         _rootComponent.Context = _context;
-        _scheduler.RenderRequested += Render;
+
+        _recomposer = new Recomposer(Compose, scheduler);
+        _recomposer.Drained += OnDrained;
     }
 
     public Node? Root { get; private set; }
@@ -32,59 +40,47 @@ public sealed class ReactorHost : IDisposable
     /// <summary>最近一次产生了实际变更的提交。没有变更时保持原值。</summary>
     public Commit? LastCommit { get; private set; }
 
-    /// <summary>每轮协调有实际变更时触发一次，宿主/后端据此安排布局和重绘。</summary>
+    /// <summary>已经执行过的重组合次数（含初次挂载）。同一帧内的多次状态写入不会增加它。</summary>
+    public int CompositionCount => _recomposer.PassCount;
+
+    /// <summary>是否有尚未执行的重组合。宿主可以用它决定是否需要再驱动一帧。</summary>
+    public bool HasPendingRecomposition => _recomposer.HasPendingWork;
+
+    /// <summary>每轮组合结束后触发一次，宿主/后端据此安排布局和重绘。</summary>
     public event Action<Commit>? Committed;
 
-    public void Mount() => Render();
+    /// <summary>初次挂载：必须同步完成，挂载后 <see cref="Root"/> 立即可用。</summary>
+    public void Mount() => _recomposer.RunImmediate();
 
-    public void Render()
+    /// <summary>显式同步渲染。用于测试和不接帧时钟的宿主；不会跳过已合并的待办。</summary>
+    public void Render() => _recomposer.RunImmediate();
+
+    /// <summary>请求在下一帧重组合。等价于“状态变了”，但不立即执行。</summary>
+    public void RequestFrame() => _recomposer.Invalidate();
+
+    public void Dispose()
     {
-        if (_isRendering)
-        {
-            _renderAgain = true;
-            return;
-        }
-
-        _isRendering = true;
-        try
-        {
-            Commit? last = null;
-
-            do
-            {
-                _renderAgain = false;
-                _scheduler.Reset();
-                _context.BeginRender();
-                var element = _rootComponent.Render();
-
-                var commit = new Commit(_mutator);
-                Root = _reconciler.Reconcile(Root, element, commit);
-                last = commit;
-            }
-            while (_renderAgain);
-
-            if (last != null)
-            {
-                LastCommit = last;
-                Committed?.Invoke(last);
-            }
-        }
-        finally
-        {
-            _isRendering = false;
-        }
+        _recomposer.Drained -= OnDrained;
+        _recomposer.Dispose();
+        _context.DisposeEffects();
     }
 
-    public void Dispose() => _context.DisposeEffects();
-
-    private void RequestRender()
+    /// <summary>一轮组合：重建 Element 树并协调到 Node 树。可被同一批执行多次。</summary>
+    private void Compose()
     {
-        if (_isRendering)
-        {
-            _renderAgain = true;
-            return;
-        }
+        _context.BeginRender();
+        var element = _rootComponent.Render();
 
-        _scheduler.Request();
+        var commit = new Commit(_mutator);
+        Root = _reconciler.Reconcile(Root, element, commit);
+        LastCommit = commit;
     }
+
+    private void OnDrained()
+    {
+        if (LastCommit is { } commit)
+            Committed?.Invoke(commit);
+    }
+
+    private void RequestRender() => _recomposer.Invalidate();
 }

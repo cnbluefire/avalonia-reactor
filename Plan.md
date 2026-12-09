@@ -36,7 +36,7 @@
   CompositionVisual → 屏幕
 ```
 
-- **上半部分**：`Component`、`Element`、`RenderContext`、`Reconciler`、`ChildReconciler`、`NodeFactory`、`Commit`、`RenderScheduler`。
+- **上半部分**：`Component`、`Element`、`RenderContext`、`Reconciler`、`ChildReconciler`、`NodeFactory`、`Commit`、`Recomposer`。
 - **下半部分**：`Node`、`NodeList`、`ModifierNode`、`MeasurePolicy`、`DrawList`、`HitTester`、`PointerInputEventProcessor`、`FrameClock`、`SemanticsTree`。
 - **缝**：`NodeMutator`。协调器只通过它改 `Node` 树；它以下不再认识 `Element`。
 - **Avalonia 只出现在 `Reactor.Rendering.Avalonia`**：`ReactorRoot`、`LayerHost`、`DrawReplay`、`AvaloniaTextShaper`。
@@ -71,6 +71,7 @@ Reactor.Declarative               零 Avalonia
 
 Reactor.Rendering.Avalonia
       ├── Reactor.Core
+      ├── Reactor.Declarative   （只用 IRecomposerScheduler 接口接帧调度）
       └── Avalonia (NuGet, 12.2.1)
 ```
 
@@ -186,7 +187,7 @@ Reactor.Rendering.Avalonia
 - [x] `ChildReconciler`
 - [x] `Commit`
 - [x] `ReactorHost`
-- [x] `RenderScheduler`
+- [x] `Recomposer`（原 `RenderScheduler`，M6 改名并接入帧调度）
 - [x] 协调层单元测试：创建、更新、删除、移动、Key 复用
 
 ### M3 `Reactor.Rendering.Avalonia`：Avalonia 后端
@@ -212,7 +213,7 @@ Reactor.Rendering.Avalonia
 ### M4 演示与验收
 
 - [x] 把 `demo/Proto.*` 迁移到新项目：新增 `demo/Reactor.Demo`，界面由 `DemoComponent`（声明层）和 `CompositionRoot` 承载，点击/进度/重置都走新 Core；补齐声明层缺失的 `ClickableElement` 描述符
-- [x] `--selftest`：`demo/Reactor.Demo` 内用确定性 `FixedTextShaper` 跑 18 项检查（布局、padding、点击手势、modifier 顺序命中区、clip 命中、绘制指令平衡、示例树点击计数），不启动 Avalonia
+- [x] `--selftest`：`demo/Reactor.Demo` 内用确定性 `FixedTextShaper` 跑 19 项检查（布局、padding、点击手势、modifier 顺序命中区、clip 命中、绘制指令平衡、示例树点击计数、重组合批处理），不启动 Avalonia
 - [x] `--screenshot [path]`：headless 平台 + Skia 建真实窗口，走 `CompositionRoot` 完整合成后从帧缓冲导出 PNG（默认 `demo.png`）
 - [x] `--layerlab`：headless 窗口里给节点加计数 modifier + `GraphicsLayer`，分四段统计自身内容重录次数：稳态 0、只改 Transform 0、显式 `InvalidateDraw` 1、之后回到 0；输出 PASS/FAIL 与退出码
 - [x] `--textbench`：headless + Skia 下量整形和绘制终段成本。整形分 `AvaloniaTextShaper.Create` / 裸 `FormattedText` / 裸 `TextLayout`；绘制在 `RenderTargetBitmap` 的立即 Skia 上下文里量 `DrawText(FormattedText)` / `TextLayout.Draw` / `DrawGlyphRun` / 缩放字形 / 位图 blit / 矩形，含 5 项正确性检查
@@ -293,6 +294,18 @@ Reactor.Rendering.Avalonia
 - [x] 文本补齐（一）：`ITextLayoutQuery` + `TextLayoutResult` 查询门面（offset ↔ 坐标、行索引、行度量、光标矩形、字符包围盒）；纯文本惰性查询布局；RTL 显式拒绝
 - [x] 文本补齐（二）：逐段 `ParagraphStyle`（部分重叠校验、缺口/嵌套/完全重合归一化、每段合并进 `TextStyle` 后单独整形、`MultiParagraphLayout` 纵向堆叠、全局行号/offset 映射、逐段绘制原点平移）；逐 run `letterSpacing` / `baselineShift`（自定义 `ITextSource` + 预整形）；`InlineTextContent` / `Placeholder` 行内占位框；`LayoutDirection` 贯通 `TextNode` → `TextMeasurer` → 后端，RTL/BiDi 查询；`ITextLayoutRangeQuery` + word boundary、`FillBoundingBoxes`、`GetPathForRange`（`RectPath`）、`GetRangeForRect` 与选择范围框
 
+#### M6 状态与失效调度
+
+> 起因：此前 `SetState` 同步立即渲染，同一帧多次写入就是多次完整重组合，动画每帧一次 `SetState` 等于每帧一次全量重组合。M6 把“标记待组合”和“执行组合”解开。
+
+- [x] `Recomposer`：状态写入只标记待办；同一批多次 `Invalidate` 合并成一次组合；组合期再写入则在同批内再跑一轮直到收敛（上限 `MaxPassesPerDrain=100`，超限抛异常）；`Committed` 只在整批结束时触发一次
+- [x] `IRecomposerScheduler` 调度抽象：同步立即执行（测试与无帧宿主）、手动推进（受控实验）、`AvaloniaRecomposerScheduler`（`TopLevel.RequestAnimationFrame`，与 `AvaloniaFrameClock` 同拍；未挂窗口或非 UI 线程退到 `Dispatcher` 投递）
+- [x] `ReactorHost` 改用 `Recomposer`：`Mount`/`Render` 同步入口不变；新增 `CompositionCount`（已执行组合次数，含初次挂载）、`HasPendingRecomposition`、`RequestFrame()`；删除旧的 `RenderScheduler` 同步合并空壳
+- [x] `CompositionRoot.CreateRecomposerScheduler()`；`Reactor.Rendering.Avalonia` 引用 `Reactor.Declarative` 只取调度接口（其余项目引用关系不变，Avalonia 命名空间仍只出现在渲染项目）
+- [x] Demo 计时器（16ms `DispatcherTimer`）改走帧调度：`AdvancePulse` 只写状态，组合与提交在下一帧发生
+- [x] 重组合测试（Declarative）：挂载同步 1 次、批内多次写入组合 1 次、组合期写入同批再跑一轮但对外只提交 1 次、无调度器帧时空转、显式 `Render` 后排队帧变空操作、`Dispose` 后排队帧变空操作、无限写状态抛异常；共 9 项新测试
+- [ ] 快照状态对象与读取跟踪（`measure`/`draw` 读状态自动失效）：**未做**。当前失效仍靠 `InvalidateMeasure`/`InvalidateDraw` 显式调用；快照（snapshot）状态需要 Core 侧状态容器与节点订阅模型，留作 M6 后续项
+
 ---
 
 ## 4. 验收命令
@@ -346,3 +359,4 @@ dotnet test
 | 2026-12-09 | M4 `--textbench` | 新增 `TextBench`：headless + Skia 下量整形与绘制终段成本。整形对比 `AvaloniaTextShaper.Create` / 裸 `FormattedText` / 裸 `TextLayout`；绘制在 `RenderTargetBitmap` 的立即 Skia 上下文里量 `DrawText(FormattedText)` / `TextLayout.Draw` / `DrawGlyphRun` / 缩放字形 / 位图 blit / 矩形；附带 5 项正确性检查。实测发现 `FormattedText.Draw` 每次枚举都会重新 `FormatLine`，重复绘制会反复整形，复用 `TextLayout` 明显更便宜 |
 | 2026-12-09 | M4 性能数据 | `ComposeAlignment.md` 第 14 节记录 Release 口径：54 字符整形约 159–162us，`TextLayout.Draw` 约 14–15us，`DrawText(FormattedText)` 约 151–156us，`DrawGlyphRun` 约 12.5–13.4us，位图 blit 约 8–11us，矩形约 1.4–2.2us；`--layerlab` 验证层变换 0 次重录、显式失效 1 次；全量 313 个测试（Core 205 / Rendering 83 / Declarative 15 / Pixel 10）+ 18 项 selftest |
 | 2026-12-09 | M4 整屏文本实验 | `--textbench` 增加 14px 铺满 1000×1000（9059 字符 / 60 行）：`FormattedText` 每次重画约 5.75–6.01ms，复用整形 `TextLayout` 约 1.80–2.14ms，位图 blit 约 0.52–0.56ms；60 个独立单行节点趋势一致。结论：整屏文本下栅格化成为大头，整形缓存约 3×、位图再 3.5×；2ms/整屏仍在 60fps 预算内，位图缓存继续不做 |
+| 2026-12-09 | M6 状态与失效调度 | 新增 `Recomposer` + `IRecomposerScheduler`（同步/手动/Avalonia 帧调度三档）；`SetState` 只标记待办、同批合并成一次组合、组合期写入同批再跑一轮（上限 100）；`ReactorHost` 新增 `CompositionCount`/`HasPendingRecomposition` 并删除旧 `RenderScheduler`；Demo 计时器改走帧调度；快照状态与读取跟踪未做，留作后续项；新增 9 个 Declarative 测试 + 1 项 selftest（共 19 项），全量 322 个测试（Core 205 / Rendering 83 / Declarative 24 / Pixel 10） |
