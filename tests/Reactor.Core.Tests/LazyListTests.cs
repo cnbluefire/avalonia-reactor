@@ -13,14 +13,14 @@ public sealed class LazyListTests
     {
         var materializer = new FakeMaterializer(() => 100, i => new Size(100, 30));
         var state = new LazyListState();
-        var node = new LazyListNode(state, materializer, beyondBoundsPixels: 0);
+        var node = new LazyListNode(state, materializer, beyondBoundsItemCount: 0);
 
         Layout(node);
 
-        // 视口 100px、高 30px 的项：首轮估算窗口 [0,2]，真实尺寸修正后 [0,3]，共建 4 个节点。
-        Assert.Equal(4, node.Content.Children.Count);
-        Assert.Equal(4, materializer.Created);
-        Assert.Equal(4, materializer.EverRequested.Count);
+        // 视口 100px、高 30px 的项：可见 [0,3]（起点 <100），缓存窗口方向向前再预取 1 项（ahead=30）→ [0,4]。
+        Assert.Equal(5, node.Content.Children.Count);
+        Assert.Equal(5, materializer.Created);
+        Assert.Equal(5, materializer.EverRequested.Count);
         Assert.Equal(2900, state.MaxValue);
         Assert.Equal(0, state.FirstVisibleIndex);
     }
@@ -30,14 +30,15 @@ public sealed class LazyListTests
     {
         var materializer = new FakeMaterializer(() => 100, i => new Size(100, 30));
         var state = new LazyListState();
-        var node = new LazyListNode(state, materializer, beyondBoundsPixels: 0);
+        var node = new LazyListNode(state, materializer, beyondBoundsItemCount: 0);
         Layout(node);
 
         state.ScrollTo(300);
         Layout(node);
 
         var indices = Indices(node);
-        Assert.Equal(new[] { 10, 11, 12, 13 }, indices);
+        // 可见 [10,13] + 向后 ahead 预取的 14。
+        Assert.Equal(new[] { 10, 11, 12, 13, 14 }, indices);
         Assert.Equal(10, state.FirstVisibleIndex);
 
         // 摆放对齐：窗口首项 (10) 的绝对起点 300 == 偏移 → 内容平移 0，首项恰在框顶。
@@ -49,7 +50,7 @@ public sealed class LazyListTests
     {
         var materializer = new FakeMaterializer(() => 100, i => new Size(100, 30));
         var state = new LazyListState();
-        var node = new LazyListNode(state, materializer, beyondBoundsPixels: 90);
+        var node = new LazyListNode(state, materializer, beyondBoundsItemCount: 3);
         Layout(node);
 
         state.ScrollTo(300);
@@ -65,7 +66,7 @@ public sealed class LazyListTests
     {
         var materializer = new FakeMaterializer(() => 100, i => new Size(100, 30));
         var state = new LazyListState();
-        var node = new LazyListNode(state, materializer, beyondBoundsPixels: 90);
+        var node = new LazyListNode(state, materializer, beyondBoundsItemCount: 3);
 
         Layout(node);
 
@@ -80,13 +81,13 @@ public sealed class LazyListTests
             () => 100,
             i => new Size(100, i == 0 ? 200 : 20));
         var state = new LazyListState();
-        var node = new LazyListNode(state, materializer, beyondBoundsPixels: 0);
+        var node = new LazyListNode(state, materializer, beyondBoundsItemCount: 0);
 
         Layout(node);
 
-        // 首轮按均值估算窗口 [0,2]，量出首项 200px 后修正为只剩 [0]。
-        var only = Assert.Single(node.Content.Children);
-        Assert.Equal(0, Assert.IsType<RecordingNode>(only).Index);
+        // 可见区只有首项（200px 填满视口）；缓存窗口 ahead 钳制为 50px，预取其后 20px 的三项（累计 60>50 止）。
+        // 首轮按均值估算多物化的屏外项已在重算趟被释放，不会残留在窗口里。
+        Assert.Equal(new[] { 0, 1, 2, 3 }, Indices(node));
     }
 
     [Fact]
@@ -95,7 +96,7 @@ public sealed class LazyListTests
         var count = 100;
         var materializer = new FakeMaterializer(() => count, i => new Size(100, 30));
         var state = new LazyListState();
-        var node = new LazyListNode(state, materializer, beyondBoundsPixels: 0);
+        var node = new LazyListNode(state, materializer, beyondBoundsItemCount: 0);
         Layout(node);
         Assert.Equal(2900, state.MaxValue);
 
@@ -127,14 +128,14 @@ public sealed class LazyListTests
         var materializer = new FakeMaterializer(() => 100, i => new Size(30, 100));
         var state = new LazyListState();
         var node = new LazyListNode(
-            state, materializer, ScrollOrientation.Horizontal, beyondBoundsPixels: 0);
+            state, materializer, ScrollOrientation.Horizontal, beyondBoundsItemCount: 0);
         Layout(node);
-        Assert.Equal(4, node.Content.Children.Count);
+        Assert.Equal(5, node.Content.Children.Count);
 
         state.ScrollTo(300);
         Layout(node);
 
-        Assert.Equal(new[] { 10, 11, 12, 13 }, Indices(node));
+        Assert.Equal(new[] { 10, 11, 12, 13, 14 }, Indices(node));
     }
 
     [Fact]
@@ -147,7 +148,7 @@ public sealed class LazyListTests
         Node OuterItem(int index)
         {
             var wrapper = new ContainerNode(new FixedSize(100, 150, new ColumnLayout()));
-            var inner = new LazyListNode(innerState, innerMaterializer, beyondBoundsPixels: 0);
+            var inner = new LazyListNode(innerState, innerMaterializer, beyondBoundsItemCount: 0);
             innersMade.Add(inner);
             wrapper.Add(inner);
             return wrapper;
@@ -156,14 +157,15 @@ public sealed class LazyListTests
         var outerMaterializer = new FakeMaterializer(
             () => 20, i => new Size(100, 150), OuterItem);
         var outerState = new LazyListState();
-        var outer = new LazyListNode(outerState, outerMaterializer, beyondBoundsPixels: 0);
+        var outer = new LazyListNode(outerState, outerMaterializer, beyondBoundsItemCount: 0);
 
         Layout(outer);
 
-        // 外层视口 100、单项 150：只物化 1 个外层项；其内层列表限高 150、100 项也只物化约 5 个。
-        Assert.Single(outer.Content.Children);
+        // 外层视口 100、单项 150：可见只 1 个外层项，缓存窗口向前预取下一项（ahead 钳制 50px、首项即纳入）共 2 个；
+        // 内层列表限高 150、100 项：可见 5 个 + ahead 预取 1 个共 6 个。
+        Assert.Equal(2, outer.Content.Children.Count);
         var survivingInner = innersMade[^1];
-        Assert.Equal(5, survivingInner.Content.Children.Count);
+        Assert.Equal(6, survivingInner.Content.Children.Count);
         Assert.All(innerMaterializer.EverRequested, i => Assert.True(i < 10));
     }
 
@@ -172,7 +174,7 @@ public sealed class LazyListTests
     {
         var materializer = new FakeMaterializer(() => 100, i => new Size(100, 30));
         var state = new LazyListState();
-        var node = new LazyListNode(state, materializer, beyondBoundsPixels: 0);
+        var node = new LazyListNode(state, materializer, beyondBoundsItemCount: 0);
         Layout(node);
         var processor = new PointerInputEventProcessor();
 
@@ -198,7 +200,7 @@ public sealed class LazyListTests
         var materializer = new FakeMaterializer(() => 100, i => new Size(100, 30));
         var state = new LazyListState();
         var clock = new ManualFrameClock();
-        var node = new LazyListNode(state, materializer, beyondBoundsPixels: 0, clock: clock);
+        var node = new LazyListNode(state, materializer, beyondBoundsItemCount: 0, clock: clock);
         Layout(node);
         var processor = new PointerInputEventProcessor();
 
@@ -226,6 +228,48 @@ public sealed class LazyListTests
         Assert.True(Math.Abs(state.Offset - 352.5f) < 1f, $"落点应为 352.5，实际 {state.Offset}");
         Assert.Equal(11, state.FirstVisibleIndex);
         Assert.Equal(11, Indices(node)[0]);
+    }
+
+    [Fact]
+    public void Cache_Window_Follows_Scroll_Direction_And_Persists_At_Rest()
+    {
+        var materializer = new FakeMaterializer(() => 100, i => new Size(100, 30));
+        var state = new LazyListState();
+        var node = new LazyListNode(state, materializer, beyondBoundsItemCount: 0);
+
+        // 初次测量方向向前：可见 [0,3] + ahead 预取 4。
+        Layout(node);
+        Assert.Equal(new[] { 0, 1, 2, 3, 4 }, Indices(node));
+
+        // 向后滚：ahead 跟到尾侧（可见 [10,13] + 14），前侧不保留（behind 默认 0）。
+        state.ScrollTo(300);
+        Layout(node);
+        Assert.Equal(new[] { 10, 11, 12, 13, 14 }, Indices(node));
+
+        // 向前滚：方向翻转，ahead 改到首侧（可见 [10,13] + 9），尾侧多余项释放。
+        state.ScrollTo(300);
+        Layout(node);
+        state.ScrollTo(150);
+        Layout(node);
+        Assert.Equal(new[] { 4, 5, 6, 7, 8 }, Indices(node));
+
+        // 静止再量一次：方向持久，窗口不变（不因速度归零而收缩）。
+        Layout(node);
+        Assert.Equal(new[] { 4, 5, 6, 7, 8 }, Indices(node));
+    }
+
+    [Fact]
+    public void Cache_Window_Bottom_Clamp_Prefetches_At_Least_Ten_Percent()
+    {
+        var materializer = new FakeMaterializer(() => 100, i => new Size(100, 5));
+        var state = new LazyListState();
+        var node = new LazyListNode(state, materializer, beyondBoundsItemCount: 0);
+
+        Layout(node);
+
+        // 可见 20 项（5px×20=100）；平均尺寸 5 小于下限 10（视口 10%），ahead 取 10 → 再预取 2 项。
+        Assert.Equal(22, node.Content.Children.Count);
+        Assert.Equal(21, Indices(node)[^1]);
     }
 
     static void Layout(LazyListNode node)

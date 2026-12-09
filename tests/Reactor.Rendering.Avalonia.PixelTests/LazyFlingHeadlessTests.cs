@@ -137,7 +137,7 @@ public sealed class LazyFlingHeadlessTests
                             Style = TextStyle.Default with { FontSize = 13 },
                         },
                         KeySelector = i => i,
-                        BeyondBoundsPixels = 128,
+                        BeyondBoundsItemCount = 6,
                     },
                 },
             };

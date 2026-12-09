@@ -23,17 +23,17 @@ public sealed class LazyListTests
         var lazy = Find<LazyListNode>(root);
         var content = lazy.Children[0];
 
-        // 视口 64px、项高 16px、缓冲 256px：窗口约 (64+512)/16=36 项，远小于总数 1000。
-        Assert.True(content.Children.Count > 10, $"窗口项数异常少：{content.Children.Count}");
+        // 视口 64px、项高 16px：可见 4 项 + 缓存窗口 ahead 预取 1 项（平均尺寸 16 钳制在 6.4~32 内取 16），远小于总数 1000。
+        Assert.Equal(5, content.Children.Count);
         Assert.True(content.Children.Count < 100, $"窗口未收窄：{content.Children.Count}");
         Assert.Equal("item 0", ((TextNode)content.Children[0]).Text);
 
         state.ScrollTo(1600);
         root.Measure(Constraints.Loose(500, 500), new MeasureContext());
 
-        // 偏移 1600 / 项高 16：首个可见项 100；窗口首项含缓冲提前到 84。
+        // 偏移 1600 / 项高 16：首个可见项 100；方向向前，behind 不保留、ahead 预取 104，窗口首项即 100。
         Assert.Equal(100, state.FirstVisibleIndex);
-        Assert.Equal("item 84", ((TextNode)content.Children[0]).Text);
+        Assert.Equal("item 100", ((TextNode)content.Children[0]).Text);
 
         engine.Dispose();
     }

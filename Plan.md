@@ -379,6 +379,14 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M14 待办顺序（2026-12-10 定）
+
+1. [x] 虚拟列表按 Compose 设计重做（2026-12-10）：删除自创的滞回跳过同步与速度预取；测量改 Compose `measureLazyList` 口径——项锚（首个可见项+其内偏移）填满视口 + `BeyondBoundsItemCount` 越界项（像素缓冲 API 替换为项数、默认 0）+ 缓存窗口（`LazyLayoutCacheWindow` 默认：ahead=可见项平均尺寸钳制在视口 10%~50%、behind=0、方向随测量间增量翻转并持久、首趟向前预取）；测试：方向跟随/静止持久、下限钳制、首项特高时屏外项重算释放、嵌套内外窗口；全量 411（Core 276 / Declarative 35 / Rendering 89 / Pixel 11）。适配差异（命令式整窗同步代替逐项子组合+异步预取、像素偏移代替项锚状态、保留总量估算供滚动条）见 LazyListNode 类文档
+2. 滚动定位 API（`ScrollToItem`/`AnimateScrollToItem`）
+3. Popup/Dialog/Menu 与多窗口 **或** 完整 `NestedScrollConnection` 协议（二选一按应用形态定）
+
+---
+
 ## 4. 验收命令
 
 ```powershell

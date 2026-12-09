@@ -29,7 +29,7 @@ public sealed class NodeFactory
                 new LazyListMaterializer(this, lazy),
                 lazy.Orientation,
                 lazy.Spacing,
-                lazy.BeyondBoundsPixels,
+                lazy.BeyondBoundsItemCount,
                 _frameClock,
                 lazy.OverscrollEffect),
             ScrollbarElement scrollbar => new ScrollbarNode(
@@ -102,7 +102,7 @@ public sealed class NodeFactory
                     lazy.State,
                     lazy.Orientation,
                     lazy.Spacing,
-                    lazy.BeyondBoundsPixels,
+                    lazy.BeyondBoundsItemCount,
                     new LazyListMaterializer(this, lazy),
                     lazy.OverscrollEffect);
                 break;

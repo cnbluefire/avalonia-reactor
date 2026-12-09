@@ -126,8 +126,8 @@ public sealed record LazyListElement : Element
     /// <summary>相邻项间距（像素）。</summary>
     public double Spacing { get; init; }
 
-    /// <summary>视口外预取缓冲（像素）：窗口向两边各多物化的量，滚动时不露白。</summary>
-    public double BeyondBoundsPixels { get; init; } = 256;
+    /// <summary>可见区前后各额外物化并摆放的项数（对应 Compose 的 beyondBoundsItemCount，默认 0）；运动方向另有缓存窗口预取（见 LazyListNode）。</summary>
+    public int BeyondBoundsItemCount { get; init; }
 
     /// <summary>越界回弹效果；null 用内置弹簧效果，<c>IOverscrollEffect.None</c> 为硬钳制。</summary>
     public IOverscrollEffect? OverscrollEffect { get; init; }
