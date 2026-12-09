@@ -65,8 +65,10 @@
   命中（`LayoutCoordinates`）共用同一个有效矩阵，不会出现“看到的”和“点到的”不一致。
 - `LayoutCoordinates` 的根坐标系包含根节点自己的 `RelativePosition` 和变换，相当于宿主窗口坐标；
   `Node.Position` / `Node.Bounds` 仍是不含变换的布局坐标，两者不要混用。
-- 无窗口测试无法把独立 `CompositionVisual` 直接渲染到 `RenderTargetBitmap`；当前像素测试
-  覆盖 `NodeContentHandler` 的真实重放，视觉树结构由合成对象断言覆盖。
+- 无窗口测试无法把独立 `CompositionVisual` 直接渲染到 `RenderTargetBitmap`；`NodeContentHandler`
+  的立即重放由离屏测试覆盖，整条 `Node → CompositionVisual → 屏幕` 链路由独立进程的
+  `Reactor.Rendering.Avalonia.PixelTests` 覆盖：启动 Avalonia headless 平台 + Skia，
+  把 `CompositionRoot` 放进真实窗口，再从窗口帧缓冲读像素。
 
 > 范围：协调器以下、光栅化器以上。也就是 `Reactor.Core` 里的
 > Node、布局、绘制、命中测试、指针输入、分层/合成、语义、焦点、动画、文本。
