@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Threading;
 using System.Threading.Tasks;
 using Reactor.Core;
 using Xunit;
@@ -7,6 +8,51 @@ namespace Reactor.Core.Tests;
 
 public sealed class AnimationTests
 {
+    [Fact]
+    public async Task Custom_Executor_Receives_AnimateTo_And_Completes_Value()
+    {
+        var clock = new ManualFrameClock();
+        var animatable = new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float);
+        var executor = new RecordingExecutor();
+        animatable.Executor = executor;
+
+        var task = animatable.AnimateTo(
+            5f,
+            new TweenSpec<float>(durationMillis: 1000, easing: EasingFunctions.Linear),
+            clock);
+
+        await clock.AdvanceAsync(0, task);
+        Assert.True(executor.Called);
+        Assert.Equal(5f, executor.Target);
+
+        await clock.AdvanceAsync(1_000_000_000, task);
+        await task;
+
+        Assert.Equal(5f, animatable.Value, 3);
+        Assert.False(animatable.IsRunning);
+    }
+
+    private sealed class RecordingExecutor : IAnimationExecutor
+    {
+        public bool Called { get; private set; }
+
+        public float Target { get; private set; } = float.NaN;
+
+        public async Task ExecuteAsync<T, V>(
+            Animatable<T, V> animatable,
+            T target,
+            AnimationSpec<T> spec,
+            MonotonicFrameClock clock,
+            CancellationToken cancellationToken)
+            where V : AnimationVector
+        {
+            Called = true;
+            Target = target is float f ? f : float.NaN;
+            await clock.WithFrameNanos(time => time, cancellationToken);
+            animatable.SetFromDriver(target, (V)animatable.VelocityVectorInternal.NewVector());
+        }
+    }
+
     [Fact]
     public void AnimationVector_Arithmetic_Preserves_Dimension()
     {

@@ -325,6 +325,7 @@ Reactor.Rendering.Avalonia
 - [x] 组合显式动画绑定层：`GraphicsLayer` 增加动画规格字段与 `GraphicsLayerElement` 描述符（Tween → 后端显式 `StartAnimation`，终值先行写入、停播无缝，重定向以当前显示值为起点；未知缓动与 Spring/Repeat 本期按立即生效）；同属性禁止双驱动（组合或立即二选一，绑定器内保证）
 - [x] 规格补齐：`SpringSpec`（刚度/阻尼比，Core 直驱，闭式解含速度连续；组合烘焙后置）、`RepeatableSpec`/`InfiniteRepeatableSpec` 包装（Core 层切片轮换；组合绑定器已支持解包映射次数/方向）
 - [x] 滚动容器与惯性飞行（Core 层）：`ScrollNode`（单子节点无限轴测量、视口钳制、偏移摆放并裁剪，内置裁剪+拖动钉住节点不被描述符重建清掉）+ `ScrollState`（快照背靠动画值，拖动写/松手按速度投影转 Tween 惯性，时钟由工厂注入、缺省直接落点）+ `PointerInputChange.TimestampNanos`；`Node.Invalidated` 事件让宿主在纯快照失效时也重排（滚动不经重组上屏的关键信号）
+- [x] 动画执行器接缝与组合抛掷：`Animatable` 加内部执行器属性（默认时钟执行器抽为 `ClockAnimationExecutor`）；渲染层 `CompositionAnimatableExecutor` 在同步滚动节点时把动画值绑到内容视觉的 Offset 上，服务端插值、隔帧回写快照（命中/读数差 ≤1 节拍）、终值先行+停播无缝；非 Tween/未知缓动规格回落时钟执行器
 - [x] Demo 改造：进度条走声明式动画（布局值，Core 层，已完成）；标题透明度走组合层动画演示（点击奇偶切换淡入淡出，桌面实测）；`DispatcherTimer` 脉冲与同步时钟补丁已删除，静止时零帧请求；按钮按压反馈待手势状态透传后补
 
 ---
@@ -390,3 +391,4 @@ dotnet test
 | 2026-12-09 | M8 组合显式动画绑定层 | `GraphicsLayer.Animation` 规格字段 + `GraphicsLayerElement` 描述符；`VisualAnimationBinder`（终值先行、显式 `StartAnimation`、重定向起点取当前显示值、未知缓动立即生效兑底）；变换分解抽为 `Decompose`；新增 2 个渲染测试（终值先行 + 缓动映射）；Demo 标题透明度组合层演示（600ms 淡变与恢复桌面实测）；全量 340 个测试 |
 | 2026-12-09 | M8 弹簧与重复规格 + 帧调度修复 | `SpringSpec`（临界/欠/过阻尼闭式解、速度连续）与 `RepeatableSpec`/`InfiniteRepeatableSpec`（Restart/Reverse 切片）；绑定器支持重复规格解包（终值按模式计算）；帧调度修复：`Animatable` 续体回 UI 同步上下文、重组调度改渲染优先级同帧结算、帧请求跨线程收敛——实测步进从抖动 17–43ms 收敛为稳定约 31ms（布局动画受 RAF 相位限制两帧一步，纯视觉动画由组合层全速）；新增 6 个 Core 测试，全量 346 个测试 |
 | 2026-12-09 | M8 滚动容器 | `ScrollNode` + `ScrollState`（快照背靠动画值）：单子节点无限轴测量、视口钳制、偏移仅失效摆放；拖动跟随（事件时间戳估速）+ 松手惯性飞行（Tween 投影）；声明层 `ScrollElement` 与工厂/协调器接线；修饰符链新增钉住内部节点机制（解决工厂 `Set` 清空节点自带拖动/裁剪节点的故障）；`Node.Invalidated` 事件 + 宿主订阅（纯快照失效也触发重排的关键信号，已由桌面拖动实测：列表从第 1 行滚到第 10 行含惯性）；新增 4 个 Core + 1 个修饰符测试，全量 351 个测试 |
+| 2026-12-09 | M8 执行器接缝与组合抛掷 | `Animatable` 加内部执行器属性（时钟执行器抽出为默认实现）；渲染层组合执行器绑滚动动画值→内容视觉 Offset：服务端关键帧插值、隔帧回写快照供命中读取、终值先行停播无缝；同步时在节点树中按当前内容视觉重新绑定；新增执行器委派测试；桌面快拖实测惯性到底（行 6–10 可见） |

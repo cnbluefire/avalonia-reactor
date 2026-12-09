@@ -21,6 +21,67 @@ public interface IAnimationState<T, V> where V : AnimationVector
 }
 
 /// <summary>
+/// 动画执行器：决定一次 <see cref="Animatable{T,V}.AnimateTo"/> 如何被驱动。
+/// 默认是时钟逐帧执行（<see cref="ClockAnimationExecutor"/>）；渲染层可为纯视觉属性换上
+/// 组合执行器（服务端插值 + 低频回写快照），动画值本身（快照与观察）语义不变。
+/// </summary>
+public interface IAnimationExecutor
+{
+    Task ExecuteAsync<T, V>(
+        Animatable<T, V> animatable,
+        T target,
+        AnimationSpec<T> spec,
+        MonotonicFrameClock clock,
+        CancellationToken cancellationToken)
+        where V : AnimationVector;
+}
+
+/// <summary>
+/// 默认执行器：等宿主时钟逐帧推进，每帧按规格闭式解写回快照值与速度。
+/// 续体回到捕获同步上下文（生产为 UI 线程）：写快照与失效通知同线程，
+/// 避免“线程池写值 → 再投递回 UI”的双跳延迟让动画步进隔帧且抖动。
+/// </summary>
+internal sealed class ClockAnimationExecutor : IAnimationExecutor
+{
+    public static readonly ClockAnimationExecutor Instance = new();
+
+    public async Task ExecuteAsync<T, V>(
+        Animatable<T, V> animatable,
+        T target,
+        AnimationSpec<T> spec,
+        MonotonicFrameClock clock,
+        CancellationToken cancellationToken)
+        where V : AnimationVector
+    {
+        var converter = animatable.ConverterInternal;
+        var startVector = converter.ConvertToVector(animatable.PeekValue());
+        var targetVector = converter.ConvertToVector(target);
+        var startVelocity = animatable.VelocityVectorInternal;
+        var vectorized = spec.Vectorize(converter);
+        var durationNanos = vectorized.GetDurationNanos(startVector, targetVector, startVelocity);
+
+        // 第一帧只用来锁定时钟起点；真正的值更新从下一帧开始。
+        var startTimeNanos = await clock.WithFrameNanos(time => time, cancellationToken);
+
+        while (true)
+        {
+            var playTimeNanos = await clock.WithFrameNanos(time => time - startTimeNanos, cancellationToken);
+
+            if (playTimeNanos >= durationNanos)
+            {
+                animatable.SetFromDriver(target, (V)targetVector.NewVector());
+                return;
+            }
+
+            animatable.SetFromDriver(
+                converter.ConvertFromVector(vectorized.GetValueFromNanos(
+                    playTimeNanos, startVector, targetVector, startVelocity)),
+                vectorized.GetVelocityFromNanos(playTimeNanos, startVector, targetVector, startVelocity));
+        }
+    }
+}
+
+/// <summary>
 /// 单个可动画值。对应 Compose 的 <c>Animatable&lt;T, V&gt;</c>。
 ///
 /// 它持有当前值、目标值和速度；真正的插值交给 <see cref="AnimationSpec{T}"/>。
@@ -57,6 +118,24 @@ public sealed class Animatable<T, V> : IAnimationState<T, V> where V : Animation
     public T TargetValue => _targetValue;
 
     public bool IsRunning => _running is not null;
+
+    /// <summary>
+    /// 自定义执行器（渲染层绑定视觉属性时设置）；为空走时钟逐帧执行。
+    /// 执行器只改变“值如何被推进”，快照观察与速度语义不变。
+    /// </summary>
+    internal IAnimationExecutor? Executor { get; set; }
+
+    internal T PeekValue() => _state.Peek();
+
+    internal V VelocityVectorInternal => _velocity;
+
+    internal TwoWayConverter<T, V> ConverterInternal => _converter;
+
+    internal void SetFromDriver(T value, V velocity)
+    {
+        _state.Value = value;
+        _velocity = velocity;
+    }
 
     /// <summary>
     /// 立即跳到目标值，并停止正在进行的动画。
@@ -106,38 +185,10 @@ public sealed class Animatable<T, V> : IAnimationState<T, V> where V : Animation
         _running = cts;
         _targetValue = target;
 
-        var startVector = _converter.ConvertToVector(_state.Peek());
-        var targetVector = _converter.ConvertToVector(target);
-        var startVelocity = _velocity;
-        var vectorized = animationSpec.Vectorize(_converter);
-        var durationNanos = vectorized.GetDurationNanos(startVector, targetVector, startVelocity);
-
         try
         {
-            // 第一帧只用来锁定时钟起点；真正的值更新从下一帧开始。
-            // 续体回到捕获的同步上下文（生产为 Avalonia UI 线程）：写快照与失效通知同线程，
-            // 避免“线程池写值 → 再投递回 UI”的双跳延迟让动画步进隔帧且抖动。
-            var startTimeNanos = await clock
-                .WithFrameNanos(time => time, cts.Token);
-
-            while (true)
-            {
-                var playTimeNanos = await clock
-                    .WithFrameNanos(time => time - startTimeNanos, cts.Token);
-
-                if (playTimeNanos >= durationNanos)
-                {
-                    _state.Value = target;
-                    _targetValue = target;
-                    _velocity = (V)targetVector.NewVector();
-                    return;
-                }
-
-                _velocity = vectorized.GetVelocityFromNanos(
-                    playTimeNanos, startVector, targetVector, startVelocity);
-                _state.Value = _converter.ConvertFromVector(vectorized.GetValueFromNanos(
-                    playTimeNanos, startVector, targetVector, startVelocity));
-            }
+            var executor = Executor ?? ClockAnimationExecutor.Instance;
+            await executor.ExecuteAsync(this, target, animationSpec, clock, cts.Token);
         }
         finally
         {

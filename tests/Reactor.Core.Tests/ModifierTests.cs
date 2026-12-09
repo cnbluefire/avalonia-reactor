@@ -17,7 +17,7 @@ public sealed class ModifierTests
         node.Modifiers.Set(Modifier.Empty);
 
         Assert.Same(pinned, node.Modifiers[0]);
-        Assert.Equal(1, node.Modifiers.Count);
+        Assert.Single(node.Modifiers);
     }
 
     private static readonly Color First = Color.FromRgb(10, 20, 30);
