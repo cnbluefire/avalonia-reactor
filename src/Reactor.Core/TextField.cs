@@ -356,16 +356,80 @@ public sealed class TextFieldNode : Node
         }
     }
 
-    /// <summary>点选/拖选：按下聚焦并定光标，拖动以光标跟随扩展选区。</summary>
-    internal void OnPointerPress(Point localPosition)
+    /// <summary>指针按下：聚焦并按点击链定选区（单击定光标、双击选词、三击选行段）。</summary>
+    internal void OnPointerPress(Point localPosition, bool doubleClick = false, bool tripleClick = false)
     {
         if (!_enabled)
             return;
 
         _focusable.RequestFocus();
         var offset = OffsetForPosition(localPosition);
-        _anchor = _caret = offset;
+        if (tripleClick)
+        {
+            SelectParagraph(offset);
+        }
+        else if (doubleClick)
+        {
+            SelectWord(offset);
+        }
+        else
+        {
+            _anchor = _caret = offset;
+        }
+
         ResetBlink();
+    }
+
+    void SelectWord(int offset)
+    {
+        TextRange range;
+        if (_layout is ITextLayoutRangeQuery rangeQuery)
+            range = rangeQuery.GetWordBoundary(offset).Normalized;
+        else
+            range = FallbackWordRange(_value, offset);
+
+        _anchor = Math.Clamp(range.Start, 0, _value.Length);
+        _caret = Math.Clamp(range.End, 0, _value.Length);
+    }
+
+    /// <summary>回退选词（后端无范围查询时）：单词字符成段、空白成段、其余单字。</summary>
+    static TextRange FallbackWordRange(string text, int offset)
+    {
+        if (text.Length == 0)
+            return new TextRange(0, 0);
+
+        offset = Math.Clamp(offset, 0, text.Length - 1);
+        var c = text[offset];
+        int Kind(char ch) => char.IsWhiteSpace(ch) ? 0 : char.IsLetterOrDigit(ch) || ch == '_' ? 1 : 2;
+        var kind = Kind(c);
+        if (kind == 2)
+            return new TextRange(offset, offset + 1);
+
+        var start = offset;
+        while (start > 0 && Kind(text[start - 1]) == kind)
+            start--;
+
+        var end = offset + 1;
+        while (end < text.Length && Kind(text[end]) == kind)
+            end++;
+
+        return new TextRange(start, end);
+    }
+
+    void SelectParagraph(int offset)
+    {
+        if (_query is not null)
+        {
+            var line = _query.GetLineForOffset(offset);
+            _anchor = _query.GetLineStart(line);
+            _caret = _query.GetLineEnd(line);
+            return;
+        }
+
+        var start = offset <= 0 ? 0 : _value.LastIndexOf('\n', Math.Min(offset, _value.Length - 1)) + 1;
+        var newline = _value.IndexOf('\n', start);
+        _anchor = start;
+        _caret = newline >= 0 ? newline + 1 : _value.Length;
     }
 
     internal void OnPointerDrag(Point localPosition)
@@ -710,11 +774,17 @@ public sealed class TextFieldNode : Node
             new(GetHorizontalPosition(offset), 0, 0, _size.Height);
     }
 
-    /// <summary>指针点选/拖选节点。</summary>
+    /// <summary>指针点选/拖选节点（含双击/三击点击链识别）。</summary>
     private sealed class TextFieldPointerNode(TextFieldNode owner) : PointerInputModifierNode
     {
+        private const long DoubleClickTimeNanos = 500_000_000L;
+        private const double DoubleClickDistancePx = 16;
+
         private bool _dragging;
         private long _trackedId;
+        private long _lastPressTimestamp;
+        private Point _lastPressPosition;
+        private int _clickChain;
 
         public override void OnPointerEvent(PointerEvent pointerEvent, PointerEventPass pass, Size size)
         {
@@ -728,7 +798,15 @@ public sealed class TextFieldNode : Node
                     if (!owner.Enabled)
                         return;
 
-                    owner.OnPointerPress(change.Position);
+                    var chained = change.TimestampNanos > 0 &&
+                        _lastPressTimestamp > 0 &&
+                        change.TimestampNanos - _lastPressTimestamp <= DoubleClickTimeNanos &&
+                        Math.Abs(change.Position.X - _lastPressPosition.X) <= DoubleClickDistancePx &&
+                        Math.Abs(change.Position.Y - _lastPressPosition.Y) <= DoubleClickDistancePx;
+                    _clickChain = chained ? Math.Min(_clickChain + 1, 3) : 1;
+                    _lastPressTimestamp = change.TimestampNanos;
+                    _lastPressPosition = change.Position;
+                    owner.OnPointerPress(change.Position, _clickChain >= 2, _clickChain >= 3);
                     _dragging = true;
                     _trackedId = change.Id;
                     change.Consume();

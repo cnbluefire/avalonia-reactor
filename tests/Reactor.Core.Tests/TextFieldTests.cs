@@ -318,6 +318,59 @@ public sealed class TextFieldTests
         Assert.Equal("hello", node.Value);
     }
 
+    [Fact]
+    public void DoubleClick_Selects_Word_TripleClick_Selects_Line()
+    {
+        var (node, _, _) = Build("hello world");
+        var processor = new PointerInputEventProcessor();
+
+        void Press(double x, long ts) =>
+            processor.Process(node, new PointerEvent(
+                PointerEventType.Press,
+                new[]
+                {
+                    new PointerInputChange(
+                        1, new Point(x, 10), new Point(x, 10),
+                        pressed: true, previousPressed: false, timestampNanos: ts),
+                }));
+
+        // 第 2 个单词中部（x=56 → offset 6）：首击定光标、次击选词、三击选整行（单行即全文）。
+        Press(56, 1_000_000);
+        Assert.Equal(6, node.CaretOffset);
+
+        Press(56, 101_000_000);
+        Assert.Equal(6, node.SelectionStart);
+        Assert.Equal(11, node.SelectionEnd);
+
+        Press(56, 201_000_000);
+        Assert.Equal(0, node.SelectionStart);
+        Assert.Equal(11, node.SelectionEnd);
+    }
+
+    [Fact]
+    public void Slow_Second_Click_Degenerates_To_Caret()
+    {
+        var (node, _, _) = Build("hello world");
+        var processor = new PointerInputEventProcessor();
+
+        void Press(double x, long ts) =>
+            processor.Process(node, new PointerEvent(
+                PointerEventType.Press,
+                new[]
+                {
+                    new PointerInputChange(
+                        1, new Point(x, 10), new Point(x, 10),
+                        pressed: true, previousPressed: false, timestampNanos: ts),
+                }));
+
+        Press(56, 1_000_000);
+        Press(56, 601_000_000);
+
+        Assert.Equal(6, node.CaretOffset);
+        Assert.Equal(6, node.SelectionStart);
+        Assert.Equal(6, node.SelectionEnd);
+    }
+
     static (TextFieldNode Node, FocusOwner Owner, Func<string?> Changed) BuildMultiline(string initial, double height = 200)
     {
         var clock = new ManualFrameClock();
