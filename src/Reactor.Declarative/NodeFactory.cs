@@ -26,7 +26,7 @@ public sealed class NodeFactory
         {
             TextElement text => new TextNode(_textShaper, text.Text, text.Style, text.MaxWidth),
             TextFieldElement field => new TextFieldNode(
-                _textShaper, field.Value, field.OnValueChange, field.Placeholder, field.Style, _frameClock, field.Enabled, field.SingleLine, _clipboardProvider),
+                _textShaper, field.Value, field.OnValueChange, field.Placeholder, field.Style, _frameClock, field.Enabled, field.SingleLine, _clipboardProvider, field.Password),
             ImageElement image => new ImageNode(image.Image, image.ContentDescription)
             {
                 Stretch = image.Stretch,
@@ -159,6 +159,7 @@ public sealed class NodeFactory
                 fieldNode.Style = field.Style;
                 fieldNode.Enabled = field.Enabled;
                 fieldNode.SingleLine = field.SingleLine;
+                fieldNode.Password = field.Password;
                 fieldNode.OnValueChange = field.OnValueChange;
                 break;
 

@@ -543,6 +543,15 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M31 文本框密码模式（2026-12-10 定）
+
+> TextField.Password：显示掩码为 •（换行符保留，多行行数不变），光标/选区按真实偏移绘制（掩码后查询同源）；复制/剪切禁用（粘贴照常）；语义 Text/EditableText 只暴露掩码长度，SetText 动作仍写真实值，UIA Value 因而读到掩码。
+
+- [x] Password 显示掩码 + 剪贴板门控 + 语义掩码（Core）与元素属性（Declarative）
+- [x] 测试：掩码绘制文本、编辑仍按真实值、复制禁用、粘贴可用、语义掩码；全量 514（Core 368 / Declarative 40 / Rendering 95 / Pixel 11）
+
+---
+
 ## 4. 验收命令
 
 ```powershell

@@ -10,7 +10,7 @@ namespace Reactor.Core.Tests;
 public sealed class TextFieldTests
 {
     private static (TextFieldNode Node, FocusOwner Owner, Func<string?> Changed) Build(
-        string initial = "", bool enabled = true, IClipboard? clipboard = null)
+        string initial = "", bool enabled = true, IClipboard? clipboard = null, bool password = false)
     {
         var clock = new ManualFrameClock();
         string? changed = null;
@@ -23,7 +23,8 @@ public sealed class TextFieldTests
                 node.Value = v;
             },
             placeholder: "PH", clock: clock, enabled: enabled,
-            clipboardProvider: clipboard is null ? null : () => clipboard);
+            clipboardProvider: clipboard is null ? null : () => clipboard,
+            password: password);
         node.Measure(Constraints.Loose(200, 100), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
         var owner = new FocusOwner(node);
@@ -369,6 +370,40 @@ public sealed class TextFieldTests
         Assert.Equal(6, node.CaretOffset);
         Assert.Equal(6, node.SelectionStart);
         Assert.Equal(6, node.SelectionEnd);
+    }
+
+    [Fact]
+    public void Password_Masks_Display_And_Semantics_But_Edits_Real_Text()
+    {
+        var (node, owner, _) = Build("secret", password: true);
+        var semantics = node.Modifiers.Find<Semantics>();
+
+        Assert.Equal("••••••", semantics!.EditableText);
+        Assert.Equal("••••••", semantics.Configuration.Get(SemanticsProperties.Text));
+        Assert.Equal(64, node.MeasuredSize.Width);
+
+        Assert.True(PressKey(owner, Key.End));
+        Assert.True(Type(owner, "x"));
+        Assert.Equal("secretx", node.Value);
+        Assert.Equal("•••••••", semantics.EditableText);
+    }
+
+    [Fact]
+    public void Password_Blocks_Copy_And_Cut_But_Allows_Paste()
+    {
+        var fake = new FakeClipboard { Text = "ZZ" };
+        var (node, owner, _) = Build("secret", clipboard: fake, password: true);
+        Assert.True(PressKey(owner, Key.End));
+        Assert.True(PressKey(owner, Key.Left, KeyboardModifiers.Shift));
+
+        Assert.True(PressKey(owner, Key.Unknown, KeyboardModifiers.Ctrl, symbol: "c"));
+        Assert.Equal("ZZ", fake.Text);
+
+        Assert.True(PressKey(owner, Key.Unknown, KeyboardModifiers.Ctrl, symbol: "x"));
+        Assert.Equal("secret", node.Value);
+
+        Assert.True(PressKey(owner, Key.Unknown, KeyboardModifiers.Ctrl, symbol: "v"));
+        Assert.Equal("secreZZ", node.Value);
     }
 
     static (TextFieldNode Node, FocusOwner Owner, Func<string?> Changed) BuildMultiline(string initial, double height = 200)

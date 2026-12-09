@@ -112,6 +112,9 @@ public sealed record TextFieldElement : Element
 
     /// <summary>是否单行（默认是；多行时 Enter 插入换行、按宽换行并内部纵滚）。</summary>
     public bool SingleLine { get; init; } = true;
+
+    /// <summary>密码模式（默认关）：显示掩码、复制/剪切禁用、语义只暴露掩码。</summary>
+    public bool Password { get; init; }
 }
 
 /// <summary>

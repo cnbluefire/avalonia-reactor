@@ -37,6 +37,7 @@ public sealed class TextFieldNode : Node
     private int _caret;
     private int _anchor;
     private bool _singleLine = true;
+    private bool _password;
     private float _scrollOffsetY;
     private bool _focused;
     private bool _caretVisible = true;
@@ -55,7 +56,8 @@ public sealed class TextFieldNode : Node
         MonotonicFrameClock? clock = null,
         bool enabled = true,
         bool singleLine = true,
-        Func<IClipboard?>? clipboardProvider = null)
+        Func<IClipboard?>? clipboardProvider = null,
+        bool password = false)
         : base(NodeKind.Custom)
     {
         ArgumentNullException.ThrowIfNull(shaper);
@@ -67,11 +69,11 @@ public sealed class TextFieldNode : Node
         _placeholder = placeholder;
         _enabled = enabled;
         _singleLine = singleLine;
+        _password = password;
         OnValueChange = onValueChange;
 
         _semantics.Role = SemanticsRole.TextField;
-        _semantics.Configuration.Set(SemanticsProperties.Text, _value);
-        _semantics.EditableText = _value;
+        UpdateSemanticsText();
         _semantics.SetText = enabled ? SetTextFromSemantics : null;
         _focusable.FocusStateChanged += OnFocusStateChanged;
 
@@ -90,8 +92,7 @@ public sealed class TextFieldNode : Node
             ArgumentNullException.ThrowIfNull(value);
             _value = value;
             ClampSelection();
-            _semantics.Configuration.Set(SemanticsProperties.Text, value);
-            _semantics.EditableText = value;
+            UpdateSemanticsText();
             InvalidateMeasure();
         }
     }
@@ -158,6 +159,34 @@ public sealed class TextFieldNode : Node
             _scrollOffsetY = 0;
             InvalidateMeasure();
         }
+    }
+
+    /// <summary>
+    /// 密码模式（默认关）：显示掩码为 •（换行符保留），复制/剪切被禁用，语义只暴露掩码；
+    /// 光标/选区偏移与真实文本同源（掩码按 UTF-16 单元一一对应，代理对字符显示为两个掩码）。
+    /// </summary>
+    public bool Password
+    {
+        get => _password;
+        set
+        {
+            if (_password == value)
+                return;
+
+            _password = value;
+            UpdateSemanticsText();
+            InvalidateMeasure();
+        }
+    }
+
+    string MaskedText(string real) =>
+        _password ? new string(real.Select(ch => ch == '\n' ? '\n' : '•').ToArray()) : real;
+
+    void UpdateSemanticsText()
+    {
+        var shown = MaskedText(_value);
+        _semantics.Configuration.Set(SemanticsProperties.Text, shown);
+        _semantics.EditableText = shown;
     }
 
     /// <summary>光标偏移（UTF-16 代码单元）。</summary>
@@ -266,7 +295,7 @@ public sealed class TextFieldNode : Node
 
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
-        var displayText = _value.Length > 0 ? _value : (_placeholder ?? string.Empty);
+        var displayText = _value.Length > 0 ? MaskedText(_value) : (_placeholder ?? string.Empty);
         var shapeMaxWidth = _singleLine
             ? double.PositiveInfinity
             : double.IsInfinity(constraints.MaxWidth)
@@ -672,7 +701,7 @@ public sealed class TextFieldNode : Node
 
     void CopySelection()
     {
-        if (SelectionStart >= SelectionEnd)
+        if (_password || SelectionStart >= SelectionEnd)
             return;
 
         var clipboard = _clipboardProvider?.Invoke();
@@ -684,7 +713,7 @@ public sealed class TextFieldNode : Node
 
     void CutSelection()
     {
-        if (SelectionStart >= SelectionEnd)
+        if (_password || SelectionStart >= SelectionEnd)
             return;
 
         CopySelection();

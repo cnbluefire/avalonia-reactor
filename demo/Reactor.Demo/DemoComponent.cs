@@ -48,6 +48,7 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
 
         // 文本输入框内容（受控：回调回写状态）。点进框可打字/选择/删除。
         var (draft, setDraft) = UseState("初始文本");
+        var (password, setPassword) = UseState("");
 
         // 进度值离散写入：填充靠左轴心缩放，变化由组合层动画补间（见 Progress）。
         // 性能对比条：同一目标（点击奇偶切换 0/1）走布局宽度动画，量测其逐帧布局文本成本。
@@ -178,6 +179,15 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
                             Placeholder = "点击输入…",
                             SingleLine = false,
                             Modifier = new SizeElement(320, 72).Then(Clip(6)).Then(Background(Button)),
+                        },
+                        Text($"密码框（显示掩码 {password.Length} 字，复制/剪切禁用，粘贴可用）：", 12, Dim),
+                        new TextFieldElement
+                        {
+                            Value = password,
+                            OnValueChange = v => setPassword(v),
+                            Placeholder = "输入密码…",
+                            Password = true,
+                            Modifier = new SizeElement(320, 32).Then(Clip(6)).Then(Background(Button)),
                         },
                         ButtonElement("滚到标记行（BringIntoView）", () => _markerRequester.BringIntoView()),
                         Text("图片 Stretch（同一 96×96 位图）：", 12, Dim),
