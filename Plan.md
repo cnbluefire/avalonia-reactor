@@ -36,7 +36,7 @@
   CompositionVisual → 屏幕
 ```
 
-- **上半部分**：`Component`、`Element`、`RenderContext`、`Reconciler`、`ChildReconciler`、`NodeFactory`、`Commit`、`Recomposer`。
+- **上半部分**：`Component`、`Element`、`RenderContext`、`Reconciler`、`NodeFactory`、`Commit`、`Recomposer`。
 - **下半部分**：`Node`、`NodeList`、`ModifierNode`、`MeasurePolicy`、`DrawList`、`HitTester`、`PointerInputEventProcessor`、`FrameClock`、`SemanticsTree`。
 - **缝**：`NodeMutator`。协调器只通过它改 `Node` 树；它以下不再认识 `Element`。
 - **Avalonia 只出现在 `Reactor.Rendering.Avalonia`**：`ReactorRoot`、`LayerHost`、`DrawReplay`、`AvaloniaTextShaper`。
@@ -328,6 +328,7 @@ Reactor.Rendering.Avalonia
 - [x] 滚动容器与惯性飞行（Core 层）：`ScrollNode`（单子节点无限轴测量、视口钳制、偏移摆放并裁剪，内置裁剪+拖动钉住节点不被描述符重建清掉）+ `ScrollState`（快照背靠动画值，拖动写/松手按速度投影转 Tween 惯性，时钟由工厂注入、缺省直接落点）+ `PointerInputChange.TimestampNanos`；`Node.Invalidated` 事件让宿主在纯快照失效时也重排（滚动不经重组上屏的关键信号）
 - [x] 动画执行器接缝与组合抛掷：`Animatable` 加内部执行器属性（默认时钟执行器抽为 `ClockAnimationExecutor`）；渲染层 `CompositionAnimatableExecutor` 在同步滚动节点时把动画值绑到内容视觉的 Offset 上，服务端插值、隔帧回写快照（命中/读数差 ≤1 节拍）、终值先行+停播无缝；非 Tween/未知缓动规格回落时钟执行器
 - [x] Demo 改造：进度条走声明式动画（布局值，Core 层，已完成）；标题透明度走组合层动画演示（点击奇偶切换淡入淡出，桌面实测）；`DispatcherTimer` 脉冲与同步时钟补丁已删除，静止时零帧请求；按钮按压反馈待手势状态透传后补
+- [x] 进/出过渡播放：`Transition` 描述（`Fade`/`Slide`/`Scale` 预设 + 并行/非对称组合，见 `Transitions.cs`）经 `TransitionElement` 挂到元素后，渲染层在视觉同步时显式播放入场、协调器标记离场时播向离场终值（终值先行、停播无缝，与图层动画同槽不双驱）；引擎按同规格时长以帧时钟逐帧看表到点真正摘除保留节点（期间不参与命中），离场中复活取消保留并停播恢复自然值；Spring/未知缓动按立即生效、无限规格保留时长钳 300ms；Demo 条件面板（淡入 + 上滑）桌面验证显示→隐藏→消失全周期；新增 15 个测试（Core 描述语义 8 + Declarative 保留/复活 4 + Rendering 播放 3）
 
 ---
 
@@ -395,3 +396,4 @@ dotnet test
 | 2026-12-09 | M8 执行器接缝与组合抛掷 | `Animatable` 加内部执行器属性（时钟执行器抽出为默认实现）；渲染层组合执行器绑滚动动画值→内容视觉 Offset：服务端关键帧插值、隔帧回写快照供命中读取、终值先行停播无缝；同步时在节点树中按当前内容视觉重新绑定；新增执行器委派测试；桌面快拖实测惯性到底（行 6–10 可见） |
 | 2026-12-09 | M8 改名与环境事务 | `Transition<S>` 改名 `StateTransition<S>`（钩子名不变，避开将来进/出过渡的微软形状同名）；新增 `AnimationAmbient.WithAnimation/WithAnimationAsync`（AsyncLocal 事务 + setter 捕获，声明式动画首个消费并覆盖声明规格），含作用域与覆盖行为测试 |
 | 2026-12-09 | 协调器身份化（删 ChildReconciler） | 删除独立子协调器类，协调收敛为单遍身份走查：`NodeIdentity`（父身份+Key/位置段）一等公民存于节点，`CanReuse` 只判类型；Key 字典匹配 + 位置兜底、离场节点仅 Key 可复活、排序游标跳过离场；行为契约由既有测试锁定（全量 355），桌面点击/滚动/淡变冒烟通过 |
+| 2026-12-09 | 进/出过渡播放层 | `VisualAnimationBinder.PlayEnter/PlayExit`（显式关键帧、终值先行，与 `GraphicsLayer` 动画共槽）；`CompositionNodeVisual` 状态机（首次同步播入场、离场标记播离场、复活停播恢复，过渡期普通同步跳过受影响属性）；`ComponentEngine` 接协调器离场回调，帧时钟逐帧看表到点摘除并经 `Committed` 同步宿主，复活/销毁取消等待；Demo 条件面板桌面验证全周期；全量 370 个测试（Core 239 / Declarative 33 / Rendering 88 / Pixel 10） |

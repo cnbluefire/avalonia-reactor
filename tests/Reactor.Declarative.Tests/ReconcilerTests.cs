@@ -177,6 +177,69 @@ public sealed class ReconcilerTests
         Assert.Single(node.Modifiers.OfType<FocusPropertiesModifierNode>());
     }
 
+    [Fact]
+    public void Exiting_Child_Is_Retained_And_Callback_Fired()
+    {
+        Node? exitingNode = null;
+        var durationNanos = -1L;
+        var calls = 0;
+        var reconciler = new Reconciler(
+            new NodeFactory(new FixedTextShaper()),
+            onNodeExiting: (node, nanos) =>
+            {
+                exitingNode = node;
+                durationNanos = nanos;
+                calls++;
+            });
+        var spec = new TweenSpec<float>(250, easing: EasingFunctions.Linear);
+
+        ContainerElement Panel() =>
+            new()
+            {
+                Key = ElementKey.From("panel"),
+                Modifier = new TransitionElement(Transition.Fade, spec),
+                Children = new Element[] { Text("p") },
+            };
+
+        var root = reconciler.Reconcile(null, Column(Panel()));
+        var panel = root.Children[0];
+
+        reconciler.Reconcile(root, Column());
+
+        Assert.Same(panel, Assert.Single(root.Children));
+        Assert.Same(panel, exitingNode);
+        Assert.Equal(1, calls);
+        Assert.Equal(250_000_000L, durationNanos);
+    }
+
+    [Fact]
+    public void Exiting_Child_Revival_Cancels_Exit()
+    {
+        var cancelled = 0;
+        var reconciler = new Reconciler(
+            new NodeFactory(new FixedTextShaper()),
+            onNodeExiting: (_, _) => { },
+            onNodeExitCancelled: _ => cancelled++);
+        var spec = new TweenSpec<float>(250, easing: EasingFunctions.Linear);
+
+        ContainerElement Panel() =>
+            new()
+            {
+                Key = ElementKey.From("panel"),
+                Modifier = new TransitionElement(Transition.Fade, spec),
+                Children = new Element[] { Text("p") },
+            };
+
+        var root = reconciler.Reconcile(null, Column(Panel()));
+        var panel = root.Children[0];
+
+        reconciler.Reconcile(root, Column());
+        reconciler.Reconcile(root, Column(Panel()));
+
+        Assert.Same(panel, Assert.Single(root.Children));
+        Assert.Equal(1, cancelled);
+    }
+
     private sealed class StateComponent : Component
     {
         public Action<int>? Set;

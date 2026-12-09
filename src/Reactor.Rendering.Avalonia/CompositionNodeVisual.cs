@@ -50,6 +50,9 @@ public sealed class CompositionNodeVisual
     private bool _hasClips;
     private bool _clipModeInitialized;
 
+    private bool _enterPlayed;
+    private bool _exitPlayed;
+
     internal CompositionNodeVisual(Compositor compositor, Node node)
     {
         _compositor = compositor ?? throw new ArgumentNullException(nameof(compositor));
@@ -81,9 +84,61 @@ public sealed class CompositionNodeVisual
     internal void UpdateVisual()
     {
         var layer = _node.Modifiers.Find<GraphicsLayer>();
+        var transition = _node.Modifiers.Find<EnterExitTransitionNode>();
         var clips = new List<Clip>(_node.Modifiers.FindAll<Clip>());
         var hasClips = clips.Count > 0;
         var opacity = _node.Opacity * (layer?.Opacity ?? 1);
+
+        // 自然值：节点不带过渡/图层时的基础属性。过渡动画围绕自然值播（进场从离场态、
+        // 离场向离场态），图层矩阵先按既有约定拆解并把枢轴烘进平移项。
+        var naturalOpacity = (float)Math.Clamp(opacity, 0, 1);
+        var naturalTranslation = default(AvaloniaVector3D);
+        var naturalScale = new AvaloniaVector3D(1, 1, 1);
+        var naturalRotation = 0f;
+        if (layer is not null)
+        {
+            (naturalTranslation, naturalScale, naturalRotation) =
+                CompositionTransformMapper.Decompose(layer.GetTransformMatrix(_node.Size));
+        }
+
+        // 进/出过渡状态机：入场在视觉首次同步时播一次，离场在协调器标记 Exiting 时播一次；
+        // 离场期间元素复活则停播恢复自然值（不重放入场，接受一次到位、避免跳变重播）。
+        if (transition is null)
+        {
+            _enterPlayed = false;
+            _exitPlayed = false;
+        }
+        else if (_node.Exiting && !_exitPlayed && transition.Exit is not null)
+        {
+            _exitPlayed = _animationBinder.PlayExit(
+                Visual, transition.Exit, transition.Animation,
+                naturalOpacity, naturalTranslation, naturalScale);
+        }
+        else if (!_node.Exiting && _exitPlayed)
+        {
+            _animationBinder.StopAll(Visual);
+            _exitPlayed = false;
+            _enterPlayed = false;
+        }
+        else if (!_node.Exiting && !_enterPlayed && transition.Enter is not null)
+        {
+            _enterPlayed = _animationBinder.PlayEnter(
+                Visual, transition.Enter, transition.Animation,
+                naturalOpacity, naturalTranslation, naturalScale);
+        }
+
+        var transitionActive = transition is not null && (_enterPlayed || _exitPlayed);
+        var affectsOpacity = false;
+        var affectsTranslation = false;
+        var affectsScale = false;
+        if (transitionActive)
+        {
+            var (opacityFactor, translationDelta, scaleFactor) = VisualAnimationBinder.Accumulate(
+                transition!.Combined, entering: !_node.Exiting);
+            affectsOpacity = opacityFactor is not null;
+            affectsTranslation = translationDelta != default;
+            affectsScale = scaleFactor != 1f;
+        }
 
         // clip 的有无会改变自内容的落点（主视觉 vs 子视觉），必须重录一次。
         if (_clipModeInitialized && hasClips != _hasClips)
@@ -93,7 +148,12 @@ public sealed class CompositionNodeVisual
 
         Visual.Visible = _node.IsVisible;
         var layerAnimation = layer?.Animation;
-        _animationBinder.ApplyOpacity(Visual, (float)Math.Clamp(opacity, 0, 1), layerAnimation);
+
+        // 过渡进行中且图层没有 Tween 规格接管时跳过不透明度同步：基础值已由
+        // PlayEnter/PlayExit 写好，立即路径的 Stop 会把过渡动画直接打掉。
+        // 图层带 Tween 时照常同步：自然值未变时绑定器直接返回，过渡不扰；变了则按既有约定接管该属性。
+        if (!(transitionActive && affectsOpacity && !VisualAnimationBinder.Supports(layerAnimation)))
+            _animationBinder.ApplyOpacity(Visual, naturalOpacity, layerAnimation);
         Visual.Size = new AvaloniaVector(_node.Size.Width, _node.Size.Height);
         Visual.Offset = new AvaloniaVector3D(_node.RelativePosition.X, _node.RelativePosition.Y, 0);
 
@@ -124,18 +184,41 @@ public sealed class CompositionNodeVisual
 
         if (layer is null)
         {
-            _animationBinder.StopAll(Visual);
-            CompositionTransformMapper.Reset(Visual);
+            if (transitionActive)
+            {
+                // 只复位过渡不影响的属性；受影响属性的动画与基础值归过渡持有，不能 StopAll。
+                if (!affectsTranslation)
+                    Visual.Translation = default;
+                if (!affectsScale)
+                    Visual.Scale = new AvaloniaVector3D(1, 1, 1);
+                Visual.RotationAngle = 0;
+            }
+            else
+            {
+                _animationBinder.StopAll(Visual);
+                CompositionTransformMapper.Reset(Visual);
+            }
         }
         else if (VisualAnimationBinder.Supports(layerAnimation))
         {
             // 组合动画路径：终值先行写入基础属性，动画在服务端从当前显示值补间到终值。
-            var (translation, scale, rotation) = CompositionTransformMapper.Decompose(layer.GetTransformMatrix(_node.Size));
+            // 过渡进行中自然值未变时 Apply* 直接返回、过渡不扰；变了则由图层动画接管该属性。
             Visual.AnchorPoint = new AvaloniaVector(0, 0);
             Visual.CenterPoint = default;
-            _animationBinder.ApplyTranslation(Visual, translation, layerAnimation);
-            _animationBinder.ApplyScale(Visual, scale, layerAnimation);
-            _animationBinder.ApplyRotation(Visual, rotation, layerAnimation);
+            _animationBinder.ApplyTranslation(Visual, naturalTranslation, layerAnimation);
+            _animationBinder.ApplyScale(Visual, naturalScale, layerAnimation);
+            _animationBinder.ApplyRotation(Visual, naturalRotation, layerAnimation);
+        }
+        else if (transitionActive)
+        {
+            // 图层无动画规格的立即路径：跳过受影响属性的写入与 StopAll，只更新其余属性。
+            Visual.AnchorPoint = new AvaloniaVector(0, 0);
+            Visual.CenterPoint = default;
+            if (!affectsTranslation)
+                Visual.Translation = naturalTranslation;
+            if (!affectsScale)
+                Visual.Scale = naturalScale;
+            Visual.RotationAngle = naturalRotation;
         }
         else
         {

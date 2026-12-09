@@ -31,7 +31,10 @@ public sealed class ComponentEngine : IDisposable
     {
         _rootComponent = rootComponent ?? throw new ArgumentNullException(nameof(rootComponent));
         _mutator = mutator ?? new NodeMutator();
-        _reconciler = new Reconciler(new NodeFactory(textShaper, frameClock));
+        _reconciler = new Reconciler(
+            new NodeFactory(textShaper, frameClock),
+            onNodeExiting: OnNodeExiting,
+            onNodeExitCancelled: OnNodeExitCancelled);
         _context = new RenderContext(RequestRender);
         _context.FrameClock = frameClock;
         _rootComponent.Context = _context;
@@ -70,6 +73,10 @@ public sealed class ComponentEngine : IDisposable
 
     public void Dispose()
     {
+        foreach (var exit in _exits.Values)
+            exit.Cancel();
+
+        _exits.Clear();
         _recomposer.Drained -= OnDrained;
         _recomposer.Dispose();
         _context.DisposeEffects();
@@ -96,4 +103,76 @@ public sealed class ComponentEngine : IDisposable
     }
 
     private void RequestRender() => _recomposer.Invalidate();
+
+    /// <summary>
+    /// 节点开始离场保留：按其过渡规格的时长等到播完再真正摘除。
+    /// 等待走注入的帧时钟（逐帧看表）或一次性延时，不开常驻定时器；
+    /// 元素中途复活由 <see cref="OnNodeExitCancelled"/> 取消等待。
+    /// 续体回到协调发生时的同步上下文（生产是 UI 线程），摘除与提交通知都在同一线程。
+    /// </summary>
+    private void OnNodeExiting(Node node, long durationNanos)
+    {
+        if (_exits.TryGetValue(node, out var previous))
+            previous.Cancel();
+
+        var cancellation = new CancellationTokenSource();
+        _exits[node] = cancellation;
+        _ = CompleteExitAsync(node, durationNanos, cancellation);
+    }
+
+    private void OnNodeExitCancelled(Node node)
+    {
+        if (_exits.Remove(node, out var cancellation))
+            cancellation.Cancel();
+    }
+
+    private async Task CompleteExitAsync(Node node, long durationNanos, CancellationTokenSource cancellation)
+    {
+        try
+        {
+            if (durationNanos > 0)
+            {
+                if (_frameClock is not null)
+                {
+                    var startNanos = await _frameClock.WithFrameNanos(time => time, cancellation.Token);
+                    while (true)
+                    {
+                        var nowNanos = await _frameClock.WithFrameNanos(time => time, cancellation.Token);
+                        if (nowNanos - startNanos >= durationNanos)
+                            break;
+                    }
+                }
+                else
+                {
+                    await Task.Delay(TimeSpan.FromTicks(durationNanos / 100), cancellation.Token);
+                }
+            }
+            else
+            {
+                // 零时长也让出当前栈：摘除若在协调途中同步发生，会和协调器自己的遍历打架。
+                await Task.Yield();
+            }
+
+            cancellation.Token.ThrowIfCancellationRequested();
+
+            if (node.Parent is { } parent)
+            {
+                var commit = new Commit(_mutator);
+                commit.RemoveChild(parent, node);
+                node.Exiting = false;
+                LastCommit = commit;
+                Committed?.Invoke(commit);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            if (_exits.TryGetValue(node, out var current) && ReferenceEquals(current, cancellation))
+                _exits.Remove(node);
+
+            cancellation.Dispose();
+        }
+    }
 }

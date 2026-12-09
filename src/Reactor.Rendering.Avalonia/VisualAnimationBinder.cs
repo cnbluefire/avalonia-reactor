@@ -5,6 +5,7 @@ using Avalonia.Rendering.Composition;
 using Avalonia.Rendering.Composition.Animations;
 using Reactor.Core;
 using CoreEasing = Reactor.Core.Easing;
+using AvaloniaVector = Avalonia.Vector;
 using AvaloniaVector3D = Avalonia.Vector3D;
 
 namespace Reactor.Rendering.Avalonia;
@@ -122,6 +123,203 @@ internal sealed class VisualAnimationBinder
         Replace(ref _rotationAnimation, animation);
         visual.StartAnimation("RotationAngle", animation);
         _lastRotation = value;
+    }
+
+    /// <summary>
+    /// 播放入场：先把基础属性钉在自然值（终点），动画以两个显式关键帧从离场态播回自然值。
+    /// 起始显式是因为新建节点没有“当前显示值”可继承。规格不支持组合动画时返回 false，
+    /// 调用方按立即生效处理（不静默换近似曲线）。
+    /// </summary>
+    public bool PlayEnter(
+        CompositionVisual visual,
+        Transition enterTransition,
+        AnimationSpec<float>? spec,
+        float naturalOpacity,
+        AvaloniaVector3D naturalTranslation,
+        AvaloniaVector3D naturalScale)
+    {
+        ArgumentNullException.ThrowIfNull(visual);
+        ArgumentNullException.ThrowIfNull(enterTransition);
+
+        if (!TryResolve(spec, out var resolved) || MapEasing(resolved.Tween.Easing) is not { } easing)
+            return false;
+
+        var (opacityFactor, translationDelta, scaleFactor) = Accumulate(enterTransition, entering: true);
+        var played = false;
+
+        if (opacityFactor is not null)
+        {
+            visual.Opacity = naturalOpacity;
+            var animation = _compositor.CreateScalarKeyFrameAnimation();
+            Configure(animation, resolved);
+            animation.InsertKeyFrame(0f, naturalOpacity * opacityFactor.Value, easing);
+            animation.InsertKeyFrame(1f, naturalOpacity, easing);
+            Replace(ref _opacityAnimation, animation);
+            visual.StartAnimation("Opacity", animation);
+            _lastOpacity = naturalOpacity;
+            played = true;
+        }
+
+        if (translationDelta != default)
+        {
+            visual.AnchorPoint = new AvaloniaVector(0, 0);
+            visual.CenterPoint = default;
+            visual.Translation = naturalTranslation;
+            var animation = _compositor.CreateVector3DKeyFrameAnimation();
+            Configure(animation, resolved);
+            animation.InsertKeyFrame(0f, naturalTranslation + translationDelta, easing);
+            animation.InsertKeyFrame(1f, naturalTranslation, easing);
+            Replace(ref _translationAnimation, animation);
+            visual.StartAnimation("Translation", animation);
+            _lastTranslation = naturalTranslation;
+            played = true;
+        }
+
+        if (scaleFactor != 1f)
+        {
+            visual.AnchorPoint = new AvaloniaVector(0, 0);
+            visual.CenterPoint = default;
+            var initial = new AvaloniaVector3D(
+                naturalScale.X * scaleFactor,
+                naturalScale.Y * scaleFactor,
+                naturalScale.Z);
+            visual.Scale = naturalScale;
+            var animation = _compositor.CreateVector3DKeyFrameAnimation();
+            Configure(animation, resolved);
+            animation.InsertKeyFrame(0f, initial, easing);
+            animation.InsertKeyFrame(1f, naturalScale, easing);
+            Replace(ref _scaleAnimation, animation);
+            visual.StartAnimation("Scale", animation);
+            _lastScale = naturalScale;
+            played = true;
+        }
+
+        return played;
+    }
+
+    /// <summary>
+    /// 播放离场：基础值直接写入离场终值（终值先行约定），动画只给终点关键帧，
+    /// 起点由服务端取当前显示值——入场播到一半被打断离场时不跳变；
+    /// 播完停在终值，协调器摘除稍晚一帧也不会闪回自然值。
+    /// </summary>
+    public bool PlayExit(
+        CompositionVisual visual,
+        Transition exitTransition,
+        AnimationSpec<float>? spec,
+        float naturalOpacity,
+        AvaloniaVector3D naturalTranslation,
+        AvaloniaVector3D naturalScale)
+    {
+        ArgumentNullException.ThrowIfNull(visual);
+        ArgumentNullException.ThrowIfNull(exitTransition);
+
+        if (!TryResolve(spec, out var resolved) || MapEasing(resolved.Tween.Easing) is not { } easing)
+            return false;
+
+        var (opacityFactor, translationDelta, scaleFactor) = Accumulate(exitTransition, entering: false);
+        var played = false;
+
+        if (opacityFactor is not null)
+        {
+            var end = naturalOpacity * opacityFactor.Value;
+            visual.Opacity = end;
+            var animation = _compositor.CreateScalarKeyFrameAnimation();
+            Configure(animation, resolved);
+            animation.InsertKeyFrame(1f, end, easing);
+            Replace(ref _opacityAnimation, animation);
+            visual.StartAnimation("Opacity", animation);
+            _lastOpacity = end;
+            played = true;
+        }
+
+        if (translationDelta != default)
+        {
+            visual.AnchorPoint = new AvaloniaVector(0, 0);
+            visual.CenterPoint = default;
+            var end = naturalTranslation + translationDelta;
+            visual.Translation = end;
+            var animation = _compositor.CreateVector3DKeyFrameAnimation();
+            Configure(animation, resolved);
+            animation.InsertKeyFrame(1f, end, easing);
+            Replace(ref _translationAnimation, animation);
+            visual.StartAnimation("Translation", animation);
+            _lastTranslation = end;
+            played = true;
+        }
+
+        if (scaleFactor != 1f)
+        {
+            visual.AnchorPoint = new AvaloniaVector(0, 0);
+            visual.CenterPoint = default;
+            var end = new AvaloniaVector3D(
+                naturalScale.X * scaleFactor,
+                naturalScale.Y * scaleFactor,
+                naturalScale.Z);
+            visual.Scale = end;
+            var animation = _compositor.CreateVector3DKeyFrameAnimation();
+            Configure(animation, resolved);
+            animation.InsertKeyFrame(1f, end, easing);
+            Replace(ref _scaleAnimation, animation);
+            visual.StartAnimation("Scale", animation);
+            _lastScale = end;
+            played = true;
+        }
+
+        return played;
+    }
+
+    /// <summary>
+    /// 把一侧过渡描述折叠成“离场态相对自然值”的三项：不透明度乘子（无淡化时为 null）、
+    /// 平移增量、缩放乘子。进场从离场态播回、离场播向离场态，共用同一结果。
+    /// </summary>
+    internal static (float? OpacityFactor, AvaloniaVector3D TranslationDelta, float ScaleFactor) Accumulate(
+        Transition transition,
+        bool entering)
+    {
+        ArgumentNullException.ThrowIfNull(transition);
+
+        float? opacityFactor = null;
+        var translationDelta = default(AvaloniaVector3D);
+        var scaleFactor = 1f;
+
+        void Visit(Transition current)
+        {
+            switch (current)
+            {
+                case FadeTransition:
+                    opacityFactor = (opacityFactor ?? 1f) * 0f;
+                    break;
+                case SlideTransition slide:
+                    var distance = (float)slide.Distance;
+                    translationDelta += slide.Edge switch
+                    {
+                        TransitionEdge.Left => new AvaloniaVector3D(-distance, 0, 0),
+                        TransitionEdge.Top => new AvaloniaVector3D(0, -distance, 0),
+                        TransitionEdge.Right => new AvaloniaVector3D(distance, 0, 0),
+                        _ => new AvaloniaVector3D(0, distance, 0),
+                    };
+                    break;
+                case ScaleTransition scale:
+                    scaleFactor *= scale.From;
+                    break;
+                case CombinedTransition combined:
+                    Visit(combined.First);
+                    Visit(combined.Second);
+                    break;
+                case AsymmetricTransition asymmetric:
+                    Visit(entering ? asymmetric.EnterTransition : asymmetric.ExitTransition);
+                    break;
+                case DirectionalTransition directional:
+                    if ((entering ? directional.EnterTransition : directional.ExitTransition) is { } side)
+                        Visit(side);
+                    break;
+                default:
+                    throw new NotSupportedException($"不支持的过渡类型：{current.GetType().Name}");
+            }
+        }
+
+        Visit(transition);
+        return (opacityFactor, translationDelta, scaleFactor);
     }
 
     /// <summary>停止本绑定器启动过的所有动画（基础值保持终值，停播无缝）。</summary>

@@ -446,6 +446,78 @@ public sealed class CompositionNodeVisualTests
     }
 
     [Fact]
+    public void Update_With_Enter_Transition_Writes_Natural_Base_Value()
+    {
+        var (root, first, _) = BuildColumn();
+        first.Opacity = 0.8;
+        first.Modifiers.Add(new EnterExitTransitionNode(
+            Transition.Fade + Transition.Slide(TransitionEdge.Bottom, 24),
+            new TweenSpec<float>(300, easing: EasingFunctions.Linear)));
+
+        var tree = new CompositionNodeTree(TestComposition.Compositor);
+        tree.SetRoot(root);
+        tree.Update();
+
+        var visual = tree.RootVisual!.Children[0].Visual;
+
+        // 终值先行：入场动画在服务端从离场态播回，基础属性一开始就是自然值。
+        Assert.Equal(0.8, visual.Opacity, 3);
+        Assert.Equal(0, visual.Translation.Y, 3);
+
+        // 第二次同步不能把正在播的过渡动画打掉（立即路径的 Stop 应被跳过）。
+        tree.Update();
+        Assert.Equal(0.8, visual.Opacity, 3);
+        Assert.Equal(0, visual.Translation.Y, 3);
+    }
+
+    [Fact]
+    public void Binder_PlayEnter_And_PlayExit_Write_Expected_Base_Values()
+    {
+        var compositor = TestComposition.Compositor;
+        var visual = compositor.CreateContainerVisual();
+        var binder = new VisualAnimationBinder(compositor);
+        var tween = new TweenSpec<float>(300, easing: EasingFunctions.Linear);
+        var naturalTranslation = new global::Avalonia.Vector3D(5, 7, 0);
+        var naturalScale = new global::Avalonia.Vector3D(2, 3, 1);
+        var transition = Transition.Fade + Transition.Slide(TransitionEdge.Bottom, 24) + Transition.Scale(0.5f);
+
+        Assert.True(binder.PlayEnter(visual, transition, tween, 0.8f, naturalTranslation, naturalScale));
+        Assert.Equal(0.8, visual.Opacity, 3);
+        Assert.Equal(5, visual.Translation.X, 3);
+        Assert.Equal(7, visual.Translation.Y, 3);
+        Assert.Equal(2, visual.Scale.X, 3);
+        Assert.Equal(3, visual.Scale.Y, 3);
+
+        Assert.True(binder.PlayExit(visual, transition, tween, 0.8f, naturalTranslation, naturalScale));
+        Assert.Equal(0, visual.Opacity, 3);
+        Assert.Equal(5, visual.Translation.X, 3);
+        Assert.Equal(31, visual.Translation.Y, 3);
+        Assert.Equal(1, visual.Scale.X, 3);
+        Assert.Equal(1.5, visual.Scale.Y, 3);
+
+        // 无规格按立即生效：不启动动画，返回 false 由调用方走自然值路径。
+        Assert.False(binder.PlayEnter(
+            visual, Transition.Fade, null, 1f, default, new global::Avalonia.Vector3D(1, 1, 1)));
+    }
+
+    [Fact]
+    public void Binder_Accumulate_Folds_Combined_And_Asymmetric()
+    {
+        var combined = VisualAnimationBinder.Accumulate(
+            Transition.Fade + Transition.Slide(TransitionEdge.Left, 10) + Transition.Scale(0.5f),
+            entering: true);
+        Assert.True(combined.OpacityFactor == 0f);
+        Assert.Equal(-10, combined.TranslationDelta.X, 3);
+        Assert.Equal(0, combined.TranslationDelta.Y, 3);
+        Assert.Equal(0.5f, combined.ScaleFactor);
+
+        Transition asymmetric = Transition.Fade | Transition.Slide(TransitionEdge.Top, 8);
+        Assert.True(VisualAnimationBinder.Accumulate(asymmetric, entering: true).OpacityFactor == 0f);
+        Assert.Equal(0, VisualAnimationBinder.Accumulate(asymmetric, entering: true).TranslationDelta.Y, 3);
+        Assert.Equal(-8, VisualAnimationBinder.Accumulate(asymmetric, entering: false).TranslationDelta.Y, 3);
+    }
+
+    [Fact]
     public void Update_Maps_Clip_Opacity_Visibility_And_Layer_Transform()
     {
         var (root, first, _) = BuildColumn();

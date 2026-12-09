@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Reactor.Core;
 using Reactor.Declarative;
 
@@ -22,9 +23,15 @@ public sealed class DemoComponent : Component
     // 标题淡变的动画规格：共享同一实例（描述符相等性按引用，避免每次渲染重启动画）。
     private static readonly TweenSpec<float> FadeTween = new(600, easing: EasingFunctions.Linear);
 
+    // 进/出过渡面板的动画规格：共享同一实例（同上）。
+    private static readonly TweenSpec<float> PanelTween = new(350, easing: EasingFunctions.FastOutSlowIn);
+
     public override Element Render()
     {
         var (clicks, setClicks) = UseState(0);
+
+        // 过渡面板是否显示（条件元素：消失走离场保留，期间播淡出+下滑，播完才真正移除）。
+        var (showPanel, setShowPanel) = UseState(false);
 
         // 进度值离散写入：填充靠左轴心缩放，变化由组合层动画补间（见 Progress）。
         // 性能对比条：同一目标（点击奇偶切换 0/1）走布局宽度动画，量测其逐帧布局文本成本。
@@ -35,19 +42,26 @@ public sealed class DemoComponent : Component
 
         var click = ButtonElement("点我 +1", () => setClicks(clicks + 1));
         var reset = ButtonElement("重置", () => setClicks(0));
+        var togglePanel = ButtonElement(
+            showPanel ? "隐藏面板" : "显示面板",
+            () => setShowPanel(!showPanel));
+
+        var cardChildren = new List<Element>
+        {
+            Text($"点击：{clicks} 次", 15, Foreground),
+            Text("组合缩放（不走布局）", 11, Dim),
+            Progress(Math.Clamp(clicks, 0, 10) / 10.0),
+            Text("布局、命中测试、绘制指令都在 Reactor.Core；Avalonia 只负责合成。", 12, Dim),
+        };
+        if (showPanel)
+            cardChildren.Add(TransitionPanel());
 
         var card = new ContainerElement
         {
             Layout = LayoutKind.Column,
             Spacing = 12,
             Modifier = Clip(12).Then(Background(Card)).Then(Border(CardBorder, 1)).Then(Pad(20)),
-            Children = new Element[]
-            {
-                Text($"点击：{clicks} 次", 15, Foreground),
-                Text("组合缩放（不走布局）", 11, Dim),
-                Progress(Math.Clamp(clicks, 0, 10) / 10.0),
-                Text("布局、命中测试、绘制指令都在 Reactor.Core；Avalonia 只负责合成。", 12, Dim),
-            },
+            Children = cardChildren,
         };
 
         return new ContainerElement
@@ -81,7 +95,7 @@ public sealed class DemoComponent : Component
                         {
                             Layout = LayoutKind.Row,
                             Spacing = 12,
-                            Children = new Element[] { click, reset },
+                            Children = new Element[] { click, reset, togglePanel },
                         },
                         card,
                         new ContainerElement
@@ -224,6 +238,23 @@ public sealed class DemoComponent : Component
             },
         };
     }
+
+    // 进/出过渡面板：固定 Key 让它在离场保留期间能被同一身份复活；淡入 + 从下方上滑（对称）。
+    private static Element TransitionPanel() =>
+        new ContainerElement
+        {
+            Key = ElementKey.From("transition-panel"),
+            Layout = LayoutKind.Box,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Modifier = new SizeElement(220, 38)
+                .Then(new TransitionElement(
+                    Transition.Fade + Transition.Slide(TransitionEdge.Bottom, 24),
+                    PanelTween))
+                .Then(Clip(6))
+                .Then(Background(Accent)),
+            Children = new Element[] { Text("过渡面板（淡入 + 上滑）", 13, Foreground) },
+        };
 
     private static Element[] ScrollRows()
     {
