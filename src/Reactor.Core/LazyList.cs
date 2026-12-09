@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Reactor.Core;
 
@@ -11,11 +13,130 @@ namespace Reactor.Core;
 /// </summary>
 public sealed class LazyListState : ScrollState
 {
+    /// <summary>Compose 远距离动画定位的瞬移阈值（项数）：超过它先跳到目标邻近再动画接近，避免逐项合成中间项。</summary>
+    private const int TeleportItemThreshold = 100;
+
+    /// <summary>Compose 远距离动画定位的瞬移阈值（像素，对应其 BoundDistance 1500dp 在 1:1 密度下）。</summary>
+    private const float TeleportDistancePx = 1500f;
+
+    /// <summary>动画定位的默认规格（弹簧，对应 Compose AnimationState.animateTo 的默认规格）。</summary>
+    private static readonly SpringSpec<float> DefaultScrollToItemSpec = new();
+
     /// <summary>项索引 → 沿滚动轴的实测尺寸。项数变化时由所属列表节点整表清空（索引语义失效）。</summary>
     internal Dictionary<int, float> SizeCache { get; } = new();
 
     /// <summary>当前首个可见项索引（由所属列表节点在每次测量时更新；列表为空时为 0）。</summary>
     public int FirstVisibleIndex { get; internal set; }
+
+    /// <summary>最近一次测量看到的项数（定位 API 钳制索引与估算起点用；未测过为 −1）。</summary>
+    internal int LastItemCount { get; set; } = -1;
+
+    /// <summary>最近一次测量的项间距（像素；由所属节点在测量时写入，供起点估算）。</summary>
+    internal float LastSpacing { get; set; }
+
+    /// <summary>
+    /// 未决的项锚定位（索引 + 附加像素偏移）：定位发生在测量之前（未测过/动画在途）时记下，
+    /// 由列表节点在下一次无动画测量时按当前尺寸知识解析为像素偏移并清除。
+    /// 用户拖动/滚轮/外部 ScrollTo 会把它取消（不会被旧请求吸回去）。</summary>
+    internal (int Index, float ScrollOffsetPx)? PendingScrollToItem { get; set; }
+
+    internal override void OnExternalScrollJump() => PendingScrollToItem = null;
+
+    /// <summary>未实测项的尺寸估算：已实测项均值；一项未测时用默认估算（与总量估算同源）。</summary>
+    internal float AverageItemSize =>
+        SizeCache.Count > 0 ? SizeCache.Values.Average() : LazyListNode.DefaultItemEstimate;
+
+    /// <summary>某项在全量内容中的估算起点（像素）：其前各项实测尺寸（未测用均值）加间距之和。</summary>
+    internal float EstimateItemStartPx(int index)
+    {
+        var average = AverageItemSize;
+        var sum = 0f;
+        for (var i = 0; i < index; i++)
+        {
+            sum += (SizeCache.TryGetValue(i, out var size) ? size : average) +
+                   (i == 0 ? 0f : LastSpacing);
+        }
+
+        return sum;
+    }
+
+    /// <summary>
+    /// 立即把指定项滚动到视口起点（对应 Compose 的 <c>scrollToItem</c>）：附加偏移为正时
+    /// 项再向上滚出该像素数。索引越界钳到 [0, 项数)；已测过时立即按估算像素落位，
+    /// 所属节点在随后测量里以真实尺寸再解析一次项锚（前缀项未实测时以均值估算，
+    /// 与总量估算同源——像素偏移模型对项锚的适配代价）。先于首次测量调用时只记项锚、由首测落位。
+    /// 会取消一切在途滚动动画。</summary>
+    /// <param name="index">目标项索引（须非负）。</param>
+    /// <param name="scrollOffsetPx">落位后项起点再偏移的像素（正=沿滚动方向）。</param>
+    public void ScrollToItem(int index, float scrollOffsetPx = 0f)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+
+        CancelScrollAnimationsHook?.Invoke();
+
+        var count = LastItemCount;
+        var clampedIndex = count > 0 ? Math.Min(index, count - 1) : index;
+        PendingScrollToItem = (clampedIndex, scrollOffsetPx);
+
+        if (count > 0)
+        {
+            Animatable.SnapTo(Math.Clamp(
+                EstimateItemStartPx(clampedIndex) + scrollOffsetPx, 0f, MaxValue));
+        }
+    }
+
+    /// <summary>
+    /// 平滑滚动到指定项（对应 Compose 的 <c>animateScrollToItem</c>）：目标在可见区时直接动画接近；
+    /// 距离超过 100 项且超过 1500px 时先瞬移到目标邻近（对应 Compose 的 teleport）再动画接近，
+    /// 避免逐项物化全部中间项。无帧时钟（无宿主）时退化为 <see cref="ScrollToItem"/>。
+    /// 新的用户输入/定位请求会取消本动画（抛 <see cref="OperationCanceledException"/>）。
+    /// </summary>
+    public async Task AnimateScrollToItem(
+        int index,
+        float scrollOffsetPx = 0f,
+        AnimationSpec<float>? spec = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var count = LastItemCount;
+        if (count <= 0)
+        {
+            // 未测过/已知为空：记项锚由首次测量落位（Compose 此时同样只能等下一次测量）。
+            ScrollToItem(index, scrollOffsetPx);
+            return;
+        }
+
+        CancelScrollAnimationsHook?.Invoke();
+
+        var clampedIndex = Math.Min(index, count - 1);
+        var target = Math.Clamp(EstimateItemStartPx(clampedIndex) + scrollOffsetPx, 0f, MaxValue);
+
+        // 远距离瞬移：跳到目标邻近项（偏移归零），剩余由动画接近（Compose loops>=2 后的 teleport）。
+        if (Math.Abs(clampedIndex - FirstVisibleIndex) > TeleportItemThreshold &&
+            Math.Abs(target - Offset) > TeleportDistancePx)
+        {
+            var teleportIndex = target > Offset
+                ? Math.Max(0, clampedIndex - TeleportItemThreshold)
+                : Math.Min(count - 1, clampedIndex + TeleportItemThreshold);
+            Animatable.SnapTo(Math.Clamp(EstimateItemStartPx(teleportIndex), 0f, MaxValue));
+        }
+
+        var clock = FrameClock;
+        if (clock is null)
+        {
+            Animatable.SnapTo(target);
+            return;
+        }
+
+        await Animatable.AnimateTo(target, spec ?? DefaultScrollToItemSpec, clock, cancellationToken);
+
+        // 动画终点对齐项锚的估算起点（补像素动画的残余误差，对应 Compose 完成后的 snapToItem）。
+        var exact = Math.Clamp(EstimateItemStartPx(clampedIndex) + scrollOffsetPx, 0f, MaxValue);
+        if (exact != Offset)
+            Animatable.SnapTo(exact);
+    }
 }
 
 /// <summary>
@@ -58,7 +179,7 @@ public interface ILazyListMaterializer
 public sealed class LazyListNode : Node, IScrollViewport
 {
     /// <summary>从未测过任何项时的默认单项估算（像素）：约一行多文字的高度；测过后改用实测均值。</summary>
-    private const float DefaultItemEstimate = 48f;
+    internal const float DefaultItemEstimate = 48f;
 
     /// <summary>窗口重算的最大轮数：真实尺寸修正后窗口一般一轮收敛，二轮兜底。</summary>
     private const int MaxWindowPasses = 3;
@@ -193,6 +314,27 @@ public sealed class LazyListNode : Node, IScrollViewport
         _behavior.ClampOffset();
         var offset = State.Offset;
 
+        // 定位 API 的项锚解析（像素偏移模型对 Compose 项锚状态的适配）：
+        // 测量开始时若有未决项锚且当前无动画在途，按当前尺寸知识把偏移落到目标项起点；
+        // 多趟收敛中随实测尺寸回写再精炼一轮（循环内），本次测量结束清除。
+        state.LastItemCount = count;
+        state.LastSpacing = (float)Spacing;
+        var pendingAnchor = state.PendingScrollToItem;
+        var applyAnchor = pendingAnchor is not null &&
+            !state.Animatable.IsRunning && !state.ExternalAnimationActive;
+        var anchorIndex = 0;
+        var anchorOffsetPx = 0f;
+        if (applyAnchor)
+        {
+            anchorIndex = count > 0 ? Math.Min(pendingAnchor!.Value.Index, count - 1) : pendingAnchor!.Value.Index;
+            anchorOffsetPx = pendingAnchor.Value.ScrollOffsetPx;
+            if (count > 0)
+            {
+                offset = Math.Clamp(state.EstimateItemStartPx(anchorIndex) + anchorOffsetPx, 0f, State.MaxValue);
+                state.Animatable.SnapTo(offset);
+            }
+        }
+
         var contentConstraints = vertical
             ? constraints with { MaxHeight = double.PositiveInfinity }
             : constraints with { MaxWidth = double.PositiveInfinity };
@@ -221,6 +363,18 @@ public sealed class LazyListNode : Node, IScrollViewport
             State.MaxValue = Math.Max(0f, (float)(totalNow - viewportAxis));
             _behavior.ClampOffset();
             offset = State.Offset;
+
+            // 项锚精炼：本趟量出的真实尺寸可能修正目标起点估算（前缀未测项仍用均值）。
+            if (applyAnchor && count > 0)
+            {
+                var refined = Math.Clamp(
+                    state.EstimateItemStartPx(anchorIndex) + anchorOffsetPx, 0f, State.MaxValue);
+                if (refined != offset)
+                {
+                    offset = refined;
+                    state.Animatable.SnapTo(offset);
+                }
+            }
 
             var next = ComputeDesiredRange(count, offset, viewportAxis, state, unbounded);
             if (next == desired)
@@ -254,6 +408,8 @@ public sealed class LazyListNode : Node, IScrollViewport
 
         _hasMeasured = true;
         _lastMeasureOffset = State.Offset;
+        if (applyAnchor)
+            state.PendingScrollToItem = null;
 
         var size = constraints.Constrain(placeable!.MeasuredSize);
         if (diagWatch is not null)

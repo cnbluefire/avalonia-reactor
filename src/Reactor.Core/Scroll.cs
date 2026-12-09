@@ -35,11 +35,25 @@ public class ScrollState
     public float MaxValue { get; internal set; }
 
     /// <summary>立即跳到指定偏移（钳制到 [0, <see cref="MaxValue"/>]，并停止当前惯性动画）。</summary>
-    public void ScrollTo(float value) =>
+    public void ScrollTo(float value)
+    {
+        OnExternalScrollJump();
         _animatable.SnapTo(Math.Clamp(value, 0f, MaxValue));
+    }
 
     /// <summary>相对滚动（钳制到 [0, <see cref="MaxValue"/>]，并停止当前惯性动画）。</summary>
     public void ScrollBy(float delta) => ScrollTo(_animatable.Value + delta);
+
+    /// <summary>外部直写跳转时的子类收尾（虚拟列表据此取消未决的滚动定位请求）。</summary>
+    internal virtual void OnExternalScrollJump()
+    {
+    }
+
+    /// <summary>所属行为层的帧时钟（节点构造/换状态时由行为层挂上；无宿主时为 null，动画定位退化为直接落点）。</summary>
+    internal MonotonicFrameClock? FrameClock { get; set; }
+
+    /// <summary>停掉行为层一切在途滚动动画的钩子（飞行/滚轮续行/越界收回；由 ScrollBehavior 挂上）。</summary>
+    internal Action? CancelScrollAnimationsHook { get; set; }
 
     internal Animatable<float, AnimationVector1D> Animatable => _animatable;
 
@@ -157,15 +171,42 @@ internal sealed class ScrollBehavior
 
     public ScrollBehavior(ScrollState state, ScrollOrientation orientation, MonotonicFrameClock? clock = null, IOverscrollEffect? overscrollEffect = null)
     {
+        _cancelHook = CancelAllScrollAnimations;
+        _clock = clock;
         State = state ?? throw new ArgumentNullException(nameof(state));
         Orientation = orientation;
-        _clock = clock;
         OverscrollEffect = overscrollEffect ?? new SpringOverscrollEffect();
         if (OverscrollEffect is SpringOverscrollEffect spring)
             spring.Clock = clock;
     }
 
-    public ScrollState State { get; internal set; }
+    private ScrollState _state = null!;
+
+    /// <summary>停一切在途滚动动画的委托实例（挂到状态上供定位 API 调用；换状态时随之迁移）。</summary>
+    private readonly Action _cancelHook;
+
+    /// <summary>绑定的滚动状态。换状态时把帧时钟与取消钩子一并迁到新状态（旧状态的钩子摘除）。</summary>
+    public ScrollState State
+    {
+        get => _state;
+        internal set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (_state is not null && ReferenceEquals(_state.CancelScrollAnimationsHook, _cancelHook))
+                _state.CancelScrollAnimationsHook = null;
+
+            _state = value;
+            value.FrameClock = _clock;
+            value.CancelScrollAnimationsHook = _cancelHook;
+        }
+    }
+
+    /// <summary>停掉飞行、滚轮续行与越界收回（定位 API 与祖先取消共用；虚拟列表的未决定位请求一并取消）。</summary>
+    void CancelAllScrollAnimations()
+    {
+        CancelFling();
+        CancelWheelAnimation();
+    }
 
     public ScrollOrientation Orientation { get; internal set; }
 
@@ -223,6 +264,9 @@ internal sealed class ScrollBehavior
     /// </summary>
     internal bool ScrollByWheel(float deltaPixels, bool animate)
     {
+        if (State is LazyListState lazy)
+            lazy.PendingScrollToItem = null;
+
         if (ScrollDiagnostics.Enabled)
         {
             ScrollDiagnostics.Log(
@@ -341,6 +385,8 @@ internal sealed class ScrollBehavior
         _overscrollIdleStop?.Cancel();
         State.Animatable.Stop();
         OverscrollEffect.CancelAnimations();
+        if (State is LazyListState lazy)
+            lazy.PendingScrollToItem = null;
     }
 
     /// <summary>

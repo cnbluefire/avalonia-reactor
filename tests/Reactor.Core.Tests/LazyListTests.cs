@@ -272,6 +272,120 @@ public sealed class LazyListTests
         Assert.Equal(21, Indices(node)[^1]);
     }
 
+    [Fact]
+    public void ScrollToItem_Brings_Item_To_Top()
+    {
+        var materializer = new FakeMaterializer(() => 100, i => new Size(100, 30));
+        var state = new LazyListState();
+        var node = new LazyListNode(state, materializer, beyondBoundsItemCount: 0);
+        Layout(node);
+
+        state.ScrollToItem(10);
+        Assert.Equal(300, state.Offset);
+
+        Layout(node);
+        Assert.Equal(10, state.FirstVisibleIndex);
+        Assert.Equal(10, Indices(node)[0]);
+
+        // 正附加偏移：项再向上滚出 15px（仍属第 10 项）。
+        state.ScrollToItem(10, 15);
+        Assert.Equal(315, state.Offset);
+        Layout(node);
+        Assert.Equal(10, state.FirstVisibleIndex);
+        Assert.Equal(10, Indices(node)[0]);
+    }
+
+    [Fact]
+    public void ScrollToItem_Before_First_Measure_Resolves_At_Measure()
+    {
+        var materializer = new FakeMaterializer(() => 100, i => new Size(100, 30));
+        var state = new LazyListState();
+        var node = new LazyListNode(state, materializer, beyondBoundsItemCount: 0);
+
+        // 未测过：只记项锚；首测时按尺寸知识解析（均匀项下与直接落位一致）。
+        state.ScrollToItem(20);
+        Layout(node);
+
+        Assert.Equal(600, state.Offset);
+        Assert.Equal(20, state.FirstVisibleIndex);
+    }
+
+    [Fact]
+    public void ScrollToItem_Clamps_Index_And_Throws_On_Negative()
+    {
+        var materializer = new FakeMaterializer(() => 100, i => new Size(100, 30));
+        var state = new LazyListState();
+        var node = new LazyListNode(state, materializer, beyondBoundsItemCount: 0);
+        Layout(node);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => state.ScrollToItem(-1));
+
+        state.ScrollToItem(999);
+        Layout(node);
+
+        // 钳到末尾：偏移钳 MaxValue=2900，视口由末尾 4 项填满（首可见 96）。
+        Assert.Equal(2900, state.Offset);
+        Assert.Equal(96, state.FirstVisibleIndex);
+    }
+
+    [Fact]
+    public async Task AnimateScrollToItem_Animates_To_Target()
+    {
+        var materializer = new FakeMaterializer(() => 100, i => new Size(100, 30));
+        var state = new LazyListState();
+        var clock = new ManualFrameClock();
+        var node = new LazyListNode(state, materializer, beyondBoundsItemCount: 0, clock: clock);
+        Layout(node);
+
+        var task = state.AnimateScrollToItem(10);
+        for (var i = 0; i < 200 && !task.IsCompleted; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(5);
+        }
+
+        await task;
+
+        Assert.Equal(300, state.Offset);
+        Layout(node);
+        Assert.Equal(10, state.FirstVisibleIndex);
+    }
+
+    [Fact]
+    public void Pending_ScrollToItem_Cancelled_By_Drag()
+    {
+        var materializer = new FakeMaterializer(() => 100, i => new Size(100, 30));
+        var state = new LazyListState();
+        var node = new LazyListNode(state, materializer, beyondBoundsItemCount: 0);
+
+        // 首测前记项锚，随即用户拖动：按下应取消未决请求，测量不再吸回目标。
+        state.ScrollToItem(50);
+        var processor = new PointerInputEventProcessor();
+        Layout(node);
+        Assert.Equal(1500, state.Offset);
+
+        // 已知项数时立即落位 2400 并记项锚；随后拖动 30px：按下取消项锚，测量不再吸回 2400。
+        state.ScrollToItem(80);
+        Assert.Equal(2400, state.Offset);
+        processor.Process(node, new PointerEvent(
+            PointerEventType.Press,
+            new[]
+            {
+                new PointerInputChange(1, new Point(10, 50), new Point(10, 50), pressed: true, previousPressed: false),
+            }));
+        processor.Process(node, new PointerEvent(
+            PointerEventType.Move,
+            new[]
+            {
+                new PointerInputChange(1, new Point(10, 20), new Point(10, 50), pressed: true, previousPressed: true),
+            }));
+
+        // 拖动从落位继续（2400+30），未决请求已取消：测量保持该偏移（首可见 81 而非 80）。
+        Assert.Equal(2430, state.Offset);
+        Layout(node);
+        Assert.Equal(81, state.FirstVisibleIndex);
+    }
+
     static void Layout(LazyListNode node)
     {
         node.Measure(Constraints.Tight(100, 100), new MeasureContext());

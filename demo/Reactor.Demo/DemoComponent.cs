@@ -162,6 +162,17 @@ public sealed class DemoComponent : Component
                         new ContainerElement
                         {
                             Layout = LayoutKind.Row,
+                            Spacing = 8,
+                            Children = new Element[]
+                            {
+                                ButtonElement("跳到第 500 项", () => _lazyState.ScrollToItem(499)),
+                                ButtonElement("动画跳到第 800 项", () => _ = _lazyState.AnimateScrollToItem(799)),
+                                ButtonElement("回到顶部", () => _lazyState.ScrollToItem(0)),
+                            },
+                        },
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Row,
                             Modifier = new SizeElement(332, 110).Then(Clip(8)).Then(Background(Card)),
                             Children = new Element[]
                             {
