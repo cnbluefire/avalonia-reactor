@@ -214,7 +214,7 @@ Reactor.Rendering.Avalonia
 - [x] 把 `demo/Proto.*` 迁移到新项目：新增 `demo/Reactor.Demo`，界面由 `DemoComponent`（声明层）和 `CompositionRoot` 承载，点击/进度/重置都走新 Core；补齐声明层缺失的 `ClickableElement` 描述符
 - [x] `--selftest`：`demo/Reactor.Demo` 内用确定性 `FixedTextShaper` 跑 18 项检查（布局、padding、点击手势、modifier 顺序命中区、clip 命中、绘制指令平衡、示例树点击计数），不启动 Avalonia
 - [x] `--screenshot [path]`：headless 平台 + Skia 建真实窗口，走 `CompositionRoot` 完整合成后从帧缓冲导出 PNG（默认 `demo.png`）
-- [ ] `--layerlab`
+- [x] `--layerlab`：headless 窗口里给节点加计数 modifier + `GraphicsLayer`，分四段统计自身内容重录次数：稳态 0、只改 Transform 0、显式 `InvalidateDraw` 1、之后回到 0；输出 PASS/FAIL 与退出码
 - [ ] `--textbench`
 - [ ] 记录性能数据
 
@@ -342,3 +342,4 @@ dotnet test
 | 2026-12-09 | M4 迁移 Proto 示例 | 新增 `demo/Reactor.Demo` 项目并加入解决方案：`DemoComponent` 用 `ReactorHost` + 声明层 `ContainerElement` / `TextElement` 重建点击计数、重置、进度条和卡片；`DemoWindow` 只负责把根节点交给 `CompositionRoot`、提交后同步和计时器驱动；补齐 `ClickableElement` 描述符和复用测试；313 个测试通过 |
 | 2026-12-09 | M4 `--selftest` | 新增确定性 `FixedTextShaper` 与 18 项无 UI 检查：Column 尺寸/摆放、Padding 尺寸/偏移、PointerInputEventProcessor 点击、`Padding(8).Clickable` 与 `Clickable.Padding(8)` 命中区差异、Clip 命中、DrawList 文本/填充/平衡、示例树布局与点击计数；`dotnet run -- --selftest` 可直接作为 CI 步骤 |
 | 2026-12-09 | M4 `--screenshot` | `Screenshot` 用 `HeadlessUnitTestSession` + Skia 打开真实 headless 窗口，`CompositionRoot` 完整合成后从 `CaptureRenderedFrame` 导出 PNG；支持 `--screenshot <path>`，默认写当前目录 `demo.png`；已验证输出 900×640 图片 |
+| 2026-12-09 | M4 `--layerlab` | 在 headless 窗口里给示例按钮挂 `DrawCounter` + `GraphicsLayer`，连续 24 次同步验证：稳态不重录、只改图层 `Transform` 不重录、显式 `InvalidateDraw` 只重录一次、之后回到稳态；输出 PASS/FAIL 和退出码 |

@@ -14,6 +14,9 @@ public static class Program
         if (Array.IndexOf(args, "--screenshot") >= 0)
             return Screenshot.Run(args);
 
+        if (Array.IndexOf(args, "--layerlab") >= 0)
+            return LayerLab.Run();
+
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 
