@@ -77,6 +77,12 @@ public delegate bool ScrollByAction(float x, float y);
 public delegate bool ScrollToIndexAction(int index);
 
 /// <summary>
+/// 设置可编辑文本。对应 Compose 的 <c>SemanticsActions.SetText</c>：
+/// 参数是新文本，返回 true 表示已处理（通常经受控回调回写）。
+/// </summary>
+public delegate bool SetTextAction(string text);
+
+/// <summary>
 /// 集合的行列信息。对应 Compose 的 <c>CollectionInfo</c>。
 /// <see cref="RowCount"/> / <see cref="ColumnCount"/> 为 -1 表示数量未知
 /// （例如懒加载列表只知道可见项）。
@@ -121,6 +127,14 @@ public static partial class SemanticsProperties
     /// <summary>按索引滚动；对应 Compose 的 <c>SemanticsActions.ScrollToIndex</c>。容器优先。</summary>
     public static readonly SemanticsPropertyKey<ScrollToIndexAction> ScrollToIndex =
         new("ScrollToIndex", (parent, child) => parent ?? child);
+
+    /// <summary>可编辑文本（对应 Compose 的 <c>EditableText</c>）；与只读 Text 并存时以本值为准（UIA Value 模式）。</summary>
+    public static readonly SemanticsPropertyKey<string> EditableText =
+        new("EditableText");
+
+    /// <summary>设置可编辑文本动作（对应 Compose 的 <c>SemanticsActions.SetText</c>）。容器优先。</summary>
+    public static readonly SemanticsPropertyKey<SetTextAction> SetText =
+        new("SetText", (parent, child) => parent ?? child);
 
     /// <summary>集合行列信息；对应 Compose 的 <c>CollectionInfo</c>。</summary>
     public static readonly SemanticsPropertyKey<CollectionInfo> CollectionInfo =

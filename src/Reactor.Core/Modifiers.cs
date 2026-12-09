@@ -1319,6 +1319,20 @@ public sealed class Semantics : SemanticsModifierNode
         set => SetOrRemove(SemanticsProperties.ScrollToIndex, value);
     }
 
+    /// <summary>可编辑文本；映射到 <see cref="SemanticsProperties.EditableText"/>。</summary>
+    public string? EditableText
+    {
+        get => Configuration.Get(SemanticsProperties.EditableText);
+        set => SetOrRemove(SemanticsProperties.EditableText, value);
+    }
+
+    /// <summary>设置可编辑文本动作；映射到 <see cref="SemanticsProperties.SetText"/>。</summary>
+    public SetTextAction? SetText
+    {
+        get => Configuration.Get(SemanticsProperties.SetText);
+        set => SetOrRemove(SemanticsProperties.SetText, value);
+    }
+
     /// <summary>集合行列信息；映射到 <see cref="SemanticsProperties.CollectionInfo"/>。</summary>
     public CollectionInfo? CollectionInfo
     {

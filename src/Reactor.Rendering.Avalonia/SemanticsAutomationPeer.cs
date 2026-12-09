@@ -177,7 +177,8 @@ internal sealed class SemanticsNodePeer : ControlAutomationPeer,
     ISelectionItemProvider,
     ISelectionProvider,
     IExpandCollapseProvider,
-    IScrollProvider
+    IScrollProvider,
+    IValueProvider
 {
     private readonly AvaloniaSemanticsBridge _bridge;
     private readonly int _id;
@@ -212,6 +213,13 @@ internal sealed class SemanticsNodePeer : ControlAutomationPeer,
     /// <summary>是否是选择容器；有才暴露 <see cref="ISelectionProvider"/>。</summary>
     internal bool IsSelectionContainer =>
         SemanticsFormatting.EffectiveSelectionMode(Node) != CoreSelectionMode.None;
+
+    /// <summary>
+    /// 是否暴露 Value 模式：文本框角色或有可编辑文本键才暴露（静态 Text 标签不暴露）。
+    /// </summary>
+    internal bool IsValueProvider =>
+        Node.Config.Get(SemanticsProperties.Role) == SemanticsRole.TextField ||
+        Node.Config.Contains(SemanticsProperties.EditableText);
 
     /// <summary>语义快照更新：发属性变化事件，只有子节点集合变化时才刷新结构。</summary>
     internal void UpdateNode(SemanticsNode node)
@@ -348,6 +356,9 @@ internal sealed class SemanticsNodePeer : ControlAutomationPeer,
 
         if (providerType == typeof(ISelectionProvider))
             return IsSelectionContainer ? this : null;
+
+        if (providerType == typeof(IValueProvider))
+            return IsValueProvider ? this : null;
 
         return base.GetProviderCore(providerType);
     }
@@ -526,6 +537,30 @@ internal sealed class SemanticsNodePeer : ControlAutomationPeer,
 
     private ScrollByAction? GetScrollByAction() =>
         Node.Config.TryGet(SemanticsProperties.ScrollBy, out var action) ? action : null;
+
+    /// <summary>当前值：可编辑文本优先，其次只读 Text。</summary>
+    string? IValueProvider.Value =>
+        Node.Config.Get(SemanticsProperties.EditableText) ??
+        Node.Config.Get(SemanticsProperties.Text);
+
+    /// <summary>只读判定：没有 SetText 动作即只读（禁用文本框的动作已被摘除）。</summary>
+    bool IValueProvider.IsReadOnly =>
+        !Node.Config.Contains(SemanticsProperties.SetText);
+
+    void IValueProvider.SetValue(string? value)
+    {
+        if (!Node.Config.TryGet(SemanticsProperties.SetText, out var setText))
+        {
+            throw new InvalidOperationException(
+                "Value is read-only: no SetText action is configured for this element.");
+        }
+
+        if (!setText(value ?? string.Empty))
+        {
+            throw new InvalidOperationException(
+                "SetText action did not accept the value.");
+        }
+    }
 
     /// <summary>
     /// UIA 的 Small/Large 增量没有像素单位。这里按 Compose 的 Android 桥近似：

@@ -598,6 +598,65 @@ public sealed class SemanticsBridgeTests
     }
 
     [Fact]
+    public void Value_Provider_On_TextField_Reads_And_Writes()
+    {
+        TextFieldNode node = null!;
+        node = new TextFieldNode(new FixedTextShaper(), "初始", v => node.Value = v);
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(node);
+
+        var control = Arrange(root, 200, 100);
+        var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
+        var fieldPeer = Assert.Single(peer.GetChildren());
+        var provider = fieldPeer.GetProvider<IValueProvider>();
+
+        Assert.NotNull(provider);
+        Assert.Equal("初始", provider!.Value);
+        Assert.False(provider.IsReadOnly);
+
+        provider.SetValue("新值");
+        Assert.Equal("新值", node.Value);
+
+        Rearrange(control, 200, 100);
+        Assert.Equal("新值", fieldPeer.GetProvider<IValueProvider>()!.Value);
+    }
+
+    [Fact]
+    public void Value_Provider_On_Disabled_TextField_Is_ReadOnly()
+    {
+        var node = new TextFieldNode(new FixedTextShaper(), "hi", enabled: false);
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(node);
+
+        var control = Arrange(root, 200, 100);
+        var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
+        var fieldPeer = Assert.Single(peer.GetChildren());
+        var provider = fieldPeer.GetProvider<IValueProvider>();
+
+        Assert.NotNull(provider);
+        Assert.True(provider!.IsReadOnly);
+        Assert.Throws<InvalidOperationException>(() => provider.SetValue("x"));
+        Assert.Equal("hi", node.Value);
+    }
+
+    [Fact]
+    public void Static_Text_Has_No_Value_Provider()
+    {
+        var label = new ContainerNode(new FixedSize(40, 40));
+        var labelSemantics = new Semantics { Name = "label" };
+        labelSemantics.Configuration.Set(SemanticsProperties.Text, "hello");
+        label.Modifiers.Add(labelSemantics);
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(label);
+
+        var control = Arrange(root, 40, 40);
+        var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
+        var labelPeer = Assert.Single(peer.GetChildren());
+
+        Assert.Null(labelPeer.GetProvider<IValueProvider>());
+    }
+
+    [Fact]
     public void Scroll_Percent_Change_Raises_Property_Event()
     {
         var value = 0f;

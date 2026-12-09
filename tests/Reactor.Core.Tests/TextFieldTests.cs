@@ -246,6 +246,35 @@ public sealed class TextFieldTests
         Assert.Equal(7, node.CaretOffset);
     }
 
+    [Fact]
+    public void Semantics_SetText_Writes_Value_And_Moves_Caret_To_End()
+    {
+        var (node, _, _) = Build("hi");
+        var semantics = node.Modifiers.Find<Semantics>();
+        Assert.NotNull(semantics);
+        Assert.Equal("hi", semantics!.EditableText);
+        Assert.NotNull(semantics.SetText);
+
+        Assert.True(semantics.SetText!("新值"));
+        Assert.Equal("新值", node.Value);
+        Assert.Equal(2, node.CaretOffset);
+        Assert.Equal("新值", semantics.EditableText);
+    }
+
+    [Fact]
+    public void Disabled_Removes_SetText_Action()
+    {
+        var (node, owner, changed) = Build("hi", enabled: false);
+        var semantics = node.Modifiers.Find<Semantics>();
+
+        Assert.Equal("hi", semantics!.EditableText);
+        Assert.Null(semantics.SetText);
+
+        Assert.False(Type(owner, "x"));
+        Assert.Equal("hi", node.Value);
+        Assert.Null(changed());
+    }
+
     static (TextFieldNode Node, FocusOwner Owner, Func<string?> Changed) BuildMultiline(string initial, double height = 200)
     {
         var clock = new ManualFrameClock();

@@ -68,6 +68,8 @@ public sealed class TextFieldNode : Node
 
         _semantics.Role = SemanticsRole.TextField;
         _semantics.Configuration.Set(SemanticsProperties.Text, _value);
+        _semantics.EditableText = _value;
+        _semantics.SetText = enabled ? SetTextFromSemantics : null;
         _focusable.FocusStateChanged += OnFocusStateChanged;
 
         Modifiers.AddPinned(_focusable);
@@ -86,6 +88,7 @@ public sealed class TextFieldNode : Node
             _value = value;
             ClampSelection();
             _semantics.Configuration.Set(SemanticsProperties.Text, value);
+            _semantics.EditableText = value;
             InvalidateMeasure();
         }
     }
@@ -128,6 +131,7 @@ public sealed class TextFieldNode : Node
                 return;
 
             _enabled = value;
+            _semantics.SetText = value ? SetTextFromSemantics : null;
             if (!value)
                 StopBlink();
 
@@ -172,6 +176,18 @@ public sealed class TextFieldNode : Node
         _anchor = _caret = _value.Length;
         _caretVisible = true;
         InvalidateDraw();
+    }
+
+    /// <summary>语义 SetText 入口：经受控回调写值，光标落到新文本末尾（与 Compose 语义设值一致）。</summary>
+    bool SetTextFromSemantics(string newText)
+    {
+        if (!_enabled)
+            return false;
+
+        _caret = _anchor = newText.Length;
+        OnValueChange?.Invoke(newText);
+        ResetBlink();
+        return true;
     }
 
     void ClampSelection()

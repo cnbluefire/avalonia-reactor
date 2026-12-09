@@ -514,6 +514,16 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M28 UIA Value 模式（2026-12-10 定）
+
+> 对齐 Compose 的 EditableText/SetText 语义与 UIA Value 模式：TextField 语义带可编辑文本与设置动作（禁用时只读），SemanticsNodePeer 暴露 IValueProvider（Value/IsReadOnly/SetValue），静态文本不暴露。
+
+- [x] `EditableText`/`SetText` 语义键 + TextFieldNode 接线（Core）
+- [x] Peer 的 IValueProvider（Rendering）
+- [x] 测试：值读写、禁用只读、静态文本不暴露；全量 507（Core 361 / Declarative 40 / Rendering 95 / Pixel 11）
+
+---
+
 ## 4. 验收命令
 
 ```powershell
