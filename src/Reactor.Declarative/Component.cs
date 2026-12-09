@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using Reactor.Core;
@@ -136,10 +136,10 @@ public sealed class RenderContext
     }
 
     /// <summary>
-    /// 状态转换钩子（对应 Compose 的 <c>updateTransition</c>）：
+    /// 状态转换钩子（对应 Compose 的 <c>updateStateTransition</c>）：
     /// 每次渲染把当前状态同步给转换对象，不同于上次状态时自动重定向其绑定的动画。
     /// </summary>
-    public Transition<S> UseTransition<S>(S state)
+    public StateTransition<S> UseTransition<S>(S state)
     {
         var slot = NextSlot();
 
@@ -149,13 +149,13 @@ public sealed class RenderContext
                 "UseTransition 需要帧时钟：请在创建 ComponentEngine 时注入 frameClock" +
                 "（生产经渲染层 ReactorHost 自动接好，测试注入手动时钟）。");
 
-            var transition = new Transition<S>(state, clock);
+            var transition = new StateTransition<S>(state, clock);
             slot.Value = transition;
             slot.HasValue = true;
             slot.Cleanup = transition.Dispose;
         }
 
-        var result = (Transition<S>)slot.Value!;
+        var result = (StateTransition<S>)slot.Value!;
         if (!EqualityComparer<S>.Default.Equals(result.State, state))
             result.SetTargetState(state);
 
@@ -279,7 +279,7 @@ public abstract class Component
         RequireContext().AnimateValueAsState(targetValue, animationSpec, converter);
 
     /// <summary>见 <see cref="RenderContext.UseTransition{S}"/>。</summary>
-    protected Transition<S> UseTransition<S>(S state) =>
+    protected StateTransition<S> UseTransition<S>(S state) =>
         RequireContext().UseTransition(state);
 
     protected T UseMemo<T>(Func<T> factory, params object?[] dependencies) =>

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Reactor.Core;
@@ -6,13 +6,13 @@ using Xunit;
 
 namespace Reactor.Core.Tests;
 
-public sealed class TransitionTests
+public sealed class StateTransitionTests
 {
     [Fact]
     public async Task Transition_Retargets_From_Current_Value_And_Settles_State()
     {
         var clock = new ManualFrameClock();
-        using var transition = new Transition<bool>(false, clock);
+        using var transition = new StateTransition<bool>(false, clock);
 
         var offset = transition.AnimateFloat(
             new TweenSpec<float>(durationMillis: 1000, easing: EasingFunctions.Linear),
@@ -42,7 +42,7 @@ public sealed class TransitionTests
     public async Task Transition_Retarget_Mid_Flight_Starts_From_Current_Value()
     {
         var clock = new ManualFrameClock();
-        using var transition = new Transition<int>(0, clock);
+        using var transition = new StateTransition<int>(0, clock);
 
         var offset = transition.AnimateFloat(
             new TweenSpec<float>(durationMillis: 1000, easing: EasingFunctions.Linear),
@@ -82,7 +82,7 @@ public sealed class TransitionTests
     public async Task Transition_State_Updates_Only_After_All_Animations_Finish()
     {
         var clock = new ManualFrameClock();
-        using var transition = new Transition<bool>(false, clock);
+        using var transition = new StateTransition<bool>(false, clock);
 
         var slow = transition.AnimateFloat(
             new TweenSpec<float>(durationMillis: 1000, easing: EasingFunctions.Linear),
@@ -113,7 +113,7 @@ public sealed class TransitionTests
     public void Transition_Without_Animations_Settles_Immediately()
     {
         var clock = new ManualFrameClock();
-        using var transition = new Transition<int>(0, clock);
+        using var transition = new StateTransition<int>(0, clock);
 
         transition.SetTargetState(1);
 
@@ -126,7 +126,7 @@ public sealed class TransitionTests
     public void Transition_Skips_Animation_When_Target_Value_Is_Unchanged()
     {
         var clock = new ManualFrameClock();
-        using var transition = new Transition<int>(0, clock);
+        using var transition = new StateTransition<int>(0, clock);
         var value = transition.AnimateFloat(
             new TweenSpec<float>(durationMillis: 1000),
             _ => 5f);
@@ -142,7 +142,7 @@ public sealed class TransitionTests
     public async Task Disposing_Transition_Stops_Animations_And_Keeps_Value()
     {
         var clock = new ManualFrameClock();
-        var transition = new Transition<bool>(false, clock);
+        var transition = new StateTransition<bool>(false, clock);
         var offset = transition.AnimateFloat(
             new TweenSpec<float>(durationMillis: 1000, easing: EasingFunctions.Linear),
             state => state ? 100f : 0f);
@@ -158,7 +158,7 @@ public sealed class TransitionTests
         Assert.Equal(25f, offset.Value, 3);
     }
 
-    private static bool IsSettled<T>(Transition<T> transition) =>
+    private static bool IsSettled<T>(StateTransition<T> transition) =>
         !transition.IsRunning &&
         EqualityComparer<T>.Default.Equals(transition.State, transition.TargetState);
 }

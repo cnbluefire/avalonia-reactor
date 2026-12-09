@@ -1,14 +1,14 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
 namespace Reactor.Core;
 
 /// <summary>
-/// <see cref="Transition{S}"/> 内部管理的单个动画。非泛型成员只暴露“是否在跑、
-/// 重定向到新状态、停止”，这样 <see cref="Transition{S}"/> 不用为每个值类型各写一份集合。
+/// <see cref="StateTransition{S}"/> 内部管理的单个动画。非泛型成员只暴露“是否在跑、
+/// 重定向到新状态、停止”，这样 <see cref="StateTransition{S}"/> 不用为每个值类型各写一份集合。
 /// </summary>
-internal interface ITransitionAnimationState<S>
+internal interface IStateTransitionAnimationState<S>
 {
     bool IsRunning { get; }
 
@@ -21,20 +21,21 @@ internal interface ITransitionAnimationState<S>
 /// 由目标状态驱动的动画集合。对应 Compose 的 <c>Transition&lt;S&gt;</c>。
 ///
 /// 用法：先用初始状态创建，再为每个要动画的属性调用 <see cref="Animate{T,V}"/> /
-/// <see cref="AnimateFloat"/> 建立一条 <see cref="TransitionAnimationState{T,V}"/>；
+/// <see cref="AnimateFloat"/> 建立一条 <see cref="StateTransitionAnimationState{T,V}"/>；
 /// 之后每次状态变化调用 <see cref="SetTargetState"/>（对应 Compose 的
 /// <c>updateTransition(targetState)</c>）。每条动画会从当前值重新指向新状态对应的目标值，
 /// 不会先跳回起点。
 ///
-/// 注意：C# 侧没有 Compose 的 snapshot state，所以状态变化是显式入口，而不是读取
-/// 状态时自动观察。动画本身仍由 <see cref="MonotonicFrameClock"/> 逐帧推进。
+/// 注意：Core 层直接使用时由 <see cref="SetTargetState"/> 显式驱动；声明层经
+/// `UseTransition` 钩子在每次渲染时自动同步状态，无需手动调用。动画本身由
+/// <see cref="MonotonicFrameClock"/> 逐帧推进，值背靠快照、读即可见更新。
 /// </summary>
-public sealed class Transition<S> : IDisposable
+public sealed class StateTransition<S> : IDisposable
 {
     private readonly MonotonicFrameClock _clock;
-    private readonly List<ITransitionAnimationState<S>> _animations = new();
+    private readonly List<IStateTransitionAnimationState<S>> _animations = new();
 
-    public Transition(S initialState, MonotonicFrameClock clock)
+    public StateTransition(S initialState, MonotonicFrameClock clock)
     {
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         State = initialState;
@@ -63,7 +64,7 @@ public sealed class Transition<S> : IDisposable
     }
 
     /// <summary>
-    /// 切换目标状态。对应 Compose 中状态变化后重新调用 <c>updateTransition</c>。
+    /// 切换目标状态。对应 Compose 中状态变化后重新调用 <c>updateStateTransition</c>。
     /// 目标值没变的属性不会重启动画；目标值变了的属性从当前值继续动画。
     /// </summary>
     public void SetTargetState(S targetState)
@@ -91,7 +92,7 @@ public sealed class Transition<S> : IDisposable
     /// 为某个属性建立动画。初始值取“初始状态对应的目标值”，
     /// 和 Compose 的 <c>animateValueAsState</c> 一致。
     /// </summary>
-    public TransitionAnimationState<T, V> Animate<T, V>(
+    public StateTransitionAnimationState<T, V> Animate<T, V>(
         AnimationSpec<T> animationSpec,
         TwoWayConverter<T, V> converter,
         Func<S, T> targetValueByState)
@@ -100,7 +101,7 @@ public sealed class Transition<S> : IDisposable
         if (targetValueByState is null)
             throw new ArgumentNullException(nameof(targetValueByState));
 
-        var animation = new TransitionAnimationState<T, V>(
+        var animation = new StateTransitionAnimationState<T, V>(
             NotifyAnimationFinished,
             _clock,
             animationSpec,
@@ -112,7 +113,7 @@ public sealed class Transition<S> : IDisposable
     }
 
     /// <summary>一维浮点属性的便捷入口。</summary>
-    public TransitionAnimationState<float, AnimationVector1D> AnimateFloat(
+    public StateTransitionAnimationState<float, AnimationVector1D> AnimateFloat(
         AnimationSpec<float> animationSpec,
         Func<S, float> targetValueByState) =>
         Animate(animationSpec, TwoWayConverters.Float, targetValueByState);
@@ -135,14 +136,14 @@ public sealed class Transition<S> : IDisposable
 
     /// <summary>
     /// 把不携带状态类型 <typeparamref name="S"/> 的公开动画对象，适配成
-    /// <see cref="Transition{S}"/> 能统一重定向的内部条目。
+    /// <see cref="StateTransition{S}"/> 能统一重定向的内部条目。
     /// </summary>
-    private sealed class Binding<T, V> : ITransitionAnimationState<S> where V : AnimationVector
+    private sealed class Binding<T, V> : IStateTransitionAnimationState<S> where V : AnimationVector
     {
-        private readonly TransitionAnimationState<T, V> _animation;
+        private readonly StateTransitionAnimationState<T, V> _animation;
         private readonly Func<S, T> _targetValueByState;
 
-        public Binding(TransitionAnimationState<T, V> animation, Func<S, T> targetValueByState)
+        public Binding(StateTransitionAnimationState<T, V> animation, Func<S, T> targetValueByState)
         {
             _animation = animation;
             _targetValueByState = targetValueByState;
@@ -158,13 +159,13 @@ public sealed class Transition<S> : IDisposable
 }
 
 /// <summary>
-/// <see cref="Transition{S}"/> 里的一条属性动画。对应 Compose 的
-/// <c>TransitionAnimationState&lt;T, V&gt;</c>。
+/// <see cref="StateTransition{S}"/> 里的一条属性动画。对应 Compose 的
+/// <c>StateTransitionAnimationState&lt;T, V&gt;</c>。
 ///
 /// 它持有一个独立的 <see cref="Animatable{T,V}"/>；重定向时取消旧动画并接受新目标，
 /// 旧动画的完成回调通过代号（generation）识别并丢弃，避免把新动画误判为结束。
 /// </summary>
-public sealed class TransitionAnimationState<T, V> :
+public sealed class StateTransitionAnimationState<T, V> :
     IAnimationState<T, V>
     where V : AnimationVector
 {
@@ -176,7 +177,7 @@ public sealed class TransitionAnimationState<T, V> :
     private int _generation;
     private bool _isRunning;
 
-    internal TransitionAnimationState(
+    internal StateTransitionAnimationState(
         Action onFinished,
         MonotonicFrameClock clock,
         AnimationSpec<T> animationSpec,
