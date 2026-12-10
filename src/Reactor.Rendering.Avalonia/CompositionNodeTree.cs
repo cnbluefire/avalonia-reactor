@@ -25,6 +25,9 @@ internal sealed class CompositionNodeTree
     private readonly Dictionary<Node, CompositionNodeVisual> _visuals = new();
     private readonly HashSet<Node> _visited = new();
 
+    // 节点 → 已绑定的合成引用：引用换绑/节点摘除时解绑（停播并清目标），不留悬挂引用。
+    private readonly Dictionary<Node, CompositionRef> _boundRefs = new();
+
     private Node? _root;
     private CompositionNodeVisual? _rootVisual;
 
@@ -109,6 +112,8 @@ internal sealed class CompositionNodeTree
             return;
         }
 
+        SyncCompositionRef(node, visual);
+
         var desired = new List<CompositionNodeVisual>(node.Children.Count);
         foreach (var child in node.ZSortedChildren)
         {
@@ -155,8 +160,42 @@ internal sealed class CompositionNodeTree
         foreach (var node in dead)
         {
             _visuals.Remove(node);
+            UnbindCompositionRef(node);
             if (node is PopupNode popup && _popupPresenter is not null)
                 _popupPresenter.ClosePopup(popup);
+        }
+    }
+
+    /// <summary>同步节点的合成引用绑定：引用变化时先解绑旧引用（停播），再把当前节点的视觉绑给新引用。</summary>
+    private void SyncCompositionRef(Node node, CompositionNodeVisual visual)
+    {
+        var desired = node.Modifiers.Find<CompositionRefModifierNode>()?.Ref;
+        _boundRefs.TryGetValue(node, out var bound);
+        if (ReferenceEquals(desired, bound))
+        {
+            // 常规变换复位会清 CenterPoint；合成旋转存活时每次同步后恢复中心点，
+            // 并按当前尺寸刷新，避免后续无关布局更新让旋转变成绕左上角公转。
+            if (desired?.Target is AvaloniaCompositionTarget target && target.IsRotationActive)
+                target.ReapplyRotationPivot();
+
+            return;
+        }
+
+        UnbindCompositionRef(node);
+        if (desired is not null)
+        {
+            desired.Target = new AvaloniaCompositionTarget(visual.Visual, _compositor);
+            _boundRefs[node] = desired;
+        }
+    }
+
+    private void UnbindCompositionRef(Node node)
+    {
+        if (_boundRefs.TryGetValue(node, out var bound))
+        {
+            bound.Target?.StopAllAnimations();
+            bound.Target = null;
+            _boundRefs.Remove(node);
         }
     }
 }

@@ -27,6 +27,22 @@ public sealed class ElementFluentTests
     }
 
     [Fact]
+    public void CompositionRef_Fluent_And_Chain_Factory_Preserve_Reference_Identity()
+    {
+        var reference = new CompositionRef();
+        var source = new ContainerElement();
+
+        var fluent = source.CompositionRef(reference);
+        var fluentDescriptor = Assert.IsType<CompositionRefElement>(Assert.Single(Collect(fluent.Modifier)));
+        Assert.Same(reference, fluentDescriptor.Ref);
+
+        var chainDescriptor = Assert.IsType<CompositionRefElement>(
+            Assert.Single(Collect(Modifier.Empty.CompositionRef(reference))));
+        Assert.Equal(fluentDescriptor, chainDescriptor);
+        Assert.NotEqual(fluentDescriptor, new CompositionRefElement(new CompositionRef()));
+    }
+
+    [Fact]
     public void Padding_Outside_Clickable_Clickable_Hit_Area_Excludes_Padding()
     {
         var clicks = 0;

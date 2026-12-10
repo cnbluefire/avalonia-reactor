@@ -111,6 +111,9 @@ public static class ModifierFluentExtensions
 
     public static Modifier Transition(this Modifier modifier, Transition transition, AnimationSpec<float>? animation = null) =>
         modifier.Then(new TransitionElement(transition, animation));
+
+    public static Modifier CompositionRef(this Modifier modifier, CompositionRef reference) =>
+        modifier.Then(new CompositionRefElement(reference));
 }
 
 /// <summary>
@@ -229,4 +232,7 @@ public static class ElementFluentExtensions
 
     public static T Transition<T>(this T element, Transition transition, AnimationSpec<float>? animation = null) where T : Element =>
         With(element, new TransitionElement(transition, animation));
+
+    public static T CompositionRef<T>(this T element, CompositionRef reference) where T : Element =>
+        With(element, new CompositionRefElement(reference));
 }

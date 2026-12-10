@@ -345,7 +345,7 @@ internal sealed class VisualAnimationBinder
             ? last ?? value
             : value;
 
-    private static bool TryResolve(AnimationSpec<float>? spec, out Resolved resolved)
+    internal static bool TryResolve(AnimationSpec<float>? spec, out Resolved resolved)
     {
         switch (spec)
         {
@@ -364,13 +364,13 @@ internal sealed class VisualAnimationBinder
         }
     }
 
-    private readonly record struct Resolved(
+    internal readonly record struct Resolved(
         TweenSpec<float> Tween,
         int Iterations,
         bool Infinite,
         bool Reverse);
 
-    private static void Configure(KeyFrameAnimation animation, Resolved resolved)
+    internal static void Configure(KeyFrameAnimation animation, Resolved resolved)
     {
         // 关键帧动画最短 1ms；0 时长按瞬时处理（时长钳到下限，视觉上等价于立刻到达）。
         animation.Duration = TimeSpan.FromMilliseconds(Math.Max(1, resolved.Tween.DurationMillis));

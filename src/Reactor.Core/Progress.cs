@@ -43,6 +43,15 @@ internal sealed class ProgressState
     /// <summary>宿主绘制失效回调（工厂在挂载后接线）。</summary>
     internal Action? InvalidateDraw { get; set; }
 
+    /// <summary>
+    /// 合成引用（工厂接线）：圆形不确定型绑定后改走合成无限旋转（服务端推进、不通知 UI），
+    /// 未绑定时（无渲染层/测试）走相位循环回退。
+    /// </summary>
+    internal CompositionRef? CompositionRef { get; set; }
+
+    private bool _rotationStarted;
+    private ICompositionTarget? _rotationTarget;
+
     /// <summary>进度分数 0..1（null=不确定型；NaN 视为不确定型，越界值钳到 [0,1]）。</summary>
     internal float? Progress
     {
@@ -57,6 +66,7 @@ internal sealed class ProgressState
             if (normalized is not null)
                 StopLoop();
 
+            SyncCompositionMode();
             InvalidateDraw?.Invoke();
         }
     }
@@ -70,11 +80,38 @@ internal sealed class ProgressState
     /// <summary>量测时调用：不确定且有钟时启动相位循环（幂等）。</summary>
     internal void EnsureIndeterminateLoop()
     {
-        if (!IsIndeterminate || _phase.BoundClock is null || _loopRunning)
+        SyncCompositionMode();
+        if (!IsIndeterminate || _rotationStarted || _phase.BoundClock is null || _loopRunning)
             return;
 
         _loopRunning = true;
         _ = RunLoopAsync();
+    }
+
+    /// <summary>
+    /// 合成旋转同步（圆形不确定型）：引用已绑定时停相位循环、启动无限旋转（服务端推进、UI 零通知）；
+    /// 转确定型时停播并复位角度。量测与绘制期都会调用（绑定发生在首次树同步后，绘制期兜底接入）。
+    /// </summary>
+    internal void SyncCompositionMode()
+    {
+        if (Kind != ProgressKind.Circular)
+            return;
+
+        if (IsIndeterminate && CompositionRef?.IsAttached == true &&
+            (!_rotationStarted || !ReferenceEquals(_rotationTarget, CompositionRef.Target)))
+        {
+            _rotationStarted = true;
+            _rotationTarget = CompositionRef.Target;
+            StopLoop();
+            CompositionRef.StartInfiniteRotation(2000);
+        }
+        else if (!IsIndeterminate && _rotationStarted)
+        {
+            _rotationStarted = false;
+            _rotationTarget = null;
+            CompositionRef?.StopAnimation("RotationAngle");
+            CompositionRef?.SetProperty("RotationAngle", 0f);
+        }
     }
 
     async Task RunLoopAsync()
@@ -156,6 +193,8 @@ internal sealed class ProgressState
 
     void DrawCircular(DrawScope scope)
     {
+        SyncCompositionMode();
+
         var theme = ThemeAmbient.Current;
         var bounds = scope.SpaceBounds;
         var center = new Point(
@@ -166,6 +205,13 @@ internal sealed class ProgressState
             return;
 
         scope.StrokeArc(center, radius, 0, 360, StrokeWidth, theme.ControlStrongStrokeColorDefault);
+
+        if (_rotationStarted)
+        {
+            // 合成旋转模式：扫掠角固定（视觉整体在服务端无限旋转），UI 线程零帧通知。
+            scope.StrokeArc(center, radius, -90, 270, StrokeWidth, theme.AccentFillColorDefault);
+            return;
+        }
 
         if (_progress is { } fraction)
         {
@@ -213,9 +259,12 @@ internal static class ProgressControl
             MeasureAction = state.Measure,
         };
         state.InvalidateDraw = () => custom.Host?.InvalidateDraw();
+        var compositionRef = new CompositionRef();
+        state.CompositionRef = compositionRef;
 
         container.Modifiers.AddPinned(semantics);
         container.Modifiers.AddPinned(custom);
+        container.Modifiers.AddPinned(new CompositionRefModifierNode(compositionRef));
         return container;
     }
 

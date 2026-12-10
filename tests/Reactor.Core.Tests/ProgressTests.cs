@@ -72,6 +72,45 @@ public sealed class ProgressTests
     }
 
     [Fact]
+    public async Task Circular_Indeterminate_Uses_Composition_Rotation_When_Bound()
+    {
+        var clock = new ManualFrameClock();
+        var node = ProgressControl.Create(ProgressKind.Circular, null, clock);
+        var state = DrawOf(node);
+        var target = new RecordingCompositionTarget();
+        state.CompositionRef!.Target = target;
+
+        Layout(node, 40, 40);
+
+        // 绑定后量测即接入合成旋转，不再启动相位循环。
+        var start = Assert.Single(target.ScalarStarts);
+        Assert.Equal("RotationAngle", start.Property);
+        Assert.IsType<InfiniteRepeatableSpec<float>>(start.Spec);
+
+        // 绘制为固定扫掠角：视觉整体在服务端旋转，UI 线程不再读相位推进。
+        var arcs = DrawOps(node).OfType<StrokeArcOp>().ToList();
+        Assert.Equal(2, arcs.Count);
+        Assert.Equal(270, arcs[1].SweepAngleDegrees);
+
+        clock.Advance(500_000_000);
+        await Task.Delay(2);
+        Assert.Equal(0f, state.PhaseValue);
+
+        // 重复量测/绘制不重复启动同一目标上的旋转。
+        Layout(node, 40, 40);
+        _ = DrawOps(node);
+        Assert.Single(target.ScalarStarts);
+
+        // 转确定型：停播并把角度复位到 0；再转不确定应重新启动（新一轮观测）。
+        ProgressControl.Update(node, 0.5f);
+        Assert.Contains("RotationAngle", target.Stopped);
+        Assert.Contains(("RotationAngle", 0f), target.SetProperties);
+
+        ProgressControl.Update(node, null);
+        Assert.Equal(2, target.ScalarStarts.Count);
+    }
+
+    [Fact]
     public void Semantics_RangeInfo_Only_When_Determinate()
     {
         var node = ProgressControl.Create(ProgressKind.Linear, 0.4f, null);

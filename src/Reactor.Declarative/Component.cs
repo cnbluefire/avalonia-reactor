@@ -228,6 +228,23 @@ public sealed class RenderContext
         return (Ref<T>)slot.Value!;
     }
 
+    /// <summary>
+    /// 合成引用钩子：返回跨渲染稳定的 <see cref="CompositionRef"/>，经 .CompositionRef(ref) 挂到目标元素上后，
+    /// 渲染层把该元素节点的合成视觉对象绑进来；可用它启动无限循环旋转等合成动画，全程不通知 UI 更新。
+    /// </summary>
+    public CompositionRef UseCompositionRef()
+    {
+        var slot = NextSlot();
+
+        if (!slot.HasValue)
+        {
+            slot.Value = new CompositionRef();
+            slot.HasValue = true;
+        }
+
+        return (CompositionRef)slot.Value!;
+    }
+
     /// <summary>组件卸载时调用所有已注册的清理函数�?/summary>
     public void DisposeEffects()
     {
@@ -305,6 +322,10 @@ public abstract class Component
 
     protected Ref<T> UseRef<T>(T initialValue) =>
         RequireContext().UseRef(initialValue);
+
+    /// <summary>合成引用钩子，见 <see cref="RenderContext.UseCompositionRef"/>。</summary>
+    protected CompositionRef UseCompositionRef() =>
+        RequireContext().UseCompositionRef();
 
     private RenderContext RequireContext() =>
         Context ?? throw new InvalidOperationException(

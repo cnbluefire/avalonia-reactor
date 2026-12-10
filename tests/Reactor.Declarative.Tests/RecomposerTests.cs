@@ -27,6 +27,22 @@ public sealed class RecomposerTests
     }
 
     [Fact]
+    public void UseCompositionRef_Is_Stable_Per_Hook_Slot_Across_Renders()
+    {
+        var context = new RenderContext();
+
+        context.BeginRender();
+        var first = context.UseCompositionRef();
+        var otherSlot = context.UseCompositionRef();
+
+        context.BeginRender();
+        var again = context.UseCompositionRef();
+
+        Assert.Same(first, again);
+        Assert.NotSame(first, otherSlot);
+    }
+
+    [Fact]
     public void Many_State_Writes_In_One_Batch_Compose_Once()
     {
         var component = new CounterComponent();
