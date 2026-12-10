@@ -3,17 +3,20 @@ using System;
 namespace Reactor.Core;
 
 /// <summary>
-/// 滑杆绘制修饰符（对应 WinUI3 <c>Slider</c> 的受控模型，样式按 WinUI 资源：轨道高 4、拇指直径 22）：
-/// 持有当前值/范围/档位/启用态与拇指悬停按下状态、内点直径动画值；绘制轨道、填充段、刻度、拇指与焦点框。
-/// 值由外部持有（经 <see cref="SliderControl.Update"/> 回写，变化只上报不自改值本体）；
-/// 轨道按下即跳到该位置并开始拖动（松手触发完成回调），档位吸附、键盘步进与语义动作同旧口径。
+/// 滑杆状态持有者（纯状态对象，对应 WinUI3 <c>Slider</c> 的受控模型，样式按 WinUI 资源：轨道高 4、拇指直径 22）：
+/// 持有当前值/范围/档位/启用态、悬停按下与拇指自身状态、内点动画，并提供指针/键盘处理与绘制方法；
+/// 绘制执行由通用 <see cref="CustomDrawModifierNode"/> 委托承载，指针走通用处理器转发，键盘走通用键盘处理器。
+/// 值由外部持有（<see cref="OnValueChange"/> 回写，状态对象不自改值本体）；
+/// 轨道按下即跳到该位置并开始拖动（松手触发 <see cref="OnValueChangeFinished"/>），
+/// 档位吸附、焦点后方向键小步/Page 大步/Home/End 到端点；语义范围与 SetProgress 同步同旧口径。
 /// </summary>
-internal sealed class SliderDrawModifierNode : DrawModifierNode
+internal sealed class SliderState
 {
     // 拇指外圈视觉直径 22（模板 Thumb 18 + Border Margin -2），内点直径按状态缩放（12 基准×0.86/1.167/0.71）。
     private const double ThumbDiameter = 22;
     private const double TrackHeight = 4;
 
+    private readonly Focusable _focusable;
     private readonly Semantics _semantics;
     private readonly MonotonicFrameClock? _clock;
 
@@ -26,17 +29,20 @@ internal sealed class SliderDrawModifierNode : DrawModifierNode
     private int _steps;
     private bool _enabled = true;
 
-    internal SliderDrawModifierNode(
-        float value,
-        Action<float>? onValueChange,
-        float min,
-        float max,
-        int steps,
-        Action? onValueChangeFinished,
-        bool enabled,
-        MonotonicFrameClock? clock,
-        Focusable focusable,
-        Semantics semantics)
+    private bool _dragging;
+    private long _trackedId;
+
+    internal SliderState(
+        float value = 0f,
+        Action<float>? onValueChange = null,
+        float min = 0f,
+        float max = 1f,
+        int steps = 0,
+        Action? onValueChangeFinished = null,
+        bool enabled = true,
+        MonotonicFrameClock? clock = null,
+        Focusable? focusable = null,
+        Semantics? semantics = null)
     {
         if (steps < 0)
             throw new ArgumentOutOfRangeException(nameof(steps), "Steps 不能为负。");
@@ -51,34 +57,31 @@ internal sealed class SliderDrawModifierNode : DrawModifierNode
         _clock = clock;
         OnValueChange = onValueChange;
         OnValueChangeFinished = onValueChangeFinished;
-        Focusable = focusable;
-        _semantics = semantics;
+        _focusable = focusable ?? new Focusable();
+        _semantics = semantics ?? new Semantics();
         _value = Resolve(value);
 
         _semantics.Role = SemanticsRole.Slider;
         _semantics.SetProgress = enabled ? SetProgressFromSemantics : null;
         RefreshRangeInfo();
-        _focusableFocusChanged = _ => Host?.InvalidateDraw();
-        focusable.FocusStateChanged += _focusableFocusChanged;
+        _focusable.FocusStateChanged += _ => InvalidateDraw?.Invoke();
     }
 
-    private readonly Action<FocusState> _focusableFocusChanged;
-
-    /// <summary>同节点钉住的焦点目标（供绘制读焦点态与指针按下聚焦）。</summary>
-    internal Focusable Focusable { get; }
+    /// <summary>宿主绘制失效回调（工厂在挂载后接线）。</summary>
+    internal Action? InvalidateDraw { get; set; }
 
     /// <summary>内点直径动画值（绘制读取；测试断言状态终点）。</summary>
     internal float InnerAnimValue => _innerAnim.Value;
 
-    internal bool PointerHovered { get; set; }
+    internal bool Hovered { get; private set; }
 
-    internal bool PointerPressed { get; set; }
+    internal bool Pressed { get; private set; }
 
     // 拇指自身状态（模板 Thumb 的 PointerOver/Pressed，只在指针位于拇指外圈/拖动时成立，
     // 驱动内点缩放；整控件悬停/按下只驱动根状态的颜色变化）。
-    internal bool ThumbHovered { get; set; }
+    internal bool ThumbHovered { get; private set; }
 
-    internal bool ThumbPressed { get; set; }
+    internal bool ThumbPressed { get; private set; }
 
     /// <summary>按拇指自身悬停/按下/禁用态刷新内点目标直径（模板 Thumb 状态：常态 12×0.86 用 Fast 167ms，拇指悬停/按下 ×1.167/×0.71 用 Normal 250ms，禁用 ×1.167 用 Fast）。</summary>
     internal void RefreshInnerState()
@@ -136,7 +139,7 @@ internal sealed class SliderDrawModifierNode : DrawModifierNode
 
             _value = resolved;
             RefreshRangeInfo();
-            Host?.InvalidateDraw();
+            InvalidateDraw?.Invoke();
         }
     }
 
@@ -214,7 +217,7 @@ internal sealed class SliderDrawModifierNode : DrawModifierNode
                 _semantics.Configuration.Set(SemanticsProperties.Enabled, false);
 
             RefreshInnerState();
-            Host?.InvalidateDraw();
+            InvalidateDraw?.Invoke();
         }
     }
 
@@ -264,13 +267,13 @@ internal sealed class SliderDrawModifierNode : DrawModifierNode
         return ReportValue(target, fireFinished: true);
     }
 
-    internal void RequestFocus() => Focusable.RequestFocus();
+    internal void RequestFocus() => _focusable.RequestFocus();
 
     void Renormalize()
     {
         _value = Resolve(_value);
         RefreshRangeInfo();
-        Host?.InvalidateDraw();
+        InvalidateDraw?.Invoke();
     }
 
     void RefreshRangeInfo() =>
@@ -285,7 +288,133 @@ internal sealed class SliderDrawModifierNode : DrawModifierNode
         return (float)(_min + Range * fraction);
     }
 
-    public override void Draw(DrawScope scope, DrawNext next)
+    /// <summary>指针处理（通用指针处理器转发至此）：按下跳到该位置并开始拖动，移动更新，松手触发完成回调。</summary>
+    internal void OnPointer(PointerEvent pointerEvent, PointerEventPass pass, Size size)
+    {
+        if (!_enabled || pass != PointerEventPass.Main || pointerEvent.Changes.Count == 0)
+            return;
+
+        var change = pointerEvent.Changes[0];
+        switch (pointerEvent.Type)
+        {
+            case PointerEventType.Enter:
+                Hovered = true;
+                ThumbHovered = IsOverThumb(change.Position, size);
+                RefreshInnerState();
+                InvalidateDraw?.Invoke();
+                break;
+
+            case PointerEventType.Exit:
+                Hovered = false;
+                ThumbHovered = false;
+                RefreshInnerState();
+                InvalidateDraw?.Invoke();
+                break;
+
+            case PointerEventType.Press:
+            {
+                if (change.IsConsumed)
+                    break;
+
+                _dragging = true;
+                Pressed = true;
+                ThumbPressed = true;
+                RefreshInnerState();
+                InvalidateDraw?.Invoke();
+                _trackedId = change.Id;
+                RequestFocus();
+                ReportValue(ValueFromPosition(change.Position.X, 0, size.Width), fireFinished: false);
+                change.Consume();
+                break;
+            }
+
+            case PointerEventType.Move:
+            {
+                if (_dragging && change.Id == _trackedId)
+                {
+                    ReportValue(ValueFromPosition(change.Position.X, 0, size.Width), fireFinished: false);
+                    change.Consume();
+                }
+                else if (!_dragging)
+                {
+                    // 非拖动时逐位置更新拇指悬停（轨道上移动不放大内点）。
+                    var over = IsOverThumb(change.Position, size);
+                    if (over != ThumbHovered)
+                    {
+                        ThumbHovered = over;
+                        RefreshInnerState();
+                        InvalidateDraw?.Invoke();
+                    }
+                }
+
+                break;
+            }
+
+            case PointerEventType.Release:
+            {
+                if (!_dragging || change.Id != _trackedId)
+                    break;
+
+                _dragging = false;
+                Pressed = false;
+                ThumbPressed = false;
+                ThumbHovered = IsOverThumb(change.Position, size);
+                RefreshInnerState();
+                InvalidateDraw?.Invoke();
+                OnValueChangeFinished?.Invoke();
+                change.Consume();
+                break;
+            }
+
+            case PointerEventType.Cancel:
+                _dragging = false;
+                Pressed = false;
+                ThumbPressed = false;
+                ThumbHovered = false;
+                RefreshInnerState();
+                InvalidateDraw?.Invoke();
+                break;
+        }
+    }
+
+    internal void OnPointerCancelled()
+    {
+        _dragging = false;
+        Pressed = false;
+        ThumbPressed = false;
+        ThumbHovered = false;
+        RefreshInnerState();
+        InvalidateDraw?.Invoke();
+    }
+
+    /// <summary>键盘处理：方向键小步、PageUp/PageDown 大步、Home/End 到端点。</summary>
+    internal bool OnKey(KeyEvent keyEvent, KeyEventPass pass)
+    {
+        if (pass != KeyEventPass.Main ||
+            keyEvent.Type != KeyEventType.KeyDown ||
+            !_enabled)
+        {
+            return false;
+        }
+
+        float? target = keyEvent.Key switch
+        {
+            Key.Right or Key.Up => _value + SmallStep,
+            Key.Left or Key.Down => _value - SmallStep,
+            Key.PageUp => _value + LargeStep,
+            Key.PageDown => _value - LargeStep,
+            Key.Home => _min,
+            Key.End => _max,
+            _ => null,
+        };
+        if (target is null)
+            return false;
+
+        ReportValue(target.Value, fireFinished: true);
+        return true;
+    }
+
+    internal void Draw(DrawScope scope)
     {
         var theme = ThemeAmbient.Current;
         var bounds = scope.SpaceBounds;
@@ -299,8 +428,8 @@ internal sealed class SliderDrawModifierNode : DrawModifierNode
         var trackOff = _enabled ? theme.ControlStrongFillColorDefault : theme.ControlStrongFillColorDisabled;
         // 已填充段颜色走根状态（整控件悬停/按下变色，模板 SliderTrackValueFill 三态）。
         var trackOn = !_enabled ? theme.AccentFillColorDisabled
-            : PointerPressed ? theme.AccentFillColorTertiary
-            : PointerHovered ? theme.AccentFillColorSecondary
+            : Pressed ? theme.AccentFillColorTertiary
+            : Hovered ? theme.AccentFillColorSecondary
             : theme.AccentFillColorDefault;
         scope.Fill(
             new Rect(trackLeft, trackTop, Math.Max(0, trackRight - trackLeft), TrackHeight),
@@ -342,8 +471,8 @@ internal sealed class SliderDrawModifierNode : DrawModifierNode
         scope.Fill(thumbRect, thumbRadius, theme.ControlSolidFillColorDefault);
         scope.Stroke(thumbRect, thumbRadius, theme.ControlStrokeColorDefault, 1);
         var dotColor = !_enabled ? theme.AccentFillColorDisabled
-            : PointerPressed ? theme.AccentFillColorTertiary
-            : PointerHovered ? theme.AccentFillColorSecondary
+            : Pressed ? theme.AccentFillColorTertiary
+            : Hovered ? theme.AccentFillColorSecondary
             : theme.AccentFillColorDefault;
         var dotDiameter = _innerAnim.Value;
         var dotRect = new Rect(
@@ -352,7 +481,7 @@ internal sealed class SliderDrawModifierNode : DrawModifierNode
             dotDiameter,
             dotDiameter);
         scope.Fill(dotRect, CornerRadius.All(dotDiameter / 2), dotColor);
-        if (Focusable.IsFocused)
+        if (_focusable.IsFocused)
         {
             // 焦点视觉为整控件外框（模板 FocusBorder），不是拇指圈。
             scope.Stroke(
@@ -362,149 +491,12 @@ internal sealed class SliderDrawModifierNode : DrawModifierNode
                 1);
             scope.Stroke(bounds, CornerRadius.All(UiTheme.ControlCornerRadius), theme.FocusStrokeColorInner, 1);
         }
-
-        next(scope);
-    }
-}
-
-/// <summary>指针节点：按下跳到该位置并开始拖动，移动更新，松手触发完成回调。</summary>
-internal sealed class SliderPointerModifierNode(SliderDrawModifierNode draw) : PointerInputModifierNode
-{
-    private bool _dragging;
-    private long _trackedId;
-
-    public override void OnPointerEvent(PointerEvent pointerEvent, PointerEventPass pass, Size size)
-    {
-        if (!draw.Enabled || pass != PointerEventPass.Main || pointerEvent.Changes.Count == 0)
-            return;
-
-        var change = pointerEvent.Changes[0];
-        switch (pointerEvent.Type)
-        {
-            case PointerEventType.Enter:
-                draw.PointerHovered = true;
-                draw.ThumbHovered = draw.IsOverThumb(change.Position, size);
-                draw.RefreshInnerState();
-                Host?.InvalidateDraw();
-                break;
-
-            case PointerEventType.Exit:
-                draw.PointerHovered = false;
-                draw.ThumbHovered = false;
-                draw.RefreshInnerState();
-                Host?.InvalidateDraw();
-                break;
-
-            case PointerEventType.Press:
-            {
-                if (change.IsConsumed)
-                    break;
-
-                _dragging = true;
-                draw.PointerPressed = true;
-                draw.ThumbPressed = true;
-                draw.RefreshInnerState();
-                Host?.InvalidateDraw();
-                _trackedId = change.Id;
-                draw.RequestFocus();
-                draw.ReportValue(draw.ValueFromPosition(change.Position.X, 0, size.Width), fireFinished: false);
-                change.Consume();
-                break;
-            }
-
-            case PointerEventType.Move:
-            {
-                if (_dragging && change.Id == _trackedId)
-                {
-                    draw.ReportValue(draw.ValueFromPosition(change.Position.X, 0, size.Width), fireFinished: false);
-                    change.Consume();
-                }
-                else if (!_dragging)
-                {
-                    // 非拖动时逐位置更新拇指悬停（轨道上移动不放大内点）。
-                    var over = draw.IsOverThumb(change.Position, size);
-                    if (over != draw.ThumbHovered)
-                    {
-                        draw.ThumbHovered = over;
-                        draw.RefreshInnerState();
-                        Host?.InvalidateDraw();
-                    }
-                }
-
-                break;
-            }
-
-            case PointerEventType.Release:
-            {
-                if (!_dragging || change.Id != _trackedId)
-                    break;
-
-                _dragging = false;
-                draw.PointerPressed = false;
-                draw.ThumbPressed = false;
-                draw.ThumbHovered = draw.IsOverThumb(change.Position, size);
-                draw.RefreshInnerState();
-                Host?.InvalidateDraw();
-                draw.OnValueChangeFinished?.Invoke();
-                change.Consume();
-                break;
-            }
-
-            case PointerEventType.Cancel:
-                _dragging = false;
-                draw.PointerPressed = false;
-                draw.ThumbPressed = false;
-                draw.ThumbHovered = false;
-                draw.RefreshInnerState();
-                Host?.InvalidateDraw();
-                break;
-        }
-    }
-
-    public override void OnCancelPointerInput()
-    {
-        _dragging = false;
-        draw.PointerPressed = false;
-        draw.ThumbPressed = false;
-        draw.ThumbHovered = false;
-        draw.RefreshInnerState();
-        Host?.InvalidateDraw();
-    }
-}
-
-/// <summary>键盘节点：方向键小步、PageUp/PageDown 大步、Home/End 到端点。</summary>
-internal sealed class SliderKeyModifierNode(SliderDrawModifierNode draw) : KeyInputModifierNode
-{
-    public override bool OnKeyEvent(KeyEvent keyEvent, KeyEventPass pass)
-    {
-        if (pass != KeyEventPass.Main ||
-            keyEvent.Type != KeyEventType.KeyDown ||
-            !draw.Enabled)
-        {
-            return false;
-        }
-
-        float? target = keyEvent.Key switch
-        {
-            Key.Right or Key.Up => draw.Value + draw.SmallStep,
-            Key.Left or Key.Down => draw.Value - draw.SmallStep,
-            Key.PageUp => draw.Value + draw.LargeStep,
-            Key.PageDown => draw.Value - draw.LargeStep,
-            Key.Home => draw.Min,
-            Key.End => draw.Max,
-            _ => null,
-        };
-        if (target is null)
-            return false;
-
-        draw.ReportValue(target.Value, fireFinished: true);
-        return true;
     }
 }
 
 /// <summary>
 /// 组合式滑杆组装工厂（供声明层工厂与测试共用同一套接线）：
-/// 通用容器节点（种类 Slider）+ 钉住的绘制/Focusable/指针/键盘/Semantics 节点 + 固定期望尺寸布局节点（200×24）。
+/// 通用容器节点（种类 Slider）+ 通用绘制/指针/键盘处理器 + Focusable/Semantics + 固定期望尺寸布局节点（200×24）。
 /// </summary>
 internal static class SliderControl
 {
@@ -521,19 +513,29 @@ internal static class SliderControl
         var container = new ContainerNode(null, NodeKind.Slider);
         var focusable = new Focusable();
         var semantics = new Semantics();
-        var draw = new SliderDrawModifierNode(
+        var state = new SliderState(
             value, onValueChange, min, max, steps, onValueChangeFinished, enabled, clock, focusable, semantics);
+        var custom = new CustomDrawModifierNode
+        {
+            Holder = state,
+            DrawAction = state.Draw,
+        };
+        state.InvalidateDraw = () => custom.Host?.InvalidateDraw();
 
-        container.Modifiers.AddPinned(draw);
+        container.Modifiers.AddPinned(custom);
         container.Modifiers.AddPinned(focusable);
-        container.Modifiers.AddPinned(new SliderPointerModifierNode(draw));
-        container.Modifiers.AddPinned(new SliderKeyModifierNode(draw));
+        container.Modifiers.AddPinned(new PointerHandlerModifierNode
+        {
+            Handler = state.OnPointer,
+            Cancelled = state.OnPointerCancelled,
+        });
+        container.Modifiers.AddPinned(new KeyHandlerModifierNode { Handler = state.OnKey });
         container.Modifiers.AddPinned(semantics);
         container.Modifiers.AddPinned(new SizeModifierNode(200, 24));
         return container;
     }
 
-    /// <summary>声明层更新路径：依次写入范围/档位/回调/启用/值（次序同旧节点更新路径）。</summary>
+    /// <summary>声明层更新路径：依次写入范围/档位/回调/启用/值（次序同旧更新路径）。</summary>
     internal static void Update(
         ContainerNode container,
         float value,
@@ -544,13 +546,16 @@ internal static class SliderControl
         Action? onValueChangeFinished,
         bool enabled)
     {
-        var draw = container.Modifiers.Find<SliderDrawModifierNode>()!;
-        draw.Min = min;
-        draw.Max = max;
-        draw.Steps = steps;
-        draw.OnValueChange = onValueChange;
-        draw.OnValueChangeFinished = onValueChangeFinished;
-        draw.Enabled = enabled;
-        draw.Value = value;
+        var state = StateOf(container);
+        state.Min = min;
+        state.Max = max;
+        state.Steps = steps;
+        state.OnValueChange = onValueChange;
+        state.OnValueChangeFinished = onValueChangeFinished;
+        state.Enabled = enabled;
+        state.Value = value;
     }
+
+    internal static SliderState StateOf(ContainerNode container) =>
+        (SliderState)container.Modifiers.Find<CustomDrawModifierNode>()!.Holder!;
 }

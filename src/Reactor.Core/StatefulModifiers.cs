@@ -298,6 +298,39 @@ public sealed class KeyActivateElement : ModifierNodeElement<KeyActivateModifier
 }
 
 /// <summary>
+/// 通用键盘处理器节点（功能件）：把键盘事件转发给组装层给出的委托并回传是否消费。
+/// 方向键步进（Slider）、翻页键（滚动容器）等非“激活”键逻辑住在状态对象方法里，节点只做派发。
+/// </summary>
+public sealed class KeyHandlerModifierNode : KeyInputModifierNode
+{
+    /// <summary>键盘事件处理委托（与 <see cref="KeyInputModifierNode.OnKeyEvent"/> 同参同回）。</summary>
+    public Func<KeyEvent, KeyEventPass, bool>? Handler { get; set; }
+
+    public override bool OnKeyEvent(KeyEvent keyEvent, KeyEventPass pass) =>
+        Handler?.Invoke(keyEvent, pass) ?? false;
+}
+
+/// <summary><see cref="KeyHandlerModifierNode"/> 的不可变描述符。</summary>
+public sealed class KeyHandlerElement : ModifierNodeElement<KeyHandlerModifierNode>
+{
+    public KeyHandlerElement(Func<KeyEvent, KeyEventPass, bool>? handler = null)
+    {
+        Handler = handler;
+    }
+
+    public Func<KeyEvent, KeyEventPass, bool>? Handler { get; }
+
+    protected override KeyHandlerModifierNode Create() => new() { Handler = Handler };
+
+    protected override void Update(KeyHandlerModifierNode node) => node.Handler = Handler;
+
+    public override bool Equals(object? obj) =>
+        obj is KeyHandlerElement other && Equals(other.Handler, Handler);
+
+    public override int GetHashCode() => Handler?.GetHashCode() ?? 0;
+}
+
+/// <summary>
 /// 通用指针处理器节点（功能件）：把指针事件转发给组装层给出的委托，节点本身不认识任何控件。
 /// 控件的拖动/翻页/连发等功能逻辑住在状态对象的委托里（普通对象方法），节点只做派发与取消转发。
 /// </summary>

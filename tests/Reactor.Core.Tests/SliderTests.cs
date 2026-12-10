@@ -190,7 +190,7 @@ public sealed class SliderTests
         Assert.Equal(12 * 0.86f, DrawOf(node).InnerAnimValue);
     }
 
-    static SliderDrawModifierNode DrawOf(Node node) => node.Modifiers.Find<SliderDrawModifierNode>()!;
+    static SliderState DrawOf(Node node) => SliderControl.StateOf((ContainerNode)node);
 
     static void Layout(Node node, double width, double height)
     {

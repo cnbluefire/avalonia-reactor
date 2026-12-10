@@ -59,8 +59,8 @@ internal sealed class RangeSliderDrawModifierNode : DrawModifierNode
         StartSemantics = startSemantics;
         EndSemantics = endSemantics;
 
-        var resolvedStart = SliderDrawModifierNode.ResolveValue(startValue, min, max, steps);
-        var resolvedEnd = SliderDrawModifierNode.ResolveValue(endValue, min, max, steps);
+        var resolvedStart = SliderState.ResolveValue(startValue, min, max, steps);
+        var resolvedEnd = SliderState.ResolveValue(endValue, min, max, steps);
         if (resolvedStart > resolvedEnd)
             (resolvedStart, resolvedEnd) = (resolvedEnd, resolvedStart);
 
@@ -139,7 +139,7 @@ internal sealed class RangeSliderDrawModifierNode : DrawModifierNode
         get => _start;
         set
         {
-            var resolved = ClampToRange(SliderDrawModifierNode.ResolveValue(value, _min, _max, _steps), _min, _end);
+            var resolved = ClampToRange(SliderState.ResolveValue(value, _min, _max, _steps), _min, _end);
             if (_start == resolved)
                 return;
 
@@ -155,7 +155,7 @@ internal sealed class RangeSliderDrawModifierNode : DrawModifierNode
         get => _end;
         set
         {
-            var resolved = ClampToRange(SliderDrawModifierNode.ResolveValue(value, _min, _max, _steps), _start, _max);
+            var resolved = ClampToRange(SliderState.ResolveValue(value, _min, _max, _steps), _start, _max);
             if (_end == resolved)
                 return;
 
@@ -260,8 +260,8 @@ internal sealed class RangeSliderDrawModifierNode : DrawModifierNode
 
     void Renormalize()
     {
-        _start = ClampToRange(SliderDrawModifierNode.ResolveValue(_start, _min, _max, _steps), _min, _end);
-        _end = ClampToRange(SliderDrawModifierNode.ResolveValue(_end, _min, _max, _steps), _start, _max);
+        _start = ClampToRange(SliderState.ResolveValue(_start, _min, _max, _steps), _min, _end);
+        _end = ClampToRange(SliderState.ResolveValue(_end, _min, _max, _steps), _start, _max);
         RefreshRangeInfos();
         Host?.InvalidateDraw();
     }
@@ -275,7 +275,7 @@ internal sealed class RangeSliderDrawModifierNode : DrawModifierNode
     /// <summary>上报一端拇指的期望值（钳到不越另一端并吸附）；无变化不触发任何回调。</summary>
     internal bool ReportThumb(bool isEnd, float target, bool fireFinished)
     {
-        var resolved = SliderDrawModifierNode.ResolveValue(target, _min, _max, _steps);
+        var resolved = SliderState.ResolveValue(target, _min, _max, _steps);
         float newStart = _start;
         float newEnd = _end;
         if (isEnd)

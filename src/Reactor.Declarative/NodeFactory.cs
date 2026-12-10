@@ -275,7 +275,7 @@ internal sealed class NodeFactory
                 break;
 
             case SliderElement slider when node is ContainerNode sliderContainer &&
-                sliderContainer.Modifiers.Find<SliderDrawModifierNode>() is not null:
+                sliderContainer.Modifiers.Find<CustomDrawModifierNode>()?.Holder is SliderState:
                 SliderControl.Update(sliderContainer, slider.Value, slider.OnValueChange, slider.Min, slider.Max, slider.Steps, slider.OnValueChangeFinished, slider.Enabled);
                 break;
 
