@@ -28,7 +28,6 @@ public enum ElementKind
     StaggeredGrid,
     Pager,
     Popup,
-    Scrollbar,
 
     /// <summary>有状态组件元素（子树边界：状态写只重渲染该组件子树，不触发整树重组合）。</summary>
     Component,
@@ -735,30 +734,3 @@ public sealed record PopupElement : Element
     public Element? DefaultButton { get; init; }
 }
 
-/// <summary>
-/// 滚动条元素（对应 Compose Desktop 的 `VerticalScrollbar`/`HorizontalScrollbar`，样式取 WinUI ScrollBar）：
-/// 与滚动容器并排放置并共享同一份 <see cref="State"/>，支持滑块拖动与轨道翻页。
-/// 布局约定：沿滚动轴的长度应等于容器视口长度（同高/同宽），几何据此换算。
-/// </summary>
-public sealed record ScrollbarElement : Element
-{
-    public override ElementKind Kind => ElementKind.Scrollbar;
-
-    /// <summary>绑定的滚动状态（与容器共用同一份；虚拟列表传其 LazyListState）。</summary>
-    public required ScrollState State { get; init; }
-
-    /// <summary>滚动条朝向。</summary>
-    public ScrollOrientation Orientation { get; init; } = ScrollOrientation.Vertical;
-
-    /// <summary>轴宽（像素，默认 12）；滑块在其内缩 2px。</summary>
-    public double Thickness { get; init; } = 12;
-
-    /// <summary>滑块颜色；null 用默认中灰。</summary>
-    public Color? ThumbColor { get; init; }
-
-    /// <summary>轨道颜色；null 用默认半透明。</summary>
-    public Color? TrackColor { get; init; }
-
-    /// <summary>可见性（默认 Visible 常显；Auto 滚动/悬停时显示，Hidden 隐藏且不占位）。</summary>
-    public ScrollbarVisibility Visibility { get; init; } = ScrollbarVisibility.Visible;
-}

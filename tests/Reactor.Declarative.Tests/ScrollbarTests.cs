@@ -1,25 +1,45 @@
+using System;
 using Reactor.Core;
 using Xunit;
 
 namespace Reactor.Declarative.Tests;
 
-/// <summary>声明层滚动条：工厂创建与状态重绑。</summary>
+/// <summary>声明层滚动条：组件组装创建与状态重绑（经引擎走自组装面）。</summary>
 public sealed class ScrollbarTests
 {
     [Fact]
-    public void Factory_Creates_And_Rebinds_Scrollbar()
+    public void Component_Creates_And_Rebinds_Scrollbar()
     {
-        var factory = new NodeFactory(new FixedTextShaper());
         var first = new ScrollState();
         var second = new ScrollState();
-        var element = new ScrollbarElement { State = first };
+        var scrollbar = new ScrollbarComponent();
+        var hostComponent = new ScrollbarHost(scrollbar, first);
+        var scheduler = new ManualRecomposerScheduler();
+        using var host = new ComponentEngine(hostComponent, new FixedTextShaper(), scheduler: scheduler);
 
-        var node = Assert.IsType<ContainerNode>(factory.Create(element));
-        var draw = ScrollbarControl.StateOf(node);
+        host.Mount();
+        var root = host.Root!;
+        Assert.Single(root.Children);
+        var assembly = Assert.IsType<ContainerNode>(root.Children[0]);
+        var draw = ScrollbarControl.StateOf(assembly);
         Assert.Same(first, draw.State);
 
-        factory.Update(node, element with { State = second });
+        hostComponent.Swap!(second);
+        scheduler.RunFrame();
 
+        Assert.Same(assembly, root.Children[0]);
         Assert.Same(second, draw.State);
+    }
+
+    private sealed class ScrollbarHost(ScrollbarComponent scrollbar, ScrollState initial) : Component
+    {
+        public Action<ScrollState>? Swap;
+
+        public override Element Render()
+        {
+            var (state, setState) = UseState(initial);
+            Swap = setState;
+            return new ComponentElement<ScrollbarProps>(scrollbar, new ScrollbarProps(state));
+        }
     }
 }

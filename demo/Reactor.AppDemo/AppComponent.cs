@@ -23,6 +23,7 @@ public sealed class AppComponent : Component
     private readonly LazyListState _listState = new();
     private readonly ButtonComponent _loginButton = new();
     private readonly ButtonComponent _logoutButton = new();
+    private readonly ScrollbarComponent _listScrollbar = new();
 
     public override Element Render()
     {
@@ -160,7 +161,8 @@ public sealed class AppComponent : Component
                                 },
                             },
                         }.Size(400, 300).Clip(8).Background(Card),
-                        new ScrollbarElement { State = _listState, Visibility = ScrollbarVisibility.Auto },
+                        new ComponentElement<ScrollbarProps>(_listScrollbar,
+                            new ScrollbarProps(_listState, Visibility: ScrollbarVisibility.Auto)),
                     },
                 },
                 Text(selected is null ? "尚未选中条目" : $"详情：{selected}（第 {Array.IndexOf(AllItems, selected) + 1} 条）", 13, Dim),

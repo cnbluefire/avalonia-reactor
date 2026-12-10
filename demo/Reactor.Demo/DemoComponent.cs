@@ -66,6 +66,14 @@ public sealed class DemoComponent(
     private readonly TabComponent _tab0 = new();
     private readonly TabComponent _tab1 = new();
     private readonly TabComponent _tab2 = new();
+    private readonly ScrollbarComponent _scrollScrollbar = new();
+    private readonly ScrollbarComponent _lazyScrollbar = new();
+    private readonly ScrollbarComponent _gridScrollbar = new();
+    private readonly ScrollbarComponent _staggeredScrollbar = new();
+    private readonly ScrollbarComponent _treeScrollbar = new();
+    private readonly ScrollbarComponent _nestedOuterScrollbar = new();
+    private readonly ScrollbarComponent _pageScrollbar = new();
+    private readonly Dictionary<int, ScrollbarComponent> _nestedInnerScrollbars = new();
 
     // 整页语义色全部经当前主题现算（Peek 不登记观察；重订阅靠 Render 首行读 ThemeAmbient.Current）：
     // 页首深色开关切换时 Render 重跑一轮，这里取到的就是新主题的值。
@@ -365,7 +373,8 @@ public sealed class DemoComponent(
                                         },
                                     },
                                 }.Size(320, 110),
-                                new ScrollbarElement { State = _scrollState, Visibility = ScrollbarVisibility.Auto },
+                                new ComponentElement<ScrollbarProps>(_scrollScrollbar,
+                                    new ScrollbarProps(_scrollState, Visibility: ScrollbarVisibility.Auto)),
                             },
                         }.Size(332, 110).Clip(8).Background(Card),
                         Text($"多行文本输入（点进框打字，Enter 换行，当前内容 {draft.Length} 字）：", 12, Dim),
@@ -432,7 +441,8 @@ public sealed class DemoComponent(
                                         },
                                     },
                                 }.Size(320, 110),
-                                new ScrollbarElement { State = _lazyState, Visibility = ScrollbarVisibility.Auto },
+                                new ComponentElement<ScrollbarProps>(_lazyScrollbar,
+                                    new ScrollbarProps(_lazyState, Visibility: ScrollbarVisibility.Auto)),
                             },
                         }.Size(332, 110).Clip(8).Background(Card),
                         Text("虚拟网格（3 列，1000 格，格间隙 4px）：", 12, Dim),
@@ -458,7 +468,8 @@ public sealed class DemoComponent(
                                         },
                                     },
                                 }.Size(320, 110),
-                                new ScrollbarElement { State = _gridState, Visibility = ScrollbarVisibility.Auto },
+                                new ComponentElement<ScrollbarProps>(_gridScrollbar,
+                                    new ScrollbarProps(_gridState, Visibility: ScrollbarVisibility.Auto)),
                             },
                         }.Size(332, 110).Clip(8).Background(Card),
                         Text("瀑布流（3 道不等高卡片，依次填最短道）：", 12, Dim),
@@ -491,7 +502,8 @@ public sealed class DemoComponent(
                                         },
                                     },
                                 }.Size(320, 130),
-                                new ScrollbarElement { State = _staggeredState, Visibility = ScrollbarVisibility.Auto },
+                                new ComponentElement<ScrollbarProps>(_staggeredScrollbar,
+                                    new ScrollbarProps(_staggeredState, Visibility: ScrollbarVisibility.Auto)),
                             },
                         }.Size(332, 130).Clip(8).Background(Card),
                         Text("菜单与对话框（Popup 叠层：外点或浮层内按 Escape 关闭；多窗口另开）：", 12, Dim),
@@ -892,7 +904,8 @@ public sealed class DemoComponent(
                                         },
                                     },
                                 }.Size(320, 150),
-                                new ScrollbarElement { State = _treeState, Visibility = ScrollbarVisibility.Auto },
+                                new ComponentElement<ScrollbarProps>(_treeScrollbar,
+                                    new ScrollbarProps(_treeState, Visibility: ScrollbarVisibility.Auto)),
                             },
                         }.Size(332, 150).Clip(8).Background(Card),
                         Text("嵌套列表（各自独立滚动器：外层根列表 + 内层限高子列表，滚轮/拖动内层优先、到顶让位外层）：", 12, Dim),
@@ -916,7 +929,8 @@ public sealed class DemoComponent(
                                         },
                                     },
                                 }.Size(320, 150),
-                                new ScrollbarElement { State = _nestedOuterState, Visibility = ScrollbarVisibility.Auto },
+                                new ComponentElement<ScrollbarProps>(_nestedOuterScrollbar,
+                            new ScrollbarProps(_nestedOuterState, Visibility: ScrollbarVisibility.Auto)),
                             },
                         }.Size(332, 150).Clip(8).Background(Card),
                             },
@@ -930,7 +944,8 @@ public sealed class DemoComponent(
                     HorizontalAlignment = HorizontalAlignment.Right,
                     Children = new Element[]
                     {
-                        new ScrollbarElement { State = _pageState, Visibility = ScrollbarVisibility.Auto },
+                        new ComponentElement<ScrollbarProps>(_pageScrollbar,
+                            new ScrollbarProps(_pageState, Visibility: ScrollbarVisibility.Auto)),
                     },
                 }.FillMax(),
             },
@@ -970,6 +985,18 @@ public sealed class DemoComponent(
                 Text(label, 11, Dim),
             },
         };
+
+    // 嵌套行滚动条组件按行索引缓存（实例须稳定，与行状态列表一一对应）。
+    private ScrollbarComponent NestedInnerScrollbar(int index)
+    {
+        if (!_nestedInnerScrollbars.TryGetValue(index, out var scrollbar))
+        {
+            scrollbar = new ScrollbarComponent();
+            _nestedInnerScrollbars[index] = scrollbar;
+        }
+
+        return scrollbar;
+    }
 
     // 标准按钮一律走真按钮组件（描边变体），不再用容器手拼；实例由调用点以字段传入保持稳定。
     private Element OutlinedButton(ButtonComponent button, string label, Action onClick) =>
@@ -1035,11 +1062,8 @@ public sealed class DemoComponent(
                                 },
                             },
                         }.Size(280, 72),
-                        new ScrollbarElement
-                        {
-                            State = _nestedInnerStates[index],
-                            Visibility = ScrollbarVisibility.Auto,
-                        },
+                        new ComponentElement<ScrollbarProps>(NestedInnerScrollbar(index),
+                            new ScrollbarProps(_nestedInnerStates[index], Visibility: ScrollbarVisibility.Auto)),
                     },
                 }.Size(292, 72).Clip(6).Background(Button),
             },

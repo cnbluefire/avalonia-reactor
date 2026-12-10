@@ -105,14 +105,6 @@ internal sealed class NodeFactory
                 pager.OverscrollEffect,
                 pager.NestedScrollConnection),
             PopupElement popup => CreatePopup(popup),
-            ScrollbarElement scrollbar => ScrollbarControl.Create(
-                scrollbar.State,
-                scrollbar.Orientation,
-                _frameClock,
-                scrollbar.Thickness,
-                scrollbar.ThumbColor,
-                scrollbar.TrackColor,
-                scrollbar.Visibility),
             ContainerElement container => new ContainerNode(CreateLayout(container)),
             AssembledControlElement assembled => assembled.Owner.CreateNode(Create, _frameClock),
             IComponentElementAccess componentElement => CreateComponentWrapper(componentElement),
@@ -224,7 +216,6 @@ internal sealed class NodeFactory
         ElementKind.StaggeredGrid => NodeKind.Custom,
         ElementKind.Pager => NodeKind.Custom,
         ElementKind.Popup => NodeKind.Custom,
-        ElementKind.Scrollbar => NodeKind.Scrollbar,
         ElementKind.Component => NodeKind.Component,
         _ => NodeKind.Container,
     };
@@ -426,18 +417,6 @@ internal sealed class NodeFactory
                 popupNode.FocusTrapping = popup.FocusTrapping;
                 popupNode.DefaultButton = ResolveDefaultButton(popupNode, popup.DefaultButton);
                 popupNode.InvalidateMeasure();
-                break;
-
-            case ScrollbarElement scrollbar when node is ContainerNode scrollbarContainer &&
-                scrollbarContainer.Modifiers.Find<CustomDrawModifierNode>()?.Holder is ScrollbarState:
-                ScrollbarControl.ApplyConfig(
-                    scrollbarContainer,
-                    scrollbar.State,
-                    scrollbar.Orientation,
-                    scrollbar.Thickness,
-                    scrollbar.ThumbColor,
-                    scrollbar.TrackColor,
-                    scrollbar.Visibility);
                 break;
 
             case AssembledControlElement assembled when node is ContainerNode assembledNode:
