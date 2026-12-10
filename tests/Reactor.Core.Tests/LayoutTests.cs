@@ -55,6 +55,27 @@ public sealed class LayoutTests
     }
 
     [Fact]
+    public void Child_Growth_Propagates_To_Parent_In_Next_Measure()
+    {
+        var child = new FixedNode(new Size(50, 20));
+        var column = new ContainerNode(new ColumnLayout()).Add(child);
+
+        column.Measure(Constraints.Loose(200, 200), new MeasureContext());
+        column.Place(Point.Zero, new PlacementContext());
+        Assert.Equal(50, column.Size.Width);
+
+        // 子变大并按契约失效：父同趟量测跟随变大，摆放不被剪枝跳过。
+        child.Desired = new Size(80, 20);
+        child.InvalidateMeasure();
+        column.Measure(Constraints.Loose(200, 200), new MeasureContext());
+        column.Place(Point.Zero, new PlacementContext());
+
+        Assert.Equal(80, column.Size.Width);
+        Assert.Equal(new Size(80, 20), child.Size);
+        Assert.Equal(new Point(0, 0), child.Position);
+    }
+
+    [Fact]
     public void Column_Stacks_With_Spacing()
     {
         var column = new ContainerNode(new ColumnLayout(10)).Add(
