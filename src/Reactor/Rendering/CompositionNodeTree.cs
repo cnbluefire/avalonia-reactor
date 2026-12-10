@@ -223,10 +223,13 @@ internal sealed class CompositionNodeTree
         _boundRefs.TryGetValue(node, out var bound);
         if (ReferenceEquals(desired, bound))
         {
-            // 常规变换复位会清 CenterPoint；合成旋转存活时每次同步后恢复中心点，
-            // 并按当前尺寸刷新，避免后续无关布局更新让旋转变成绕左上角公转。
-            if (desired is { IsRotationActive: true })
-                desired.ReapplyRotationPivot();
+            // 子视觉的常规变换复位会清 CenterPoint：进度环前景旋转存活时在本同步点
+            // （UpdateVisual 之后）恢复中心点，避免后续布局更新让旋转变绕左上角公转。
+            if (desired is not null &&
+                node.Modifiers.Find<CustomDrawModifierNode>()?.Holder is ProgressState { RotationActive: true })
+            {
+                CompositionAnimations.SetRotationPivot(visual.Visual);
+            }
 
             return;
         }

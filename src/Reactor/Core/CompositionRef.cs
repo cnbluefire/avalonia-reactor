@@ -84,9 +84,9 @@ internal static class CompositionAnimationSpecs
 /// <summary>
 /// 合成引用（对应 React 的 ref 模式、由 <c>UseCompositionRef</c> 钩子创建）：
 /// 经 <c>.CompositionRef(ref)</c> 修饰挂到节点上后，渲染层树同步把该节点的 `CompositionVisual`
-/// 直接绑进本引用；此后动画调用直达视觉对象（动画在合成线程执行、不通知 UI 更新），
-/// 挂载/卸载时分别回调注册时传入的 mount/unmount（参数即原始 CompositionVisual）。
-/// 未绑定时所有动画调用为无操作。Core 只使用 Avalonia.Base 的组合原语（约定见 csproj），不碰控件。
+/// 直接绑进本引用，挂载/卸载时分别回调注册时传入的 mount/unmount（参数即原始 CompositionVisual，
+/// 回调里直接用 Avalonia 组合 API 操作）。本类本身不提供动画方法。
+/// Core 只使用 Avalonia.Base 的组合原语（约定见 csproj），不碰控件。
 /// </summary>
 public sealed class CompositionRef
 {
@@ -103,13 +103,6 @@ public sealed class CompositionRef
     internal Action<CompositionVisual>? UnmountCallback { get; set; }
 
     internal CompositionVisual? BoundVisual { get; private set; }
-
-    /// <summary>已启动并存活的属性名集合（内部维护；测试与旋转中心恢复用）。</summary>
-    internal HashSet<string> ActiveProperties { get; } = new();
-
-    internal bool IsRotationActive => ActiveProperties.Contains("RotationAngle");
-
-    internal bool IsTranslationActive => ActiveProperties.Contains("Translation");
 
     /// <summary>是否已绑定到某个节点的合成视觉对象。</summary>
     public bool IsAttached => BoundVisual is not null;
@@ -129,69 +122,49 @@ public sealed class CompositionRef
     {
         var visual = BoundVisual;
         BoundVisual = null;
-        ActiveProperties.Clear();
         if (visual is not null)
             UnmountCallback?.Invoke(visual);
     }
+}
 
-    /// <summary>旋转动画存活时把中心点重设到视觉中心（树同步的常规变换复位会清零它）。</summary>
-    internal void ReapplyRotationPivot()
+/// <summary>
+/// 内部动画助手（进度等 Core 控件用）：直接对 CompositionVisual 启停关键帧动画。
+/// 用户侧不需要它——UseCompositionRef 的 mount 回调直接拿 CompositionVisual 自行操作即可。
+/// </summary>
+internal static class CompositionAnimations
+{
+    internal static void SetRotationPivot(CompositionVisual visual)
     {
-        if (BoundVisual is null)
-            return;
-
-        BoundVisual.AnchorPoint = new AvaloniaVector(0, 0);
-        BoundVisual.CenterPoint = new AvaloniaVector3D(BoundVisual.Size.X / 2, BoundVisual.Size.Y / 2, 0);
+        visual.AnchorPoint = new AvaloniaVector(0, 0);
+        visual.CenterPoint = new AvaloniaVector3D(visual.Size.X / 2, visual.Size.Y / 2, 0);
     }
 
-    /// <summary>对标量属性（`Opacity`/`RotationAngle`）播关键帧动画；无规格时按关键帧时长 0 立即落位到最后一帧。</summary>
-    public void StartAnimation(string property, IReadOnlyList<CompositionKeyframe> keyframes, AnimationSpec<float>? spec = null)
+    /// <summary>绕视觉中心顺时针无限旋转（Avalonia 的 RotationAngle 正值在屏幕上是逆时针，故关键帧取负）。</summary>
+    internal static void StartRotation(CompositionVisual visual, double durationMs)
     {
-        ArgumentNullException.ThrowIfNull(property);
-        ArgumentNullException.ThrowIfNull(keyframes);
-        if (BoundVisual is null)
-            return;
-
-        if (property is not ("Opacity" or "RotationAngle"))
-            throw new ArgumentException($"不支持的标量合成属性“{property}”（支持：Opacity、RotationAngle）。", nameof(property));
-        var easing = ResolveEasing(spec);
-        if (property == "RotationAngle")
-            ReapplyRotationPivot();
-
-        var animation = BoundVisual.Compositor.CreateScalarKeyFrameAnimation();
-        if (spec is not null && CompositionAnimationSpecs.TryResolve(spec, out var resolved))
-        {
-            CompositionAnimationSpecs.Configure(animation, resolved);
-        }
-        else
-        {
-            animation.Duration = TimeSpan.FromMilliseconds(1);
-            animation.IterationBehavior = AnimationIterationBehavior.Count;
-            animation.IterationCount = 1;
-            animation.Direction = PlaybackDirection.Normal;
-        }
-
-        foreach (var keyframe in keyframes)
-            animation.InsertKeyFrame(keyframe.Offset, keyframe.Value, easing);
-
-        BoundVisual.StartAnimation(property, animation);
-        ActiveProperties.Add(property);
+        SetRotationPivot(visual);
+        var animation = visual.Compositor.CreateScalarKeyFrameAnimation();
+        animation.Duration = TimeSpan.FromMilliseconds(Math.Max(1, durationMs));
+        animation.IterationBehavior = AnimationIterationBehavior.Forever;
+        animation.IterationCount = 1;
+        animation.Direction = PlaybackDirection.Normal;
+        var easing = new global::Avalonia.Animation.Easings.LinearEasing();
+        animation.InsertKeyFrame(0f, 0f, easing);
+        animation.InsertKeyFrame(1f, -360f, easing);
+        visual.StartAnimation("RotationAngle", animation);
     }
 
-    /// <summary>对向量属性（`Translation`/`Scale`）播关键帧动画。</summary>
-    public void StartVectorAnimation(string property, IReadOnlyList<CompositionVectorKeyframe> keyframes, AnimationSpec<float>? spec = null)
+    internal static void StartTranslation(
+        CompositionVisual visual,
+        IReadOnlyList<CompositionVectorKeyframe> keyframes,
+        AnimationSpec<float> spec)
     {
-        ArgumentNullException.ThrowIfNull(property);
+        ArgumentNullException.ThrowIfNull(visual);
         ArgumentNullException.ThrowIfNull(keyframes);
-        if (BoundVisual is null)
-            return;
-
-        if (property is not ("Translation" or "Scale"))
-            throw new ArgumentException($"不支持的向量合成属性“{property}”（支持：Translation、Scale）。", nameof(property));
+        ArgumentNullException.ThrowIfNull(spec);
         var easing = ResolveEasing(spec);
-
-        var animation = BoundVisual.Compositor.CreateVector3DKeyFrameAnimation();
-        if (spec is not null && CompositionAnimationSpecs.TryResolve(spec, out var resolved))
+        var animation = visual.Compositor.CreateVector3DKeyFrameAnimation();
+        if (CompositionAnimationSpecs.TryResolve(spec, out var resolved))
         {
             CompositionAnimationSpecs.Configure(animation, resolved);
         }
@@ -209,66 +182,14 @@ public sealed class CompositionRef
             animation.InsertKeyFrame(keyframe.Offset, new AvaloniaVector3D(v.X, v.Y, v.Z), easing);
         }
 
-        BoundVisual.StartAnimation(property, animation);
-        ActiveProperties.Add(property);
+        visual.StartAnimation("Translation", animation);
     }
 
-    public void StopAnimation(string property)
+    internal static void Stop(CompositionVisual visual, string property) =>
+        visual.StopAnimation(property);
+
+    static global::Avalonia.Animation.Easings.IEasing ResolveEasing(AnimationSpec<float> spec)
     {
-        ArgumentNullException.ThrowIfNull(property);
-        BoundVisual?.StopAnimation(property);
-        ActiveProperties.Remove(property);
-    }
-
-    public void StopAllAnimations()
-    {
-        if (BoundVisual is not null)
-        {
-            BoundVisual.StopAnimation("Opacity");
-            BoundVisual.StopAnimation("Translation");
-            BoundVisual.StopAnimation("Scale");
-            BoundVisual.StopAnimation("RotationAngle");
-        }
-
-        ActiveProperties.Clear();
-    }
-
-    /// <summary>直接写入标量基础属性值（停播后复位用，如 `RotationAngle` 归零）。</summary>
-    public void SetProperty(string property, float value)
-    {
-        if (BoundVisual is null)
-            return;
-
-        switch (property)
-        {
-            case "Opacity":
-                BoundVisual.Opacity = value;
-                break;
-            case "RotationAngle":
-                BoundVisual.RotationAngle = value;
-                break;
-            default:
-                throw new ArgumentException($"不支持的标量合成属性“{property}”（支持：Opacity、RotationAngle）。", nameof(property));
-        }
-    }
-
-    /// <summary>
-    /// 无限旋转（转圈）：绕视觉中心顺时针无限重复，进度环等场景的现成入口。
-    /// Avalonia 的 RotationAngle 正值在屏幕上是逆时针，顺时针需负的关键帧值（0→-360）。
-    /// </summary>
-    public void StartInfiniteRotation(double durationMs = 2000, Easing? easing = null) =>
-        StartAnimation(
-            "RotationAngle",
-            new[] { new CompositionKeyframe(0f, 0f), new CompositionKeyframe(1f, -360f) },
-            new InfiniteRepeatableSpec<float>(
-                new TweenSpec<float>((int)Math.Max(1, durationMs), easing: easing ?? EasingFunctions.Linear),
-                RepeatMode.Restart));
-
-    static global::Avalonia.Animation.Easings.IEasing ResolveEasing(AnimationSpec<float>? spec)
-    {
-        if (spec is null)
-            return new global::Avalonia.Animation.Easings.LinearEasing();
-
         if (!CompositionAnimationSpecs.TryResolve(spec, out var resolved))
             throw new NotSupportedException("仅 Tween 系规格（含重复包装）可走合成动画；Spring 等请在 UI 线程用 Animatable 驱动。");
 

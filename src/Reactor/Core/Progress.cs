@@ -119,6 +119,9 @@ internal sealed class ProgressState
     /// <summary>是否不确定型。</summary>
     internal bool IsIndeterminate => _progress is null;
 
+    /// <summary>圆形前景弧旋转是否在跑（树同步据此在子视觉复位后恢复旋转中心点）。</summary>
+    internal bool RotationActive => _rotationStarted;
+
     /// <summary>相位值 0..1（不确定型绘制读取；测试断言推进）。</summary>
     internal float PhaseValue => _phase.Value;
 
@@ -153,15 +156,20 @@ internal sealed class ProgressState
             _rotationStarted = true;
             _rotationVisual = ForegroundRef.BoundVisual;
             StopLoop();
-            ForegroundRef.StartInfiniteRotation(CircularRotationDurationMs);
+            CompositionAnimations.StartRotation(ForegroundRef.BoundVisual!, CircularRotationDurationMs);
         }
         else if (!IsIndeterminate && _rotationStarted)
         {
             _rotationStarted = false;
             _rotationVisual = null;
-            ForegroundRef?.StopAnimation("RotationAngle");
-            ForegroundRef?.SetProperty("RotationAngle", 0f);
+            if (ForegroundRef?.BoundVisual is { } visual)
+            {
+                CompositionAnimations.Stop(visual, "RotationAngle");
+                visual.RotationAngle = 0f;
+            }
         }
+
+        // 中心点恢复由树同步在子视觉复位之后做（见 CompositionNodeTree），本方法只启停与可见性。
 
         if (ForegroundNode is not null)
             ForegroundNode.IsVisible = _rotationStarted;
@@ -200,8 +208,8 @@ internal sealed class ProgressState
         var w = (float)width;
         var width1 = w * (float)LinearIndicator1WidthFraction;
         var width2 = w * (float)LinearIndicator2WidthFraction;
-        Indicator1Ref!.StartVectorAnimation(
-            "Translation",
+        CompositionAnimations.StartTranslation(
+            Indicator1Ref!.BoundVisual!,
             new[]
             {
                 new CompositionVectorKeyframe(0f, new AnimationVector3D(-width1, 0, 0)),
@@ -209,8 +217,8 @@ internal sealed class ProgressState
                 new CompositionVectorKeyframe(1f, new AnimationVector3D(width1 * 3f, 0, 0)),
             },
             LinearCompositionSpec);
-        Indicator2Ref!.StartVectorAnimation(
-            "Translation",
+        CompositionAnimations.StartTranslation(
+            Indicator2Ref!.BoundVisual!,
             new[]
             {
                 new CompositionVectorKeyframe(0f, new AnimationVector3D(width2 * -1.5f, 0, 0)),
@@ -222,8 +230,11 @@ internal sealed class ProgressState
 
     private void StopLinearIndicators()
     {
-        Indicator1Ref?.StopAnimation("Translation");
-        Indicator2Ref?.StopAnimation("Translation");
+        if (Indicator1Ref?.BoundVisual is { } visual1)
+            CompositionAnimations.Stop(visual1, "Translation");
+
+        if (Indicator2Ref?.BoundVisual is { } visual2)
+            CompositionAnimations.Stop(visual2, "Translation");
         _linearStarted = false;
         _linearVisual1 = null;
         _linearVisual2 = null;

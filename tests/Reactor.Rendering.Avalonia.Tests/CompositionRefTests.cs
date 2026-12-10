@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Avalonia.Rendering.Composition;
 using Reactor.Core;
 using Xunit;
@@ -15,36 +16,29 @@ public sealed class CompositionRefTests
     static CompositionRefTests() => TestPlatform.Initialize();
 
     [Fact]
-    public void Target_StartInfiniteRotation_Sets_Center_Pivot_And_Stop_Clears_Active()
+    public void Bind_Invokes_Mount_And_Unbind_Invokes_Unmount_With_Bound_Visual()
     {
         var visual = TestComposition.Compositor.CreateContainerVisual();
         visual.Size = new AvaloniaVector(40, 32);
-        var reference = new CompositionRef();
+        var mounted = new List<CompositionVisual>();
+        var unmounted = new List<CompositionVisual>();
+        var reference = new CompositionRef(mounted.Add, unmounted.Add);
+
         reference.BindVisual(visual);
+        Assert.Same(visual, Assert.Single(mounted));
+        Assert.True(reference.IsAttached);
 
-        reference.StartInfiniteRotation();
-
-        Assert.True(reference.IsRotationActive);
-        Assert.Equal(20, visual.CenterPoint.X, 3);
-        Assert.Equal(16, visual.CenterPoint.Y, 3);
-
-        reference.StopAllAnimations();
-        Assert.False(reference.IsRotationActive);
-    }
-
-    [Fact]
-    public void Target_Rejects_Unknown_Property_And_Spring_Spec()
-    {
-        var visual = TestComposition.Compositor.CreateContainerVisual();
-        var reference = new CompositionRef();
+        // 同视觉重复绑定不重复触发挂载。
         reference.BindVisual(visual);
-        var frames = new[] { new CompositionKeyframe(0f, 0f) };
+        Assert.Single(mounted);
 
-        Assert.Throws<ArgumentException>(() => reference.StartAnimation("Bogus", frames));
-        Assert.Throws<NotSupportedException>(
-            () => reference.StartAnimation("Opacity", frames, new SpringSpec<float>()));
-        Assert.Throws<ArgumentException>(
-            () => reference.StartVectorAnimation("Opacity", Array.Empty<CompositionVectorKeyframe>()));
+        reference.UnbindVisual();
+        Assert.Same(visual, Assert.Single(unmounted));
+        Assert.False(reference.IsAttached);
+
+        // 解绑后再次解绑为无操作。
+        reference.UnbindVisual();
+        Assert.Single(unmounted);
     }
 
     [Fact]
@@ -87,20 +81,22 @@ public sealed class CompositionRefTests
         progress.InvalidateDraw();
         tree.Update();
 
-        Assert.True(state.ForegroundRef.IsRotationActive);
-        // 前景弧子视觉（包装视觉的第一个子视觉）绕自身中心旋转。
+        // 前景弧子视觉（包装视觉的第一个子视觉）绕自身中心旋转且可见。
         var visual = tree.RootVisual!.Children[0].Visual.Children[0];
+        Assert.True(visual.Visible);
         Assert.Equal(20, visual.CenterPoint.X, 3);
         Assert.Equal(20, visual.CenterPoint.Y, 3);
 
-        // 无关的后续同步会先走常规变换复位：已绑定的合成旋转必须把中心点恢复回来。
+        // 无关的后续同步会先走常规变换复位：状态同步必须把中心点恢复回来。
+        progress.InvalidateDraw();
         tree.Update();
         Assert.Equal(20, visual.CenterPoint.X, 3);
         Assert.Equal(20, visual.CenterPoint.Y, 3);
 
-        // 收尾停播，避免无限动画留在共享合成器上。
+        // 转确定型：前景隐藏停播。
         ProgressControl.Update(progress, 0.5f);
-        Assert.False(state.ForegroundRef.IsRotationActive);
+        tree.Update();
+        Assert.False(visual.Visible);
     }
 
     [Fact]
@@ -124,12 +120,13 @@ public sealed class CompositionRefTests
         progress.InvalidateDraw();
         tree.Update();
 
-        Assert.True(state.Indicator1Ref.IsTranslationActive);
-        Assert.True(state.Indicator2Ref.IsTranslationActive);
+        Assert.True(state.Indicator1Node!.IsVisible);
+        Assert.True(state.Indicator2Node!.IsVisible);
 
         ProgressControl.Update(progress, 0.5f);
-        Assert.False(state.Indicator1Ref.IsTranslationActive);
-        Assert.False(state.Indicator2Ref.IsTranslationActive);
+        tree.Update();
+        Assert.False(state.Indicator1Node!.IsVisible);
+        Assert.False(state.Indicator2Node!.IsVisible);
     }
 
     static (ContainerNode Root, ContainerNode First, ContainerNode Second) BuildColumn()
