@@ -29,6 +29,10 @@ internal sealed class Reconciler
     // 滚动状态却须长期持有（新实例会重置偏移）；键用下拉宿主的身份路径（树位置稳定即键稳定）。
     private readonly Dictionary<NodeIdentity, ScrollState> _dropdownScrollStates = new();
 
+    // 面板阴影状态按同一身份缓存、仅在打开沿新建：阴影须在展示动画播完后才淡入（WinUI 语义），
+    // 每开一次一个新状态淡入一轮；关闭保留引用待下个打开沿替换（容器关闭时内容不建节点、不绘制）。
+    private readonly Dictionary<NodeIdentity, (bool WasExpanded, PopupShadowState? State)> _popupShadowStates = new();
+
     // 面板开合动画时长：对齐 WinUI ControlNormalAnimationDuration（167ms）；规格须共享同一实例（描述符相等按引用）。
     private static readonly TweenSpec<float> SplitAnimationSpec = new(167);
 
@@ -424,8 +428,16 @@ internal sealed class Reconciler
         // 选择器类面板宽对齐选择头（WinUI ComboBox 弹出层与框体等宽）；菜单/日历面板按内容宽。
         // 定宽钉在列容器上（而非面板外层）：列拿到定宽约束后 Stretch 两趟以约束宽为目标，项整行拉满；
         // 钉在外层会在 Box/Scroll 层逐级丢 MinWidth（面板宽对了但项仍按内容宽）。
-        // 阴影在最外（先于裁剪绘制，不被面板裁）：向外扩边须画在 Clip 之前；委托为静态方法引用保持描述符相等。
-        Modifier panelModifier = new CustomDrawElement(null, PopupShadow.Draw)
+        // 阴影状态：打开沿新建（展示动画播完后才淡入）；会话内复用同一实例保持描述符稳定。
+        _popupShadowStates.TryGetValue(identity, out var shadowEntry);
+        PopupShadowState? shadowState = shadowEntry.State;
+        if (expanded && !shadowEntry.WasExpanded)
+            shadowState = new PopupShadowState(_factory.FrameClock);
+        _popupShadowStates[identity] = (expanded, shadowState);
+
+        // 阴影在最外（先于裁剪绘制，不被面板裁）：向外扩边须画在 Clip 之前。
+        Action<DrawScope> shadowDraw = shadowState is not null ? shadowState.Draw : PopupShadow.Draw;
+        Modifier panelModifier = new CustomDrawElement(shadowState, shadowDraw)
             .Then(new ClipElement(radius: CornerRadius.All(UiTheme.ControlCornerRadius)))
             .Then(new BackgroundElement(theme.CardBackgroundFillColorTertiary))
             .Then(new BorderElement(theme.CardStrokeColorDefault, 1));

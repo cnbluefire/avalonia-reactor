@@ -11,6 +11,9 @@ internal sealed class NodeFactory
 {
     private readonly AvaloniaTextShaper _textShaper;
     private readonly MonotonicFrameClock? _frameClock;
+
+    /// <summary>引擎帧钟（同程序集接缝：协调器合成面板的状态对象需要绑定同一时钟）。</summary>
+    internal MonotonicFrameClock? FrameClock => _frameClock;
     private readonly Func<IClipboard?>? _clipboardProvider;
     private readonly ComponentRegistry _components;
 

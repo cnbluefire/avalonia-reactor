@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Reactor.Core;
 using Xunit;
 
@@ -233,6 +234,32 @@ public sealed class PopupTests
         Assert.Equal(10, rect.X);
         // 锚中心 116 − 中项上方 30 − 中项半高 15 = 71。
         Assert.Equal(71, rect.Y);
+    }
+
+    [Fact]
+    public async Task PopupShadowState_Delays_Until_Show_Animation_Completes()
+    {
+        var clock = new ManualFrameClock();
+        var state = new PopupShadowState(clock);
+        state.BeginShow();
+
+        // 展示动画时长内（167ms）：阴影强度仍为 0。
+        for (var i = 0; i < 3; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(1);
+        }
+
+        Assert.Equal(0f, state.Alpha);
+
+        // 之后淡入，200ms 补间走完到全强度。
+        for (var i = 0; i < 12 && state.Alpha < 1f; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(1);
+        }
+
+        Assert.Equal(1f, state.Alpha);
     }
 
     private sealed class FakePresenter : IPopupPresenter

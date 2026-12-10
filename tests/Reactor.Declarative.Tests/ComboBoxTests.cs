@@ -34,6 +34,8 @@ public sealed class ComboBoxTests
         var split = panel.Modifiers.Find<EnterExitTransitionNode>()?.Enter as SplitTransition;
         Assert.NotNull(split);
         Assert.Equal(0.5, split.PivotFractionY, 3);
+        // 阴影为延时状态（展示动画播完才淡入），首开即新建实例挂在面板绘制持有者上。
+        Assert.IsType<PopupShadowState>(panel.Modifiers.Find<CustomDrawModifierNode>()!.Holder);
         // 选中项（第二项）中心压住锚点中心 116：面板顶 = 116 − (36 + 18) = 62。
         Assert.Equal(62, panel.Position.Y);
         var items = Find<ScrollNode>(root).Children[0].Children;
