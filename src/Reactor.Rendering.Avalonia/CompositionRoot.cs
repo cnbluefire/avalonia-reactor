@@ -1,3 +1,4 @@
+using System;
 using System.Diagnostics;
 using Avalonia;
 using Avalonia.Automation.Peers;
@@ -54,6 +55,44 @@ public sealed class CompositionRoot : Control
     private string? _firstMeasureNodeType;
     private string? _firstArrangeNodeType;
 
+    // 帧时间浮层（REACTOR_FRAME_STATS=1 默认开启）：不走 Reactor 管道，合成线程自绘。
+    // 资源（记录器/处理器/视觉）首次开启时才创建；关闭只摘除视觉、保留记录器。
+    private bool _frameStatsEnabled =
+        Environment.GetEnvironmentVariable("REACTOR_FRAME_STATS") == "1";
+    private FrameTimeRecorder? _frameRecorder;
+    private CompositionCustomVisual? _overlayVisual;
+    private FrameStatsOverlayHandler? _overlayHandler;
+
+    /// <summary>
+    /// 帧时间浮层开关（热力条 + FPS 数字，动态可开关）：默认跟随环境变量
+    /// <c>REACTOR_FRAME_STATS=1</c>。首次开启才创建记录器与浮层视觉并开工；
+    /// 关闭只把浮层摘下渲染树（记录器保留，再次开启可直接续画）。
+    /// </summary>
+    public bool FrameStatsOverlayEnabled
+    {
+        get => _frameStatsEnabled;
+        set
+        {
+            // 同值默认开启但资源未建（环境变量缺省开启、尚未挂树确保）时仍需走确保路径。
+            if (_frameStatsEnabled == value && (!value || _frameRecorder is not null))
+                return;
+
+            _frameStatsEnabled = value;
+            if (value)
+                EnsureFrameStatsOverlay();
+            else
+                DetachFrameStatsOverlay();
+        }
+    }
+
+    /// <summary>帧统计浮层处理器（测试诊断用；未启用时为 null）。</summary>
+    internal FrameStatsOverlayHandler? OverlayHandler => _overlayHandler;
+
+    /// <summary>帧统计浮层视觉（测试诊断用；未启用时为 null）。</summary>
+    internal CompositionCustomVisual? OverlayVisual => _overlayVisual;
+
+
+
     static CompositionRoot()
     {
         // 焦点在本控件上时，IME 客户端请求由本控件应答（绑定当前焦点文本框；无则不设，平台无 IME）。
@@ -79,6 +118,9 @@ public sealed class CompositionRoot : Control
 
     public CompositionNodeTree? Tree => _tree;
 
+    /// <summary>帧时间记录器（浮层启用时非空）：供测试喂合成帧数据。</summary>
+    internal FrameTimeRecorder? FrameRecorder => _frameRecorder;
+
     /// <summary>当前根节点对应的焦点树；没有根时为 null。</summary>
     public FocusOwner? FocusOwner => _focusOwner;
 
@@ -93,7 +135,7 @@ public sealed class CompositionRoot : Control
     /// 第一次取用时创建，真正请求帧时才要求宿主已经挂到窗口上。
     /// </summary>
     public MonotonicFrameClock FrameClock =>
-        _frameClock ??= new AvaloniaFrameClock(FrameScheduler);
+        _frameClock ??= new AvaloniaFrameClock(FrameScheduler, _frameRecorder);
 
     /// <summary>
     /// 把声明层的重组合接到同一个帧来源上：动画和重组合同拍，
@@ -135,7 +177,7 @@ public sealed class CompositionRoot : Control
         {
             _tree.SetRoot(root);
             AttachRootVisual();
-            _tree.Update();
+            UpdateTree();
         }
 
         InvalidateMeasure();
@@ -145,7 +187,7 @@ public sealed class CompositionRoot : Control
     public void InvalidateReactor()
     {
         InvalidateMeasure();
-        _tree?.Update();
+        UpdateTree();
     }
 
     protected override global::Avalonia.Size MeasureOverride(global::Avalonia.Size availableSize)
@@ -165,16 +207,21 @@ public sealed class CompositionRoot : Control
                 $"[root-measure] {watch.Elapsed.TotalMilliseconds:F2}ms");
         }
 
-        return new global::Avalonia.Size(_root.Size.Width, _root.Size.Height);
+        // 宿主默认撑满外部（可用区域有限时）：量测仍按可用约束量根，返回尺寸取可用值，
+        // 否则宿主只占内容宽度、右侧不接收输入。无界时退回根尺寸。
+        var width = double.IsInfinity(availableSize.Width) ? _root.Size.Width : availableSize.Width;
+        var height = double.IsInfinity(availableSize.Height) ? _root.Size.Height : availableSize.Height;
+        return new global::Avalonia.Size(width, height);
     }
 
     protected override global::Avalonia.Size ArrangeOverride(global::Avalonia.Size finalSize)
     {
+        UpdateOverlayLayout(finalSize);
         if (ScrollDiagnostics.Enabled) _arrangeRunCount++;
         var watch = ScrollDiagnostics.Enabled ? Stopwatch.StartNew() : null;
         _root?.Place(Reactor.Core.Point.Zero, _placementContext);
         var placeMs = watch?.Elapsed.TotalMilliseconds ?? 0;
-        _tree?.Update();
+        UpdateTree();
         var treeMs = watch is null ? 0 : watch.Elapsed.TotalMilliseconds - placeMs;
 
         // 语义边界和焦点状态都依赖摆放结果，所以每次排列后重建快照。
@@ -357,7 +404,7 @@ public sealed class CompositionRoot : Control
             do
             {
                 _drawFlushAgain = false;
-                _tree.Update();
+                UpdateTree();
             }
             while (_drawFlushAgain);
         }
@@ -450,20 +497,110 @@ public sealed class CompositionRoot : Control
         _tree = new CompositionNodeTree(elementVisual.Compositor, _drawContext);
         _tree.SetRoot(_root);
         AttachRootVisual();
-        _tree.Update();
+        UpdateTree();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         ElementComposition.SetElementChildVisual(this, null);
         _tree = null;
+        _overlayVisual = null;
+        _overlayHandler = null;
         base.OnDetachedFromVisualTree(e);
     }
 
     private void AttachRootVisual()
     {
         var rootVisual = _tree?.RootVisual;
-        if (rootVisual is not null)
-            ElementComposition.SetElementChildVisual(this, rootVisual.Visual);
+        if (rootVisual is null)
+            return;
+
+        ElementComposition.SetElementChildVisual(this, rootVisual.Visual);
+
+        if (_frameStatsEnabled)
+            EnsureFrameStatsOverlay();
+    }
+
+    /// <summary>
+    /// 开启浮层：首次调用才创建记录器（并接上已存在的帧时钟）与浮层视觉；
+    /// 已挂载到窗口时立即补挂到根视觉末尾并启动其动画帧循环。
+    /// </summary>
+    private void EnsureFrameStatsOverlay()
+    {
+        _frameRecorder ??= new FrameTimeRecorder();
+        if (_frameClock is not null)
+            _frameClock.Recorder = _frameRecorder;
+
+        if (_tree?.RootVisual is not { } rootVisual)
+            return;
+
+        var created = _overlayVisual is null;
+        _overlayVisual ??= CreateOverlayVisual(rootVisual.Visual.Compositor);
+        EnsureOverlayChild(rootVisual.Visual);
+        UpdateOverlayLayout(Bounds.Size);
+        if (!created)
+            _overlayVisual.SendHandlerMessage(FrameStatsOverlayHandler.Start);
+    }
+
+    /// <summary>关闭浮层：仅把视觉摘下渲染树（记录器与处理器保留，再次开启直接续画）。</summary>
+    private void DetachFrameStatsOverlay()
+    {
+        if (_overlayVisual is not null
+            && _tree?.RootVisual?.Visual is CompositionContainerVisual container)
+        {
+            container.Children.Remove(_overlayVisual);
+        }
+    }
+
+    /// <summary>同步节点树后把帧浮层补挂为根视觉的末子级（SyncChildren 会清掉它，故每次更新后补挂）。</summary>
+    private void UpdateTree()
+    {
+        _tree?.Update();
+        if (_frameStatsEnabled && _tree?.RootVisual is { } rootVisual)
+            EnsureOverlayChild(rootVisual.Visual);
+    }
+
+    private void EnsureOverlayChild(CompositionVisual parent)
+    {
+        if (_overlayVisual is null || parent is not CompositionContainerVisual container)
+            return;
+
+        var children = container.Children;
+        if (children.Count == 0 || !ReferenceEquals(children[^1], _overlayVisual))
+        {
+            children.Remove(_overlayVisual);
+            children.Add(_overlayVisual);
+        }
+    }
+
+    /// <summary>
+    /// 强制把 Visible/Opacity 同步到服务端：合成视觉的客户端默认值已是 true/1，
+    /// 直接赋同值不会产生同步变更，服务端仍停在零值而被渲染遍跳过（节点视觉靠每次更新重设才幸免）。
+    /// </summary>
+    private static void ForceVisible(CompositionVisual visual)
+    {
+        visual.Visible = false;
+        visual.Visible = true;
+        visual.Opacity = 0;
+        visual.Opacity = 1;
+    }
+
+    private CompositionCustomVisual CreateOverlayVisual(Compositor compositor)
+    {
+        var handler = new FrameStatsOverlayHandler(_frameRecorder!);
+        _overlayHandler = handler;
+        var visual = compositor.CreateCustomVisual(handler);
+        ForceVisible(visual);
+        visual.SendHandlerMessage(FrameStatsOverlayHandler.Start);
+        return visual;
+    }
+
+    private void UpdateOverlayLayout(global::Avalonia.Size size)
+    {
+        if (_overlayVisual is not null)
+        {
+            _overlayVisual.Size = new global::Avalonia.Vector(size.Width, size.Height);
+            _overlayVisual.Offset = default;
+        }
     }
 }

@@ -750,6 +750,120 @@ public sealed class CompositionPixelTests
         });
     }
 
+    [Fact]
+    public void FrameStats_Overlay_Draws_Bars_And_Digits()
+    {
+        var previous = Environment.GetEnvironmentVariable("REACTOR_FRAME_STATS");
+        Environment.SetEnvironmentVariable("REACTOR_FRAME_STATS", "1");
+        try
+        {
+            HeadlessComposition.Run(() =>
+            {
+                var control = new CompositionRoot(new AvaloniaTextShaper());
+                var progress = new CircularProgressNode(null, control.FrameClock);
+                var root = new ContainerNode(new BoxLayout());
+                root.Add(new ContainerNode(new FixedSize(900, 500)));
+                root.Add(progress);
+                control.SetRoot(root);
+
+                // 显式开启（环境变量缺省也走同一路径）：首次开启创建记录器资源。
+                control.FrameStatsOverlayEnabled = true;
+                // 合成帧数据（16ms 间隔）：隔离验证绘制本身，不依赖 headless RAF 是否喂数。
+                Assert.NotNull(control.FrameRecorder);
+                for (var i = 0; i < 120; i++)
+                    control.FrameRecorder!.Record(i * 16_000_000L);
+
+                var window = HeadlessComposition.Show(control, 900, 500);
+                try
+                {
+                    // 多次强制渲染：帧时钟回调喂记录器，浮层在合成线程画条与数字。
+                    WriteableBitmap? frame = null;
+                    for (var i = 0; i < 6; i++)
+                    {
+                        frame?.Dispose();
+                        frame = HeadlessComposition.Render(window);
+                    }
+
+                    (int Green, int White) CountPixels(Bitmap current)
+                    {
+                        var greenCount = 0;
+                        var whiteCount = 0;
+                        for (var y = 0; y < 500; y++)
+                        {
+                            for (var x = 0; x < 900; x++)
+                            {
+                                var pixel = PixelReader.Read(current, x, y);
+                                if (pixel.G > pixel.R + 30 && pixel.G > 100)
+                                    greenCount++;
+                                if (pixel.R > 180 && pixel.G > 180 && pixel.B > 180)
+                                    whiteCount++;
+                            }
+                        }
+
+                        return (greenCount, whiteCount);
+                    }
+
+                    var handler = control.OverlayHandler;
+                    Assert.True(
+                        handler is not null && handler.RenderCount > 0,
+                        $"浮层 OnRender 应至少被回调一次：renders={handler?.RenderCount} animFrames={handler?.AnimationFrameCount} error={handler?.LastRenderError}");
+                    var (green, white) = CountPixels(frame!);
+                    Assert.True(green > 20, $"浮层热力条应有绿色帧条：green={green} white={white}");
+                    Assert.True(white > 20, $"浮层 FPS 数字应有白色像素：green={green} white={white}");
+                    frame!.Dispose();
+                    frame = null;
+
+                    // 动态关停：浮层摘除后条形消失（多刷几帧越过摘除瞬间的已提交帧）。
+                    var rendersBeforeDisable = handler!.RenderCount;
+                    control.FrameStatsOverlayEnabled = false;
+                    for (var i = 0; i < 8; i++)
+                    {
+                        frame?.Dispose();
+                        frame = HeadlessComposition.Render(window);
+                    }
+
+                    var rendersAfterDisable = handler!.RenderCount;
+                    var rootChildrenAfterDisable = control.Tree?.RootVisual is { } rvd
+                        ? ((global::Avalonia.Rendering.Composition.CompositionContainerVisual)rvd.Visual).Children.Count
+                        : -1;
+                    var stillChild = false;
+                    if (control.Tree?.RootVisual is { } rvd2)
+                    {
+                        foreach (var child in ((global::Avalonia.Rendering.Composition.CompositionContainerVisual)rvd2.Visual).Children)
+                            stillChild |= ReferenceEquals(child, control.OverlayVisual);
+                    }
+
+                    var greenOff = CountPixels(frame!).Green;
+                    // 结构性断言：视觉已摘除且不再回调（headless 下空区域可能不重绘、捕获帧残留旧像素）。
+                    Assert.True(greenOff == 0 || rendersAfterDisable - rendersBeforeDisable <= 1,
+                        $"关停后浮层应停画：green={greenOff} rendersDelta={rendersAfterDisable - rendersBeforeDisable} stillChild={stillChild} rootChildren={rootChildrenAfterDisable}");
+                    Assert.False(stillChild, "关停后浮层视觉应已不在根视觉子级中");
+                    frame!.Dispose();
+                    frame = null;
+
+                    // 再开启：续画（记录器数据保留）。
+                    control.FrameStatsOverlayEnabled = true;
+                    for (var i = 0; i < 3; i++)
+                    {
+                        frame?.Dispose();
+                        frame = HeadlessComposition.Render(window);
+                    }
+
+                    Assert.True(CountPixels(frame!).Green > 20, "重新开启后浮层应恢复绘制");
+                    frame!.Dispose();
+                }
+                finally
+                {
+                    window.Close();
+                }
+            });
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("REACTOR_FRAME_STATS", previous);
+        }
+    }
+
     static (WriteableBitmap Frame, global::Avalonia.Controls.Window Window) RenderVector(VectorImageNode node, int size)
     {
         var root = new ContainerNode(new BoxLayout());

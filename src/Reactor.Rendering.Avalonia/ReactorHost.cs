@@ -37,6 +37,16 @@ public sealed class ReactorHost : IDisposable
     /// <summary>可直接放进窗口的显示控件。</summary>
     public Control View => _surface;
 
+    /// <summary>
+    /// 帧时间浮层开关（底部全宽热力条 + 左上角 FPS 数字，合成线程绘制、不占 UI 线程）：
+    /// 默认跟随环境变量 <c>REACTOR_FRAME_STATS=1</c>，可动态开关；首次开启才加载浮层资源。
+    /// </summary>
+    public bool FrameStatsOverlayEnabled
+    {
+        get => _surface.FrameStatsOverlayEnabled;
+        set => _surface.FrameStatsOverlayEnabled = value;
+    }
+
     /// <summary>当前根节点（未挂载完成前为引擎的最新提交结果）。</summary>
     public Node? Root => _engine.Root;
 

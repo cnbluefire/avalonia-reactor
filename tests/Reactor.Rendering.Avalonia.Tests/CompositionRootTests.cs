@@ -1,3 +1,4 @@
+using System;
 using Reactor.Core;
 using Xunit;
 
@@ -29,6 +30,46 @@ public sealed class CompositionRootTests
 
         // 未挂到视觉树时没有合成器，不应创建视觉树；测量/摆放仍必须工作。
         Assert.Null(control.Tree);
+    }
+
+    [Fact]
+    public void Host_Fills_Available_Size_By_Default()
+    {
+        var root = new ContainerNode(new BoxLayout()).Add(new ContainerNode(new FixedSize(10, 10)));
+        var control = new CompositionRoot(new AvaloniaTextShaper());
+
+        control.SetRoot(root);
+        control.Measure(new global::Avalonia.Size(800, 600));
+
+        Assert.Equal(800, control.DesiredSize.Width);
+        Assert.Equal(600, control.DesiredSize.Height);
+        Assert.Equal(10, root.Size.Width);
+    }
+
+    [Fact]
+    public void FrameStatsOverlay_Toggle_Creates_Recorder_On_First_Enable()
+    {
+        var previous = Environment.GetEnvironmentVariable("REACTOR_FRAME_STATS");
+        Environment.SetEnvironmentVariable("REACTOR_FRAME_STATS", null);
+        try
+        {
+            var control = new CompositionRoot(new AvaloniaTextShaper());
+            Assert.False(control.FrameStatsOverlayEnabled);
+            Assert.Null(control.FrameRecorder);
+
+            control.FrameStatsOverlayEnabled = true;
+            Assert.NotNull(control.FrameRecorder);
+            var recorder = control.FrameRecorder;
+
+            // 未挂树时关停不抛错；记录器保留，再次开启不重建。
+            control.FrameStatsOverlayEnabled = false;
+            control.FrameStatsOverlayEnabled = true;
+            Assert.Same(recorder, control.FrameRecorder);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("REACTOR_FRAME_STATS", previous);
+        }
     }
 
     [Fact]

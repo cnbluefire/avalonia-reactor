@@ -69,6 +69,9 @@ internal sealed class TopLevelFrameScheduler : IFrameScheduler
 public sealed class AvaloniaFrameClock : MonotonicFrameClock, IDisposable
 {
     private readonly IFrameScheduler _scheduler;
+
+    /// <summary>帧时间记录器（浮层用；首次开启浮层时由宿主注入，也可在事后补挂）。</summary>
+    internal FrameTimeRecorder? Recorder { get; set; }
     private readonly object _gate = new();
     private readonly List<IWaiter> _waiters = new();
     private bool _scheduled;
@@ -78,8 +81,14 @@ public sealed class AvaloniaFrameClock : MonotonicFrameClock, IDisposable
     private long _diagWindowStartNanos;
 
     public AvaloniaFrameClock(IFrameScheduler scheduler)
+        : this(scheduler, null)
+    {
+    }
+
+    internal AvaloniaFrameClock(IFrameScheduler scheduler, FrameTimeRecorder? recorder)
     {
         _scheduler = scheduler ?? throw new ArgumentNullException(nameof(scheduler));
+        Recorder = recorder;
     }
 
     /// <summary>最近一帧的时间；还没有推进过时为 0。</summary>
@@ -194,6 +203,7 @@ public sealed class AvaloniaFrameClock : MonotonicFrameClock, IDisposable
                 frameNanos = _lastFrameNanos + 1;
 
             _lastFrameNanos = frameNanos;
+            Recorder?.Record(frameNanos);
 
             batch = new List<IWaiter>(_waiters);
             _waiters.Clear();
