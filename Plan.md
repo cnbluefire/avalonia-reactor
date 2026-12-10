@@ -816,6 +816,40 @@ Reactor.Rendering.Avalonia
 > - [x] 保留型复杂节点（TextField/Calendar/Time/Numeric/Dropdown 头/Popup）内的观察节点自跟踪改走 InteractionSource 或保留并说明
 > - [x] 删除全部 *DrawModifierNode 与对应 *Observe/*Key 兄弟类，测试迁移，全量绿 + Demo 目视
 
+#### M59 进度环与 WinUI 对齐的完全 composition 动画（2026-12-10 探索记录，待用户批准实施）
+
+> 背景：圆形不确定型当前跟随 ModernWpf 托管替代实现（扫掠固定 160°、CompositionRef 服务端刚性旋转，
+> UI 零通知）。WinUI 原版弧长是变化的：2s 周期内旋转 900°，弧长 0→180°→0
+> （`ProgressRingIndeterminate.cpp`：旋转关键帧 `:289-295`、TrimEnd `:302-307`、TrimStart `:314-320`、
+> 双形状中点交替 `:186-205`/`:271-284`；其 CubicBezier(0.167,0.167,0.833,0.833) 控制点共线，等效线性）。
+>
+> 探索结论：
+> - WinUI 式「几何 TrimStart/TrimEnd 关键帧 + 容器旋转」无法 1:1 落地：Avalonia 12.2.1 公开面没有
+>   CompositionEllipseGeometry/SpriteShape/Trim 属性（NuGet XML 与本地源码均无命中，仅 WinRT interop idl 有）。
+> - `CompositionRef` 只能动画视觉属性（Opacity/RotationAngle/Translation/Scale），表达不了几何弧长变化。
+> - 可行路径：专用 `CompositionCustomVisualHandler` 在合成线程逐帧重绘弧——Handler API 齐备
+>   （`CompositionNow`、`RegisterForNextAnimationFrameUpdate`、`OnAnimationFrameUpdate`、`Invalidate`，
+>   见 `CompositionCustomVisualHandler.cs:22,67-97`；`FrameStatsOverlayHandler` 已是同模式先例，
+>   `FrameStatsOverlay.cs:148-181`）。相位公式 = WinUI progress-bound 关键帧的解析展开：
+>   周期 2000ms、旋转 900°/周期、前半 TrimEnd 线性 0→0.5、后半 TrimStart 线性 0→0.5，
+>   周期始末零长弧无缝循环。绘制在 UI 线程只下发参数（半径/描边/颜色/启停，经快照引用+消息，
+>   同 `NodeContentHandler.cs:46-61` 模式），相位纪元由 Handler 在合成线程首次激活时记录。
+> - 挂接点：`CompositionNodeVisual` 增加懒创建的 spinner 子视觉（仿 `_contentVisual`/`_overlayVisual`，
+>   `CompositionNodeVisual.cs:410-436`），`SyncChildren`（`:282-321`）把它排在自内容之后、覆盖层之前；
+>   Core 侧 spinner 激活时快照只录轨道全圆。前景弧端帽按 WinUI 用 Round（端点参数化 ArcTo，
+>   与 `DrawReplay.cs:170-217` 同约定；确定型快照弧端帽现状为默认平头，不在本项变更）。
+> - 代价/风险：可见期间合成器以显示刷新率持续产帧（与 WinUI composition 动画同等，GPU 侧）；
+>   每帧重绘一段小弧成本低；相位按墙钟走（遮挡/最小化不冻结，与 WinUI 一致）；像素测试需可控时钟
+>   （Handler 需留测试时间钩子，headless ServerNow 不可控）。
+> - 被否备选：形状视觉 1:1 移植（API 不存在）；刚性旋转 + UI 低频重录 morph（线程混合，不算完全 composition）；
+>   纯相位 UI 逐帧重录（非 composition）。
+>
+> 待办（批准后实施）：
+> - [ ] `ProgressRingSpinnerHandler`：相位公式纯函数（角度/扫掠随相位）+ Handler 自注册逐帧重绘
+> - [ ] `CompositionNodeVisual` spinner 子视觉挂接与 SyncChildren 排序、参数下发与启停同步
+> - [ ] Core：spinner 激活时快照只画轨道；相位兜底改 WinUI morph 公式（无渲染层/测试一致）
+> - [ ] 测试：公式端点连续性单测 + 像素测试（可控时钟钩子）+ 全量绿 + Demo 目视手感
+
 #### M57 Clock 归位与测试注入收敛（2026-12-10 定，按 Compose Choreographer 模式）
 
 > 决策（用户定）：时钟是宿主运行时服务（Recomposer/Choreographer），可替换它做测试即可，
