@@ -101,6 +101,10 @@ public sealed class CompositionNodeVisual
                 CompositionTransformMapper.Decompose(layer.GetTransformMatrix(_node.Size));
         }
 
+        // 裂开枢轴按视觉高换算，须在播放入场（按枢轴设 CenterPoint）前先同步尺寸；
+        // 后方还有一处常规赋值，这里只是提前到状态机之前。
+        Visual.Size = new AvaloniaVector(_node.Size.Width, _node.Size.Height);
+
         // 进/出过渡状态机：入场在视觉首次同步时播一次，离场在协调器标记 Exiting 时播一次；
         // 离场期间元素复活则停播恢复自然值（不重放入场，接受一次到位、避免跳变重播）。
         if (transition is null)
@@ -133,11 +137,11 @@ public sealed class CompositionNodeVisual
         var affectsScale = false;
         if (transitionActive)
         {
-            var (opacityFactor, translationDelta, scaleFactor) = VisualAnimationBinder.Accumulate(
+            var (opacityFactor, translationDelta, scaleFactor, scaleFactorY, _) = VisualAnimationBinder.Accumulate(
                 transition!.Combined, entering: !_node.Exiting);
             affectsOpacity = opacityFactor is not null;
             affectsTranslation = translationDelta != default;
-            affectsScale = scaleFactor != 1f;
+            affectsScale = scaleFactor != 1f || scaleFactorY != 1f;
         }
 
         // clip 的有无会改变自内容的落点（主视觉 vs 子视觉），必须重录一次。

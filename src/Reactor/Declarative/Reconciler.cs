@@ -29,6 +29,9 @@ internal sealed class Reconciler
     // 滚动状态却须长期持有（新实例会重置偏移）；键用下拉宿主的身份路径（树位置稳定即键稳定）。
     private readonly Dictionary<NodeIdentity, ScrollState> _dropdownScrollStates = new();
 
+    // 面板开合动画时长：对齐 WinUI ControlNormalAnimationDuration（167ms）；规格须共享同一实例（描述符相等按引用）。
+    private static readonly TweenSpec<float> SplitAnimationSpec = new(167);
+
     public Reconciler(
         NodeFactory factory,
         INodeMutator? mutator = null,
@@ -415,6 +418,25 @@ internal sealed class Reconciler
             _dropdownScrollStates[identity] = scrollState;
         }
 
+        // ComboBox 非编辑形态的 SplitOpen：面板从居中项行竖直裂开。枢轴占比按项数/上限/当前偏移估算
+        //（项高按菜单项最小高 36 的既有估算口径；精确高要等量测，动画只认量测前可得的近似）。
+        Modifier panelModifier = new ClipElement(radius: CornerRadius.All(UiTheme.ControlCornerRadius))
+            .Then(new BackgroundElement(theme.CardBackgroundFillColorTertiary))
+            .Then(new BorderElement(theme.CardStrokeColorDefault, 1));
+        if (centerItemIndex >= 0 && items.Count > 0)
+        {
+            var contentHeight = items.Count * 36.0;
+            var viewportHeight = double.IsFinite(maxPopupHeight)
+                ? Math.Min(maxPopupHeight, contentHeight)
+                : contentHeight;
+            var visibleCenter = centerItemIndex * 36.0 + 18 - scrollState.Offset;
+            var fraction = viewportHeight > 0
+                ? Math.Clamp(visibleCenter / viewportHeight, 0, 1)
+                : 0.5;
+            panelModifier = panelModifier.Then(
+                new TransitionElement(Transition.Split(fraction), SplitAnimationSpec));
+        }
+
         return new Element[]
         {
             anchor,
@@ -429,9 +451,7 @@ internal sealed class Reconciler
                 Content = new ContainerElement
                 {
                     Layout = LayoutKind.Box,
-                    Modifier = new ClipElement(radius: CornerRadius.All(UiTheme.ControlCornerRadius))
-                        .Then(new BackgroundElement(theme.CardBackgroundFillColorTertiary))
-                        .Then(new BorderElement(theme.CardStrokeColorDefault, 1)),
+                    Modifier = panelModifier,
                     Children = new Element[]
                     {
                         new ScrollElement

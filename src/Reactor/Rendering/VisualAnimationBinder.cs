@@ -144,7 +144,7 @@ internal sealed class VisualAnimationBinder
         if (!TryResolve(spec, out var resolved) || MapEasing(resolved.Tween.Easing) is not { } easing)
             return false;
 
-        var (opacityFactor, translationDelta, scaleFactor) = Accumulate(enterTransition, entering: true);
+        var (opacityFactor, translationDelta, scaleFactor, scaleFactorY, splitPivot) = Accumulate(enterTransition, entering: true);
         var played = false;
 
         if (opacityFactor is not null)
@@ -175,13 +175,16 @@ internal sealed class VisualAnimationBinder
             played = true;
         }
 
-        if (scaleFactor != 1f)
+        if (scaleFactor != 1f || scaleFactorY != 1f)
         {
             visual.AnchorPoint = new AvaloniaVector(0, 0);
-            visual.CenterPoint = default;
+            // 裂开过渡以枢轴行为不动点竖直缩放（CenterPoint 按当前视觉高换算，须在播放入场前已同步尺寸）。
+            visual.CenterPoint = splitPivot is { } pivot
+                ? new AvaloniaVector3D(0, (float)(pivot * visual.Size.Y), 0)
+                : default;
             var initial = new AvaloniaVector3D(
                 naturalScale.X * scaleFactor,
-                naturalScale.Y * scaleFactor,
+                naturalScale.Y * scaleFactor * scaleFactorY,
                 naturalScale.Z);
             visual.Scale = naturalScale;
             var animation = _compositor.CreateVector3DKeyFrameAnimation();
@@ -216,7 +219,7 @@ internal sealed class VisualAnimationBinder
         if (!TryResolve(spec, out var resolved) || MapEasing(resolved.Tween.Easing) is not { } easing)
             return false;
 
-        var (opacityFactor, translationDelta, scaleFactor) = Accumulate(exitTransition, entering: false);
+        var (opacityFactor, translationDelta, scaleFactor, scaleFactorY, splitPivot) = Accumulate(exitTransition, entering: false);
         var played = false;
 
         if (opacityFactor is not null)
@@ -247,13 +250,15 @@ internal sealed class VisualAnimationBinder
             played = true;
         }
 
-        if (scaleFactor != 1f)
+        if (scaleFactor != 1f || scaleFactorY != 1f)
         {
             visual.AnchorPoint = new AvaloniaVector(0, 0);
-            visual.CenterPoint = default;
+            visual.CenterPoint = splitPivot is { } pivot
+                ? new AvaloniaVector3D(0, (float)(pivot * visual.Size.Y), 0)
+                : default;
             var end = new AvaloniaVector3D(
                 naturalScale.X * scaleFactor,
-                naturalScale.Y * scaleFactor,
+                naturalScale.Y * scaleFactor * scaleFactorY,
                 naturalScale.Z);
             visual.Scale = end;
             var animation = _compositor.CreateVector3DKeyFrameAnimation();
@@ -269,10 +274,11 @@ internal sealed class VisualAnimationBinder
     }
 
     /// <summary>
-    /// 把一侧过渡描述折叠成“离场态相对自然值”的三项：不透明度乘子（无淡化时为 null）、
-    /// 平移增量、缩放乘子。进场从离场态播回、离场播向离场态，共用同一结果。
+    /// 把一侧过渡描述折叠成“离场态相对自然值”的五项：不透明度乘子（无淡化时为 null）、
+    /// 平移增量、缩放乘子、竖向缩放乘子（裂开）、裂开枢轴行占比（无裂开时为 null）。
+    /// 进场从离场态播回、离场播向离场态，共用同一结果。
     /// </summary>
-    internal static (float? OpacityFactor, AvaloniaVector3D TranslationDelta, float ScaleFactor) Accumulate(
+    internal static (float? OpacityFactor, AvaloniaVector3D TranslationDelta, float ScaleFactor, float ScaleFactorY, double? SplitPivotFractionY) Accumulate(
         Transition transition,
         bool entering)
     {
@@ -281,6 +287,8 @@ internal sealed class VisualAnimationBinder
         float? opacityFactor = null;
         var translationDelta = default(AvaloniaVector3D);
         var scaleFactor = 1f;
+        var scaleFactorY = 1f;
+        double? splitPivot = null;
 
         void Visit(Transition current)
         {
@@ -302,6 +310,10 @@ internal sealed class VisualAnimationBinder
                 case ScaleTransition scale:
                     scaleFactor *= scale.From;
                     break;
+                case SplitTransition split:
+                    scaleFactorY *= split.FromScaleY;
+                    splitPivot = split.PivotFractionY;
+                    break;
                 case CombinedTransition combined:
                     Visit(combined.First);
                     Visit(combined.Second);
@@ -319,7 +331,7 @@ internal sealed class VisualAnimationBinder
         }
 
         Visit(transition);
-        return (opacityFactor, translationDelta, scaleFactor);
+        return (opacityFactor, translationDelta, scaleFactor, scaleFactorY, splitPivot);
     }
 
     /// <summary>停止本绑定器启动过的所有动画（基础值保持终值，停播无缝）。</summary>

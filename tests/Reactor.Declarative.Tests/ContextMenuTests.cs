@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using Reactor.Core;
 using Xunit;
 
@@ -8,11 +9,13 @@ namespace Reactor.Declarative.Tests;
 public sealed class ContextMenuTests
 {
     [Fact]
-    public void RightPress_Opens_At_Click_Point_And_Item_Activates()
+    public async Task RightPress_Opens_At_Click_Point_And_Item_Activates()
     {
         Activated = null;
+        var clock = new ManualFrameClock();
         var scheduler = new ManualRecomposerScheduler();
-        using var engine = new ComponentEngine(new Host(), new FixedTextShaper(), scheduler: scheduler);
+        using var engine = new ComponentEngine(
+            new Host(), new FixedTextShaper(), scheduler: scheduler, frameClock: clock);
         engine.Mount();
 
         var root = engine.Root!;
@@ -34,15 +37,19 @@ public sealed class ContextMenuTests
         scheduler.RunFrame();
 
         Assert.Equal("甲", Activated);
+        // 面板离场动画保留 167ms，推进时钟后才摘除。
+        await AdvancePastExit(clock, scheduler);
         Assert.Empty(popup.Children);
     }
 
     [Fact]
-    public void LeftPress_Does_Not_Open_And_OutsidePress_Closes()
+    public async Task LeftPress_Does_Not_Open_And_OutsidePress_Closes()
     {
         Activated = null;
+        var clock = new ManualFrameClock();
         var scheduler = new ManualRecomposerScheduler();
-        using var engine = new ComponentEngine(new Host(), new FixedTextShaper(), scheduler: scheduler);
+        using var engine = new ComponentEngine(
+            new Host(), new FixedTextShaper(), scheduler: scheduler, frameClock: clock);
         engine.Mount();
 
         var root = engine.Root!;
@@ -61,8 +68,20 @@ public sealed class ContextMenuTests
         Send(processor, root, PointerEventType.Press, new Point(400, 400), PointerButtons.Primary);
         scheduler.RunFrame();
 
+        await AdvancePastExit(clock, scheduler);
         Assert.Empty(Find<PopupNode>(root).Children);
         Assert.Null(Activated);
+    }
+
+    /// <summary>推进手动帧钟越过离场保留时长（167ms），期间反复跑调度帧让协调器摘除离场节点。</summary>
+    static async Task AdvancePastExit(ManualFrameClock clock, ManualRecomposerScheduler scheduler)
+    {
+        for (var i = 0; i < 10; i++)
+        {
+            clock.Advance(50_000_000);
+            scheduler.RunFrame();
+            await Task.Delay(1);
+        }
     }
 
     static void Layout(Node root)

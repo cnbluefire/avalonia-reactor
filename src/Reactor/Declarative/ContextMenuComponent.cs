@@ -23,6 +23,8 @@ public sealed record ContextMenuProps(
 /// </summary>
 public class ContextMenuComponent : Component<ContextMenuProps>
 {
+    // 开合动画：淡入淡出 + 自锚点（面板左上=点击点）轻微缩放，对应 WinUI PopupThemeAnimation 的近似。
+    private static readonly TweenSpec<float> PanelAnimationSpec = new(167);
     private Action<PointerEvent, PointerEventPass, Size>? _handler;
     private Action<bool>? _setOpen;
     private Action<Point>? _setPoint;
@@ -92,7 +94,8 @@ public class ContextMenuComponent : Component<ContextMenuProps>
                         Layout = LayoutKind.Column,
                         Modifier = new ClipElement(radius: CornerRadius.All(UiTheme.ControlCornerRadius))
                             .Then(new BackgroundElement(theme.CardBackgroundFillColorTertiary))
-                            .Then(new BorderElement(theme.CardStrokeColorDefault, 1)),
+                            .Then(new BorderElement(theme.CardStrokeColorDefault, 1))
+                            .Then(new TransitionElement(Transition.Fade + Transition.Scale(0.9f), PanelAnimationSpec)),
                         Children = wrappedItems,
                     },
                 },

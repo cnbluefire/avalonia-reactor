@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using Reactor.Core;
 using Xunit;
 
@@ -28,6 +29,10 @@ public sealed class ComboBoxTests
         var popup = Find<PopupNode>(root);
         Assert.Single(popup.Children);
         var panel = popup.Children[0];
+        // SplitOpen 挂在面板上：3 项 × 36 = 108 高，选中项中心 54 → 枢轴占比 0.5。
+        var split = panel.Modifiers.Find<EnterExitTransitionNode>()?.Enter as SplitTransition;
+        Assert.NotNull(split);
+        Assert.Equal(0.5, split.PivotFractionY, 3);
         // 选中项（第二项）中心压住锚点中心 116：面板顶 = 116 − (36 + 18) = 62。
         Assert.Equal(62, panel.Position.Y);
         var items = Find<ScrollNode>(root).Children[0].Children;
@@ -35,12 +40,13 @@ public sealed class ComboBoxTests
     }
 
     [Fact]
-    public void Click_Item_Selects_And_Closes()
+    public async Task Click_Item_Selects_And_Closes()
     {
         Selected = null;
+        var clock = new ManualFrameClock();
         var scheduler = new ManualRecomposerScheduler();
         using var engine = new ComponentEngine(
-            new Host(initial: 0), new FixedTextShaper(), scheduler: scheduler);
+            new Host(initial: 0), new FixedTextShaper(), scheduler: scheduler, frameClock: clock);
         engine.Mount();
 
         var root = engine.Root!;
@@ -56,17 +62,20 @@ public sealed class ComboBoxTests
         scheduler.RunFrame();
 
         Assert.Equal(1, Selected);
+        // SplitClose 离场保留 167ms：推进时钟后才真正摘除。
+        await AdvancePastExit(clock, scheduler);
         Assert.Empty(Find<PopupNode>(root).Children);
         Assert.Equal("乙", Find<ExposedDropdownAnchorNode>(root).Text);
     }
 
     [Fact]
-    public void Click_Anchor_Again_Closes()
+    public async Task Click_Anchor_Again_Closes()
     {
         Selected = null;
+        var clock = new ManualFrameClock();
         var scheduler = new ManualRecomposerScheduler();
         using var engine = new ComponentEngine(
-            new Host(initial: 0), new FixedTextShaper(), scheduler: scheduler);
+            new Host(initial: 0), new FixedTextShaper(), scheduler: scheduler, frameClock: clock);
         engine.Mount();
 
         var root = engine.Root!;
@@ -81,7 +90,19 @@ public sealed class ComboBoxTests
         Click(processor, root, new Point(100, 16));
         scheduler.RunFrame();
 
+        await AdvancePastExit(clock, scheduler);
         Assert.Empty(Find<PopupNode>(root).Children);
+    }
+
+    /// <summary>推进手动帧钟越过离场保留时长（167ms），期间反复跑调度帧让协调器摘除离场节点。</summary>
+    static async Task AdvancePastExit(ManualFrameClock clock, ManualRecomposerScheduler scheduler)
+    {
+        for (var i = 0; i < 10; i++)
+        {
+            clock.Advance(50_000_000);
+            scheduler.RunFrame();
+            await Task.Delay(1);
+        }
     }
 
     [Fact]

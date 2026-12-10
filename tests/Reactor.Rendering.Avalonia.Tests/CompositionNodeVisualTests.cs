@@ -561,6 +561,29 @@ public sealed class CompositionNodeVisualTests
     }
 
     [Fact]
+    public void Binder_Split_Sets_Pivot_Row_And_Vertical_Scale()
+    {
+        var combined = VisualAnimationBinder.Accumulate(Transition.Split(0.25, 0.2f), entering: true);
+        Assert.Equal(1f, combined.ScaleFactor);
+        Assert.Equal(0.2f, combined.ScaleFactorY);
+        Assert.Equal(0.25, combined.SplitPivotFractionY!.Value, 3);
+
+        var compositor = TestComposition.Compositor;
+        var visual = compositor.CreateContainerVisual();
+        visual.Size = new global::Avalonia.Vector(80, 200);
+        var binder = new VisualAnimationBinder(compositor);
+        var tween = new TweenSpec<float>(167, easing: EasingFunctions.Linear);
+
+        Assert.True(binder.PlayEnter(
+            visual, Transition.Split(0.25, 0.2f), tween, 1f, default,
+            new global::Avalonia.Vector3D(1, 1, 1)));
+        // 枢轴行 = 0.25 × 高 200 = 50，且只有竖向缩放在播（横向自然值不变）。
+        Assert.Equal(50, visual.CenterPoint.Y, 3);
+        Assert.Equal(1, visual.Scale.X, 3);
+        Assert.Equal(1, visual.Scale.Y, 3);
+    }
+
+    [Fact]
     public void Update_Maps_Clip_Opacity_Visibility_And_Layer_Transform()
     {
         var (root, first, _) = BuildColumn();

@@ -26,6 +26,14 @@ public abstract record Transition
     /// <summary>从指定缩放值放大进入/缩小离开。</summary>
     public static Transition Scale(float from = 0.85f) => new ScaleTransition(from);
 
+    /// <summary>
+    /// 从指定枢轴行向上下裂开进入/向枢轴行收拢离开（对应 WinUI 的 <c>SplitOpenThemeAnimation</c>）：
+    /// 内容竖向从 <paramref name="fromScaleY"/> 以枢轴行为不动点放大到自然尺寸。
+    /// 枢轴行 = 选中项中心在面板中的占比（面板通常已把该项居中，故近似面板中线）。
+    /// </summary>
+    public static Transition Split(double pivotFractionY, float fromScaleY = 0.1f) =>
+        new SplitTransition(pivotFractionY, fromScaleY);
+
     /// <summary>只入场（离场立即移除）。</summary>
     public static Transition Enter(Transition enter) => new DirectionalTransition(enter, null);
 
@@ -60,6 +68,14 @@ public sealed record SlideTransition(TransitionEdge Edge, double Distance = 24) 
 }
 
 public sealed record ScaleTransition(float From) : Transition
+{
+    internal override Transition? GetEnterTransition() => this;
+
+    internal override Transition? GetExitTransition() => this;
+}
+
+/// <summary>竖向裂开过渡：以枢轴行（面板高占比）为不动点竖直缩放（见 <see cref="Transition.Split"/>）。</summary>
+public sealed record SplitTransition(double PivotFractionY, float FromScaleY) : Transition
 {
     internal override Transition? GetEnterTransition() => this;
 
