@@ -147,7 +147,19 @@ internal sealed class PopupNode : Node
         if (keyEvent.Key is Key.Up or Key.Down && MoveMenuFocus(keyEvent.Key == Key.Down))
             return true;
 
+        // 打开态打字跳转：可打印字符跳到下一个同首字菜单项并聚焦（同字连按循环）。
+        if (keyEvent.Text is { Length: 1 } typed && !char.IsControl(typed[0]) && TypeAheadFocus(typed[0]))
+            return true;
+
         return false;
+    }
+
+    /// <summary>菜单方向键/打字跳转共用的目标表：浮层可聚焦目标（文档顺序），排除滚动视口自身的 Focusable。</summary>
+    List<Focusable> MenuTargets()
+    {
+        var targets = CollectFocusables(this);
+        targets.RemoveAll(target => target.Host is ScrollNode);
+        return targets;
     }
 
     /// <summary>
@@ -156,9 +168,7 @@ internal sealed class PopupNode : Node
     /// </summary>
     bool MoveMenuFocus(bool down)
     {
-        var targets = CollectFocusables(this);
-        // 滚动视口自身的 Focusable（ScrollNode 钉的）不算菜单项：回绕时别落到容器上。
-        targets.RemoveAll(target => target.Host is ScrollNode);
+        var targets = MenuTargets();
         if (targets.Count == 0)
             return false;
 
@@ -182,8 +192,75 @@ internal sealed class PopupNode : Node
         if (!target.RequestFocus())
             return false;
 
+        if (ScrollDiagnostics.Enabled)
+        {
+            ScrollDiagnostics.Log($"[popup] arrow {(down ? "Down" : "Up")}: focus {index}->{next} of {targets.Count}");
+        }
+
         ScrollItemIntoView(target.Host);
         return true;
+    }
+
+    /// <summary>
+    /// 打开态打字跳转：从当前焦点之后循环找首字匹配的菜单项（取项内首个文本节点的文本），
+    /// 聚焦并滚入可见。无匹配返回 false 放行。
+    /// </summary>
+    bool TypeAheadFocus(char typed)
+    {
+        var targets = MenuTargets();
+        if (targets.Count == 0)
+            return false;
+
+        var current = -1;
+        for (var i = 0; i < targets.Count; i++)
+        {
+            if (targets[i].IsFocused)
+            {
+                current = i;
+                break;
+            }
+        }
+
+        var prefix = typed.ToString();
+        for (var step = 1; step <= targets.Count; step++)
+        {
+            var index = (current + step) % targets.Count;
+            var text = FirstTextOf(targets[index].Host);
+            if (text is not null && text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                var target = targets[index];
+                if (!target.RequestFocus())
+                    return false;
+
+                if (ScrollDiagnostics.Enabled)
+                {
+                    ScrollDiagnostics.Log($"[popup] typeahead '{typed}': focus ->{index} '{text}'");
+                }
+
+                ScrollItemIntoView(target.Host);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>子树首个文本节点的文本（菜单项的显示文字；找不到返回 null）。</summary>
+    static string? FirstTextOf(Node? node)
+    {
+        if (node is null)
+            return null;
+
+        if (node is TextNode textNode)
+            return textNode.Text;
+
+        foreach (var child in node.Children)
+        {
+            if (FirstTextOf(child) is { } found)
+                return found;
+        }
+
+        return null;
     }
 
     /// <summary>把刚获焦的项滚进面板滚动视口（最小滚动量；无滚动视口时无操作）。</summary>

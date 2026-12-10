@@ -285,6 +285,9 @@ internal sealed class Reconciler
                 Enabled = exposed.Enabled,
                 Width = exposed.Width,
                 Style = exposed.Style,
+                // 关闭态打字跳转：选项表与选中回写由选择器元素透传（与打开态点选同一回调）。
+                TypeAheadOptions = exposed.Options,
+                TypeAheadOnSelect = exposed.OnSelect,
             },
             exposed.Expanded,
             exposed.Options.Select((option, index) => SynthesizedMenuItem(index, new MenuItemProps(

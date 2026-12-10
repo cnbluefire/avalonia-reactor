@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Reactor.Core;
 
@@ -106,6 +107,15 @@ internal sealed class ExposedDropdownAnchorNode : Node
     /// <summary>展开意图回调（点击/Space/Enter/↓ 与语义展开/收起动作触发）。</summary>
     public Action? OnToggleExpand { get; set; }
 
+    /// <summary>
+    /// 关闭态打字跳转的选项表（由工厂从组合框元素接线；为空则不启用）：
+    /// 按可打印字符跳到下一个同首字选项并经 <see cref="TypeAheadOnSelect"/> 回写选中（不展开）。
+    /// </summary>
+    internal IReadOnlyList<string>? TypeAheadOptions { get; set; }
+
+    /// <summary>打字跳转的选中回写（参数为所选选项原文）。</summary>
+    internal Action<string>? TypeAheadOnSelect { get; set; }
+
     /// <summary>是否可操作（禁用时不响应并灰显）。</summary>
     public bool Enabled
     {
@@ -142,6 +152,34 @@ internal sealed class ExposedDropdownAnchorNode : Node
             keyEvent.Type != KeyEventType.KeyDown ||
             !_enabled)
         {
+            return false;
+        }
+
+        // 关闭态打字跳转（WinUI 组合框语义）：可打印字符循环到下一个同首字选项并回写选中，不展开。
+        if (!_expanded && TypeAheadOptions is { Count: > 0 } options &&
+            keyEvent.Text is { Length: 1 } typed && !char.IsControl(typed[0]))
+        {
+            var current = -1;
+            for (var i = 0; i < options.Count; i++)
+            {
+                if (options[i] == _text)
+                {
+                    current = i;
+                    break;
+                }
+            }
+
+            for (var step = 1; step <= options.Count; step++)
+            {
+                var index = (current + step) % options.Count;
+                if (options[index].StartsWith(typed, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (index != current)
+                        TypeAheadOnSelect?.Invoke(options[index]);
+                    return true;
+                }
+            }
+
             return false;
         }
 

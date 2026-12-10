@@ -50,7 +50,11 @@ internal sealed class NodeFactory
                 TintColor = vector.TintColor,
                 DesiredSize = vector.DesiredSize,
             },
-            ExposedDropdownAnchorElement anchor => new ExposedDropdownAnchorNode(_textShaper, anchor.Text, anchor.Expanded, anchor.OnClick, anchor.Enabled, anchor.Width, anchor.Style),
+            ExposedDropdownAnchorElement anchor => new ExposedDropdownAnchorNode(_textShaper, anchor.Text, anchor.Expanded, anchor.OnClick, anchor.Enabled, anchor.Width, anchor.Style)
+            {
+                TypeAheadOptions = anchor.TypeAheadOptions,
+                TypeAheadOnSelect = anchor.TypeAheadOnSelect,
+            },
             EditableExposedDropdownAnchorElement editableAnchor => new EditableDropdownAnchorNode(_textShaper, editableAnchor.Value, editableAnchor.OnValueChange, editableAnchor.Expanded, editableAnchor.OnToggleExpand, editableAnchor.Enabled, editableAnchor.Width, editableAnchor.Style, _frameClock) { OnDone = editableAnchor.OnDone },
             EditableExposedDropdownElement editable => new DropdownMenuNode(),
             NumericUpDownElement numeric => new NumericUpDownNode(_textShaper, numeric.Value, numeric.OnValueChange, numeric.Min, numeric.Max, numeric.Step, numeric.Enabled, numeric.Width, numeric.Style, _frameClock),
@@ -282,6 +286,8 @@ internal sealed class NodeFactory
                 anchorNode.Enabled = anchor.Enabled;
                 anchorNode.DesiredWidth = anchor.Width;
                 anchorNode.Style = anchor.Style;
+                anchorNode.TypeAheadOptions = anchor.TypeAheadOptions;
+                anchorNode.TypeAheadOnSelect = anchor.TypeAheadOnSelect;
                 anchorNode.InvalidateMeasure();
                 break;
 

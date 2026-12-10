@@ -221,6 +221,30 @@ public sealed class ComboBoxTests
         Assert.Equal(166, scroll.State.Offset);
     }
 
+    [Fact]
+    public void Closed_TypeAhead_Selects_Next_Prefix_Match_Without_Opening()
+    {
+        Selected = null;
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new Host(initial: 0), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var anchor = Find<ExposedDropdownAnchorNode>(root);
+        var owner = new FocusOwner(root);
+        Assert.True(owner.RequestFocus(anchor.Modifiers.Find<Focusable>()!));
+
+        // 关闭态打字 '乙'：选中下一同首字项（乙），不展开。
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Unknown, KeyEventType.KeyDown, text: "乙")));
+        scheduler.RunFrame();
+
+        Assert.Equal(1, Selected);
+        Assert.Equal("乙", anchor.Text);
+        Assert.Empty(Find<PopupNode>(root).Children);
+    }
+
     static SplitClipState? FindSplitState(Node panel)
     {
         foreach (var node in panel.Modifiers.FindAll<CustomDrawModifierNode>())

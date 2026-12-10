@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Reactor.Core;
 using Xunit;
@@ -381,6 +382,43 @@ public sealed class PopupTests
         Assert.True(focusables[0].IsFocused);
         Assert.True(popup.OnPopupKey(new KeyEvent(Key.Up, KeyEventType.KeyDown), KeyEventPass.Main));
         Assert.True(focusables[7].IsFocused);
+    }
+
+    [Fact]
+    public void Popup_TypeAhead_Cycles_To_Next_Prefix_Match()
+    {
+        var shaper = new FixedTextShaper();
+        var focusables = new Focusable[3];
+        var column = new ContainerNode(new ColumnLayout());
+        foreach (var (i, text) in new[] { "Apple", "Banana", "Apricot" }.Select((t, i) => (i, t)))
+        {
+            var item = new ContainerNode(new BoxLayout());
+            item.Modifiers.AddPinned(new SizeModifierNode(100, 36));
+            focusables[i] = new Focusable();
+            item.Modifiers.AddPinned(focusables[i]);
+            item.Add(new TextNode(shaper, text, TextStyle.Default));
+            column.Add(item);
+        }
+
+        var popup = new PopupNode();
+        popup.Add(column);
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(popup);
+        root.Measure(Constraints.Tight(200, 300), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var owner = new FocusOwner(root);
+        Assert.True(owner.RequestFocus(focusables[0]));
+
+        // 'a' 跳到下一同首字项（Apricot），再按一次回绕到 Apple；'b' 到 Banana。
+        Assert.True(popup.OnPopupKey(new KeyEvent(Key.Unknown, KeyEventType.KeyDown, text: "a"), KeyEventPass.Main));
+        Assert.True(focusables[2].IsFocused);
+        Assert.True(popup.OnPopupKey(new KeyEvent(Key.Unknown, KeyEventType.KeyDown, text: "a"), KeyEventPass.Main));
+        Assert.True(focusables[0].IsFocused);
+        Assert.True(popup.OnPopupKey(new KeyEvent(Key.Unknown, KeyEventType.KeyDown, text: "b"), KeyEventPass.Main));
+        Assert.True(focusables[1].IsFocused);
+        // 无匹配字符放行。
+        Assert.False(popup.OnPopupKey(new KeyEvent(Key.Unknown, KeyEventType.KeyDown, text: "z"), KeyEventPass.Main));
     }
 
     private sealed class FakePresenter : IPopupPresenter

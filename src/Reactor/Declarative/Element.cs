@@ -234,6 +234,12 @@ public sealed record ExposedDropdownAnchorElement : Element
 
     /// <summary>文本样式（默认 <see cref="TextStyle.Default"/>）。</summary>
     public TextStyle Style { get; init; } = TextStyle.Default;
+
+    /// <summary>关闭态打字跳转选项表（协调器从所属选择器元素接线；为空不启用）。</summary>
+    internal IReadOnlyList<string>? TypeAheadOptions { get; init; }
+
+    /// <summary>打字跳转选中回写（参数为所选选项原文）。</summary>
+    internal Action<string>? TypeAheadOnSelect { get; init; }
 }
 
 /// <summary>
