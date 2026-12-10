@@ -50,9 +50,6 @@ public class ScrollState
     {
     }
 
-    /// <summary>所属行为层的帧时钟（节点构造/换状态时由行为层挂上；无宿主时为 null，动画定位退化为直接落点）。</summary>
-    internal MonotonicFrameClock? FrameClock { get; set; }
-
     /// <summary>停掉行为层一切在途滚动动画的钩子（飞行/滚轮续行/越界收回；由 ScrollBehavior 挂上）。</summary>
     internal Action? CancelScrollAnimationsHook { get; set; }
 
@@ -159,13 +156,11 @@ internal class ScrollBehavior
     /// <summary>滚轮越界停滚多久后自动收回（毫秒）：触控板连续滚动期间不抢。</summary>
     private const long OverscrollIdleNanos = 120_000_000L;
 
-    private readonly MonotonicFrameClock? _clock;
+    /// <summary>帧时钟（子类吸附动画用）：行为构造时已绑进当前状态的动画对象，这里取绑定钟，不再自存。</summary>
+    protected MonotonicFrameClock? Clock => State.Animatable.BoundClock;
 
-    /// <summary>帧时钟（子类吸附动画用；同实例直接引用）。</summary>
-    protected MonotonicFrameClock? Clock => _clock;
-
-    /// <summary>帧时钟（所属节点驱动项动画等子动画时用）。</summary>
-    internal MonotonicFrameClock? FrameClock => _clock;
+    /// <summary>帧时钟（所属节点驱动项动画等子动画时用；同上，取自状态动画的绑定钟）。</summary>
+    internal MonotonicFrameClock? FrameClock => State.Animatable.BoundClock;
     private CancellationTokenSource? _flingStop;
     private CancellationTokenSource? _overscrollIdleStop;
 
@@ -179,12 +174,13 @@ internal class ScrollBehavior
     public ScrollBehavior(ScrollState state, ScrollOrientation orientation, MonotonicFrameClock? clock = null, IOverscrollEffect? overscrollEffect = null)
     {
         _cancelHook = CancelAllScrollAnimations;
-        _clock = clock;
         State = state ?? throw new ArgumentNullException(nameof(state));
         Orientation = orientation;
         OverscrollEffect = overscrollEffect ?? new SpringOverscrollEffect();
+        // 时钟在构造时绑进状态动画与回弹效果（执行环境），行为本身不存钟。
+        state.Animatable.BindClock(clock);
         if (OverscrollEffect is SpringOverscrollEffect spring)
-            spring.Clock = clock;
+            spring.BindClock(clock);
     }
 
     private ScrollState _state = null!;
@@ -202,8 +198,10 @@ internal class ScrollBehavior
             if (_state is not null && ReferenceEquals(_state.CancelScrollAnimationsHook, _cancelHook))
                 _state.CancelScrollAnimationsHook = null;
 
+            if (_state is not null)
+                value.Animatable.BindClock(_state.Animatable.BoundClock);
+
             _state = value;
-            value.FrameClock = _clock;
             value.CancelScrollAnimationsHook = _cancelHook;
         }
     }
@@ -453,7 +451,7 @@ internal class ScrollBehavior
 
         var amountAtEntry = OverscrollEffect.CurrentOverscroll;
 
-        if (!animate || _clock is null)
+        if (!animate || State.Animatable.BoundClock is null)
         {
             // 越界存续中：增量经效果结算（释放/累积）；否则只做逻辑位移（越界深度留给 Final 趟）。
             // 两条路径统一经嵌套连接派发（无连接时行为与旧直通一致）。
@@ -511,12 +509,16 @@ internal class ScrollBehavior
 
     async Task WheelLoopAsync(CancellationToken cancellationToken)
     {
+        var clock = State.Animatable.BoundClock;
+        if (clock is null)
+            return;
+
         try
         {
-            var last = await _clock!.WithFrameNanos(time => time, cancellationToken);
+            var last = await clock.WithFrameNanos(time => time, cancellationToken);
             while (_wheelVelocity != 0f)
             {
-                var now = await _clock.WithFrameNanos(time => time, cancellationToken);
+                var now = await clock.WithFrameNanos(time => time, cancellationToken);
                 var dt = (now - last) / 1_000_000_000f;
                 last = now;
                 if (dt <= 0f)
@@ -594,22 +596,23 @@ internal class ScrollBehavior
         _overscrollIdleStop?.Cancel();
         _overscrollIdleStop?.Dispose();
 
-        if (_clock is null)
+        var clock = State.Animatable.BoundClock;
+        if (clock is null)
             return;
 
         var stop = new CancellationTokenSource();
         _overscrollIdleStop = stop;
-        _ = ReturnOverscrollWhenIdleAsync(_overscrollGeneration, stop.Token);
+        _ = ReturnOverscrollWhenIdleAsync(_overscrollGeneration, clock, stop.Token);
     }
 
-    async Task ReturnOverscrollWhenIdleAsync(int generation, CancellationToken cancellationToken)
+    async Task ReturnOverscrollWhenIdleAsync(int generation, MonotonicFrameClock clock, CancellationToken cancellationToken)
     {
         try
         {
-            var start = await _clock!.WithFrameNanos(time => time, cancellationToken);
+            var start = await clock.WithFrameNanos(time => time, cancellationToken);
             while (true)
             {
-                var now = await _clock.WithFrameNanos(time => time, cancellationToken);
+                var now = await clock.WithFrameNanos(time => time, cancellationToken);
                 if (generation != _overscrollGeneration)
                     return;
                 if (now - start >= OverscrollIdleNanos)
@@ -714,7 +717,7 @@ internal class ScrollBehavior
 
         var chainLeftover = leftoverTransform?.Invoke(leftoverVelocity) ?? leftoverVelocity;
 
-        if (_clock is null)
+        if (State.Animatable.BoundClock is null)
         {
             State.ScrollTo(target);
             if (chainOnComplete)
@@ -747,7 +750,7 @@ internal class ScrollBehavior
     {
         try
         {
-            await State.Animatable.AnimateTo(target, DecaySpec, _clock!, cancellationToken);
+            await State.Animatable.AnimateTo(target, DecaySpec, cancellationToken: cancellationToken);
         }
         catch (OperationCanceledException)
         {

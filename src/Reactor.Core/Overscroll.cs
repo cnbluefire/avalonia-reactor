@@ -109,8 +109,8 @@ public sealed class SpringOverscrollEffect : IOverscrollEffect
     /// <summary>展示越界量动画值（带符号，像素；摆放时由行为层读取叠加到逻辑偏移上）。</summary>
     private readonly Animatable<float, AnimationVector1D> _amount = new(0f, TwoWayConverters.Float);
 
-    /// <summary>回弹动画的帧时钟（由行为层在构造时注入；为空时收回直接落零）。</summary>
-    internal MonotonicFrameClock? Clock { get; set; }
+    /// <summary>把帧时钟绑进展示量动画（行为层构造时注入；未绑定时收回直接落零）。</summary>
+    internal void BindClock(MonotonicFrameClock? clock) => _amount.BindClock(clock);
 
     public bool IsInProgress => _amount.IsRunning || _amount.PeekValue() != 0f;
 
@@ -182,7 +182,7 @@ public sealed class SpringOverscrollEffect : IOverscrollEffect
         if (_amount.PeekValue() == 0f && initialVelocity == 0f)
             return;
 
-        if (Clock is null)
+        if (_amount.BoundClock is null)
         {
             _amount.SnapTo(0f);
             return;
@@ -196,7 +196,7 @@ public sealed class SpringOverscrollEffect : IOverscrollEffect
     {
         try
         {
-            await _amount.AnimateTo(0f, ReturnSpec, Clock!);
+            await _amount.AnimateTo(0f, ReturnSpec);
         }
         catch (OperationCanceledException)
         {

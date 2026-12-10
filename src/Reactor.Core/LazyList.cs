@@ -123,14 +123,13 @@ public class LazyListState : ScrollState
             Animatable.SnapTo(Math.Clamp(EstimateItemStartPx(teleportIndex), 0f, MaxValue));
         }
 
-        var clock = FrameClock;
-        if (clock is null)
+        if (Animatable.BoundClock is null)
         {
             Animatable.SnapTo(target);
             return;
         }
 
-        await Animatable.AnimateTo(target, spec ?? DefaultScrollToItemSpec, clock, cancellationToken);
+        await Animatable.AnimateTo(target, spec ?? DefaultScrollToItemSpec, cancellationToken: cancellationToken);
 
         // 动画终点对齐项锚的估算起点（补像素动画的残余误差，对应 Compose 完成后的 snapToItem）。
         var exact = Math.Clamp(EstimateItemStartPx(clampedIndex) + scrollOffsetPx, 0f, MaxValue);
@@ -762,6 +761,8 @@ internal sealed class LazyListNode : Node, IScrollViewport
         {
             Stop = new CancellationTokenSource(),
         };
+        entry.OffsetAnim.BindClock(_behavior.FrameClock);
+        entry.OpacityAnim.BindClock(_behavior.FrameClock);
         entry.OffsetAnim.SnapTo(0f);
         entry.OpacityAnim.SnapTo(1f);
         _itemAnimations[item] = entry;
@@ -814,7 +815,7 @@ internal sealed class LazyListNode : Node, IScrollViewport
     {
         try
         {
-            await entry.OffsetAnim.AnimateTo(0f, ItemPlacementSpec, _behavior.FrameClock!, cancellationToken);
+            await entry.OffsetAnim.AnimateTo(0f, ItemPlacementSpec, cancellationToken: cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -825,7 +826,7 @@ internal sealed class LazyListNode : Node, IScrollViewport
     {
         try
         {
-            await entry.OpacityAnim.AnimateTo(1f, ItemFadeSpec, _behavior.FrameClock!, cancellationToken);
+            await entry.OpacityAnim.AnimateTo(1f, ItemFadeSpec, cancellationToken: cancellationToken);
         }
         catch (OperationCanceledException)
         {

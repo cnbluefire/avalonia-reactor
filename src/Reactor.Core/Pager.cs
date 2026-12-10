@@ -178,15 +178,14 @@ public sealed class PagerState : LazyListState
                 Animatable.SnapTo(Math.Clamp(teleportPage * LastPageStep, 0f, MaxValue));
             }
 
-            var clock = FrameClock;
-            if (clock is null)
+            if (Animatable.BoundClock is null)
             {
                 Animatable.SnapTo(target);
                 return;
             }
 
             await Animatable.AnimateTo(
-                target, spec ?? new SpringSpec<float>(), clock, cancellationToken);
+                target, spec ?? new SpringSpec<float>(), cancellationToken: cancellationToken);
 
             var exact = Math.Clamp(
                 clamped * LastPageStep + pageOffsetFraction * LastPageStep, 0f, MaxValue);
@@ -497,12 +496,16 @@ internal sealed class PagerScrollBehavior : ScrollBehavior
 
     async Task IdleSnapAsync(int generation, CancellationToken cancellationToken)
     {
+        var clock = Clock;
+        if (clock is null)
+            return;
+
         try
         {
-            var start = await Clock!.WithFrameNanos(time => time, cancellationToken);
+            var start = await clock.WithFrameNanos(time => time, cancellationToken);
             while (true)
             {
-                var now = await Clock.WithFrameNanos(time => time, cancellationToken);
+                var now = await clock.WithFrameNanos(time => time, cancellationToken);
                 if (generation != _snapGeneration)
                     return;
                 if (now - start >= IdleSnapNanos)
@@ -544,7 +547,7 @@ internal sealed class PagerScrollBehavior : ScrollBehavior
     {
         try
         {
-            await State.Animatable.AnimateTo(targetPx, SnapSpec, Clock!, cancellationToken);
+            await State.Animatable.AnimateTo(targetPx, SnapSpec, cancellationToken: cancellationToken);
         }
         catch (OperationCanceledException)
         {
