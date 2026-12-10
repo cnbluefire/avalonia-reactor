@@ -804,11 +804,29 @@ internal sealed class ScrollDragTracker
         _behavior = behavior ?? throw new ArgumentNullException(nameof(behavior));
     }
 
-    /// <summary>沿父链找最近的滚动祖先行为（飞行余量链与祖先取消共用）。</summary>
+    /// <summary>
+    /// 宿主是否在某个 PopupNode 子树内：弹窗内的滚动不与宿主页面级联——
+    /// 到界不再向外传（拖动转回弹、滚轮到界即止、飞行余量不跨界），外部普通嵌套维持让位老语义。
+    /// </summary>
+    static bool IsInsidePopup(Node host)
+    {
+        for (var p = host.Parent; p is not null; p = p.Parent)
+        {
+            if (p is PopupNode)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>沿父链找最近的滚动祖先行为（飞行余量链与祖先取消共用）；PopupNode 是屏障，不跨界上链。</summary>
     internal ScrollBehavior? ResolveParentBehavior(Node host)
     {
         for (var p = host.Parent; p is not null; p = p.Parent)
         {
+            if (p is PopupNode)
+                return null;
+
             if (p is IScrollViewport viewport)
                 return viewport.Behavior;
         }
@@ -816,11 +834,14 @@ internal sealed class ScrollDragTracker
         return null;
     }
 
-    /// <summary>停掉所有祖先滚动器的在途飞行/滚轮/回弹（内层被抓起时祖先不许继续在其下方滑动）。</summary>
+    /// <summary>停掉所有祖先滚动器的在途飞行/滚轮/回弹（内层被抓起时祖先不许继续在其下方滑动）；不跨 PopupNode 界。</summary>
     void CancelAncestorScrolling(Node host)
     {
         for (var p = host.Parent; p is not null; p = p.Parent)
         {
+            if (p is PopupNode)
+                return;
+
             if (p is IScrollViewport viewport)
             {
                 viewport.Behavior.CancelFling();
@@ -927,7 +948,17 @@ internal sealed class ScrollDragTracker
 
                 // 实际滚了才消费；到顶滚不动把事件留给外层容器（逻辑在同一趟、越界在 Final 趟）。
                 if (applied != 0f)
+                {
                     change.Consume();
+                }
+                else if (IsInsidePopup(host))
+                {
+                    // 弹窗内到界：剩余增量在本窗内结算为回弹并消费，不穿透宿主页面
+                    //（外部普通嵌套仍走“未消费→外层接住、Final 回弹归最内层”的老路径）。
+                    _behavior.TryApplyOverscroll((float)-delta, NestedScrollSource.UserInput);
+                    change.Consume();
+                }
+
                 break;
 
             case PointerEventType.Scroll:
@@ -946,6 +977,11 @@ internal sealed class ScrollDragTracker
                 {
                     change.Consume();
                     CancelAncestorScrolling(host);
+                }
+                else if (IsInsidePopup(host))
+                {
+                    // 弹窗内滚轮到界：不穿透宿主页面（整数格无回弹、分数增量已由效果吃下）。
+                    change.Consume();
                 }
                 break;
 

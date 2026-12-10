@@ -517,6 +517,60 @@ public sealed class ScrollTests
         Assert.Equal(0, outerState.Offset);
     }
 
+    /// <summary>PopupNode 夹在外层与内层之间的嵌套夹具（居中摆放使内层落在 wrapper 原点，与 BuildNested 同几何）。</summary>
+    static ScrollNode BuildPopupNested(ScrollState outerState, ScrollState innerState)
+    {
+        var inner = new ScrollNode(innerState);
+        inner.Add(new FixedNode(new Size(100, 300)));
+        var popup = new PopupNode { PlacementMode = FlyoutPlacementMode.Center };
+        popup.Add(inner);
+        var wrapper = new ContainerNode(new FixedSize(100, 150, new ColumnLayout()));
+        wrapper.Add(popup);
+        var outer = new ScrollNode(outerState);
+        outer.Add(wrapper);
+        outer.Measure(Constraints.Tight(100, 100), new MeasureContext());
+        outer.Place(Point.Zero, new PlacementContext());
+        return inner;
+    }
+
+    [Fact]
+    public void Popup_Drag_At_Inner_Limit_Bounces_Inside_Not_Outer_Page()
+    {
+        var outerState = new ScrollState();
+        var innerState = new ScrollState();
+        var inner = BuildPopupNested(outerState, innerState);
+        var outer = (ScrollNode)inner.Parent!.Parent!.Parent!;
+        outerState.ScrollTo(25f);
+        outer.Place(Point.Zero, new PlacementContext());
+        var processor = new PointerInputEventProcessor();
+
+        // 内层在顶界向下拉（拖动增量向下）：剩余量在本窗结回弹，不穿透宿主页面（外层偏移不变）。
+        Send(processor, outer, PointerEventType.Press, new Point(10, 50), pressed: true, previousPressed: false, timestamp: 0);
+        Send(processor, outer, PointerEventType.Move, new Point(10, 80), pressed: true, previousPressed: true, timestamp: 16_000_000, previousPosition: new Point(10, 50));
+
+        Assert.Equal(25, outerState.Offset);
+        Assert.True(Display(inner) < 0, $"弹窗内层应回弹（负展示偏移），实际 {Display(inner)}");
+    }
+
+    [Fact]
+    public void Popup_Wheel_At_Inner_Limit_Does_Not_Fall_Through_To_Page()
+    {
+        var outerState = new ScrollState();
+        var innerState = new ScrollState();
+        var inner = BuildPopupNested(outerState, innerState);
+        var outer = (ScrollNode)inner.Parent!.Parent!.Parent!;
+        outerState.ScrollTo(25f);
+        outer.Place(Point.Zero, new PlacementContext());
+        innerState.ScrollTo(innerState.MaxValue);
+        var processor = new PointerInputEventProcessor();
+
+        // 内层已在底界再滚一格向下：弹窗内到界即止，外层偏移保持 25（对比外部嵌套的落穿行为）。
+        var change = SendWheel(processor, outer, new Point(10, 50), new Point(0, -1));
+
+        Assert.Equal(25, outerState.Offset);
+        Assert.True(change.IsConsumed);
+    }
+
     [Fact]
     public void NestedConnection_PreScroll_Consumes_All_Blocks_Drag()
     {
