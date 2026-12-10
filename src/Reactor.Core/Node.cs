@@ -732,6 +732,7 @@ public abstract class Node : Placeable, Measurable, IStateObserver
         IsArrangeValid = false;
         IsDrawValid = false;
         _isSelfDrawValid = false;
+        ScrollDiagnostics.NoteInvalidation(GetType().Name, (int)InvalidationPhase.Measure);
         Invalidated?.Invoke(this, InvalidationPhase.Measure);
         Parent?.InvalidateMeasure();
     }
@@ -744,6 +745,7 @@ public abstract class Node : Placeable, Measurable, IStateObserver
         IsArrangeValid = false;
         IsDrawValid = false;
         // 摆放只改视觉偏移，不改变本地内容几何；因此不强制重录自身 DrawList。
+        ScrollDiagnostics.NoteInvalidation(GetType().Name, (int)InvalidationPhase.Arrange);
         Invalidated?.Invoke(this, InvalidationPhase.Arrange);
         Parent?.InvalidateArrange();
     }
@@ -751,10 +753,14 @@ public abstract class Node : Placeable, Measurable, IStateObserver
     public void InvalidateDraw()
     {
         if (!IsDrawValid && !_isSelfDrawValid)
+        {
+            if (ScrollDiagnostics.Enabled) ScrollDiagnostics.NoteInvalidation(GetType().Name + ":earlyDraw", 98);
             return;
+        }
 
         IsDrawValid = false;
         _isSelfDrawValid = false;
+        ScrollDiagnostics.NoteInvalidation(GetType().Name, (int)InvalidationPhase.Draw);
         Invalidated?.Invoke(this, InvalidationPhase.Draw);
         Parent?.InvalidateDraw();
     }
@@ -764,6 +770,7 @@ public abstract class Node : Placeable, Measurable, IStateObserver
     /// </summary>
     void IStateObserver.OnStateInvalidated(int phaseMask)
     {
+        if (ScrollDiagnostics.Enabled) ScrollDiagnostics.NoteInvalidation(GetType().Name + ":notify", phaseMask);
         if ((phaseMask & (int)StateObservationPhase.Measure) != 0)
             InvalidateMeasure();
 

@@ -207,7 +207,7 @@ public sealed class AvaloniaFrameClock : MonotonicFrameClock, IDisposable
                 {
                     var windowMs = (frameNanos - _diagWindowStartNanos) / 1_000_000.0;
                     ScrollDiagnostics.Log(
-                        $"[fps] {_diagFrameCount} frames in {windowMs:F0}ms ({(windowMs > 0 ? _diagFrameCount * 1000.0 / windowMs : 0):F1}/s) waiters={batch.Count}");
+                        $"[fps] {_diagFrameCount} frames in {windowMs:F0}ms ({(windowMs > 0 ? _diagFrameCount * 1000.0 / windowMs : 0):F1}/s) waiters={batch.Count} inv[{ScrollDiagnostics.DrainInvalidationSummary()}]");
                     _diagFrameCount = 0;
                     _diagWindowStartNanos = frameNanos;
                 }

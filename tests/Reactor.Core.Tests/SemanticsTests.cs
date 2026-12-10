@@ -519,6 +519,59 @@ public sealed class SemanticsTests
             merged.Config.Get(SemanticsProperties.SelectionMode));
     }
 
+    [Fact]
+    public void BoundsOnly_Update_Refreshes_Bounds_Without_Notifying()
+    {
+        var text = new TextNode(Shaper, "Hello", TextStyle.Default);
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(text);
+        Layout(root);
+
+        var owner = new SemanticsOwner(root);
+        var bridge = new RecordingBridge();
+        owner.AddBridge(bridge);
+        var baselineCount = bridge.Count;
+        var changedCount = 0;
+        owner.SemanticsChanged += () => changedCount++;
+        var rootBefore = owner.Root;
+        var childBefore = Assert.Single(owner.Root.Children);
+        var boundsBefore = childBefore.BoundsInRoot;
+
+        // 纯摆放变化（滚动）：重新摆放后 Update 只刷新边界：不重建树、不触发整树变化事件，
+        // 但桥接仍同步一次（peer 据此抛滚动百分比等动态量差异事件）。
+        root.Place(new Point(15, 25), new PlacementContext());
+        owner.Update();
+
+        Assert.Equal(baselineCount + 1, bridge.Count);
+        Assert.Equal(0, changedCount);
+        Assert.Same(rootBefore, owner.Root);
+        Assert.Same(childBefore, Assert.Single(owner.Root.Children));
+        Assert.Equal(boundsBefore.X + 15, childBefore.BoundsInRoot.X);
+        Assert.Equal(boundsBefore.Y + 25, childBefore.BoundsInRoot.Y);
+    }
+
+    [Fact]
+    public void ConfigChange_Triggers_Rebuild_And_Notify()
+    {
+        var text = new TextNode(Shaper, "Hello", TextStyle.Default);
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(text);
+        Layout(root);
+
+        var owner = new SemanticsOwner(root);
+        var bridge = new RecordingBridge();
+        owner.AddBridge(bridge);
+        var baselineCount = bridge.Count;
+
+        text.Text = "World";
+        Layout(root);
+        owner.Update();
+
+        Assert.Equal(baselineCount + 1, bridge.Count);
+        var child = Assert.Single(owner.Root.Children);
+        Assert.Equal("World", child.Config.Get(SemanticsProperties.Text));
+    }
+
     private sealed class RecordingBridge : ISemanticsBridge
     {
         public int Count { get; private set; }

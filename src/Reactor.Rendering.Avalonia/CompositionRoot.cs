@@ -44,6 +44,16 @@ public sealed class CompositionRoot : Control
     private AvaloniaFrameClock? _frameClock;
     private TextFieldTextInputMethodClient? _imeClient;
 
+    // 失效阶段计数（诊断）：每 5 秒汇总一次各阶段次数与布局趟数，随后清零。
+    private int _invMeasureCount;
+    private int _invArrangeCount;
+    private int _invDrawCount;
+    private int _measureRunCount;
+    private int _arrangeRunCount;
+    private long _ratesLastLogTicks;
+    private string? _firstMeasureNodeType;
+    private string? _firstArrangeNodeType;
+
     static CompositionRoot()
     {
         // 焦点在本控件上时，IME 客户端请求由本控件应答（绑定当前焦点文本框；无则不设，平台无 IME）。
@@ -143,6 +153,7 @@ public sealed class CompositionRoot : Control
         if (_root is null)
             return default;
 
+        if (ScrollDiagnostics.Enabled) _measureRunCount++;
         var watch = ScrollDiagnostics.Enabled ? Stopwatch.StartNew() : null;
         _root.Measure(
             Constraints.Loose(availableSize.Width, availableSize.Height),
@@ -159,6 +170,7 @@ public sealed class CompositionRoot : Control
 
     protected override global::Avalonia.Size ArrangeOverride(global::Avalonia.Size finalSize)
     {
+        if (ScrollDiagnostics.Enabled) _arrangeRunCount++;
         var watch = ScrollDiagnostics.Enabled ? Stopwatch.StartNew() : null;
         _root?.Place(Reactor.Core.Point.Zero, _placementContext);
         var placeMs = watch?.Elapsed.TotalMilliseconds ?? 0;
@@ -275,6 +287,35 @@ public sealed class CompositionRoot : Control
     /// </summary>
     private void OnRootInvalidated(Node node, InvalidationPhase phase)
     {
+        if (ScrollDiagnostics.Enabled)
+        {
+            switch (phase)
+            {
+                case InvalidationPhase.Measure:
+                    _invMeasureCount++;
+                    _firstMeasureNodeType ??= node.GetType().Name;
+                    break;
+                case InvalidationPhase.Arrange:
+                    _invArrangeCount++;
+                    _firstArrangeNodeType ??= node.GetType().Name;
+                    break;
+                case InvalidationPhase.Draw: _invDrawCount++; break;
+            }
+
+            var now = Environment.TickCount64;
+            if (now - _ratesLastLogTicks >= 5000)
+            {
+                _ratesLastLogTicks = now;
+                ScrollDiagnostics.Log(
+                    $"[rates] invMeasure={_invMeasureCount}({(_firstMeasureNodeType ?? "-")}) invArrange={_invArrangeCount}({(_firstArrangeNodeType ?? "-")}) invDraw={_invDrawCount} " +
+                    $"measureRuns={_measureRunCount} arrangeRuns={_arrangeRunCount} (5s window) " +
+                    $"byType[{ScrollDiagnostics.DrainInvalidationSummary()}]");
+                _invMeasureCount = _invArrangeCount = _invDrawCount = 0;
+                _measureRunCount = _arrangeRunCount = 0;
+                _firstMeasureNodeType = _firstArrangeNodeType = null;
+            }
+        }
+
         switch (phase)
         {
             case InvalidationPhase.Measure:
@@ -289,28 +330,40 @@ public sealed class CompositionRoot : Control
         }
     }
 
-    private bool _drawFlushPending;
+    private bool _drawFlushing;
+    private bool _drawFlushAgain;
 
     /// <summary>
-    /// 仅绘制失效的合并刷新：同一轮调度内多次绘制失效只同步一次节点树
-    /// （对标 Compose 的 invalidate-only（不请求 relayout）+ 帧级合并）。
-    /// 先置位再更新，防绘制回调重入失效时的递归更新。
+    /// 仅绘制失效的合并刷新：同步更新节点树；更新期间重入的绘制失效记一面旗，
+    /// 当前趟结束后立即再刷一趟，直到无重入失效为止（不依赖调度器续期，
+    /// 避免合并标志因续期任务未被调度而卡死、后续失效被节点早退吞掉）。
     /// </summary>
     private void ScheduleDrawFlush()
     {
-        if (_tree is null || _drawFlushPending)
+        ScrollDiagnostics.NoteInvalidation("FlushEntry", 100);
+        if (_tree is null)
             return;
 
-        _drawFlushPending = true;
+        if (_drawFlushing)
+        {
+            _drawFlushAgain = true;
+            ScrollDiagnostics.NoteInvalidation("FlushSkip", 101);
+            return;
+        }
+
+        _drawFlushing = true;
         try
         {
-            _tree.Update();
+            do
+            {
+                _drawFlushAgain = false;
+                _tree.Update();
+            }
+            while (_drawFlushAgain);
         }
         finally
         {
-            global::Avalonia.Threading.Dispatcher.UIThread.Post(
-                () => _drawFlushPending = false,
-                global::Avalonia.Threading.DispatcherPriority.Normal);
+            _drawFlushing = false;
         }
     }
 

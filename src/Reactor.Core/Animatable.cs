@@ -134,6 +134,7 @@ public sealed class Animatable<T, V> : IAnimationState<T, V> where V : Animation
 
     internal void SetFromDriver(T value, V velocity)
     {
+        ScrollDiagnostics.NoteInvalidation("AnimatableWrite", 99);
         _state.Value = value;
         _velocity = velocity;
     }

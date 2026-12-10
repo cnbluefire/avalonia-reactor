@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Reactor.Core;
 
@@ -253,6 +254,17 @@ public sealed class SemanticsConfiguration
         return copy;
     }
 
+    /// <summary>值相等：合并/清空标记相同且每键的值相等（供语义树增量比对）。</summary>
+    public override bool Equals(object? obj) =>
+        obj is SemanticsConfiguration other
+        && IsMergingSemanticsOfDescendants == other.IsMergingSemanticsOfDescendants
+        && ClearAndSetSemantics == other.ClearAndSetSemantics
+        && _values.Count == other._values.Count
+        && _values.All(pair => other._values.TryGetValue(pair.Key, out var value) && Equals(pair.Value, value));
+
+    public override int GetHashCode() =>
+        HashCode.Combine(IsMergingSemanticsOfDescendants, ClearAndSetSemantics, _values.Count);
+
     /// <summary>
     /// 把子配置合并进来。对应 Compose 的 <c>SemanticsConfiguration.mergeChild</c>；
     /// 同一个键重复时按键上的合并策略处理，没有策略就报错。
@@ -305,8 +317,8 @@ public sealed class SemanticsNode
     /// <summary>该节点的语义配置。合并树里包含后代合并后的属性。</summary>
     public SemanticsConfiguration Config { get; }
 
-    /// <summary>相对根窗口的边界；用于桥接平台无障碍矩形。</summary>
-    public Rect BoundsInRoot { get; }
+    /// <summary>相对根窗口的边界；用于桥接平台无障碍矩形。增量刷新时由 Owner 原地更新。</summary>
+    public Rect BoundsInRoot { get; internal set; }
 
     public SemanticsNode? Parent { get; private set; }
 
@@ -372,6 +384,9 @@ public sealed class SemanticsOwner
     private readonly List<ISemanticsBridge> _bridges = new();
     private int _nextId = 1;
 
+    // 上次全量构建的指纹（产生语义的节点序列 + 各自最近语义祖先 + 配置值）。
+    private List<(Node Node, Node? ParentSemanticsNode, SemanticsConfiguration Config)> _fingerprint = new();
+
     public SemanticsOwner(Node root)
     {
         _root = root ?? throw new ArgumentNullException(nameof(root));
@@ -416,6 +431,22 @@ public sealed class SemanticsOwner
     /// <summary>从当前布局树重建两棵语义树。</summary>
     public void Update()
     {
+        // 增量路径：结构与配置指纹未变（纯滚动/摆放变化）时只原地刷新边界，
+        // 不重建树、不通知桥接（对标 Compose 的逐节点 semantics 失效）。
+        var fingerprint = new List<(Node Node, Node? ParentSemanticsNode, SemanticsConfiguration Config)>();
+        CollectFingerprint(_root, null, fingerprint, isRoot: true);
+        if (FingerprintEquals(fingerprint, _fingerprint))
+        {
+            RefreshBounds();
+            // 结构/配置未变：不重建整棵树、不触发 SemanticsChanged；但桥接仍需同步
+            // （peer 按实时配置算滚动百分比等动态量并抛差异事件，如 ScrollPercent）。
+            foreach (var bridge in _bridges)
+                bridge.OnSemanticsChanged(this);
+            return;
+        }
+
+        _fingerprint = fingerprint;
+
         var rootConfig = BuildConfiguration(_root);
         var unmergedRoot = NewNode(_root, rootConfig);
 
@@ -438,6 +469,59 @@ public sealed class SemanticsOwner
 
         foreach (var bridge in _bridges)
             bridge.OnSemanticsChanged(this);
+    }
+
+    private void CollectFingerprint(
+        Node node,
+        Node? nearestSemanticsNode,
+        List<(Node Node, Node? ParentSemanticsNode, SemanticsConfiguration Config)> sink,
+        bool isRoot)
+    {
+        var config = BuildConfiguration(node);
+        var included = isRoot || !config.IsEmpty;
+        var childNearest = nearestSemanticsNode;
+        if (included)
+        {
+            sink.Add((node, nearestSemanticsNode, config));
+            childNearest = node;
+        }
+
+        foreach (var child in node.Children)
+            CollectFingerprint(child, childNearest, sink, isRoot: false);
+    }
+
+    private static bool FingerprintEquals(
+        List<(Node Node, Node? ParentSemanticsNode, SemanticsConfiguration Config)> current,
+        List<(Node Node, Node? ParentSemanticsNode, SemanticsConfiguration Config)> previous)
+    {
+        if (current.Count != previous.Count)
+            return false;
+
+        for (var i = 0; i < current.Count; i++)
+        {
+            if (!ReferenceEquals(current[i].Node, previous[i].Node)
+                || !ReferenceEquals(current[i].ParentSemanticsNode, previous[i].ParentSemanticsNode)
+                || !current[i].Config.Equals(previous[i].Config))
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>仅刷新已有语义节点的根坐标边界（纯摆放变化路径；不触发任何通知）。</summary>
+    private void RefreshBounds()
+    {
+        foreach (var node in UnmergedRoot.DepthFirst())
+        {
+            if (node.LayoutNode is { } layoutNode)
+                node.BoundsInRoot = BoundsOf(layoutNode);
+        }
+
+        foreach (var node in _mergedById.Values)
+        {
+            if (node.LayoutNode is { } layoutNode)
+                node.BoundsInRoot = BoundsOf(layoutNode);
+        }
     }
 
     private void CollectUnmerged(Node node, SemanticsNode nearest)
