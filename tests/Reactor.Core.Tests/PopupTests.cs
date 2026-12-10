@@ -304,6 +304,40 @@ public sealed class PopupTests
         Assert.Equal(new Thickness(0, 50, 0, 50), clip.Insets);
     }
 
+    [Fact]
+    public void TryEstimateUnmeasuredContent_Predicts_Snap_Landing_Offset()
+    {
+        var popup = new PopupNode
+        {
+            CenterItemIndex = 5,
+            MaxPopupHeight = 144,
+            ShadowMargin = 12,
+        };
+        var column = new ContainerNode(new ColumnLayout());
+        for (var i = 0; i < 8; i++)
+            column.Add(new FixedNode(new Size(80, 36)));
+        var scroll = new ScrollNode(new ScrollState()) { FillCrossAxis = false };
+        scroll.Add(column);
+        var panel = new ContainerNode(new BoxLayout());
+        panel.Add(scroll);
+        popup.Add(panel);
+
+        // 结构已建但未量测：按项数预估，居中偏移 = 5×36 + 18 − 144/2 = 126（与量测后居中滚落位一致）。
+        Assert.True(popup.TryEstimateUnmeasuredContent(
+            new Size(200, 32), out var size, out var heights, out var offset));
+
+        Assert.Equal(new Size(224, 168), size);
+        Assert.Equal(8, heights!.Length);
+        Assert.Equal(36, heights[0]);
+        Assert.Equal(126, offset);
+
+        // 无居中项（普通菜单）不估算。
+        var menu = new PopupNode();
+        menu.Add(new FixedNode(new Size(80, 40)));
+        Assert.False(menu.TryEstimateUnmeasuredContent(
+            new Size(200, 32), out _, out _, out _));
+    }
+
     private sealed class FakePresenter : IPopupPresenter
     {
         public List<PopupNode> Synced { get; } = new();

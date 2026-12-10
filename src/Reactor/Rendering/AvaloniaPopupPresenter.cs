@@ -202,6 +202,14 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         var root = state.ContentRoot.Root;
         if (root is null || (root.Size.Width <= 0 && root.Size.Height <= 0))
         {
+            // 未量测首帧：按已建结构预估最终落位（居中滚偏移同步预估），避免开窗后跳一次。
+            if (node.TryEstimateUnmeasuredContent(
+                    new Size(anchor.Width, anchor.Height),
+                    out var estimatedSize, out var estimatedHeights, out var estimatedOffset))
+            {
+                return (estimatedSize, estimatedHeights, estimatedOffset);
+            }
+
             var estimated = node.CenterItemIndex >= 0
                 ? Enumerable.Repeat(36.0, node.CenterItemIndex + 1).ToArray()
                 : null;

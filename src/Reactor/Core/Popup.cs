@@ -513,6 +513,42 @@ internal sealed class PopupNode : Node
         return null;
     }
 
+    /// <summary>
+    /// 未量测时的摆放估算（呈现器首帧用）：节点树结构已建、尺寸未定，按菜单项最小高 36 预估内容尺寸/逐项高，
+    /// 并预估打开沿居中滚将落位的冻结偏移——首帧即按最终落位摆放，量测完成后不再跳变。
+    /// 仅居中项模式有此需求；无内容子节点或项表不可读时返回 false（调用方回落锚点尺寸）。
+    /// </summary>
+    internal bool TryEstimateUnmeasuredContent(
+        Size anchorSize,
+        out Size contentSize, out double[]? itemHeights, out double scrollOffset)
+    {
+        contentSize = anchorSize;
+        itemHeights = null;
+        scrollOffset = 0;
+        if (CenterItemIndex < 0 || Children.Count == 0)
+            return false;
+
+        var items = ItemsPanelOf(Children[0]).Children;
+        if (items.Count == 0 || CenterItemIndex >= items.Count)
+            return false;
+
+        itemHeights = new double[items.Count];
+        Array.Fill(itemHeights, 36.0);
+        var contentHeight = items.Count * 36.0;
+        var viewportHeight = double.IsFinite(MaxPopupHeight)
+            ? Math.Min(MaxPopupHeight, contentHeight)
+            : contentHeight;
+        var above = CenterItemIndex * 36.0;
+        scrollOffset = Math.Clamp(
+            above + 18 - viewportHeight / 2,
+            0,
+            Math.Max(0, contentHeight - viewportHeight));
+        contentSize = new Size(
+            anchorSize.Width + ShadowMargin * 2,
+            viewportHeight + ShadowMargin * 2);
+        return true;
+    }
+
     /// <summary>内容面板的逐项高度（居中项对齐用；量测完成后子节点尺寸已定）。</summary>
     internal static List<double> ItemHeightsOf(Node contentPanel)
     {
