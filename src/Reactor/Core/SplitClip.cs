@@ -23,16 +23,45 @@ public sealed class SplitClipState
         new TweenSpec<float>(DurationMillis, 0, EasingFunctions.CubicBezier(0f, 0f, 0f, 1f));
 
     private readonly Animatable<float, AnimationVector1D> _progress;
+    private readonly int _centerItemIndex;
     private int _target = -1;
+    private double? _pivotFractionY;
 
-    public SplitClipState(MonotonicFrameClock? clock, double pivotFractionY)
+    public SplitClipState(MonotonicFrameClock? clock, int centerItemIndex)
     {
-        PivotFractionY = Math.Clamp(pivotFractionY, 0, 1);
+        _centerItemIndex = centerItemIndex;
         _progress = new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float, clock);
     }
 
-    /// <summary>裂开枢轴行：面板选中项中心在面板高中的占比（裁剪窗以此为中心生长）。</summary>
-    public double PivotFractionY { get; }
+    /// <summary>
+    /// 裂开枢轴行：居中项中心在面板视口高中的占比，首帧按实际几何算出后缓存
+    ///（量测已先行完成、打开沿的居中滚偏移就位，此刻算才准；合成期估算用的是上次滚动的过期偏移）。
+    /// 无滚动视口/项表时回落 0.5。
+    /// </summary>
+    public double PivotFractionY => _pivotFractionY ?? 0.5;
+
+    double ResolvePivot(Node panelNode, double viewportHeight)
+    {
+        if (_pivotFractionY is { } cached)
+            return cached;
+
+        var pivot = 0.5;
+        var scroll = PopupNode.FindScrollNode(panelNode);
+        var items = PopupNode.ItemsPanelOf(panelNode).Children;
+        if (scroll is not null && _centerItemIndex >= 0 && _centerItemIndex < items.Count)
+        {
+            var above = 0.0;
+            for (var i = 0; i < _centerItemIndex; i++)
+                above += items[i].MeasuredSize.Height;
+
+            var center = above + items[_centerItemIndex].MeasuredSize.Height / 2 - scroll.State.Offset;
+            if (viewportHeight > 0)
+                pivot = Math.Clamp(center / viewportHeight, 0, 1);
+        }
+
+        _pivotFractionY = pivot;
+        return pivot;
+    }
 
     /// <summary>当前展开进度（0 闭合、1 全开；测试用）。</summary>
     public float Progress => _progress.Value;
@@ -60,8 +89,11 @@ public sealed class SplitClipState
             return;
 
         var progress = _progress.Value;
-        var clipHeight = height * (ClosedRatio + (1 - ClosedRatio) * progress);
-        var centerY = PivotFractionY * height;
+        var centerY = ResolvePivot(node, height) * height;
+        // 窗高从闭合比长到“以枢轴为中心覆盖全高”（WinUI finalClipScaleY 按偏移放大同理）：
+        // 枢轴偏离中线时全开窗高 2×max(到顶,到底)，保证播完内缩归零、不留残裁。
+        var fullHeight = 2 * Math.Max(centerY, height - centerY);
+        var clipHeight = height * ClosedRatio + (fullHeight - height * ClosedRatio) * progress;
         var top = Math.Clamp(centerY - clipHeight / 2, 0, height);
         var bottom = Math.Clamp(centerY + clipHeight / 2, 0, height);
         var insets = new Thickness(0, top, 0, height - bottom);

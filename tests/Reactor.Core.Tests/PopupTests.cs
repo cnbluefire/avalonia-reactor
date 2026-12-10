@@ -272,7 +272,8 @@ public sealed class PopupTests
         node.Measure(Constraints.Tight(100, 200), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
         var scope = new DrawScope(node, new DrawList(), new DrawContext());
-        var state = new SplitClipState(clock, pivotFractionY: 0.5);
+        // 无滚动视口/项表：枢轴回落 0.5。
+        var state = new SplitClipState(clock, centerItemIndex: 1);
 
         // 首帧：进度 0，裁剪窗半高居中（上下内缩各 50）。
         state.SyncClip(scope);

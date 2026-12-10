@@ -402,22 +402,6 @@ internal sealed class Reconciler
     }
 
     /// <summary>
-    /// 裂开枢轴占比估算：居中项中心在可见视口高中的位置（项高按菜单项最小高 36 的既有估算口径，
-    /// 偏移取滚动状态当前值——打开沿随后由 PopupNode 滚到居中，本值仅动画起点近似）。
-    /// </summary>
-    static double SplitPivotFraction(int centerIndex, int itemCount, double maxPopupHeight, ScrollState scroll)
-    {
-        var contentHeight = itemCount * 36.0;
-        var viewportHeight = double.IsFinite(maxPopupHeight)
-            ? Math.Min(maxPopupHeight, contentHeight)
-            : contentHeight;
-        var visibleCenter = centerIndex * 36.0 + 18 - scroll.Offset;
-        return viewportHeight > 0
-            ? Math.Clamp(visibleCenter / viewportHeight, 0, 1)
-            : 0.5;
-    }
-
-    /// <summary>
     /// 下拉类控件的合成子元素：锚点 + 模态浮层菜单（竖排面板），供 DropdownMenu 与 ExposedDropdown 共用。
     /// 面板底/边取当前主题语义色（SolidBackgroundFillColorQuarternary 实色 / CardStrokeColorDefault，Peek 读：
     /// 实色而非卡片半透明色——独立弹窗窗背后是桌面，半透明会透出底色发灰，如 WinUI 无亚克力时的实色回退）。
@@ -453,7 +437,7 @@ internal sealed class Reconciler
         {
             shadowState = new PopupShadowState(_factory.FrameClock);
             splitState = centerItemIndex >= 0 && items.Count > 0
-                ? new SplitClipState(_factory.FrameClock, SplitPivotFraction(centerItemIndex, items.Count, maxPopupHeight, scrollState))
+                ? new SplitClipState(_factory.FrameClock, centerItemIndex)
                 : null;
         }
 
