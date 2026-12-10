@@ -42,7 +42,7 @@ public sealed class ScrollbarNode : Node
     private const double DefaultThickness = 12;
     private const double MinThumbLength = 30;
     private const double ThumbInset = 2;
-    private const double ContractedThumbWidth = 3;
+    private const double ContractedThumbWidth = 2;
     private const double LineStep = 48;
     private const long RepeatDelayNanos = 400_000_000L;
     private const long RepeatIntervalNanos = 50_000_000L;
@@ -463,8 +463,12 @@ public sealed class ScrollbarNode : Node
     internal Color EffectiveThumbColor(UiTheme theme) =>
         _thumbColorOverride ?? theme.ControlStrongFillColorDefault;
 
+    // 轨道填充：WinUI 为 AcrylicInAppFillColorDefault（半透明背板），本框架滚动条占布局列不overlay 内容，
+    // 用不透明的页面层色近似（Dark=Tertiary #282828 柱面、Light=Secondary #EEEEEE），保证双主题下轨道可见。
     internal Color EffectiveTrackColor(UiTheme theme) =>
-        _trackColorOverride ?? theme.DividerStrokeColorDefault;
+        _trackColorOverride ?? (theme.Variant == ThemeVariant.Dark
+            ? theme.SolidBackgroundFillColorTertiary
+            : theme.SolidBackgroundFillColorSecondary);
 
     /// <summary>
     /// 滚动条绘制（钉住的 DrawModifierNode）：轨道（随展开度淡入）→ 两端箭头按钮 → 滑块。
@@ -499,11 +503,11 @@ public sealed class ScrollbarNode : Node
             if (length > 0)
             {
                 var crossSize = vertical ? bounds.Width : bounds.Height;
-                var expandedCross = Math.Max(0, crossSize - ThumbInset * 2);
+                // 展开滑块宽 6（两侧各留 3px，WinUI 模板 StrokeThickness 6 的净视觉宽），收缩为贴边 2px 细线。
+                var expandedCross = Math.Max(0, crossSize - 6);
                 var thumbCross = ContractedThumbWidth + (expandedCross - ContractedThumbWidth) * fraction;
-                // 收缩时贴外侧边（竖向靠右、横向靠下），展开时回到内缩 2 的位置。
                 var contractedPos = crossSize - 1 - ContractedThumbWidth;
-                var crossPos = contractedPos + (ThumbInset - contractedPos) * fraction;
+                var crossPos = contractedPos + (3 - contractedPos) * fraction;
                 var thumbRect = vertical
                     ? new Rect(bounds.X + crossPos, bounds.Y + start, thumbCross, length)
                     : new Rect(bounds.X + start, bounds.Y + crossPos, length, thumbCross);
@@ -536,34 +540,29 @@ public sealed class ScrollbarNode : Node
                     ? theme.TextFillColorSecondary
                     : theme.ControlStrongFillColorDefault;
             var center = new Point(rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
-            var arrowSize = 3.0;
-            // 折线箭头（8px 字形近似）：起始端指向轴起点方向，末端指向轴终点方向。
-            var dir = button == 0 ? -1 : 1;
-            Point[] points = vertical
-                ? new[]
-                {
-                    new Point(center.X - arrowSize, center.Y - dir * 1.5),
-                    new Point(center.X, center.Y + dir * 1.5),
-                    new Point(center.X + arrowSize, center.Y - dir * 1.5),
-                }
-                : new[]
-                {
-                    new Point(center.X - dir * 1.5, center.Y - arrowSize),
-                    new Point(center.X + dir * 1.5, center.Y),
-                    new Point(center.X - dir * 1.5, center.Y + arrowSize),
-                };
-            var path = new[]
+            // 填充折线箭头（8px 字形近似）：竖向起始端朝上/末端朝下，横向起始端朝左/末端朝右。
+            if (vertical)
             {
-                (PathNode)new PathNode.MoveTo(points[0].X, points[0].Y),
-                new PathNode.LineTo(points[1].X, points[1].Y),
-                new PathNode.LineTo(points[2].X, points[2].Y),
-            };
-            scope.StrokePath(
-                path,
-                WithOpacity(arrow, fraction),
-                1.5,
-                StrokeLineCap.Round,
-                StrokeLineJoin.Round);
+                scope.FillChevron(center, up: button == 0, WithOpacity(arrow, fraction), size: 7);
+            }
+            else
+            {
+                // 横向无现成朝向：旋转语义用点路径手动镜像（FillChevron 仅上下，横向按左右方向构造）。
+                var dir = button == 0 ? -1 : 1;
+                var halfWidth = 2.0;
+                var halfHeight = 3.5;
+                var path = new PathNode[]
+                {
+                    new PathNode.MoveTo(center.X - dir * halfHeight, center.Y - halfWidth),
+                    new PathNode.LineTo(center.X + dir * halfHeight, center.Y),
+                    new PathNode.LineTo(center.X - dir * halfHeight, center.Y + halfWidth),
+                    new PathNode.LineTo(center.X - dir * (halfHeight - 1.4), center.Y + halfWidth - 1.2),
+                    new PathNode.LineTo(center.X + dir * (halfHeight - 2.2), center.Y),
+                    new PathNode.LineTo(center.X - dir * (halfHeight - 1.4), center.Y - halfWidth + 1.2),
+                    PathNode.Close.Instance,
+                };
+                scope.FillPath(path, WithOpacity(arrow, fraction));
+            }
         }
     }
 

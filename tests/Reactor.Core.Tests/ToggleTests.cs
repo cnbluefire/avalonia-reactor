@@ -103,7 +103,7 @@ public sealed class ToggleTests
         Layout(node, 20, 20);
 
         var before = DrawOps(node);
-        Assert.DoesNotContain(before, op => op is FillPathOp);
+        Assert.DoesNotContain(before, op => op is StrokePathOp);
 
         ToggleControl.Update(node, ToggleKind.Checkbox, true, false, true, onChange);
         for (var i = 0; i < 600 && draw.AnimValue < 1f; i++)
@@ -113,8 +113,8 @@ public sealed class ToggleTests
         }
 
         var after = DrawOps(node);
-        // WinUI 对勾是路径多边形（AnimatedAccept），不再用字体 ✓。
-        Assert.Contains(after, op => op is FillPathOp);
+        // WinUI 对勾是 AnimatedAccept 中心线描边（非字体 ✓、非填充多边形）。
+        Assert.Contains(after, op => op is StrokePathOp);
     }
 
     [Fact]
@@ -179,7 +179,7 @@ public sealed class ToggleTests
         ToggleControl.Update(node, ToggleKind.Checkbox, false, true, true, v => captured = v);
         Assert.Equal(ToggleableState.Indeterminate, semantics.ToggleableState);
         Assert.Equal(0.5f, draw.AnimValue);
-        Assert.Contains(DrawOps(node).OfType<FillRoundedRectOp>(), f => f.Rect.Height == 3);
+        Assert.NotEmpty(DrawOps(node).OfType<StrokePathOp>());
 
         var processor = new PointerInputEventProcessor();
         Send(processor, node, PointerEventType.Press, new Point(10, 10));

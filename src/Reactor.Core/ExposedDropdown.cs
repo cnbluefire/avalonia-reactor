@@ -23,7 +23,7 @@ public sealed class ExposedDropdownAnchorNode : Node
     private bool _enabled = true;
 
     private ITextLayout? _textLayout;
-    private ITextLayout? _chevronLayout;
+    private const double ChevronWidth = 12;
 
     public ExposedDropdownAnchorNode(
         ITextShaper shaper,
@@ -141,16 +141,10 @@ public sealed class ExposedDropdownAnchorNode : Node
             Style,
             double.PositiveInfinity,
             scope.LayoutDirection).Layout;
-        _chevronLayout = _measurer.Measure(
-            new AnnotatedString(_expanded ? "▴" : "▾"),
-            Style,
-            double.PositiveInfinity,
-            scope.LayoutDirection).Layout;
-
-        var contentWidth = _textLayout.Size.Width + ChevronGap + _chevronLayout.Size.Width;
+        var contentWidth = _textLayout.Size.Width + ChevronGap + ChevronWidth;
         var desired = new Size(
             Math.Max(DesiredWidth, contentWidth + PaddingX * 2),
-            Math.Max(32, Math.Max(_textLayout.Size.Height, _chevronLayout.Size.Height) + PaddingY * 2));
+            Math.Max(32, _textLayout.Size.Height + PaddingY * 2));
         var size = constraints.Constrain(desired);
         return scope.Layout(size.Width, size.Height, _ => { });
     }
@@ -181,7 +175,7 @@ public sealed class ExposedDropdownAnchorNode : Node
                 theme.AccentFillColorDefault);
         }
 
-        if (_textLayout is null || _chevronLayout is null)
+        if (_textLayout is null)
             return;
 
         var textColor = _enabled ? theme.TextColorFor(Style) : theme.TextFillColorDisabled;
@@ -190,10 +184,12 @@ public sealed class ExposedDropdownAnchorNode : Node
             bounds.Y + (bounds.Height - _textLayout.Size.Height) / 2);
         scope.Text(_textLayout, textOrigin, textColor);
 
-        var chevronOrigin = new Point(
-            bounds.Right - PaddingX - _chevronLayout.Size.Width,
-            bounds.Y + (bounds.Height - _chevronLayout.Size.Height) / 2);
-        scope.Text(_chevronLayout, chevronOrigin, textColor);
+        // 下拉箭头为填充折线（收起朝下、展开朝上），居中于右侧内边距区。
+        scope.FillChevron(
+            new Point(bounds.Right - PaddingX - ChevronWidth / 2, bounds.Y + bounds.Height / 2),
+            up: _expanded,
+            textColor,
+            size: 10);
     }
 
     /// <summary>按下态底色变化时让节点重绘（不消费事件）。</summary>

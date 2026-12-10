@@ -14,7 +14,6 @@ public sealed class EditableDropdownAnchorNode : Node
     private const double PaddingX = 12;
     private const double ChevronGap = 8;
 
-    private readonly TextMeasurer _measurer;
     private readonly TextFieldNode _field;
     private readonly Semantics _semantics = new();
 
@@ -22,7 +21,6 @@ public sealed class EditableDropdownAnchorNode : Node
     private bool _expanded;
     private bool _enabled = true;
 
-    private ITextLayout? _chevronLayout;
 
     public EditableDropdownAnchorNode(
         ITextShaper shaper,
@@ -38,7 +36,6 @@ public sealed class EditableDropdownAnchorNode : Node
         : base(NodeKind.Custom)
     {
         ArgumentNullException.ThrowIfNull(shaper);
-        _measurer = new TextMeasurer(shaper);
         _value = value ?? string.Empty;
         _expanded = expanded;
         OnToggleExpand = onToggleExpand;
@@ -187,19 +184,15 @@ public sealed class EditableDropdownAnchorNode : Node
         return true;
     }
 
+    private const double ChevronWidth = 12;
+
     /// <summary>箭头区横坐标起点（相对本节点空间左边缘）。</summary>
     double ChevronLeft(double spaceWidth, double spaceLeft) =>
-        spaceLeft + spaceWidth - PaddingX - (_chevronLayout?.Size.Width ?? 0);
+        spaceLeft + spaceWidth - PaddingX - ChevronWidth;
 
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
-        _chevronLayout = _measurer.Measure(
-            new AnnotatedString(_expanded ? "▴" : "▾"),
-            Style,
-            double.PositiveInfinity,
-            scope.LayoutDirection).Layout;
-
-        var chevronWidth = _chevronLayout.Size.Width;
+        var chevronWidth = ChevronWidth;
         var innerMaxWidth = double.IsInfinity(constraints.MaxWidth)
             ? double.PositiveInfinity
             : Math.Max(0, DesiredWidth - PaddingX - chevronWidth - ChevronGap);
@@ -215,7 +208,7 @@ public sealed class EditableDropdownAnchorNode : Node
             PaddingX + fieldPlaceable.Width + ChevronGap + chevronWidth + PaddingX);
         var size = constraints.Constrain(new Size(
             desiredWidth,
-            Math.Max(fieldPlaceable.MeasuredSize.Height, _chevronLayout.Size.Height)));
+            fieldPlaceable.MeasuredSize.Height));
         return scope.Layout(size.Width, size.Height, s =>
         {
             var fieldY = (size.Height - fieldPlaceable.MeasuredSize.Height) / 2;
@@ -247,14 +240,12 @@ public sealed class EditableDropdownAnchorNode : Node
                 theme.AccentFillColorDefault);
         }
 
-        if (_chevronLayout is null)
-            return;
-
         var textColor = _enabled ? theme.TextColorFor(Style) : theme.TextFillColorDisabled;
-        var chevronOrigin = new Point(
-            bounds.Right - PaddingX - _chevronLayout.Size.Width,
-            bounds.Y + (bounds.Height - _chevronLayout.Size.Height) / 2);
-        scope.Text(_chevronLayout, chevronOrigin, textColor);
+        scope.FillChevron(
+            new Point(bounds.Right - PaddingX - ChevronWidth / 2, bounds.Y + bounds.Height / 2),
+            up: _expanded,
+            textColor,
+            size: 10);
     }
 
     /// <summary>箭头区拦截：Initial 趟按下即消费，避免内嵌字段抢去点击；抬起触发展开意图。</summary>

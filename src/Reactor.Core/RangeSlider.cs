@@ -26,6 +26,7 @@ public sealed class RangeSliderNode : Node
     private float _max = 1f;
     private int _steps;
     private bool _enabled = true;
+    private int _pressedThumb = -1; // -1 无、0 起始拇指、1 结束拇指（绘制内点按下色）
 
     public RangeSliderNode(
         float startValue = 0f,
@@ -289,22 +290,24 @@ public sealed class RangeSliderNode : Node
 
         if (_steps > 0)
         {
+            // 轨道外刻度竖条（同 Slider）。
+            var tickColor = _enabled ? theme.ControlStrongFillColorDefault : theme.ControlStrongFillColorDisabled;
             for (var i = 1; i <= _steps; i++)
             {
                 var tickFraction = (double)i / (_steps + 1);
                 var tickX = trackLeft + (trackRight - trackLeft) * tickFraction;
                 scope.Fill(
-                    new Rect(tickX - 2, centerY - 2, 4, 4),
-                    CornerRadius.All(2),
-                    theme.TextFillColorSecondary);
+                    new Rect(tickX - 0.5, trackTop + TrackHeight + 1, 1, 4),
+                    CornerRadius.Zero,
+                    tickColor);
             }
         }
 
-        DrawThumb(scope, theme, startX, centerY, _startThumb.Focusable.IsFocused);
-        DrawThumb(scope, theme, endX, centerY, _endThumb.Focusable.IsFocused);
+        DrawThumb(scope, theme, startX, centerY, _startThumb.Focusable.IsFocused, pressed: _pressedThumb == 0);
+        DrawThumb(scope, theme, endX, centerY, _endThumb.Focusable.IsFocused, pressed: _pressedThumb == 1);
     }
 
-    void DrawThumb(DrawScope scope, UiTheme theme, double centerX, double centerY, bool focused)
+    void DrawThumb(DrawScope scope, UiTheme theme, double centerX, double centerY, bool focused, bool pressed)
     {
         var thumbRect = new Rect(
             centerX - ThumbDiameter / 2,
@@ -312,7 +315,12 @@ public sealed class RangeSliderNode : Node
             ThumbDiameter,
             ThumbDiameter);
         var radius = CornerRadius.All(ThumbDiameter / 2);
-        scope.Fill(thumbRect, radius, _enabled ? theme.ControlSolidFillColorDefault : theme.TextFillColorDisabled);
+        // 外圈 ControlSolidFill + 内圈 8px Accent 点（同 Slider 双层拇指）。
+        scope.Fill(thumbRect, radius, _enabled ? theme.ControlSolidFillColorDefault : theme.ControlStrongFillColorDisabled);
+        var dotColor = !_enabled ? theme.AccentFillColorDisabled
+            : pressed ? theme.AccentFillColorTertiary
+            : theme.AccentFillColorDefault;
+        scope.Fill(new Rect(centerX - 4, centerY - 4, 8, 8), CornerRadius.All(4), dotColor);
         if (focused)
         {
             // WinUI 焦点视觉：外圈 FocusStrokeColorOuter + 内圈 FocusStrokeColorInner。
@@ -354,6 +362,8 @@ public sealed class RangeSliderNode : Node
                     var endX = owner.ThumbCenterX(owner.EndValue, 0, size.Width);
                     _activeIsEnd = Math.Abs(x - endX) < Math.Abs(x - startX);
                     _dragging = true;
+                    owner._pressedThumb = _activeIsEnd ? 1 : 0;
+                    owner.InvalidateDraw();
                     _trackedId = change.Id;
 
                     if (_activeIsEnd)
@@ -382,6 +392,8 @@ public sealed class RangeSliderNode : Node
                         break;
 
                     _dragging = false;
+                    owner._pressedThumb = -1;
+                    owner.InvalidateDraw();
                     owner.OnValueChangeFinished?.Invoke();
                     change.Consume();
                     break;
@@ -389,11 +401,18 @@ public sealed class RangeSliderNode : Node
 
                 case PointerEventType.Cancel:
                     _dragging = false;
+                    owner._pressedThumb = -1;
+                    owner.InvalidateDraw();
                     break;
             }
         }
 
-        public override void OnCancelPointerInput() => _dragging = false;
+        public override void OnCancelPointerInput()
+        {
+            _dragging = false;
+            owner._pressedThumb = -1;
+            owner.InvalidateDraw();
+        }
     }
 
     /// <summary>单拇指的内部子节点：独立持有可聚焦目标与语义（RangeInfo 与 SetProgress）。</summary>

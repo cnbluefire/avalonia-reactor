@@ -322,6 +322,29 @@ public sealed class DrawScope
         _list.Add(new StrokePathOp(pathData, brush, width, cap, join, miterLimit));
     }
 
+    /// <summary>
+    /// 填充折线箭头（WinUI 小箭头字形的等价画法，字体三角字形过小发虚）：
+    /// 尖朝上/下由 <paramref name="up"/> 决定，宽高随 <paramref name="size"/> 缩放（默认 10×5.6）。
+    /// </summary>
+    public void FillChevron(Point center, bool up, Color color, double size = 10)
+    {
+        var dir = up ? -1 : 1;
+        var halfWidth = size / 2;
+        var height = size * 0.56;
+        var thickness = size * 0.16;
+        var path = new PathNode[]
+        {
+            new PathNode.MoveTo(center.X - halfWidth, center.Y - dir * height * 0.18),
+            new PathNode.LineTo(center.X, center.Y + dir * height * 0.5),
+            new PathNode.LineTo(center.X + halfWidth, center.Y - dir * height * 0.18),
+            new PathNode.LineTo(center.X + halfWidth, center.Y + dir * (height * 0.5 - thickness)),
+            new PathNode.LineTo(center.X, center.Y - dir * (height * 0.5 - thickness * 2)),
+            new PathNode.LineTo(center.X - halfWidth, center.Y + dir * (height * 0.5 - thickness)),
+            PathNode.Close.Instance,
+        };
+        FillPath(path, color);
+    }
+
     /// <summary>把矢量图按目标矩形映射绘制（viewport 等比放缩到 <paramref name="dest"/>）。</summary>
     public void DrawVector(VectorImage image, Rect dest, Color? tint = null)
     {

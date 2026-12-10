@@ -53,12 +53,12 @@ public sealed class ScrollbarTests
         // 轨道 → 上箭头 → 下箭头 → 滑块。
         Assert.Equal(4, list.Ops.Count);
         var track = Assert.IsType<FillRoundedRectOp>(list.Ops[0]);
-        Assert.IsType<StrokePathOp>(list.Ops[1]);
-        Assert.IsType<StrokePathOp>(list.Ops[2]);
+        Assert.IsType<FillPathOp>(list.Ops[1]);
+        Assert.IsType<FillPathOp>(list.Ops[2]);
         var thumb = Assert.IsType<FillRoundedRectOp>(list.Ops[3]);
         Assert.Equal(new Rect(0, 0, 12, 100), track.Rect);
-        Assert.Equal(2, thumb.Rect.X);
-        Assert.Equal(8, thumb.Rect.Width);
+        Assert.Equal(3, thumb.Rect.X);
+        Assert.Equal(6, thumb.Rect.Width);
         Assert.Equal(30, thumb.Rect.Height);
         Assert.True(Math.Abs(thumb.Rect.Y - 47.04) < 0.1, $"thumb.Y={thumb.Rect.Y}");
     }
@@ -126,8 +126,8 @@ public sealed class ScrollbarTests
 
         Assert.Equal(4, list.Ops.Count);
         var thumb = Assert.IsType<FillRoundedRectOp>(list.Ops[3]);
-        Assert.Equal(2, thumb.Rect.Y);
-        Assert.Equal(8, thumb.Rect.Height);
+        Assert.Equal(3, thumb.Rect.Y);
+        Assert.Equal(6, thumb.Rect.Height);
         Assert.Equal(30, thumb.Rect.Width);
         Assert.True(Math.Abs(thumb.Rect.X - 47.04) < 0.1, $"thumb.X={thumb.Rect.X}");
     }
@@ -172,8 +172,8 @@ public sealed class ScrollbarTests
         node.Draw(idle, new DrawContext());
         Assert.Equal(0f, node.ExpandFraction);
         var idleThumb = Assert.Single(idle.Ops.OfType<FillRoundedRectOp>());
-        Assert.Equal(new Rect(8, 0, 3, 30), idleThumb.Rect);
-        Assert.DoesNotContain(idle.Ops, op => op is StrokePathOp);
+        Assert.Equal(new Rect(9, 0, 2, 30), idleThumb.Rect);
+        Assert.DoesNotContain(idle.Ops, op => op is FillPathOp);
 
         _ = state.Animatable.AnimateTo(450, new TweenSpec<float>(200), clock);
         node.Draw(new DrawList(), new DrawContext()); // 观察到滚动中 → 展开
@@ -199,8 +199,8 @@ public sealed class ScrollbarTests
         var contracted = new DrawList();
         node.Draw(contracted, new DrawContext());
         var contractedThumb = Assert.Single(contracted.Ops.OfType<FillRoundedRectOp>());
-        Assert.True(Math.Abs(contractedThumb.Rect.Width - 3) < 0.1, $"收缩滑块宽={contractedThumb.Rect.Width}");
-        Assert.DoesNotContain(contracted.Ops, op => op is StrokePathOp);
+        Assert.True(Math.Abs(contractedThumb.Rect.Width - 2) < 0.1, $"收缩滑块宽={contractedThumb.Rect.Width}");
+        Assert.DoesNotContain(contracted.Ops, op => op is FillPathOp);
     }
 
     [Fact]
@@ -275,16 +275,16 @@ public sealed class ScrollbarTests
 
         var list = new DrawList();
         node.Draw(list, new DrawContext());
-        var chevrons = list.Ops.OfType<StrokePathOp>().ToList();
+        var chevrons = list.Ops.OfType<FillPathOp>().ToList();
         Assert.Equal(2, chevrons.Count);
         // 偏移 0：上箭头禁用色；下箭头常态色。
         var theme = ThemeAmbient.Peek;
         Assert.Equal(
             theme.ControlStrongFillColorDisabled,
-            Assert.IsType<SolidColor>(chevrons[0].Stroke).Color);
+            Assert.IsType<SolidColor>(chevrons[0].Fill).Color);
         Assert.Equal(
             theme.ControlStrongFillColorDefault,
-            Assert.IsType<SolidColor>(chevrons[1].Stroke).Color);
+            Assert.IsType<SolidColor>(chevrons[1].Fill).Color);
     }
 
     static void Near((double Start, double Length) expected, (double Start, double Length) actual)

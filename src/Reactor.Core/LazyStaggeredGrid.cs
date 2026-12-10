@@ -493,7 +493,11 @@ public sealed class LazyStaggeredGridNode : Node, IScrollViewport
         if (applyAnchor)
             state.PendingScrollToItem = null;
 
-        var size = constraints.Constrain(placeable!.MeasuredSize);
+        // 横轴填满有界约束（同 LazyList：空白区须在命中路径内）。
+        var measuredSize = placeable!.MeasuredSize;
+        var size = constraints.Constrain(new Size(
+            vertical ? (double.IsInfinity(constraints.MaxWidth) ? measuredSize.Width : constraints.MaxWidth) : measuredSize.Width,
+            vertical ? measuredSize.Height : (double.IsInfinity(constraints.MaxHeight) ? measuredSize.Height : constraints.MaxHeight)));
         if (diagWatch is not null)
         {
             ScrollDiagnostics.Log(

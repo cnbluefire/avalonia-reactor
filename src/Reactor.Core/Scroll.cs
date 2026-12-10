@@ -1170,7 +1170,15 @@ public sealed class ScrollNode : Node, IScrollViewport
             : constraints with { MaxWidth = double.PositiveInfinity };
 
         var placeable = scope.Measure(content, contentConstraints);
-        var viewport = constraints.Constrain(placeable.MeasuredSize);
+        // 横轴填满有界约束（同虚拟列表）：否则空白区不在命中路径，拖动/滚轮落到外层。
+        var measuredSize = placeable.MeasuredSize;
+        var viewport = constraints.Constrain(new Size(
+            Orientation == ScrollOrientation.Vertical
+                ? (double.IsInfinity(constraints.MaxWidth) ? measuredSize.Width : constraints.MaxWidth)
+                : measuredSize.Width,
+            Orientation == ScrollOrientation.Vertical
+                ? measuredSize.Height
+                : (double.IsInfinity(constraints.MaxHeight) ? measuredSize.Height : constraints.MaxHeight)));
 
         _behavior.ContainerAxis = (float)AxisOf(viewport);
         State.MaxValue = Math.Max(0f, AxisOf(placeable.MeasuredSize) - AxisOf(viewport));

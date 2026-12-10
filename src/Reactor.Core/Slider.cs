@@ -23,6 +23,8 @@ public sealed class SliderNode : Node
     private float _max = 1f;
     private int _steps;
     private bool _enabled = true;
+    private bool _hovered;
+    private bool _pressed;
 
     public SliderNode(
         float value = 0f,
@@ -254,14 +256,16 @@ public sealed class SliderNode : Node
 
         if (_steps > 0)
         {
+            // 轨道外刻度（SliderOutsideTickBarThemeHeight=4）：轨道下方 1px 宽竖条，色同轨道未填充段。
+            var tickColor = _enabled ? theme.ControlStrongFillColorDefault : theme.ControlStrongFillColorDisabled;
             for (var i = 1; i <= _steps; i++)
             {
                 var tickFraction = (double)i / (_steps + 1);
                 var tickX = trackLeft + (trackRight - trackLeft) * tickFraction;
                 scope.Fill(
-                    new Rect(tickX - 2, centerY - 2, 4, 4),
-                    CornerRadius.All(2),
-                    theme.TextFillColorSecondary);
+                    new Rect(tickX - 0.5, trackTop + TrackHeight + 1, 1, 4),
+                    CornerRadius.Zero,
+                    tickColor);
             }
         }
 
@@ -271,7 +275,14 @@ public sealed class SliderNode : Node
             ThumbDiameter,
             ThumbDiameter);
         var thumbRadius = CornerRadius.All(ThumbDiameter / 2);
-        scope.Fill(thumbRect, thumbRadius, _enabled ? theme.ControlSolidFillColorDefault : theme.TextFillColorDisabled);
+        // 外圈 ControlSolidFill + 内圈 8px Accent 点（WinUI SliderOuterThumb/SliderThumb 双层拇指）。
+        scope.Fill(thumbRect, thumbRadius, _enabled ? theme.ControlSolidFillColorDefault : theme.ControlStrongFillColorDisabled);
+        var dotColor = !_enabled ? theme.AccentFillColorDisabled
+            : _pressed ? theme.AccentFillColorTertiary
+            : _hovered ? theme.AccentFillColorSecondary
+            : theme.AccentFillColorDefault;
+        var dotRect = new Rect(thumbCenterX - 4, centerY - 4, 8, 8);
+        scope.Fill(dotRect, CornerRadius.All(4), dotColor);
         if (_focusable.IsFocused)
         {
             // WinUI 焦点视觉：外圈 FocusStrokeColorOuter + 内圈 FocusStrokeColorInner。
@@ -302,12 +313,24 @@ public sealed class SliderNode : Node
             var change = pointerEvent.Changes[0];
             switch (pointerEvent.Type)
             {
+                case PointerEventType.Enter:
+                    owner._hovered = true;
+                    owner.InvalidateDraw();
+                    break;
+
+                case PointerEventType.Exit:
+                    owner._hovered = false;
+                    owner.InvalidateDraw();
+                    break;
+
                 case PointerEventType.Press:
                 {
                     if (change.IsConsumed)
                         break;
 
                     _dragging = true;
+                    owner._pressed = true;
+                    owner.InvalidateDraw();
                     _trackedId = change.Id;
                     owner.RequestFocus();
                     owner.ReportValue(owner.ValueFromPosition(change.Position.X, 0, size.Width), fireFinished: false);
@@ -331,6 +354,8 @@ public sealed class SliderNode : Node
                         break;
 
                     _dragging = false;
+                    owner._pressed = false;
+                    owner.InvalidateDraw();
                     owner.OnValueChangeFinished?.Invoke();
                     change.Consume();
                     break;
@@ -338,11 +363,18 @@ public sealed class SliderNode : Node
 
                 case PointerEventType.Cancel:
                     _dragging = false;
+                    owner._pressed = false;
+                    owner.InvalidateDraw();
                     break;
             }
         }
 
-        public override void OnCancelPointerInput() => _dragging = false;
+        public override void OnCancelPointerInput()
+        {
+            _dragging = false;
+            owner._pressed = false;
+            owner.InvalidateDraw();
+        }
     }
 
     /// <summary>键盘节点：方向键小步、PageUp/PageDown 大步、Home/End 到端点。</summary>

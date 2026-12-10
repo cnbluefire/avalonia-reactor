@@ -14,10 +14,9 @@ namespace Reactor.Core;
 public sealed class NumericUpDownNode : Node
 {
     private const double PaddingX = 12;
-    private const double ButtonsWidth = 24;
+    private const double ButtonsWidth = 28;
     private const double ButtonGap = 2;
 
-    private readonly TextMeasurer _measurer;
     private readonly TextFieldNode _field;
     private readonly Semantics _semantics = new();
 
@@ -29,8 +28,6 @@ public sealed class NumericUpDownNode : Node
 
     private string _editText = "";
 
-    private ITextLayout? _upLayout;
-    private ITextLayout? _downLayout;
 
     private int _hoverButton; // -1 无、0 上、1 下
     private int _pressedButton = -1;
@@ -55,7 +52,6 @@ public sealed class NumericUpDownNode : Node
         if (step <= 0)
             throw new ArgumentOutOfRangeException(nameof(step), "Step 必须大于 0。");
 
-        _measurer = new TextMeasurer(shaper);
         _min = min;
         _max = max;
         _step = step;
@@ -284,22 +280,20 @@ public sealed class NumericUpDownNode : Node
     double ButtonsLeft(double spaceWidth, double spaceLeft) =>
         spaceLeft + spaceWidth - PaddingX - ButtonsWidth;
 
-    /// <summary>按横坐标判定按钮：-1 无、0 上（上半）、1 下（下半）；纵坐标须在节点内。</summary>
+    /// <summary>按横坐标判定按钮：-1 无、0 上、1 下（中线 2px 间隙不命中）；纵坐标须在节点内。</summary>
     static int ButtonAt(Point pos, Size size, double buttonsLeft)
     {
         if (pos.X < buttonsLeft || pos.X > size.Width || pos.Y < 0 || pos.Y > size.Height)
             return -1;
 
-        return pos.Y < size.Height / 2 ? 0 : 1;
+        var half = size.Height / 2;
+        if (pos.Y < half - 1)
+            return 0;
+        return pos.Y > half + 1 ? 1 : -1;
     }
 
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
-        _upLayout = _measurer.Measure(
-            new AnnotatedString("▴"), Style, double.PositiveInfinity, scope.LayoutDirection).Layout;
-        _downLayout = _measurer.Measure(
-            new AnnotatedString("▾"), Style, double.PositiveInfinity, scope.LayoutDirection).Layout;
-
         var innerMaxWidth = double.IsInfinity(constraints.MaxWidth)
             ? double.PositiveInfinity
             : Math.Max(0, DesiredWidth - PaddingX - ButtonsWidth - ButtonGap);
@@ -341,16 +335,13 @@ public sealed class NumericUpDownNode : Node
                 theme.AccentFillColorDefault);
         }
 
-        if (_upLayout is null || _downLayout is null)
-            return;
-
         var buttonsLeft = bounds.Right - PaddingX - ButtonsWidth;
         var half = bounds.Height / 2;
-        DrawButton(scope, theme, new Rect(buttonsLeft, bounds.Y, ButtonsWidth, half), _upLayout, 0);
-        DrawButton(scope, theme, new Rect(buttonsLeft, bounds.Y + half, ButtonsWidth, bounds.Height - half), _downLayout, 1);
+        DrawButton(scope, theme, new Rect(buttonsLeft, bounds.Y, ButtonsWidth, Math.Max(0, half - 1)), 0);
+        DrawButton(scope, theme, new Rect(buttonsLeft, bounds.Y + half + 1, ButtonsWidth, Math.Max(0, bounds.Height - half - 1)), 1);
     }
 
-    void DrawButton(DrawScope scope, UiTheme theme, Rect rect, ITextLayout glyph, int index)
+    void DrawButton(DrawScope scope, UiTheme theme, Rect rect, int index)
     {
         if (_enabled && _pressedButton == index)
             scope.Fill(rect, CornerRadius.All(3), theme.SubtleFillColorTertiary);
@@ -360,10 +351,9 @@ public sealed class NumericUpDownNode : Node
         var canStep = _enabled && (index == 0 ? _value < _max : _value > _min);
         var color = !canStep ? theme.TextFillColorDisabled : theme.TextColorFor(Style);
 
-        var origin = new Point(
-            rect.X + (rect.Width - glyph.Size.Width) / 2,
-            rect.Y + (rect.Height - glyph.Size.Height) / 2);
-        scope.Text(glyph, origin, color);
+        // 填充折线箭头（WinUI NumberBox 步进字形为小折线，字体三角过小发虚）：上箭头尖朝上、下箭头尖朝下。
+        var center = new Point(rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
+        scope.FillChevron(center, up: index == 0, color, size: 9);
     }
 
     internal void SetHoverButton(int index)

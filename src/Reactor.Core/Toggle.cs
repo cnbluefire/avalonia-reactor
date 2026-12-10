@@ -25,12 +25,13 @@ internal enum ToggleKind
 internal sealed class ToggleDrawModifierNode : DrawModifierNode
 {
     private static readonly SpringSpec<float> ToggleSpec = new(dampingRatio: 1f, stiffness: 400f);
-    private static readonly TweenSpec<float> HoverSpec = new(167, easing: EasingFunctions.FastOutSlowIn);
+    // WinUI ControlFasterAnimationDuration = 83ms（ToggleSwitch 悬停/按下状态动画时长）。
+    private static readonly TweenSpec<float> HoverSpec = new(83, easing: EasingFunctions.FastOutSlowIn);
 
-    // WinUI 对勾多边形顶点（原始坐标系 295×260，包围盒 x 0..295、y 18..240）。
-    private static readonly (double X, double Y)[] CheckPolygon =
+    // WinUI AnimatedAccept 对勾中心线（48 单位空间三点折线，映射到盒面比例见 DrawCheckbox）。
+    private static readonly (double X, double Y)[] CheckPolyline =
     {
-        (0, 123), (39, 93), (124, 164), (256, 18), (295, 49), (124, 240),
+        (-15.17, 0.02), (-5.0, 10.19), (15.34, -10.34),
     };
 
     private readonly Animatable<float, AnimationVector1D> _anim = new(0f, TwoWayConverters.Float);
@@ -207,47 +208,47 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
         var borderOff = Enabled ? theme.ControlStrongFillColorDefault : theme.ControlStrongStrokeColorDisabled;
         var glyphColor = Enabled ? theme.TextOnAccentFillColorPrimary : theme.TextOnAccentFillColorDisabled;
 
-        var fill = Color.FromArgb((byte)Math.Round(accent.A * t), accent.R, accent.G, accent.B);
-        if (t > 0.01f)
+        // 中间态背景为全不透明强调填充（WinUI Indeterminate 状态），不随动画值半透明。
+        var fillFactor = Indeterminate ? 1f : t;
+        var fill = Color.FromArgb((byte)Math.Round(accent.A * fillFactor), accent.R, accent.G, accent.B);
+        if (fillFactor > 0.01f)
             scope.Fill(bounds, radius, fill);
 
-        scope.Stroke(bounds, radius, LerpColor(borderOff, accent, t), 1);
+        scope.Stroke(
+            bounds,
+            radius,
+            Indeterminate ? accent : LerpColor(borderOff, accent, t),
+            1);
 
         if (t > 0.01f && !Indeterminate)
         {
             var color = Color.FromArgb(
                 (byte)Math.Round(glyphColor.A * t), glyphColor.R, glyphColor.G, glyphColor.B);
-            // 对勾多边形缩放到盒宽的 66% 并居中（模板 CheckGlyph 光学边距近似：上移 1px）。
-            var glyphWidth = bounds.Width * 0.66;
-            var scale = glyphWidth / 295.0;
-            var glyphHeight = 222 * scale;
-            var left = bounds.X + (bounds.Width - glyphWidth) / 2;
-            var top = bounds.Y + (bounds.Height - glyphHeight) / 2 - 1;
-            var path = new List<PathNode>(CheckPolygon.Length + 1);
-            for (var i = 0; i < CheckPolygon.Length; i++)
+            // 对勾中心线按 AnimatedAccept 几何映射：x 跨度 30.5 单位映射到盒宽 64%，居中。
+            var scale = bounds.Width * 0.64 / 30.51;
+            var center = new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
+            var path = new List<PathNode>(CheckPolyline.Length);
+            for (var i = 0; i < CheckPolyline.Length; i++)
             {
-                var (px, py) = CheckPolygon[i];
-                var point = new Point(left + px * scale, top + (py - 18) * scale);
+                var (px, py) = CheckPolyline[i];
+                var point = new Point(center.X + px * scale, center.Y + py * scale);
                 path.Add(i == 0 ? new PathNode.MoveTo(point.X, point.Y) : new PathNode.LineTo(point.X, point.Y));
             }
 
-            path.Add(PathNode.Close.Instance);
-            scope.FillPath(path, color);
+            scope.StrokePath(path, color, Math.Max(1.5, bounds.Width * 0.1), StrokeLineCap.Round, StrokeLineJoin.Round);
         }
 
         if (Indeterminate)
         {
-            var dashWidth = bounds.Width * 0.6;
-            var dashHeight = 3.0;
-            var dashAlpha = (byte)Math.Round(glyphColor.A * Math.Clamp(t * 2, 0, 1));
-            scope.Fill(
-                new Rect(
-                    bounds.X + (bounds.Width - dashWidth) / 2,
-                    bounds.Y + (bounds.Height - dashHeight) / 2,
-                    dashWidth,
-                    dashHeight),
-                CornerRadius.All(dashHeight / 2),
-                Color.FromArgb(dashAlpha, glyphColor.R, glyphColor.G, glyphColor.B));
+            // 中间态横杠：AnimatedAccept 中间态几何为水平中心线（跨度约为对勾的 77%）。
+            var halfSpan = bounds.Width * 0.25;
+            var y = bounds.Y + bounds.Height / 2;
+            var dash = new PathNode[]
+            {
+                new PathNode.MoveTo(bounds.X + bounds.Width / 2 - halfSpan, y),
+                new PathNode.LineTo(bounds.X + bounds.Width / 2 + halfSpan, y),
+            };
+            scope.StrokePath(dash, glyphColor, Math.Max(2.0, bounds.Width * 0.125), StrokeLineCap.Round, StrokeLineJoin.Round);
         }
     }
 

@@ -476,7 +476,12 @@ public sealed class LazyListNode : Node, IScrollViewport
         if (applyAnchor)
             state.PendingScrollToItem = null;
 
-        var size = constraints.Constrain(placeable!.MeasuredSize);
+        // 横轴填满有界约束（Compose LazyLayout 口径）：否则容器只包住最宽项，空白区不进命中路径、
+        // 拖动/滚轮落到外层滚动器上（用户实测问题）。滚动轴仍按内容/视口测量结果钳制。
+        var measuredSize = placeable!.MeasuredSize;
+        var size = constraints.Constrain(new Size(
+            vertical ? (double.IsInfinity(constraints.MaxWidth) ? measuredSize.Width : constraints.MaxWidth) : measuredSize.Width,
+            vertical ? measuredSize.Height : (double.IsInfinity(constraints.MaxHeight) ? measuredSize.Height : constraints.MaxHeight)));
         if (diagWatch is not null)
         {
             ScrollDiagnostics.Log(

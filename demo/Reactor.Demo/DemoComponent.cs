@@ -530,40 +530,26 @@ public sealed class DemoComponent(
                         Text($"分页（20 页，松手吸附翻页）：当前页={_pagerState.CurrentPage + 1}/20 偏离={_pagerState.CurrentPageOffsetFraction:0.00}", 11, Dim),
                         new ContainerElement
                         {
-                            Layout = LayoutKind.Column,
-                            Modifier = new SizeElement(320, 132).Then(Clip(8)).Then(Background(Card)),
+                            Layout = LayoutKind.Box,
+                            Modifier = new SizeElement(320, 120).Then(Clip(8)).Then(Background(Card)),
                             Children = new Element[]
                             {
-                                new ContainerElement
-                                {
-                                    Layout = LayoutKind.Box,
-                                    Modifier = new SizeElement(320, 120),
-                                    Children = new Element[]
-                                    {
-                                        new PagerElement
-                                        {
-                                            State = _pagerState,
-                                            PageCount = () => 20,
-                                            PageContent = i => new ContainerElement
-                                            {
-                                                Layout = LayoutKind.Box,
-                                                HorizontalAlignment = HorizontalAlignment.Center,
-                                                VerticalAlignment = VerticalAlignment.Center,
-                                                Modifier = new SizeElement(320, 120),
-                                                Children = new Element[]
-                                                {
-                                                    Text($"第 {i + 1} 页", 16, Foreground),
-                                                },
-                                            },
-                                            KeySelector = i => i,
-                                        },
-                                    },
-                                },
-                                new ScrollbarElement
+                                new PagerElement
                                 {
                                     State = _pagerState,
-                                    Orientation = ScrollOrientation.Horizontal,
-                                    Visibility = ScrollbarVisibility.Auto,
+                                    PageCount = () => 20,
+                                    PageContent = i => new ContainerElement
+                                    {
+                                        Layout = LayoutKind.Box,
+                                        HorizontalAlignment = HorizontalAlignment.Center,
+                                        VerticalAlignment = VerticalAlignment.Center,
+                                        Modifier = new SizeElement(320, 120),
+                                        Children = new Element[]
+                                        {
+                                            Text($"第 {i + 1} 页", 16, Foreground),
+                                        },
+                                    },
+                                    KeySelector = i => i,
                                 },
                             },
                         },
@@ -955,16 +941,12 @@ public sealed class DemoComponent(
             },
         };
 
+    // 标准按钮一律走真 ButtonElement（标准变体），不再用容器手拼。
     private static Element ButtonElement(string label, Action onClick) =>
-        new ContainerElement
+        new ButtonElement
         {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Modifier = new ClickableElement(onClick)
-                .Then(Clip(6))
-                .Then(Background(Button))
-                .Then(Pad(14)),
+            Variant = ButtonVariant.Outlined,
+            OnClick = onClick,
             Children = new Element[] { Text(label, 14, Foreground) },
         };
 
