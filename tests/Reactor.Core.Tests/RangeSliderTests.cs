@@ -229,7 +229,7 @@ public sealed class RangeSliderTests
         Assert.Equal(12 * 0.86f, DrawOf(node).StartInnerAnimValue);
     }
 
-    static RangeSliderDrawModifierNode DrawOf(Node node) => node.Modifiers.Find<RangeSliderDrawModifierNode>()!;
+    static RangeSliderState DrawOf(Node node) => RangeSliderControl.StateOf((ContainerNode)node);
 
     static void Layout(Node node, double width, double height)
     {

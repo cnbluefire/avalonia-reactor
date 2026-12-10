@@ -280,7 +280,7 @@ internal sealed class NodeFactory
                 break;
 
             case RangeSliderElement range when node is ContainerNode rangeContainer &&
-                rangeContainer.Modifiers.Find<RangeSliderDrawModifierNode>() is not null:
+                rangeContainer.Modifiers.Find<CustomDrawModifierNode>()?.Holder is RangeSliderState:
                 RangeSliderControl.Update(rangeContainer, range.StartValue, range.EndValue, range.OnValueChange, range.Min, range.Max, range.Steps, range.OnValueChangeFinished, range.Enabled);
                 break;
 
