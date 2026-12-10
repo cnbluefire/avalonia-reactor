@@ -63,6 +63,10 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
         var (sliderVal, setSliderVal) = UseState(40f);
         var (stepVal, setStepVal) = UseState(2f);
 
+        // 双端区间（价格区间形）。
+        var (rangeStart, setRangeStart) = UseState(20f);
+        var (rangeEnd, setRangeEnd) = UseState(80f);
+
         // 标签页选中行（状态由应用持有，分发给三个 Tab）。
         var (tabSel, setTabSel) = UseState(0);
 
@@ -474,6 +478,27 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
                             {
                                 new SliderElement { Value = stepVal, OnValueChange = v => setStepVal(v), Min = 0f, Max = 4f, Steps = 3 },
                                 Text($"四档 {stepVal:0}", 13, Foreground),
+                            },
+                        },
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Row,
+                            Spacing = 10,
+                            Children = new Element[]
+                            {
+                                new RangeSliderElement
+                                {
+                                    StartValue = rangeStart,
+                                    EndValue = rangeEnd,
+                                    OnValueChange = (s, e) =>
+                                    {
+                                        setRangeStart(s);
+                                        setRangeEnd(e);
+                                    },
+                                    Min = 0f,
+                                    Max = 100f,
+                                },
+                                Text($"区间 {rangeStart:0}–{rangeEnd:0}", 13, Foreground),
                             },
                         },
                         Text("进度指示器（确定跟随滑杆；不确定自动循环）：", 12, Dim),

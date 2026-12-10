@@ -655,6 +655,16 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M43 双端滑杆 RangeSlider（2026-12-10 定）
+
+> 对齐 Compose Material3 RangeSlider：双拇指区间受控值（Start/End 不交叉、钳到值域并按 Steps 吸附），拖动按落点就近选拇指、交叉时停在另一拇指处；每拇指独立语义（RangeInfo 分别为 (Start,Min,End) 与 (End,Start,Max)、各自 SetProgress/键盘方向键），同 Compose 的双拇指 semantics 拆分。
+
+- [x] `RangeSliderNode`（Core）：双拇指拖动/键盘/吸附/语义拆分（Slider 吸附逻辑抽共用；两拇指各为内部子节点，避免同节点双语义键冲突）
+- [x] `RangeSliderElement`（Declarative）
+- [x] 测试：就近选拇指拖动、不交叉钳制、双拇指键盘与语义 SetProgress、档位吸附、禁用、语义树构建回归；Demo 区间滑杆；全量 581（Core 421 / Declarative 43 / Rendering 105 / Pixel 12）
+
+---
+
 #### M31 文本框密码模式（2026-12-10 定）
 
 > TextField.Password：显示掩码为 •（换行符保留，多行行数不变），光标/选区按真实偏移绘制（掩码后查询同源）；复制/剪切禁用（粘贴照常）；语义 Text/EditableText 只暴露掩码长度，SetText 动作仍写真实值，UIA Value 因而读到掩码。
@@ -743,3 +753,4 @@ dotnet test
 | 2026-12-10 | 对话框焦点陷阱（M40） | `PopupNode.FocusTrapping`（默认关，菜单不受影响）：打开沿记住此前焦点并聚焦首个可聚焦后代（经已知 Owner 发起请求以触发目标表重建、量测重试兜底），Tab/Shift+Tab 在浮层内按 TabIndex+文档序循环消费，关闭沿恢复原焦点；`PopupElement.FocusTrapping` 透传，Demo 对话框开启；全量 564 个测试（Core 407 / Declarative 42 / Rendering 103 / Pixel 12） |
 | 2026-12-10 | 只读下拉选择器 ExposedDropdown（M41） | `ExposedDropdownAnchorNode` 输入框样选择头（当前值 + ▴/▾ 箭头字形绘制、按下态底色），点击/Space/↓ 触发展开意图（↓ 展开时放行焦点搜索），语义 Role=DropDownList + Expanded + 方向化 OnExpand/OnCollapse；声明层 `ExposedDropdownElement` 经 ChildrenOf 与 DropdownMenu 共用合成（锚点 + Popup 菜单，选项由字符串列表合成 MenuItem 并回写 OnSelect）；UIA ComboBox + ExpandCollapse 已通；全量 571 个测试（Core 412 / Declarative 43 / Rendering 104 / Pixel 12） |
 | 2026-12-10 | 复选框三态（M42） | `ToggleNode` 抽出 `CurrentToggleState`/`ToggleAnimationTarget` 虚方法 + `RefreshToggleState`；`CheckboxNode.Indeterminate` 中间态语义 Indeterminate、动画停 0.5、accent 半透填充 + 白色横杠绘制，激活报告 true（同 Compose）、中间态期间 Checked 赋值不覆盖语义；`CheckboxElement.Indeterminate` 透传；Demo 父子全选三态行（父项状态由子项推导）；全量 573 个测试（Core 413 / Declarative 43 / Rendering 105 / Pixel 12） |
+| 2026-12-10 | 双端滑杆 RangeSlider（M43） | `SliderNode.ResolveValue` 抽为共用吸附（Slider 与 RangeSlider 同源）；`RangeSliderNode` 区间 (Start,End) 受控、不交叉钳制、Steps 吸附：按下按像素距离就近选拇指并跳到落点、拖动停在另一拇指处；每拇指独立可聚焦（各为内部子节点 + 独立键节点，焦点路径天然分流；同节点双语义配置曾致 Demo 启动崩溃，已拆分并加语义树构建回归测试），方向键/Page/Home/End 步进当前拇指且端点钳到对侧拇指；双拇指语义各自 RangeInfo/SetProgress（(Min..End)、(Start..Max)）；全量 581 个测试（Core 421 / Declarative 43 / Rendering 105 / Pixel 12） |

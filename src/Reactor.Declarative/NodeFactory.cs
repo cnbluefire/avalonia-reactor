@@ -36,6 +36,7 @@ public sealed class NodeFactory
             CheckboxElement cb => new CheckboxNode(_textShaper, cb.Checked, cb.OnCheckedChange, _frameClock) { Enabled = cb.Enabled, Indeterminate = cb.Indeterminate },
             RadioButtonElement radio => new RadioButtonNode(radio.Selected, radio.OnSelectedChange, _frameClock) { Enabled = radio.Enabled },
             SliderElement slider => new SliderNode(slider.Value, slider.OnValueChange, slider.Min, slider.Max, slider.Steps, slider.OnValueChangeFinished, slider.Enabled),
+            RangeSliderElement range => new RangeSliderNode(range.StartValue, range.EndValue, range.OnValueChange, range.Min, range.Max, range.Steps, range.OnValueChangeFinished, range.Enabled),
             LinearProgressElement linear => new LinearProgressNode(linear.Progress, _frameClock),
             CircularProgressElement circular => new CircularProgressNode(circular.Progress, _frameClock),
             TabElement tab => new TabNode(tab.Selected, tab.OnClick, tab.Enabled),
@@ -145,6 +146,7 @@ public sealed class NodeFactory
         ElementKind.Checkbox => NodeKind.Custom,
         ElementKind.RadioButton => NodeKind.Custom,
         ElementKind.Slider => NodeKind.Custom,
+        ElementKind.RangeSlider => NodeKind.Custom,
         ElementKind.LinearProgress => NodeKind.Custom,
         ElementKind.CircularProgress => NodeKind.Custom,
         ElementKind.Tab => NodeKind.Custom,
@@ -225,6 +227,17 @@ public sealed class NodeFactory
                 sliderNode.OnValueChangeFinished = slider.OnValueChangeFinished;
                 sliderNode.Enabled = slider.Enabled;
                 sliderNode.Value = slider.Value;
+                break;
+
+            case RangeSliderElement range when node is RangeSliderNode rangeNode:
+                rangeNode.Min = range.Min;
+                rangeNode.Max = range.Max;
+                rangeNode.Steps = range.Steps;
+                rangeNode.OnValueChange = range.OnValueChange;
+                rangeNode.OnValueChangeFinished = range.OnValueChangeFinished;
+                rangeNode.Enabled = range.Enabled;
+                rangeNode.StartValue = range.StartValue;
+                rangeNode.EndValue = range.EndValue;
                 break;
 
             case LinearProgressElement linear when node is LinearProgressNode linearNode:

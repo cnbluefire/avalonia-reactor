@@ -165,18 +165,21 @@ public sealed class SliderNode : Node
 
     float Range => _max - _min;
 
-    /// <summary>把目标值钳到范围并吸附到档位网格（与 Compose semantics setProgress 同式）。</summary>
-    internal float Resolve(float target)
+    /// <summary>把目标值钳到 [min, max] 并吸附到等分档位网格（Slider 与 RangeSlider 共用，Compose Semantics 同式）。</summary>
+    internal static float ResolveValue(float target, float min, float max, int steps)
     {
-        var clamped = Math.Clamp(target, _min, _max);
-        if (_steps <= 0)
+        var clamped = Math.Clamp(target, min, max);
+        if (steps <= 0)
             return clamped;
 
-        var intervals = _steps + 1;
-        var index = (int)Math.Round((clamped - _min) / Range * intervals);
+        var intervals = steps + 1;
+        var index = (int)Math.Round((clamped - min) / (max - min) * intervals);
         index = Math.Clamp(index, 0, intervals);
-        return _min + Range * index / intervals;
+        return min + (max - min) * index / intervals;
     }
+
+    /// <summary>把目标值钳到范围并吸附到档位网格（见 <see cref="ResolveValue"/>）。</summary>
+    internal float Resolve(float target) => ResolveValue(target, _min, _max, _steps);
 
     /// <summary>上报一次期望值变化；值无变化时不触发任何回调并返回 false（同 Compose 语义动作）。</summary>
     internal bool ReportValue(float target, bool fireFinished)
