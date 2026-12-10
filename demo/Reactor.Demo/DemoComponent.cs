@@ -9,7 +9,11 @@ namespace Reactor.Demo;
 /// 迁移自 <c>demo/Proto.Core</c> 的示例界面，但完全走新的声明层：
 /// 组件只返回不可变 <see cref="Element"/>，布局/命中/绘制/合成都在 Core 与渲染后端里。
 /// </summary>
-public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoImage = null) : Component
+public sealed class DemoComponent(
+    Action? openSecondWindow = null,
+    IImage? demoImage = null,
+    bool frameStatsInitiallyEnabled = false,
+    Action<bool>? onFrameStatsToggle = null) : Component
 {
     private readonly Action? _openSecondWindow = openSecondWindow;
     private readonly IImage? _demoImage = demoImage;
@@ -101,6 +105,7 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
 
         // 开关控件状态。
         var (switchOn, setSwitchOn) = UseState(true);
+        var (frameStats, setFrameStats) = UseState(frameStatsInitiallyEnabled);
         var (checkOn, setCheckOn) = UseState(false);
         var (radioSel, setRadioSel) = UseState(0);
 
@@ -239,6 +244,24 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
                             Children = new Element[] { click, reset, togglePanel },
                         },
                         card,
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Row,
+                            Spacing = 10,
+                            Children = new Element[]
+                            {
+                                new SwitchElement
+                                {
+                                    Checked = frameStats,
+                                    OnCheckedChange = value =>
+                                    {
+                                        setFrameStats(value);
+                                        onFrameStatsToggle?.Invoke(value);
+                                    },
+                                },
+                                Text("帧统计浮层（底部热力图 + 左上角 FPS；关掉更跟手）", 12, Dim),
+                            },
+                        },
                         new ContainerElement
                         {
                             Layout = LayoutKind.Column,

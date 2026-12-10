@@ -1,3 +1,4 @@
+using System;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Reactor.Core;
@@ -22,7 +23,11 @@ public sealed class DemoWindow : Window
         Height = 500;
         Background = new SolidColorBrush(Avalonia.Media.Color.Parse("#1E1E1E"));
 
-        _host = new ReactorHost(new DemoComponent(OpenSecondWindow, CreateDemoImage()));
+        _host = new ReactorHost(new DemoComponent(
+            OpenSecondWindow,
+            CreateDemoImage(),
+            Environment.GetEnvironmentVariable("REACTOR_FRAME_STATS") == "1",
+            enabled => _host.FrameStatsOverlayEnabled = enabled));
         Content = _host.View;
 
         Closed += (_, _) => _host.Dispose();
