@@ -15,7 +15,6 @@ public sealed class AppComponent : Component
     private static readonly Color Dim = Color.Hex(0x9A9A9A);
     private static readonly Color Card = Color.Hex(0x252526);
     private static readonly Color Accent = Color.Hex(0x0078D4);
-    private static readonly Color DisabledButton = Color.Hex(0x3F3F46);
     private static readonly Color Danger = Color.FromRgb(0xE8, 0x6B, 0x6B);
 
     private static readonly string[] AllItems =
@@ -65,7 +64,6 @@ public sealed class AppComponent : Component
         {
             Layout = LayoutKind.Column,
             Spacing = 14,
-            Modifier = Pad(24),
             Children = new Element[]
             {
                 Text("登录", 24, Foreground),
@@ -75,8 +73,7 @@ public sealed class AppComponent : Component
                     Value = user,
                     OnValueChange = setUser,
                     Placeholder = "用户名",
-                    Modifier = FieldBox(),
-                },
+                }.Size(320, 34).Clip(6).Background(Card),
                 new TextFieldElement
                 {
                     Value = pass,
@@ -84,26 +81,22 @@ public sealed class AppComponent : Component
                     Placeholder = "密码",
                     Password = true,
                     OnDone = tryLogin,
-                    Modifier = FieldBox(),
-                },
+                }.Size(320, 34).Clip(6).Background(Card),
                 error.Length > 0
                     ? Text(error, 13, Danger)
                     : new ContainerElement(),
-                new ContainerElement
+                new ButtonElement
                 {
-                    Layout = LayoutKind.Box,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Modifier = new ClickableElement(tryLogin) { Enabled = canSubmit }
-                        .Then(Background(canSubmit ? Accent : DisabledButton))
-                        .Then(Pad(10, 18)),
+                    Variant = ButtonVariant.Filled,
+                    Enabled = canSubmit,
+                    OnClick = tryLogin,
                     Children = new Element[]
                     {
                         Text("登录", 14, ThemeAmbient.Peek.TextOnAccentFillColorPrimary),
                     },
                 },
             },
-        };
+        }.Padding(24);
     }
 
     private Element MainPage(
@@ -120,7 +113,6 @@ public sealed class AppComponent : Component
         {
             Layout = LayoutKind.Column,
             Spacing = 12,
-            Modifier = Pad(16),
             Children = new Element[]
             {
                 new ContainerElement
@@ -130,12 +122,10 @@ public sealed class AppComponent : Component
                     Children = new Element[]
                     {
                         Text($"欢迎，{user}", 16, Foreground),
-                        new ContainerElement
+                        new ButtonElement
                         {
-                            Layout = LayoutKind.Box,
-                            Modifier = new ClickableElement(logout)
-                                .Then(Background(DisabledButton))
-                                .Then(Pad(6, 12)),
+                            Variant = ButtonVariant.Outlined,
+                            OnClick = logout,
                             Children = new Element[] { Text("登出", 13, Foreground) },
                         },
                     },
@@ -149,8 +139,7 @@ public sealed class AppComponent : Component
                         setSelected(null);
                     },
                     Placeholder = "搜索条目…",
-                    Modifier = FieldBox(),
-                },
+                }.Size(320, 34).Clip(6).Background(Card),
                 Text(
                     selected is null
                         ? $"共 {filtered.Length} 项（点行查看详情）"
@@ -165,7 +154,6 @@ public sealed class AppComponent : Component
                         new ContainerElement
                         {
                             Layout = LayoutKind.Box,
-                            Modifier = new SizeElement(400, 300).Then(Clip(8)).Then(Background(Card)),
                             Children = new Element[]
                             {
                                 new LazyListElement
@@ -176,36 +164,21 @@ public sealed class AppComponent : Component
                                     KeySelector = i => filtered[i],
                                 },
                             },
-                        },
+                        }.Size(400, 300).Clip(8).Background(Card),
                         new ScrollbarElement { State = _listState, Visibility = ScrollbarVisibility.Auto },
                     },
                 },
                 Text(selected is null ? "尚未选中条目" : $"详情：{selected}（第 {Array.IndexOf(AllItems, selected) + 1} 条）", 13, Dim),
             },
-        };
+        }.Padding(16);
     }
 
     private static Element Row(string text, bool isSelected, Action onClick) =>
         new ContainerElement
         {
             Layout = LayoutKind.Box,
-            Modifier = new ClickableElement(onClick)
-                .Then(Background(isSelected ? Accent : Card))
-                .Then(Pad(8)),
             Children = new Element[] { Text(text, 13, Foreground) },
-        };
-
-    private static Modifier FieldBox() =>
-        new SizeElement(320, 34).Then(Clip(6)).Then(Background(Card));
-
-    private static Modifier Background(Color color) => new BackgroundElement(color);
-
-    private static Modifier Clip(double radius) => new ClipElement(radius: CornerRadius.All(radius));
-
-    private static Modifier Pad(double all) => new PaddingElement(Thickness.All(all));
-
-    private static Modifier Pad(double vertical, double horizontal) =>
-        new PaddingElement(new Thickness(horizontal, vertical, horizontal, vertical));
+        }.Clickable(onClick).Background(isSelected ? Accent : Card).Padding(8);
 
     private static Element Text(string value, double size, Color color) =>
         new TextElement

@@ -109,23 +109,20 @@ public sealed class DemoWindow : Window
             {
                 Layout = LayoutKind.Column,
                 Spacing = 12,
-                Modifier = new BackgroundElement(theme.SolidBackgroundFillColorBase)
-                    .Then(new PaddingElement(Reactor.Core.Thickness.All(16))),
                 Children = new Element[]
                 {
                     new TextElement { Text = "独立第二窗口（独立引擎/帧时钟）", Style = textStyle },
-                    new ContainerElement
+                    new ButtonElement
                     {
-                        Layout = LayoutKind.Box,
-                        Modifier = new ClickableElement(onClose)
-                            .Then(new PaddingElement(new Reactor.Core.Thickness(10, 6, 10, 6))),
+                        Variant = ButtonVariant.Outlined,
+                        OnClick = onClose,
                         Children = new Element[]
                         {
                             new TextElement { Text = "关闭此窗口", Style = textStyle },
                         },
                     },
                 },
-            };
+            }.Background(theme.SolidBackgroundFillColorBase).Padding(16);
         }
     }
 }
