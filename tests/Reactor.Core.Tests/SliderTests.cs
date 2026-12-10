@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Reactor.Core;
 using Xunit;
 
@@ -145,6 +146,48 @@ public sealed class SliderTests
 
         node.Value = 3.2f;
         Assert.Equal(4f, node.Value);
+    }
+
+    [Fact]
+    public async Task Hover_Enlarges_Inner_Only_Over_Thumb_Not_Track()
+    {
+        var clock = new ManualFrameClock();
+        var node = new SliderNode(0.5f, _ => { }, clock: clock);
+        Layout(node, 200, 24);
+        var processor = new PointerInputEventProcessor();
+
+        // 拇指在值 0.5 处（中心 x=100）；内点常态直径 12*0.86。
+        Assert.Equal(12 * 0.86f, node.InnerAnimValue);
+
+        // 移动到轨道上（远离拇指）：不放大（模板根状态只变色、不缩放）。
+        Send(processor, node, PointerEventType.Move, new Point(30, 12));
+        for (var i = 0; i < 20; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(2);
+        }
+
+        Assert.Equal(12 * 0.86f, node.InnerAnimValue);
+
+        // 移动到拇指上：放大到 14。
+        Send(processor, node, PointerEventType.Move, new Point(100, 12));
+        for (var i = 0; i < 40 && node.InnerAnimValue < 14f; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(2);
+        }
+
+        Assert.Equal(14f, node.InnerAnimValue);
+
+        // 移回轨道：缩回常态。
+        Send(processor, node, PointerEventType.Move, new Point(30, 12));
+        for (var i = 0; i < 40 && node.InnerAnimValue > 12 * 0.86f; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(2);
+        }
+
+        Assert.Equal(12 * 0.86f, node.InnerAnimValue);
     }
 
     static void Layout(Node node, double width, double height)

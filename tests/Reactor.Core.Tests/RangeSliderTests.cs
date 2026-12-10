@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Reactor.Core;
 using Xunit;
 
@@ -195,6 +196,37 @@ public sealed class RangeSliderTests
             .Where(n => n.Config.TryGet(SemanticsProperties.ProgressBarRangeInfo, out _))
             .ToList();
         Assert.Equal(2, sliders.Count);
+    }
+
+    [Fact]
+    public async Task Hover_Enlarges_Only_Thumb_Under_Pointer()
+    {
+        var clock = new ManualFrameClock();
+        var node = new RangeSliderNode(20f, 80f, (_, _) => { }, min: 0f, max: 100f, clock: clock);
+        Layout(node, 200, 24);
+        var processor = new PointerInputEventProcessor();
+
+        // 移动到轨道中段（远离两拇指）：都不放大。
+        Send(processor, node, PointerEventType.Move, new Point(100, 12));
+        for (var i = 0; i < 20; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(2);
+        }
+
+        Assert.Equal(12 * 0.86f, node.StartInnerAnimValue);
+        Assert.Equal(12 * 0.86f, node.EndInnerAnimValue);
+
+        // 移动到结束拇指（中心 x≈153）：只放大结束拇指。
+        Send(processor, node, PointerEventType.Move, new Point(153, 12));
+        for (var i = 0; i < 40 && node.EndInnerAnimValue < 14f; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(2);
+        }
+
+        Assert.Equal(14f, node.EndInnerAnimValue);
+        Assert.Equal(12 * 0.86f, node.StartInnerAnimValue);
     }
 
     static void Layout(Node node, double width, double height)

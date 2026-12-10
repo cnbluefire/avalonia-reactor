@@ -664,8 +664,19 @@ public sealed class PointerInputEventProcessor
             case PointerEventType.Move:
                 if (_tracker.IsEmpty)
                 {
-                    UpdateHover(root, pointerEvent);
-                    return _hovered.Count > 0;
+                    var result = UpdateHover(root, pointerEvent);
+                    if (!result.HasHit)
+                        return false;
+
+                    // 无按压移动同样沿命中路径投递（Compose 语义：悬停中的节点逐位置收到 Move，
+                    // 如滑杆按位置更新拇指悬停、滚动条更新箭头悬停）；查无命中时不投递。
+                    var tracker = new HitPathTracker();
+                    var ids = PointerIds(pointerEvent);
+                    foreach (var path in result.Paths)
+                        tracker.AddHitPath(path, ids);
+
+                    var dispatched = tracker.Dispatch(pointerEvent, root);
+                    return dispatched || (_hovered.Count > 0);
                 }
 
                 return _tracker.Dispatch(pointerEvent, root);
@@ -720,16 +731,16 @@ public sealed class PointerInputEventProcessor
         return tracker.Dispatch(pointerEvent, root);
     }
 
-    private void UpdateHover(Node root, PointerEvent pointerEvent)
+    private HitTestResult UpdateHover(Node root, PointerEvent pointerEvent)
     {
         // 触摸没有 hover；按下期间也不合成 Enter/Exit。
         if (Context.IsTouchEvent || pointerEvent.Changes.Count == 0)
-            return;
+            return new HitTestResult();
 
         foreach (var change in pointerEvent.Changes)
         {
             if (change.Pressed)
-                return;
+                return new HitTestResult();
         }
 
         var result = _hitTester.HitTest(root, pointerEvent.Position, Context);
@@ -754,6 +765,7 @@ public sealed class PointerInputEventProcessor
 
         _hovered.Clear();
         _hovered.AddRange(next);
+        return result;
     }
 
     /// <summary>

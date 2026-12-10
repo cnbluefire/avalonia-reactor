@@ -194,6 +194,43 @@ public sealed class ToggleTests
         Assert.Equal(1f, draw.AnimValue);
     }
 
+    [Fact]
+    public async Task Radio_Unchecked_Pressed_Shows_Pressed_Dot_Then_Gone()
+    {
+        var clock = new ManualFrameClock();
+        var node = ToggleControl.Create(ToggleKind.RadioButton, false, false, true, _ => { }, clock);
+        var draw = node.Modifiers.Find<ToggleDrawModifierNode>()!;
+        Layout(node, 20, 20);
+        var processor = new PointerInputEventProcessor();
+
+        // 未选常态：只有外圈填充，没有 10px 中心小圆点。
+        Assert.DoesNotContain(
+            DrawOps(node).OfType<FillRoundedRectOp>(),
+            op => op.Rect.Width == 10);
+
+        // 按下未选单选钮：出现 PressedCheckGlyph 小圆点（4->10，Fast 167ms）。
+        Send(processor, node, PointerEventType.Press, new Point(10, 10));
+        for (var i = 0; i < 40 && draw.PressedGlyphAnimValue < 10f; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(2);
+        }
+
+        Assert.Equal(10f, draw.PressedGlyphAnimValue);
+        var pressedDot = DrawOps(node).OfType<FillRoundedRectOp>()
+            .Single(op => op.Rect == new Rect(5, 5, 10, 10));
+        Assert.Equal(
+            ThemeAmbient.Peek.TextOnAccentFillColorPrimary,
+            Assert.IsType<SolidColor>(pressedDot.Fill).Color);
+
+        // 松手即消失（直径回落到 4）。
+        Send(processor, node, PointerEventType.Release, new Point(10, 10));
+        Assert.Equal(4f, draw.PressedGlyphAnimValue);
+        Assert.DoesNotContain(
+            DrawOps(node).OfType<FillRoundedRectOp>(),
+            op => op.Rect.Width == 10);
+    }
+
     static List<DrawOp> DrawOps(Node node)
     {
         var list = new DrawList();

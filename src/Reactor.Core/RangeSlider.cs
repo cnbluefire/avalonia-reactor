@@ -26,8 +26,9 @@ public sealed class RangeSliderNode : Node
     private float _max = 1f;
     private int _steps;
     private bool _enabled = true;
-    private int _pressedThumb = -1; // -1 无、0 起始拇指、1 结束拇指（绘制内点按下色）
-    private int _hoverThumb = -1; // -1 无、0 起始拇指、1 结束拇指（指针就近拇指）
+    private int _pressedThumb = -1; // -1 无、0 起始拇指、1 结束拇指（拖动中的拇指，驱动其内点按下缩放）
+    private int _hoverThumb = -1; // -1 无、0 起始拇指、1 结束拇指（指针位于其拇指外圈上时，驱动其内点放大）
+    private bool _hovered; // 整控件悬停（根状态，只驱动内点/轨道填充颜色）
     private readonly MonotonicFrameClock? _clock;
 
     // 双拇指内点直径动画值（同 Slider 模板：基准12，常态×0.86、悬停×1.167、按下×0.71）。
@@ -321,7 +322,12 @@ public sealed class RangeSliderNode : Node
         var trackRadius = CornerRadius.All(TrackHeight / 2);
 
         var trackOff = _enabled ? theme.ControlStrongFillColorDefault : theme.ControlStrongFillColorDisabled;
-        var trackOn = _enabled ? theme.AccentFillColorDefault : theme.AccentFillColorDisabled;
+        // 已填充段与双内点颜色走根状态（整控件悬停/按下变色，同 Slider 模板）。
+        var trackOn = !_enabled ? theme.AccentFillColorDisabled
+            : _pressedThumb >= 0 ? theme.AccentFillColorTertiary
+            : _hovered ? theme.AccentFillColorSecondary
+            : theme.AccentFillColorDefault;
+        var dotColor = trackOn;
         scope.Fill(
             new Rect(trackLeft, trackTop, Math.Max(0, trackRight - trackLeft), TrackHeight),
             trackRadius,
@@ -352,10 +358,8 @@ public sealed class RangeSliderNode : Node
             }
         }
 
-        DrawThumb(scope, theme, startX, centerY,
-            pressed: _pressedThumb == 0, hovered: _hoverThumb == 0, _startInnerAnim.Value);
-        DrawThumb(scope, theme, endX, centerY,
-            pressed: _pressedThumb == 1, hovered: _hoverThumb == 1, _endInnerAnim.Value);
+        DrawThumb(scope, theme, startX, centerY, dotColor, _startInnerAnim.Value);
+        DrawThumb(scope, theme, endX, centerY, dotColor, _endInnerAnim.Value);
 
         if (_startThumb.Focusable.IsFocused || _endThumb.Focusable.IsFocused)
         {
@@ -369,7 +373,7 @@ public sealed class RangeSliderNode : Node
         }
     }
 
-    void DrawThumb(DrawScope scope, UiTheme theme, double centerX, double centerY, bool pressed, bool hovered, float innerDiameter)
+    void DrawThumb(DrawScope scope, UiTheme theme, double centerX, double centerY, Color dotColor, float innerDiameter)
     {
         var thumbRect = new Rect(
             centerX - ThumbDiameter / 2,
@@ -377,13 +381,9 @@ public sealed class RangeSliderNode : Node
             ThumbDiameter,
             ThumbDiameter);
         var radius = CornerRadius.All(ThumbDiameter / 2);
-        // 外圈 ControlSolidFill + 1px ElevationBorder 近似 + 内圈 Accent 点（直径按模板状态动画）。
+        // 外圈 ControlSolidFill + 1px ElevationBorder 近似 + 内圈 Accent 点（直径按各拇指自身状态动画，颜色按根状态）。
         scope.Fill(thumbRect, radius, theme.ControlSolidFillColorDefault);
         scope.Stroke(thumbRect, radius, theme.ControlStrokeColorDefault, 1);
-        var dotColor = !_enabled ? theme.AccentFillColorDisabled
-            : pressed ? theme.AccentFillColorTertiary
-            : hovered ? theme.AccentFillColorSecondary
-            : theme.AccentFillColorDefault;
         var dotRect = new Rect(
             centerX - innerDiameter / 2,
             centerY - innerDiameter / 2,
@@ -408,7 +408,8 @@ public sealed class RangeSliderNode : Node
             switch (pointerEvent.Type)
             {
                 case PointerEventType.Enter:
-                    owner._hoverThumb = NearerThumb(owner, change.Position.X, size.Width);
+                    owner._hovered = true;
+                    owner._hoverThumb = ThumbAt(owner, change.Position, size);
                     owner.RefreshInnerState();
                     owner.InvalidateDraw();
                     break;
@@ -416,6 +417,7 @@ public sealed class RangeSliderNode : Node
                 case PointerEventType.Exit:
                     if (!_dragging)
                     {
+                        owner._hovered = false;
                         owner._hoverThumb = -1;
                         owner.RefreshInnerState();
                         owner.InvalidateDraw();
@@ -455,7 +457,7 @@ public sealed class RangeSliderNode : Node
                     {
                         if (!_dragging)
                         {
-                            owner._hoverThumb = NearerThumb(owner, change.Position.X, size.Width);
+                            owner._hoverThumb = ThumbAt(owner, change.Position, size);
                             owner.RefreshInnerState();
                             owner.InvalidateDraw();
                         }
@@ -475,7 +477,7 @@ public sealed class RangeSliderNode : Node
 
                     _dragging = false;
                     owner._pressedThumb = -1;
-                    owner._hoverThumb = NearerThumb(owner, change.Position.X, size.Width);
+                    owner._hoverThumb = ThumbAt(owner, change.Position, size);
                     owner.RefreshInnerState();
                     owner.InvalidateDraw();
                     owner.OnValueChangeFinished?.Invoke();
@@ -487,6 +489,7 @@ public sealed class RangeSliderNode : Node
                     _dragging = false;
                     owner._pressedThumb = -1;
                     owner._hoverThumb = -1;
+                    owner._hovered = false;
                     owner.RefreshInnerState();
                     owner.InvalidateDraw();
                     break;
@@ -500,11 +503,29 @@ public sealed class RangeSliderNode : Node
             return Math.Abs(x - endX) < Math.Abs(x - startX) ? 1 : 0;
         }
 
+        // 指针位于哪个拇指外圈（直径 ThumbDiameter 的圆）上；都不在返回 -1。
+        // 内点放大只由拇指自身悬停驱动，轨道悬停不放大（同 Slider 模板行为）。
+        static int ThumbAt(RangeSliderNode owner, Point position, Size size)
+        {
+            var startX = owner.ThumbCenterX(owner.StartValue, 0, size.Width);
+            var endX = owner.ThumbCenterX(owner.EndValue, 0, size.Width);
+            var centerY = size.Height / 2;
+            var r = RangeSliderNode.ThumbDiameter / 2;
+            var ds = ((position.X - startX) * (position.X - startX)) + ((position.Y - centerY) * (position.Y - centerY));
+            var de = ((position.X - endX) * (position.X - endX)) + ((position.Y - centerY) * (position.Y - centerY));
+            var insideStart = ds <= r * r;
+            var insideEnd = de <= r * r;
+            if (insideStart && insideEnd)
+                return ds <= de ? 0 : 1;
+            return insideStart ? 0 : insideEnd ? 1 : -1;
+        }
+
         public override void OnCancelPointerInput()
         {
             _dragging = false;
             owner._pressedThumb = -1;
             owner._hoverThumb = -1;
+            owner._hovered = false;
             owner.RefreshInnerState();
             owner.InvalidateDraw();
         }

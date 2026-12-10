@@ -40,6 +40,10 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
     // RadioButton 中心点直径动画值（模板 RadioButtonCheckGlyphSize：常态 12 / 悬停 14 / 按下 10 / 禁用 14）。
     private readonly Animatable<float, AnimationVector1D> _glyphAnim = new(12f, TwoWayConverters.Float);
 
+    // RadioButton 未选按下小圆点直径（模板 PressedCheckGlyph：4->10 用 Fast 167ms，松开即回 4 不可见）。
+    private static readonly TweenSpec<float> PressedGlyphSpec = new(167, easing: EasingFunctions.FastOutSlowIn);
+    private readonly Animatable<float, AnimationVector1D> _pressedGlyphAnim = new(4f, TwoWayConverters.Float);
+
     internal ToggleDrawModifierNode(
         ToggleKind kind, bool isChecked, bool indeterminate, bool enabled, MonotonicFrameClock? clock)
     {
@@ -76,6 +80,9 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
     /// <summary>中心点直径动画值（RadioButton：常态 12、悬停 14、按下 10）。</summary>
     internal float GlyphAnimValue => _glyphAnim.Value;
 
+    /// <summary>按下小圆点直径动画值（RadioButton 未选按下反馈：4→10）。</summary>
+    internal float PressedGlyphAnimValue => _pressedGlyphAnim.Value;
+
     float Target() =>
         Kind == ToggleKind.Checkbox && Indeterminate ? 0.5f : Checked ? 1f : 0f;
 
@@ -108,6 +115,22 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
     {
         if (Kind == ToggleKind.RadioButton)
         {
+            // PressedCheckGlyph：按下时 4->10（Fast 167ms），松开/禁用即回落到 4（模板无离场过渡）。
+            if (Enabled && PointerPressed)
+            {
+                if (_pressedGlyphAnim.Value < 10f)
+                {
+                    if (Clock is null)
+                        _pressedGlyphAnim.SnapTo(10f);
+                    else
+                        _ = AnimatePressedGlyphAsync();
+                }
+            }
+            else if (_pressedGlyphAnim.Value != 4f)
+            {
+                _pressedGlyphAnim.SnapTo(4f);
+            }
+
             // 模板：悬停/按下用 ControlNormalAnimationDuration(250ms)，常态/禁用用 Fast(167ms)。
             var glyphTarget = !Enabled ? 14f : PointerPressed ? 10f : PointerHovered ? 14f : 12f;
             if (_glyphAnim.Value == glyphTarget)
@@ -133,6 +156,17 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
             _hoverAnim.SnapTo(target);
         else
             _ = AnimateHoverAsync(target);
+    }
+
+    async Task AnimatePressedGlyphAsync()
+    {
+        try
+        {
+            await _pressedGlyphAnim.AnimateTo(10f, PressedGlyphSpec, Clock!);
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     async Task AnimateGlyphAsync(float target, TweenSpec<float> spec)
@@ -322,6 +356,31 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
                 dot,
                 dot);
             scope.Fill(dotRect, CornerRadius.All(dot / 2), theme.TextOnAccentFillColorPrimary);
+            // 中心点描边为 elevation 边（模板 CheckGlyph Stroke：选中 AccentControlElevationBorder、禁用 ControlElevationBorder，1px 竖直渐变近似）。
+            var dotStroke = Enabled
+                ? Brush.VerticalGradient(new[] { theme.ControlStrokeColorOnAccentDefault, theme.ControlStrokeColorOnAccentSecondary })
+                : Brush.VerticalGradient(new[] { theme.ControlStrokeColorSecondary, theme.ControlStrokeColorDefault });
+            scope.Stroke(dotRect, CornerRadius.All(dot / 2), dotStroke, 1);
+        }
+
+        if (pressed && t < 0.99f)
+        {
+            // 未选按下小圆点（模板 PressedCheckGlyph）：直径随动画值，色同字形填充，随选中动画值淡出。
+            var pressedDot = _pressedGlyphAnim.Value;
+            var pressedColor = theme.TextOnAccentFillColorPrimary;
+            var alpha = (byte)Math.Round(pressedColor.A * (1 - t));
+            if (alpha > 0)
+            {
+                var pressedRect = new Rect(
+                    bounds.X + (bounds.Width - pressedDot) / 2,
+                    bounds.Y + (bounds.Height - pressedDot) / 2,
+                    pressedDot,
+                    pressedDot);
+                scope.Fill(
+                    pressedRect,
+                    CornerRadius.All(pressedDot / 2),
+                    Color.FromArgb(alpha, pressedColor.R, pressedColor.G, pressedColor.B));
+            }
         }
     }
 }

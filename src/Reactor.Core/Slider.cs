@@ -26,15 +26,19 @@ public sealed class SliderNode : Node
     private bool _enabled = true;
     private bool _hovered;
     private bool _pressed;
+    // 拇指自身状态（模板 Thumb 的 PointerOver/Pressed，只在指针位于拇指外圈/拖动时成立，
+    // 驱动内点缩放；整控件悬停/按下只驱动根状态的颜色变化）。
+    private bool _thumbHovered;
+    private bool _thumbPressed;
     private readonly MonotonicFrameClock? _clock;
 
     /// <summary>内点直径动画值（绘制读取；测试断言状态终点）。</summary>
     internal float InnerAnimValue => _innerAnim.Value;
 
-    /// <summary>按悬停/按下/禁用态刷新内点目标直径（模板：常态 12×0.86 用 Fast 167ms，悬停/按下 ×1.167/×0.71 用 Normal 250ms，禁用 ×1.167 用 Fast）。</summary>
+    /// <summary>按拇指自身悬停/按下/禁用态刷新内点目标直径（模板 Thumb 状态：常态 12×0.86 用 Fast 167ms，拇指悬停/按下 ×1.167/×0.71 用 Normal 250ms，禁用 ×1.167 用 Fast）。</summary>
     internal void RefreshInnerState()
     {
-        var target = !_enabled ? 14f : _pressed ? 12 * 0.71f : _hovered ? 14f : 12 * 0.86f;
+        var target = !_enabled ? 14f : _thumbPressed ? 12 * 0.71f : _thumbHovered ? 14f : 12 * 0.86f;
         if (_innerAnim.Value == target)
             return;
 
@@ -44,8 +48,23 @@ public sealed class SliderNode : Node
             return;
         }
 
-        var duration = _enabled && (_pressed || _hovered) ? 250 : 167;
+        var duration = _enabled && (_thumbPressed || _thumbHovered) ? 250 : 167;
         _ = AnimateInnerAsync(target, duration);
+    }
+
+    /// <summary>
+    /// 指针是否位于拇指外圈（直径 22 的圆）上：内点放大只在拇指悬停时发生，
+    /// 移动到轨道上不放大（模板中根状态只改颜色、不做缩放）。
+    /// </summary>
+    internal bool IsOverThumb(Point position, Size size)
+    {
+        var fraction = Range > 0 ? (_value - _min) / Range : 0f;
+        var centerX = (ThumbDiameter / 2) + (Math.Max(0, size.Width - ThumbDiameter) * fraction);
+        var centerY = size.Height / 2;
+        var dx = position.X - centerX;
+        var dy = position.Y - centerY;
+        var r = ThumbDiameter / 2;
+        return (dx * dx) + (dy * dy) <= r * r;
     }
 
     async Task AnimateInnerAsync(float target, int durationMs)
@@ -279,7 +298,11 @@ public sealed class SliderNode : Node
         var trackRadius = CornerRadius.All(TrackHeight / 2);
 
         var trackOff = _enabled ? theme.ControlStrongFillColorDefault : theme.ControlStrongFillColorDisabled;
-        var trackOn = _enabled ? theme.AccentFillColorDefault : theme.AccentFillColorDisabled;
+        // 已填充段颜色走根状态（整控件悬停/按下变色，模板 SliderTrackValueFill 三态）。
+        var trackOn = !_enabled ? theme.AccentFillColorDisabled
+            : _pressed ? theme.AccentFillColorTertiary
+            : _hovered ? theme.AccentFillColorSecondary
+            : theme.AccentFillColorDefault;
         scope.Fill(
             new Rect(trackLeft, trackTop, Math.Max(0, trackRight - trackLeft), TrackHeight),
             trackRadius,
@@ -358,12 +381,14 @@ public sealed class SliderNode : Node
             {
                 case PointerEventType.Enter:
                     owner._hovered = true;
+                    owner._thumbHovered = owner.IsOverThumb(change.Position, size);
                     owner.RefreshInnerState();
                     owner.InvalidateDraw();
                     break;
 
                 case PointerEventType.Exit:
                     owner._hovered = false;
+                    owner._thumbHovered = false;
                     owner.RefreshInnerState();
                     owner.InvalidateDraw();
                     break;
@@ -375,6 +400,7 @@ public sealed class SliderNode : Node
 
                     _dragging = true;
                     owner._pressed = true;
+                    owner._thumbPressed = true;
                     owner.RefreshInnerState();
                     owner.InvalidateDraw();
                     _trackedId = change.Id;
@@ -386,11 +412,23 @@ public sealed class SliderNode : Node
 
                 case PointerEventType.Move:
                 {
-                    if (!_dragging || change.Id != _trackedId)
-                        break;
+                    if (_dragging && change.Id == _trackedId)
+                    {
+                        owner.ReportValue(owner.ValueFromPosition(change.Position.X, 0, size.Width), fireFinished: false);
+                        change.Consume();
+                    }
+                    else if (!_dragging)
+                    {
+                        // 非拖动时逐位置更新拇指悬停（轨道上移动不放大内点）。
+                        var over = owner.IsOverThumb(change.Position, size);
+                        if (over != owner._thumbHovered)
+                        {
+                            owner._thumbHovered = over;
+                            owner.RefreshInnerState();
+                            owner.InvalidateDraw();
+                        }
+                    }
 
-                    owner.ReportValue(owner.ValueFromPosition(change.Position.X, 0, size.Width), fireFinished: false);
-                    change.Consume();
                     break;
                 }
 
@@ -401,6 +439,8 @@ public sealed class SliderNode : Node
 
                     _dragging = false;
                     owner._pressed = false;
+                    owner._thumbPressed = false;
+                    owner._thumbHovered = owner.IsOverThumb(change.Position, size);
                     owner.RefreshInnerState();
                     owner.InvalidateDraw();
                     owner.OnValueChangeFinished?.Invoke();
@@ -411,6 +451,8 @@ public sealed class SliderNode : Node
                 case PointerEventType.Cancel:
                     _dragging = false;
                     owner._pressed = false;
+                    owner._thumbPressed = false;
+                    owner._thumbHovered = false;
                     owner.RefreshInnerState();
                     owner.InvalidateDraw();
                     break;
@@ -421,7 +463,9 @@ public sealed class SliderNode : Node
         {
             _dragging = false;
             owner._pressed = false;
-                    owner.RefreshInnerState();
+            owner._thumbPressed = false;
+            owner._thumbHovered = false;
+            owner.RefreshInnerState();
             owner.InvalidateDraw();
         }
     }
