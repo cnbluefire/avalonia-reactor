@@ -27,11 +27,13 @@ internal sealed record AssembledControlElement : Element
     internal AssembledControlElement(
         IAssembledControl owner,
         NodeKind nodeKind,
-        IReadOnlyList<Element> children)
+        IReadOnlyList<Element> children,
+        bool ownsChildNodes = false)
     {
         Owner = owner;
         NodeKind = nodeKind;
         Children = children;
+        OwnsChildNodes = ownsChildNodes;
     }
 
     public override ElementKind Kind => ElementKind.Assembled;
@@ -42,4 +44,10 @@ internal sealed record AssembledControlElement : Element
     internal NodeKind NodeKind { get; }
 
     internal IReadOnlyList<Element> Children { get; }
+
+    /// <summary>
+    /// 组装根下有自持子层（内部节点由组装方维护、不归元素树协调）时为 true：
+    /// 协调器跳过该节点的子层协调，避免把内部节点当过期子节点删掉。
+    /// </summary>
+    internal bool OwnsChildNodes { get; }
 }

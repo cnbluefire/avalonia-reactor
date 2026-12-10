@@ -9,7 +9,7 @@ using AvaloniaVector3D = global::Avalonia.Vector3D;
 namespace Reactor.Core;
 
 /// <summary>进度指示器种类（线性/圆形，共用同一进度状态与绘制委托，仅尺寸与绘制不同）。</summary>
-internal enum ProgressKind
+public enum ProgressKind
 {
     Linear,
     Circular,

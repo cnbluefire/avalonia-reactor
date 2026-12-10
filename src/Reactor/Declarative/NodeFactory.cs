@@ -49,8 +49,6 @@ internal sealed class NodeFactory
             },
             SliderElement slider => SliderControl.Create(slider.Value, slider.OnValueChange, slider.Min, slider.Max, slider.Steps, slider.OnValueChangeFinished, slider.Enabled, _frameClock),
             RangeSliderElement range => RangeSliderControl.Create(range.StartValue, range.EndValue, range.OnValueChange, range.Min, range.Max, range.Steps, range.OnValueChangeFinished, range.Enabled, _frameClock),
-            LinearProgressElement linear => ProgressControl.Create(ProgressKind.Linear, linear.Progress),
-            CircularProgressElement circular => ProgressControl.Create(ProgressKind.Circular, circular.Progress),
             TabElement tab => TabControl.Create(tab.Selected, tab.OnClick, tab.Enabled),
             TabRowElement tabRow => TabRowControl.Create(tabRow.Spacing),
             ButtonElement button => ButtonControl.Create(button.Variant, button.OnClick, button.Enabled, button.IsDefault),
@@ -218,8 +216,6 @@ internal sealed class NodeFactory
         ElementKind.VectorImage => NodeKind.Image,
         ElementKind.Slider => NodeKind.Slider,
         ElementKind.RangeSlider => NodeKind.RangeSlider,
-        ElementKind.LinearProgress => NodeKind.Progress,
-        ElementKind.CircularProgress => NodeKind.Progress,
         ElementKind.Tab => NodeKind.Tab,
         ElementKind.TabRow => NodeKind.TabRow,
         ElementKind.Button => NodeKind.Button,
@@ -295,16 +291,6 @@ internal sealed class NodeFactory
             case RangeSliderElement range when node is ContainerNode rangeContainer &&
                 rangeContainer.Modifiers.Find<CustomDrawModifierNode>()?.Holder is RangeSliderState:
                 RangeSliderControl.Update(rangeContainer, range.StartValue, range.EndValue, range.OnValueChange, range.Min, range.Max, range.Steps, range.OnValueChangeFinished, range.Enabled);
-                break;
-
-            case LinearProgressElement linear when node is ContainerNode linearContainer &&
-                linearContainer.Modifiers.Find<CustomDrawModifierNode>()?.Holder is ProgressState { Kind: ProgressKind.Linear }:
-                ProgressControl.Update(linearContainer, linear.Progress);
-                break;
-
-            case CircularProgressElement circular when node is ContainerNode circularContainer &&
-                circularContainer.Modifiers.Find<CustomDrawModifierNode>()?.Holder is ProgressState { Kind: ProgressKind.Circular }:
-                ProgressControl.Update(circularContainer, circular.Progress);
                 break;
 
             case TabElement tab when node is ContainerNode tabContainer &&

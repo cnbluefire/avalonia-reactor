@@ -61,8 +61,8 @@ internal sealed class Reconciler
         return node;
     }
 
-    static bool Matches(Node node, Element element, NodeIdentity identity) =>
-        NodeFactory.ExpectedKind(element.Kind) == node.Kind &&
+    bool Matches(Node node, Element element, NodeIdentity identity) =>
+        _factory.CanReuse(node, element) &&
         (node.Identity is null || identity.Equals(node.Identity));
 
     static object SegmentOf(Element element, int index) =>
@@ -76,7 +76,11 @@ internal sealed class Reconciler
             return;
 
         // 可编辑锚点、数值框、月历网格与时间面板的内嵌子节点是节点自持子层（同上），协调器不得删改其子层。
-        if (element is EditableExposedDropdownAnchorElement or NumericUpDownElement or CalendarGridElement or TimePickerPanelElement or LinearProgressElement or CircularProgressElement)
+        if (element is EditableExposedDropdownAnchorElement or NumericUpDownElement or CalendarGridElement or TimePickerPanelElement)
+            return;
+
+        // 自组装控件声明自持子层时（组装根下的内部节点不归元素树协调），同样跳过。
+        if (element is AssembledControlElement { OwnsChildNodes: true })
             return;
 
         var children = ChildrenOf(element);

@@ -30,6 +30,10 @@ public sealed class DemoComponent(
     private readonly ToggleComponent _radio0 = new();
     private readonly ToggleComponent _radio1 = new();
     private readonly ToggleComponent _radio2 = new();
+    private readonly ProgressComponent _linearDeterminate = new();
+    private readonly ProgressComponent _linearIndeterminate = new();
+    private readonly ProgressComponent _circularDeterminate = new();
+    private readonly ProgressComponent _circularIndeterminate = new();
 
     // 整页语义色全部经当前主题现算（Peek 不登记观察；重订阅靠 Render 首行读 ThemeAmbient.Current）：
     // 页首深色开关切换时 Render 重跑一轮，这里取到的就是新主题的值。
@@ -669,8 +673,10 @@ public sealed class DemoComponent(
                             Spacing = 10,
                             Children = new Element[]
                             {
-                                new LinearProgressElement { Progress = sliderVal / 100f },
-                                new LinearProgressElement { Progress = null },
+                                new ComponentElement<ProgressProps>(_linearDeterminate,
+                                    new ProgressProps(ProgressKind.Linear, sliderVal / 100f)),
+                                new ComponentElement<ProgressProps>(_linearIndeterminate,
+                                    new ProgressProps(ProgressKind.Linear, null)),
                             },
                         },
                         new ContainerElement
@@ -679,8 +685,10 @@ public sealed class DemoComponent(
                             Spacing = 10,
                             Children = new Element[]
                             {
-                                new CircularProgressElement { Progress = stepVal / 4f },
-                                new CircularProgressElement { Progress = null },
+                                new ComponentElement<ProgressProps>(_circularDeterminate,
+                                    new ProgressProps(ProgressKind.Circular, stepVal / 4f)),
+                                new ComponentElement<ProgressProps>(_circularIndeterminate,
+                                    new ProgressProps(ProgressKind.Circular, null)),
                             },
                         },
                         Text("标签页（点选或聚焦后 Space/方向键切换焦点）：", 12, Dim),
