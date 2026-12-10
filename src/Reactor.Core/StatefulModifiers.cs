@@ -1,0 +1,372 @@
+using System;
+
+namespace Reactor.Core;
+
+/// <summary>
+/// 状态背景填充节点（对应 Compose 的 <c>Modifier.background(color, shape)</c> 的状态版）：
+/// 颜色由解析委托按 <see cref="VisualState"/>（主题+交互快照+启用态）决定，绘制期读 source 快照自动重绘。
+/// 组装层（控件工厂或用户代码）给出颜色规则，节点本身通用、不认识任何控件。
+/// </summary>
+public sealed class StatefulBackgroundModifierNode : DrawModifierNode
+{
+    /// <summary>交互状态来源（为空则悬停/按下/聚焦皆假）。</summary>
+    public InteractionSource? Source { get; set; }
+
+    /// <summary>颜色解析委托；返回 null 表示不填充。</summary>
+    public Func<VisualState, Color?>? ColorResolver { get; set; }
+
+    /// <summary>启用态（解析器入参；禁用时由规则决定灰显色）。</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>圆角（对应 WinUI ControlCornerRadius=4 等模板值）。</summary>
+    public CornerRadius Radius { get; set; }
+
+    /// <summary>填充范围选择器（把整块边界收成子矩形，如 Tab 的底部指示条）；为空则整块。</summary>
+    public Func<Rect, Rect>? BoundsSelector { get; set; }
+
+    public override void Draw(DrawScope scope, DrawNext next)
+    {
+        if (ColorResolver is not null)
+        {
+            var theme = ThemeAmbient.Current;
+            var state = Source?.CaptureState(theme, Enabled) ?? new VisualState(false, false, false, Enabled, theme);
+            if (ColorResolver(state) is { } color)
+            {
+                var bounds = BoundsSelector?.Invoke(scope.SpaceBounds) ?? scope.SpaceBounds;
+                scope.Fill(bounds, Radius, color);
+            }
+        }
+
+        next(scope);
+    }
+}
+
+/// <summary><see cref="StatefulBackgroundModifierNode"/> 的不可变描述符。</summary>
+public sealed class StatefulBackgroundElement : ModifierNodeElement<StatefulBackgroundModifierNode>
+{
+    public StatefulBackgroundElement(Func<VisualState, Color?>? colorResolver = null)
+    {
+        ColorResolver = colorResolver;
+    }
+
+    public Func<VisualState, Color?>? ColorResolver { get; }
+
+    public InteractionSource? Source { get; init; }
+
+    public bool Enabled { get; init; } = true;
+
+    public CornerRadius Radius { get; init; }
+
+    public Func<Rect, Rect>? BoundsSelector { get; init; }
+
+    protected override StatefulBackgroundModifierNode Create() => new()
+    {
+        Source = Source,
+        ColorResolver = ColorResolver,
+        Enabled = Enabled,
+        Radius = Radius,
+        BoundsSelector = BoundsSelector,
+    };
+
+    protected override void Update(StatefulBackgroundModifierNode node)
+    {
+        node.Source = Source;
+        node.ColorResolver = ColorResolver;
+        node.Enabled = Enabled;
+        node.Radius = Radius;
+        node.BoundsSelector = BoundsSelector;
+    }
+
+    public override bool Equals(object? obj) =>
+        obj is StatefulBackgroundElement other &&
+        Equals(other.ColorResolver, ColorResolver) &&
+        ReferenceEquals(other.Source, Source) &&
+        other.Enabled == Enabled &&
+        other.Radius.Equals(Radius) &&
+        Equals(other.BoundsSelector, BoundsSelector);
+
+    public override int GetHashCode() => HashCode.Combine(ColorResolver, Source, Enabled, Radius, BoundsSelector);
+}
+
+/// <summary>
+/// 状态边框描边节点（对应 Compose 的 <c>Modifier.border</c> 的状态版）：画笔色由解析委托决定，
+/// 支持内缩（默认描边双线等模板效果靠两个边框节点叠加）。
+/// </summary>
+public sealed class StatefulBorderModifierNode : DrawModifierNode
+{
+    /// <summary>交互状态来源（为空则三态皆假）。</summary>
+    public InteractionSource? Source { get; set; }
+
+    /// <summary>颜色解析委托；返回 null 表示不描边。</summary>
+    public Func<VisualState, Color?>? ColorResolver { get; set; }
+
+    /// <summary>启用态（解析器入参）。</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>线宽（模板口径 1）。</summary>
+    public double Width { get; set; } = 1;
+
+    /// <summary>描边圆角。</summary>
+    public CornerRadius Radius { get; set; }
+
+    /// <summary>向内收缩量（双描边时内层边框用）。</summary>
+    public double Inset { get; set; }
+
+    public override void Draw(DrawScope scope, DrawNext next)
+    {
+        if (ColorResolver is not null && Width > 0)
+        {
+            var theme = ThemeAmbient.Current;
+            var state = Source?.CaptureState(theme, Enabled) ?? new VisualState(false, false, false, Enabled, theme);
+            if (ColorResolver(state) is { } color)
+            {
+                var bounds = Inset > 0
+                    ? scope.SpaceBounds.Deflate(new Thickness(Inset, Inset, Inset, Inset))
+                    : scope.SpaceBounds;
+                var radius = Inset > 0
+                    ? CornerRadius.All(Math.Max(0, Radius.TopLeft - Inset))
+                    : Radius;
+                scope.Stroke(bounds, radius, color, Width);
+            }
+        }
+
+        next(scope);
+    }
+}
+
+/// <summary><see cref="StatefulBorderModifierNode"/> 的不可变描述符。</summary>
+public sealed class StatefulBorderElement : ModifierNodeElement<StatefulBorderModifierNode>
+{
+    public StatefulBorderElement(Func<VisualState, Color?>? colorResolver = null)
+    {
+        ColorResolver = colorResolver;
+    }
+
+    public Func<VisualState, Color?>? ColorResolver { get; }
+
+    public InteractionSource? Source { get; init; }
+
+    public bool Enabled { get; init; } = true;
+
+    public double Width { get; init; } = 1;
+
+    public CornerRadius Radius { get; init; }
+
+    public double Inset { get; init; }
+
+    protected override StatefulBorderModifierNode Create() => new()
+    {
+        Source = Source,
+        ColorResolver = ColorResolver,
+        Enabled = Enabled,
+        Width = Width,
+        Radius = Radius,
+        Inset = Inset,
+    };
+
+    protected override void Update(StatefulBorderModifierNode node)
+    {
+        node.Source = Source;
+        node.ColorResolver = ColorResolver;
+        node.Enabled = Enabled;
+        node.Width = Width;
+        node.Radius = Radius;
+        node.Inset = Inset;
+    }
+
+    public override bool Equals(object? obj) =>
+        obj is StatefulBorderElement other &&
+        Equals(other.ColorResolver, ColorResolver) &&
+        ReferenceEquals(other.Source, Source) &&
+        other.Enabled == Enabled &&
+        other.Width == Width &&
+        other.Radius.Equals(Radius) &&
+        other.Inset == Inset;
+
+    public override int GetHashCode() => HashCode.Combine(ColorResolver, Source, Enabled, Width, Radius, Inset);
+}
+
+/// <summary>
+/// WinUI 焦点双环绘制节点（视觉件）：焦点时外层 1px 外框 + 内层 1px 边框（主题 FocusStroke 两色），
+/// 圆角随 <see cref="UiTheme.ControlCornerRadius"/>。焦点来源：显式探针委托优先，其次 source 快照，
+/// 再次同节点钉住的 <see cref="Focusable"/>。
+/// </summary>
+public sealed class FocusRingModifierNode : DrawModifierNode
+{
+    /// <summary>交互状态来源（读其聚焦快照）。</summary>
+    public InteractionSource? Source { get; set; }
+
+    /// <summary>焦点探针（多焦点目标场景，如双拇指任一聚焦即亮环）；优先于 source 与同链 Focusable。</summary>
+    public Func<bool>? FocusedProbe { get; set; }
+
+    bool IsFocused =>
+        FocusedProbe?.Invoke()
+        ?? Source?.IsFocused
+        ?? Host?.Modifiers.Find<Focusable>()?.IsFocused
+        ?? false;
+
+    public override void Draw(DrawScope scope, DrawNext next)
+    {
+        if (IsFocused)
+        {
+            var theme = ThemeAmbient.Current;
+            var bounds = scope.SpaceBounds;
+            var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
+            scope.Stroke(bounds.Inflate(Thickness.All(1)), CornerRadius.All(UiTheme.ControlCornerRadius + 1), theme.FocusStrokeColorOuter, 1);
+            scope.Stroke(bounds, radius, theme.FocusStrokeColorInner, 1);
+        }
+
+        next(scope);
+    }
+}
+
+/// <summary><see cref="FocusRingModifierNode"/> 的不可变描述符（单例模式同 FocusGroup）。</summary>
+public sealed class FocusRingElement : ModifierNodeElement<FocusRingModifierNode>
+{
+    public static readonly FocusRingElement Instance = new();
+
+    public FocusRingElement()
+    {
+    }
+
+    public InteractionSource? Source { get; init; }
+
+    protected override FocusRingModifierNode Create() => new() { Source = Source };
+
+    protected override void Update(FocusRingModifierNode node) => node.Source = Source;
+
+    public override bool Equals(object? obj) =>
+        obj is FocusRingElement other && ReferenceEquals(other.Source, Source);
+
+    public override int GetHashCode() => Source?.GetHashCode() ?? 0;
+}
+
+/// <summary>
+/// 通用键盘激活节点（功能件）：焦点后 Space/Enter 触发回调，禁用时不触发也不消费。
+/// 取代各控件手写的 Key 兄弟类（Button/Tab/MenuItem/Toggle 共用）。
+/// </summary>
+public sealed class KeyActivateModifierNode : KeyInputModifierNode
+{
+    /// <summary>是否可操作（禁用时不触发）。</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>激活回调（点击路径与键盘路径共用同一触发口径由组装层保证）。</summary>
+    public Action? Callback { get; set; }
+
+    public override bool OnKeyEvent(KeyEvent keyEvent, KeyEventPass pass)
+    {
+        if (pass != KeyEventPass.Main ||
+            keyEvent.Type != KeyEventType.KeyDown ||
+            keyEvent.Key is not (Key.Space or Key.Enter) ||
+            !Enabled)
+        {
+            return false;
+        }
+
+        Callback?.Invoke();
+        return true;
+    }
+}
+
+/// <summary><see cref="KeyActivateModifierNode"/> 的不可变描述符。</summary>
+public sealed class KeyActivateElement : ModifierNodeElement<KeyActivateModifierNode>
+{
+    public KeyActivateElement(Action? callback = null)
+    {
+        Callback = callback;
+    }
+
+    public Action? Callback { get; }
+
+    public bool Enabled { get; init; } = true;
+
+    protected override KeyActivateModifierNode Create() => new() { Enabled = Enabled, Callback = Callback };
+
+    protected override void Update(KeyActivateModifierNode node)
+    {
+        node.Enabled = Enabled;
+        node.Callback = Callback;
+    }
+
+    public override bool Equals(object? obj) =>
+        obj is KeyActivateElement other && Equals(other.Callback, Callback) && other.Enabled == Enabled;
+
+    public override int GetHashCode() => HashCode.Combine(Callback, Enabled);
+}
+
+/// <summary>
+/// 通用指针处理器节点（功能件）：把指针事件转发给组装层给出的委托，节点本身不认识任何控件。
+/// 控件的拖动/翻页/连发等功能逻辑住在状态对象的委托里（普通对象方法），节点只做派发与取消转发。
+/// </summary>
+public sealed class PointerHandlerModifierNode : PointerInputModifierNode
+{
+    /// <summary>指针事件处理委托（与 <see cref="PointerInputModifierNode.OnPointerEvent"/> 同参）。</summary>
+    public Action<PointerEvent, PointerEventPass, Size>? Handler { get; set; }
+
+    /// <summary>指针链取消通知（与 <see cref="PointerInputModifierNode.OnCancelPointerInput"/> 同步）。</summary>
+    public Action? Cancelled { get; set; }
+
+    public override void OnPointerEvent(PointerEvent pointerEvent, PointerEventPass pass, Size size) =>
+        Handler?.Invoke(pointerEvent, pass, size);
+
+    public override void OnCancelPointerInput() => Cancelled?.Invoke();
+}
+
+/// <summary><see cref="PointerHandlerModifierNode"/> 的不可变描述符。</summary>
+public sealed class PointerHandlerElement : ModifierNodeElement<PointerHandlerModifierNode>
+{
+    public PointerHandlerElement(Action<PointerEvent, PointerEventPass, Size>? handler = null)
+    {
+        Handler = handler;
+    }
+
+    public Action<PointerEvent, PointerEventPass, Size>? Handler { get; }
+
+    public Action? Cancelled { get; init; }
+
+    protected override PointerHandlerModifierNode Create() => new() { Handler = Handler, Cancelled = Cancelled };
+
+    protected override void Update(PointerHandlerModifierNode node)
+    {
+        node.Handler = Handler;
+        node.Cancelled = Cancelled;
+    }
+
+    public override bool Equals(object? obj) =>
+        obj is PointerHandlerElement other && Equals(other.Handler, Handler) && Equals(other.Cancelled, Cancelled);
+
+    public override int GetHashCode() => HashCode.Combine(Handler, Cancelled);
+}
+
+/// <summary>
+/// 通用自定义绘制节点（视觉件，内部专用）：绘制与量测都走组装层给出的委托，状态住在工厂持有的纯状态对象里
+/// （经 <see cref="Holder"/> 暴露给测试/更新路径查找）。用于 Toggle/Slider/Scrollbar/Progress 这类
+/// 自定义几何控件——它们的绘制代码以委托形式留在组装层，节点本身不再按控件分门别类。
+/// 钉在链首（最外）时绘制空间为整块边界。
+/// </summary>
+internal sealed class CustomDrawModifierNode : LayoutModifierNode
+{
+    /// <summary>状态持有对象（工厂创建、测试断言终点用；节点不解释其类型）。</summary>
+    public object? Holder { get; set; }
+
+    /// <summary>绘制委托（在外层空间执行；末尾自动继续内层绘制）。</summary>
+    public Action<DrawScope>? DrawAction { get; set; }
+
+    /// <summary>量测委托；为空则直通内容量测结果。</summary>
+    public Func<MeasureScope, Measurable, Constraints, MeasureResult>? MeasureAction { get; set; }
+
+    public override MeasureResult Measure(MeasureScope scope, Measurable content, Constraints constraints)
+    {
+        if (MeasureAction is not null)
+            return MeasureAction(scope, content, constraints);
+
+        var placeable = content.Measure(constraints);
+        return scope.Layout(placeable.Width, placeable.Height, s => s.Place(placeable, 0, 0));
+    }
+
+    public override void Draw(DrawScope scope, DrawNext next)
+    {
+        DrawAction?.Invoke(scope);
+        next(scope);
+    }
+}

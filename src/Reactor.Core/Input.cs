@@ -252,6 +252,9 @@ public sealed class Clickable : PointerInputModifierNode
 
     public bool Enabled { get; set; } = true;
 
+    /// <summary>可选的交互状态汇聚点：悬停/按下变化同步写进快照状态，供通用视觉节点在绘制期订阅读取。</summary>
+    public InteractionSource? InteractionSource { get; set; }
+
     public bool Hovered { get; private set; }
 
     public bool Pressed
@@ -269,10 +272,12 @@ public sealed class Clickable : PointerInputModifierNode
         {
             case PointerEventType.Enter:
                 Hovered = true;
+                InteractionSource?.SetHovered(true);
                 break;
 
             case PointerEventType.Exit:
                 Hovered = false;
+                InteractionSource?.SetHovered(false);
                 break;
 
             case PointerEventType.Press:
@@ -281,17 +286,22 @@ public sealed class Clickable : PointerInputModifierNode
                     break;
 
                 _pressed = true;
+                InteractionSource?.SetPressed(true);
                 ConsumeAll(pointerEvent);
                 break;
 
             case PointerEventType.Move:
                 if (_pressed && !IsInBounds(pointerEvent.Position, size))
+                {
                     _pressed = false;
+                    InteractionSource?.SetPressed(false);
+                }
                 break;
 
             case PointerEventType.Release:
                 var wasPressed = _pressed;
                 _pressed = false;
+                InteractionSource?.SetPressed(false);
 
                 if (wasPressed && IsInBounds(pointerEvent.Position, size))
                 {
@@ -311,6 +321,7 @@ public sealed class Clickable : PointerInputModifierNode
     public override void OnCancelPointerInput()
     {
         _pressed = false;
+        InteractionSource?.SetPressed(false);
     }
 
     private static bool IsInBounds(Point position, Size size) =>
@@ -350,20 +361,25 @@ public sealed class ClickableElement : ModifierNodeElement<Clickable>
 
     public bool Enabled { get; init; } = true;
 
-    protected override Clickable Create() => new(OnClick) { Enabled = Enabled };
+    /// <summary>交互状态汇聚点（桥对象，工厂/用户经手创建后双向绑定到功能与视觉节点）。</summary>
+    public InteractionSource? InteractionSource { get; init; }
+
+    protected override Clickable Create() => new(OnClick) { Enabled = Enabled, InteractionSource = InteractionSource };
 
     protected override void Update(Clickable node)
     {
         node.OnClick = OnClick;
         node.Enabled = Enabled;
+        node.InteractionSource = InteractionSource;
     }
 
     public override bool Equals(object? obj) =>
         obj is ClickableElement other &&
         other.Enabled == Enabled &&
-        Equals(other.OnClick, OnClick);
+        Equals(other.OnClick, OnClick) &&
+        ReferenceEquals(other.InteractionSource, InteractionSource);
 
-    public override int GetHashCode() => HashCode.Combine(Enabled, OnClick);
+    public override int GetHashCode() => HashCode.Combine(Enabled, OnClick, InteractionSource);
 }
 
 /// <summary>

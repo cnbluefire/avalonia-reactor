@@ -808,9 +808,9 @@ Reactor.Rendering.Avalonia
 > - 用户自研控件样式时全是现成积木：功能件接交互、视觉件配颜色规则、新几何写一段绘制委托，不再需要也不应有 per-control 专用节点类。
 >
 > 待办（审全库后细化，拍板后逐项实施、逐个提交）：
-> - [ ] InteractionSource 快照对象 + Clickable 写入（Enter/Exit/Press/Release/Cancel 与移出清按下）+ Focusable 聚焦转写
-> - [ ] 通用视觉件：StatefulBackground（填充解析委托）、StatefulBorder（边框解析委托）、FocusRing（焦点双环）、CustomDraw（绘制委托 + 纯状态持有）
-> - [ ] 通用功能件：KeyActivate（Space/Enter 激活，Enabled+回调属性）
+> - [x] InteractionSource 快照对象 + Clickable 写入（Enter/Exit/Press/Release/Cancel 与移出清按下）+ Focusable 聚焦转写
+> - [x] 通用视觉件：StatefulBackground（填充解析委托）、StatefulBorder（边框解析委托）、FocusRing（焦点双环）、CustomDraw（绘制委托 + 纯状态持有）
+> - [x] 通用功能件：KeyActivate（Space/Enter 激活，Enabled+回调属性）、PointerHandler（指针事件委托转发）
 > - [ ] Button/Tab/MenuItem 拆解为通用件拼装，PopupNode.DefaultButton 改走句柄
 > - [ ] Toggle/Slider/RangeSlider/Scrollbar/Progress 改通用 CustomDraw + 状态对象，参数化通用拖动功能节点
 > - [ ] 保留型复杂节点（TextField/Calendar/Time/Numeric/Dropdown 头/Popup）内的观察节点自跟踪改走 InteractionSource 或保留并说明
@@ -940,3 +940,4 @@ dotnet test
 | 2026-12-10 | Node 内部化（M55） | `Node`/`NodeKind` 及全部子类（容器/文本/图片/文本框/懒列表三件套/分页/滚动/弹出层/日期/时间/步进框/下拉锚点/菜单壳/矢量图等）、`INodeMutator`/`NodeCoordinator`/`Commit`、引擎侧 `NodeFactory`/`Reconciler`/`ComponentEngine` 连同其 Root 返回、渲染侧 `ReactorHost.Root`/`CompositionRoot.Root·SetRoot·FocusOwner·SemanticsOwner·InputProcessor`/`CompositionNodeTree`/`ReactorRoot` 的 Node 成员、以及 `FocusOwner`/`SemanticsOwner`/`HitTester` 系/`PointerInputEventProcessor`/`LayoutCoordinates`/物化接口/`IPopupPresenter` 等引擎内部类型一并改 internal（程序集间经 `InternalsVisibleTo`，Declarative 新增 AssemblyInfo）；公开面收敛为 `ReactorHost` + Declarative 元素/组件 + Core 数据类型与修饰符描述符（`ModifierNode` 家族与布局公共类型保持公开作为修饰符扩展面，宿主/节点成员降为 internal）；全量 692 通过，Demo 冒烟正常。M55 仅剩与 M54 同期的弹出层选择头收尾 |
 | 2026-12-10 | 元素 fluent 修饰扩展 + Modifier 工厂扩展 | 新增 `ElementFluentExtensions`/`ModifierFluentExtensions`（Reactor.Declarative）：15 种用户描述符（布局 Padding/Size/FillMax/Offset、绘制 Background/Border/Clip/GraphicsLayer、输入 Clickable、焦点 FocusRequester/FocusProperties/FocusGroup/OnFocusEvent、滚动 BringIntoViewRequester、过渡 Transition）双侧工厂——元素侧泛型扩展返回同具体元素副本并把描述符追加到 Modifier 链尾（SwiftUI 式 `element.Padding(8).Clickable(...)`），链侧从 `Modifier.Empty` 起链（Compose 式）；讨论定论：描述符易失（每帧新建、值相等比对、链只留最新一份、无运行时状态），状态归 hooks、位置行为归 modifier、结构属性归元素三平面不变；测试 3 例含 P4 命中顺序经 fluent 验证，全量通过 |
 | 2026-12-10 | Demo 修整：手写 Modifier 链改 fluent、非标按钮换标准元素 | DemoComponent/DemoWindow/AppComponent 全部 `Modifier = new XxxElement().Then(...)` 与本地辅助函数（Pad/Background/Border/Clip/FillMax/FieldBox）替换为元素 fluent 链（`.Size().Clip().Background().Padding()` 等，顺序不变），辅助函数删除；手拼的登录/登出/关闭按钮（Container+Clickable+背景）换标准 `ButtonElement`（Filled/Outlined，禁用与按下态走模板来源色）；TreeRow 的命令式 modifier 变量改为 fluent 并保持根行 Clickable 在 Padding 外（整行可点）；标记行改 `rows[7].BringIntoViewRequester(...)`；全量测试通过，Demo 帧坐标核验（标题 inset 28、文本框 320×72/32、列表 320×110）与 AppDemo 登录→主页流程实测正常；修整中发现并纠正列 Padding fluent 挂错层级一处（编译器拦截） |
+| 2026-12-10 | M56 基建：InteractionSource 与通用功能/视觉件（方案拍板后第一步） | 新增 `InteractionSource`（快照三态悬停/按下/聚焦，读即订阅自动重绘）+ `VisualState` 载体；`Clickable.InteractionSource` 可选写入、`Focusable.InteractionSource` 聚焦转写、描述符同步；通用件：`StatefulBackgroundModifierNode`（颜色解析委托 + 可选边界选择器）、`StatefulBorderModifierNode`（解析委托 + 宽/内缩/圆角）、`FocusRingModifierNode`（WinUI 焦点双环，探针/source/同链 Focusable 三级来源）、`KeyActivateModifierNode`、`PointerHandlerModifierNode`（事件委托转发）、内部 `CustomDrawModifierNode`（绘制/量测委托 + Holder）；全部配描述符与 fluent 工厂（链侧 + 元素侧）；单测 4 例（写入、绘制期订阅失效、解析色、焦点环、键盘激活）通过，全量绿 |

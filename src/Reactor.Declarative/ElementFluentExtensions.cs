@@ -50,8 +50,52 @@ public static class ModifierFluentExtensions
         AnimationSpec<float>? animation = null) =>
         modifier.Then(new GraphicsLayerElement(opacity, transform, transformOrigin, cachePolicy, animation));
 
-    public static Modifier Clickable(this Modifier modifier, Action? onClick = null, bool enabled = true) =>
-        modifier.Then(new ClickableElement(onClick) { Enabled = enabled });
+    public static Modifier Clickable(this Modifier modifier, Action? onClick = null, bool enabled = true, InteractionSource? source = null) =>
+        modifier.Then(new ClickableElement(onClick) { Enabled = enabled, InteractionSource = source });
+
+    public static Modifier StatefulBackground(
+        this Modifier modifier,
+        Func<VisualState, Color?>? colorResolver = null,
+        InteractionSource? source = null,
+        CornerRadius radius = default,
+        bool enabled = true,
+        Func<Rect, Rect>? boundsSelector = null) =>
+        modifier.Then(new StatefulBackgroundElement(colorResolver)
+        {
+            Source = source,
+            Radius = radius,
+            Enabled = enabled,
+            BoundsSelector = boundsSelector,
+        });
+
+    public static Modifier StatefulBorder(
+        this Modifier modifier,
+        Func<VisualState, Color?>? colorResolver = null,
+        InteractionSource? source = null,
+        double width = 1,
+        CornerRadius radius = default,
+        double inset = 0,
+        bool enabled = true) =>
+        modifier.Then(new StatefulBorderElement(colorResolver)
+        {
+            Source = source,
+            Width = width,
+            Radius = radius,
+            Inset = inset,
+            Enabled = enabled,
+        });
+
+    public static Modifier FocusRing(this Modifier modifier, InteractionSource? source = null) =>
+        modifier.Then(new FocusRingElement { Source = source });
+
+    public static Modifier KeyActivate(this Modifier modifier, Action? callback = null, bool enabled = true) =>
+        modifier.Then(new KeyActivateElement(callback) { Enabled = enabled });
+
+    public static Modifier PointerHandler(
+        this Modifier modifier,
+        Action<PointerEvent, PointerEventPass, Size>? handler = null,
+        Action? cancelled = null) =>
+        modifier.Then(new PointerHandlerElement(handler) { Cancelled = cancelled });
 
     public static Modifier FocusRequester(this Modifier modifier, FocusRequester requester) =>
         modifier.Then(new FocusRequesterElement(requester));
@@ -121,8 +165,52 @@ public static class ElementFluentExtensions
         AnimationSpec<float>? animation = null) where T : Element =>
         With(element, new GraphicsLayerElement(opacity, transform, transformOrigin, cachePolicy, animation));
 
-    public static T Clickable<T>(this T element, Action? onClick = null, bool enabled = true) where T : Element =>
-        With(element, new ClickableElement(onClick) { Enabled = enabled });
+    public static T Clickable<T>(this T element, Action? onClick = null, bool enabled = true, InteractionSource? source = null) where T : Element =>
+        With(element, new ClickableElement(onClick) { Enabled = enabled, InteractionSource = source });
+
+    public static T StatefulBackground<T>(
+        this T element,
+        Func<VisualState, Color?>? colorResolver = null,
+        InteractionSource? source = null,
+        CornerRadius radius = default,
+        bool enabled = true,
+        Func<Rect, Rect>? boundsSelector = null) where T : Element =>
+        With(element, new StatefulBackgroundElement(colorResolver)
+        {
+            Source = source,
+            Radius = radius,
+            Enabled = enabled,
+            BoundsSelector = boundsSelector,
+        });
+
+    public static T StatefulBorder<T>(
+        this T element,
+        Func<VisualState, Color?>? colorResolver = null,
+        InteractionSource? source = null,
+        double width = 1,
+        CornerRadius radius = default,
+        double inset = 0,
+        bool enabled = true) where T : Element =>
+        With(element, new StatefulBorderElement(colorResolver)
+        {
+            Source = source,
+            Width = width,
+            Radius = radius,
+            Inset = inset,
+            Enabled = enabled,
+        });
+
+    public static T FocusRing<T>(this T element, InteractionSource? source = null) where T : Element =>
+        With(element, new FocusRingElement { Source = source });
+
+    public static T KeyActivate<T>(this T element, Action? callback = null, bool enabled = true) where T : Element =>
+        With(element, new KeyActivateElement(callback) { Enabled = enabled });
+
+    public static T PointerHandler<T>(
+        this T element,
+        Action<PointerEvent, PointerEventPass, Size>? handler = null,
+        Action? cancelled = null) where T : Element =>
+        With(element, new PointerHandlerElement(handler) { Cancelled = cancelled });
 
     public static T FocusRequester<T>(this T element, FocusRequester requester) where T : Element =>
         With(element, new FocusRequesterElement(requester));

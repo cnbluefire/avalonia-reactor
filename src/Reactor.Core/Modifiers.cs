@@ -1016,6 +1016,9 @@ public sealed class Focusable : FocusModifierNode
     /// <summary>请求焦点的句柄；也可以直接调用 <see cref="RequestFocus"/>。</summary>
     public FocusRequester Requester { get; }
 
+    /// <summary>可选的交互状态汇聚点：获得/失去焦点时同步写入其聚焦快照（组装层接线）。</summary>
+    public InteractionSource? InteractionSource { get; internal set; }
+
     /// <summary>当前管理它的焦点树；未挂到任何焦点树时为 null。</summary>
     internal FocusOwner? Owner { get; set; }
 
@@ -1029,6 +1032,7 @@ public sealed class Focusable : FocusModifierNode
 
         FocusState = state;
         IsFocused = state == FocusState.Active;
+        InteractionSource?.SetFocused(IsFocused);
         FocusStateChanged?.Invoke(state);
     }
 }
