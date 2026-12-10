@@ -472,7 +472,7 @@ internal sealed class NodeFactory
                 break;
 
             case ScrollbarElement scrollbar when node is ContainerNode scrollbarContainer &&
-                scrollbarContainer.Modifiers.Find<ScrollbarDrawModifierNode>() is not null:
+                scrollbarContainer.Modifiers.Find<CustomDrawModifierNode>()?.Holder is ScrollbarState:
                 ScrollbarControl.ApplyConfig(
                     scrollbarContainer,
                     scrollbar.State,
