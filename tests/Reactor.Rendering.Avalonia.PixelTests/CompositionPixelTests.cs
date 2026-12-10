@@ -376,7 +376,7 @@ public sealed class CompositionPixelTests
     {
         HeadlessComposition.Run(() =>
         {
-            var node = new CircularProgressNode(0.25f);
+            var node = ProgressControl.Create(ProgressKind.Circular, 0.25f, null);
             var root = new ContainerNode(new BoxLayout());
             root.Add(node);
 
@@ -408,7 +408,7 @@ public sealed class CompositionPixelTests
         HeadlessComposition.Run(() =>
         {
             // 0.75 从顶部顺时针扫 270°，覆盖右/下/左象限，西北象限仍是轨道灰。
-            var node = new CircularProgressNode(0.75f);
+            var node = ProgressControl.Create(ProgressKind.Circular, 0.75f, null);
             var root = new ContainerNode(new BoxLayout());
             root.Add(node);
 
@@ -761,7 +761,7 @@ public sealed class CompositionPixelTests
             HeadlessComposition.Run(() =>
             {
                 var control = new CompositionRoot(new AvaloniaTextShaper());
-                var progress = new CircularProgressNode(null, control.FrameClock);
+                var progress = ProgressControl.Create(ProgressKind.Circular, null, control.FrameClock);
                 var root = new ContainerNode(new BoxLayout());
                 root.Add(new ContainerNode(new FixedSize(900, 500)));
                 root.Add(progress);

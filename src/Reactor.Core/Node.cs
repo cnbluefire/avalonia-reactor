@@ -28,6 +28,9 @@ public enum NodeKind
 
     /// <summary>组合式菜单项容器节点（MenuItemControl 组装，防与普通容器跨型复用）。</summary>
     MenuItem,
+
+    /// <summary>组合式进度指示器容器节点（ProgressControl 组装，防与普通容器跨型复用）。</summary>
+    Progress,
 }
 
 /// <summary>节点失效的阶段（对应 Compose 的 measure/arrange/draw 三阶段失效）。</summary>

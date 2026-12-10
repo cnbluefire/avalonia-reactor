@@ -690,7 +690,7 @@ public sealed class SemanticsBridgeTests
     [Fact]
     public void RangeValue_Provider_On_Determinate_Progress_Is_ReadOnly()
     {
-        var node = new LinearProgressNode(0.4f);
+        var node = ProgressControl.Create(ProgressKind.Linear, 0.4f, null);
         var root = new ContainerNode(new BoxLayout());
         root.Add(node);
 
@@ -704,13 +704,13 @@ public sealed class SemanticsBridgeTests
         Assert.True(provider!.IsReadOnly);
         Assert.Equal(0.4d, provider.Value, precision: 6);
         Assert.Throws<InvalidOperationException>(() => provider.SetValue(0.9));
-        Assert.Equal(0.4f, node.Progress);
+        Assert.Equal(0.4f, node.Modifiers.Find<ProgressDrawModifierNode>()!.Progress);
     }
 
     [Fact]
     public void Indeterminate_Progress_Has_No_RangeValue_Provider()
     {
-        var node = new LinearProgressNode(null);
+        var node = ProgressControl.Create(ProgressKind.Linear, null, null);
         var root = new ContainerNode(new BoxLayout());
         root.Add(node);
 

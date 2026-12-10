@@ -3,38 +3,47 @@ using System.Threading.Tasks;
 
 namespace Reactor.Core;
 
-/// <summary>
-/// 进度指示器基类（对应 WinUI3 <c>ProgressBar</c>/<c>ProgressRing</c>）：
-/// <see cref="Progress"/> 为 null 表示不确定型（indeterminate），由帧时钟驱动相位循环；
-/// 非 null 为确定型（钳到 0..1），并在语义上暴露 <c>ProgressBarRangeInfo(值, 0, 1)</c>（只读）。
-/// 相位循环只在不确定且已量测、且注入了帧时钟时运行；转回确定型立即停止。
-/// </summary>
-public abstract class ProgressIndicatorNode : Node
+/// <summary>进度指示器种类（线性/圆形，共用同一进度绘制节点，仅尺寸与绘制不同）。</summary>
+internal enum ProgressKind
 {
-    // 不确定型循环周期 2000ms：ProgressBar 模板两指示器故事板总时长 2s（ProgressBar.xaml:100-110），
-    // ProgressRing 动画视觉时长 20000000 ticks = 2s（ProgressRingIndeterminate.cpp:51）。
+    Linear,
+    Circular,
+}
+
+/// <summary>
+/// 进度量测/绘制修饰符（对应 WinUI3 <c>ProgressBar</c>/<c>ProgressRing</c>）：
+/// 持有进度分数与不确定型相位动画值；量测时按种类给期望尺寸（线性 200×3、圆形 40×40，
+/// 最小边长源于模板常量）并启动相位循环，绘制时按种类画轨道/弧。
+/// 不确定型循环周期 2000ms：ProgressBar 模板两指示器故事板总时长 2s（ProgressBar.xaml:100-110），
+/// ProgressRing 动画视觉时长 20000000 ticks = 2s（ProgressRingIndeterminate.cpp:51）。
+/// 语义范围信息由 <see cref="ProgressControl"/> 同步到同链语义节点。
+/// </summary>
+internal sealed class ProgressDrawModifierNode : LayoutModifierNode
+{
     private static readonly InfiniteRepeatableSpec<float> IndeterminateSpec = new(
         new TweenSpec<float>(2000, easing: EasingFunctions.Linear),
         RepeatMode.Restart);
 
-    private readonly MonotonicFrameClock? _clock;
-    private readonly Semantics _semantics = new();
-    private readonly Animatable<float, AnimationVector1D> _phase = new(0f, TwoWayConverters.Float);
+    private const double StrokeWidth = 4;
+    private const double LinearSegmentFraction = 0.3;
 
+    private readonly Animatable<float, AnimationVector1D> _phase = new(0f, TwoWayConverters.Float);
     private float? _progress;
     private bool _loopRunning;
 
-    protected ProgressIndicatorNode(float? progress, MonotonicFrameClock? clock)
-        : base(NodeKind.Custom)
+    internal ProgressDrawModifierNode(ProgressKind kind, float? progress, MonotonicFrameClock? clock)
     {
-        _clock = clock;
+        Kind = kind;
+        Clock = clock;
         _progress = Normalize(progress);
-        RefreshSemantics();
-        Modifiers.AddPinned(_semantics);
     }
 
+    internal ProgressKind Kind { get; }
+
+    internal MonotonicFrameClock? Clock { get; set; }
+
     /// <summary>进度分数 0..1（null=不确定型；NaN 视为不确定型，越界值钳到 [0,1]）。</summary>
-    public float? Progress
+    internal float? Progress
     {
         get => _progress;
         set
@@ -44,11 +53,10 @@ public abstract class ProgressIndicatorNode : Node
                 return;
 
             _progress = normalized;
-            RefreshSemantics();
             if (normalized is not null)
                 StopLoop();
 
-            InvalidateDraw();
+            Host?.InvalidateDraw();
         }
     }
 
@@ -59,9 +67,9 @@ public abstract class ProgressIndicatorNode : Node
     internal float PhaseValue => _phase.Value;
 
     /// <summary>量测时调用：不确定且有钟时启动相位循环（幂等）。</summary>
-    protected void EnsureIndeterminateLoop()
+    internal void EnsureIndeterminateLoop()
     {
-        if (!IsIndeterminate || _clock is null || _loopRunning)
+        if (!IsIndeterminate || Clock is null || _loopRunning)
             return;
 
         _loopRunning = true;
@@ -72,7 +80,7 @@ public abstract class ProgressIndicatorNode : Node
     {
         try
         {
-            await _phase.AnimateTo(1f, IndeterminateSpec, _clock!);
+            await _phase.AnimateTo(1f, IndeterminateSpec, Clock!);
         }
         catch (OperationCanceledException)
         {
@@ -89,46 +97,48 @@ public abstract class ProgressIndicatorNode : Node
         _loopRunning = false;
     }
 
-    void RefreshSemantics()
-    {
-        if (_progress is { } value)
-            _semantics.ProgressBarRangeInfo = new ProgressBarRangeInfo(value, 0f, 1f);
-        else
-            _semantics.Configuration.Remove(SemanticsProperties.ProgressBarRangeInfo);
-    }
+    /// <summary>期望尺寸（对应模板默认尺寸：线性 200×3、圆形 40×40）。</summary>
+    Size DesiredSize => Kind == ProgressKind.Linear ? new Size(200, 3) : new Size(40, 40);
 
-    static float? Normalize(float? value)
-    {
-        if (value is null || float.IsNaN(value.Value))
-            return null;
-
-        return Math.Clamp(value.Value, 0f, 1f);
-    }
-}
-
-/// <summary>
-/// 线性进度条（对应 WinUI3 <c>ProgressBar</c>）：最小高 3（`ProgressBarMinHeight`）、
-/// 轨道线高 1（`ProgressBarTrackHeight`）、指示条圆角 1.5（`ProgressBarCornerRadius`），
-/// 前景 AccentFillColorDefault、轨道 ControlStrongStrokeColorDefault；
-/// 不确定型为一截滑块沿轨道往返滑过。
-/// </summary>
-public sealed class LinearProgressNode : ProgressIndicatorNode
-{
-    private const double SegmentFraction = 0.3;
-
-    public LinearProgressNode(float? progress = null, MonotonicFrameClock? clock = null)
-        : base(progress, clock)
-    {
-    }
-
-    protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
+    public override MeasureResult Measure(MeasureScope scope, Measurable content, Constraints constraints)
     {
         EnsureIndeterminateLoop();
-        var size = constraints.Constrain(new Size(200, 3));
-        return scope.Layout(size.Width, size.Height, _ => { });
+        var placeable = content.Measure(constraints);
+        var size = constraints.Constrain(DesiredSize);
+        return scope.Layout(size.Width, size.Height, s => s.Place(placeable, 0, 0));
     }
 
-    protected override void DrawCore(DrawScope scope)
+    public override double MinIntrinsicWidth(
+        MeasureScope scope,
+        IntrinsicMeasurable content,
+        double height) => Math.Max(DesiredSize.Width, content.MinIntrinsicWidth(height));
+
+    public override double MaxIntrinsicWidth(
+        MeasureScope scope,
+        IntrinsicMeasurable content,
+        double height) => Math.Max(DesiredSize.Width, content.MaxIntrinsicWidth(height));
+
+    public override double MinIntrinsicHeight(
+        MeasureScope scope,
+        IntrinsicMeasurable content,
+        double width) => Math.Max(DesiredSize.Height, content.MinIntrinsicHeight(width));
+
+    public override double MaxIntrinsicHeight(
+        MeasureScope scope,
+        IntrinsicMeasurable content,
+        double width) => Math.Max(DesiredSize.Height, content.MaxIntrinsicHeight(width));
+
+    public override void Draw(DrawScope scope, DrawNext next)
+    {
+        if (Kind == ProgressKind.Linear)
+            DrawLinear(scope);
+        else
+            DrawCircular(scope);
+
+        next(scope);
+    }
+
+    void DrawLinear(DrawScope scope)
     {
         var theme = ThemeAmbient.Current;
         var bounds = scope.SpaceBounds;
@@ -142,16 +152,16 @@ public sealed class LinearProgressNode : ProgressIndicatorNode
 
         double activeLeft;
         double activeWidth;
-        if (Progress is { } fraction)
+        if (_progress is { } fraction)
         {
             activeLeft = bounds.X;
             activeWidth = bounds.Width * fraction;
         }
         else
         {
-            var startFraction = PhaseValue * (1 + SegmentFraction) - SegmentFraction;
+            var startFraction = PhaseValue * (1 + LinearSegmentFraction) - LinearSegmentFraction;
             var start = bounds.X + bounds.Width * startFraction;
-            var end = start + bounds.Width * SegmentFraction;
+            var end = start + bounds.Width * LinearSegmentFraction;
             activeLeft = Math.Max(start, bounds.X);
             activeWidth = Math.Min(end, bounds.Right) - activeLeft;
         }
@@ -164,30 +174,8 @@ public sealed class LinearProgressNode : ProgressIndicatorNode
                 theme.AccentFillColorDefault);
         }
     }
-}
 
-/// <summary>
-/// 圆形进度（对应 WinUI3 <c>ProgressRing</c>，最小边长 16）：默认 40×40、描边宽 4，
-/// 确定型从顶部顺时针扫过；不确定型为一段弧沿逆时针方向旋转一周（扫掠角随相位呼吸）。
-/// 底圈轨道色保留绘制以利可见（WinUI 环本身无底圈），前景走 AccentFillColorDefault。
-/// </summary>
-public sealed class CircularProgressNode : ProgressIndicatorNode
-{
-    private const double StrokeWidth = 4;
-
-    public CircularProgressNode(float? progress = null, MonotonicFrameClock? clock = null)
-        : base(progress, clock)
-    {
-    }
-
-    protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
-    {
-        EnsureIndeterminateLoop();
-        var size = constraints.Constrain(new Size(40, 40));
-        return scope.Layout(size.Width, size.Height, _ => { });
-    }
-
-    protected override void DrawCore(DrawScope scope)
+    void DrawCircular(DrawScope scope)
     {
         var theme = ThemeAmbient.Current;
         var bounds = scope.SpaceBounds;
@@ -200,7 +188,7 @@ public sealed class CircularProgressNode : ProgressIndicatorNode
 
         scope.StrokeArc(center, radius, 0, 360, StrokeWidth, theme.ControlStrongStrokeColorDefault);
 
-        if (Progress is { } fraction)
+        if (_progress is { } fraction)
         {
             if (fraction > 0)
                 scope.StrokeArc(center, radius, -90, fraction * 360, StrokeWidth, theme.AccentFillColorDefault);
@@ -213,5 +201,52 @@ public sealed class CircularProgressNode : ProgressIndicatorNode
             var start = -90 + phase * 360;
             scope.StrokeArc(center, radius, start, sweep, StrokeWidth, theme.AccentFillColorDefault);
         }
+    }
+
+    static float? Normalize(float? value)
+    {
+        if (value is null || float.IsNaN(value.Value))
+            return null;
+
+        return Math.Clamp(value.Value, 0f, 1f);
+    }
+}
+
+/// <summary>
+/// 组合式进度指示器组装工厂（供声明层工厂与测试共用同一套接线）：
+/// 通用容器节点（叶子量测，种类 Progress）+ 钉住的语义节点与进度量测/绘制节点。
+/// 确定型暴露 <c>ProgressBarRangeInfo(值, 0, 1)</c>（只读，无 SetProgress），
+/// 不确定型语义范围信息为空。
+/// </summary>
+internal static class ProgressControl
+{
+    internal static ContainerNode Create(ProgressKind kind, float? progress, MonotonicFrameClock? clock)
+    {
+        var container = new ContainerNode(null, NodeKind.Progress);
+        var semantics = new Semantics();
+        var draw = new ProgressDrawModifierNode(kind, progress, clock);
+        RefreshSemantics(semantics, draw.Progress);
+
+        container.Modifiers.AddPinned(semantics);
+        container.Modifiers.AddPinned(draw);
+        return container;
+    }
+
+    /// <summary>声明层更新路径：同步进度分数与语义范围信息（转回确定型由绘制节点停相位循环）。</summary>
+    internal static void Update(ContainerNode container, float? progress)
+    {
+        var draw = container.Modifiers.Find<ProgressDrawModifierNode>()!;
+        draw.Progress = progress;
+
+        var semantics = container.Modifiers.Find<Semantics>()!;
+        RefreshSemantics(semantics, draw.Progress);
+    }
+
+    static void RefreshSemantics(Semantics semantics, float? progress)
+    {
+        if (progress is { } value)
+            semantics.ProgressBarRangeInfo = new ProgressBarRangeInfo(value, 0f, 1f);
+        else
+            semantics.Configuration.Remove(SemanticsProperties.ProgressBarRangeInfo);
     }
 }

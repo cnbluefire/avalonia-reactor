@@ -43,8 +43,8 @@ public sealed class NodeFactory
             RadioButtonElement radio => ToggleControl.Create(ToggleKind.RadioButton, radio.Selected, false, radio.Enabled, radio.OnSelectedChange, _frameClock),
             SliderElement slider => new SliderNode(slider.Value, slider.OnValueChange, slider.Min, slider.Max, slider.Steps, slider.OnValueChangeFinished, slider.Enabled, _frameClock),
             RangeSliderElement range => new RangeSliderNode(range.StartValue, range.EndValue, range.OnValueChange, range.Min, range.Max, range.Steps, range.OnValueChangeFinished, range.Enabled, _frameClock),
-            LinearProgressElement linear => new LinearProgressNode(linear.Progress, _frameClock),
-            CircularProgressElement circular => new CircularProgressNode(circular.Progress, _frameClock),
+            LinearProgressElement linear => ProgressControl.Create(ProgressKind.Linear, linear.Progress, _frameClock),
+            CircularProgressElement circular => ProgressControl.Create(ProgressKind.Circular, circular.Progress, _frameClock),
             TabElement tab => TabControl.Create(tab.Selected, tab.OnClick, tab.Enabled),
             TabRowElement tabRow => TabRowControl.Create(tabRow.Spacing),
             ButtonElement button => ButtonControl.Create(button.Variant, button.OnClick, button.Enabled, button.IsDefault),
@@ -191,8 +191,8 @@ public sealed class NodeFactory
         ElementKind.RadioButton => NodeKind.Toggle,
         ElementKind.Slider => NodeKind.Custom,
         ElementKind.RangeSlider => NodeKind.Custom,
-        ElementKind.LinearProgress => NodeKind.Custom,
-        ElementKind.CircularProgress => NodeKind.Custom,
+        ElementKind.LinearProgress => NodeKind.Progress,
+        ElementKind.CircularProgress => NodeKind.Progress,
         ElementKind.Tab => NodeKind.Tab,
         ElementKind.TabRow => NodeKind.TabRow,
         ElementKind.Button => NodeKind.Button,
@@ -295,12 +295,14 @@ public sealed class NodeFactory
                 rangeNode.EndValue = range.EndValue;
                 break;
 
-            case LinearProgressElement linear when node is LinearProgressNode linearNode:
-                linearNode.Progress = linear.Progress;
+            case LinearProgressElement linear when node is ContainerNode linearContainer &&
+                linearContainer.Modifiers.Find<ProgressDrawModifierNode>() is { Kind: ProgressKind.Linear }:
+                ProgressControl.Update(linearContainer, linear.Progress);
                 break;
 
-            case CircularProgressElement circular when node is CircularProgressNode circularNode:
-                circularNode.Progress = circular.Progress;
+            case CircularProgressElement circular when node is ContainerNode circularContainer &&
+                circularContainer.Modifiers.Find<ProgressDrawModifierNode>() is { Kind: ProgressKind.Circular }:
+                ProgressControl.Update(circularContainer, circular.Progress);
                 break;
 
             case TabElement tab when node is ContainerNode tabContainer &&
