@@ -726,10 +726,10 @@ public sealed class SemanticsBridgeTests
     public void Tab_Selection_Provider_Reflects_Selected_And_Select_Activates()
     {
         var clicks = 0;
-        var row = new TabRowNode();
+        var row = TabRowControl.Create(0);
         row.Add(
-            new TabNode(true, () => clicks++),
-            new TabNode(false, () => clicks++));
+            TabControl.Create(true, () => clicks++, true),
+            TabControl.Create(false, () => clicks++, true));
         var root = new ContainerNode(new BoxLayout());
         root.Add(row);
 
@@ -777,7 +777,7 @@ public sealed class SemanticsBridgeTests
     public void Menu_Item_Invoke_Provider_Fires_OnClick()
     {
         var clicks = 0;
-        var item = new MenuItemNode(() => clicks++);
+        var item = MenuItemControl.Create(() => clicks++, true);
         item.Add(new ContainerNode(new FixedSize(60, 20)));
         var root = new ContainerNode(new BoxLayout());
         root.Add(item);

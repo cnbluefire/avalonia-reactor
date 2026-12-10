@@ -1,50 +1,36 @@
 using System;
-using System.Collections.Generic;
 
 namespace Reactor.Core;
 
 /// <summary>
-/// 标签页节点（对应 WinUI3 <c>SelectorBarItem</c>/<c>TabViewItem</c>）：受控 <see cref="Selected"/>（由行状态持有）、
-/// 点击或焦点后 Space/Enter 触发 <see cref="OnClick"/>；内容子节点居中（内边距 16×12、最小高 32），
-/// 悬停/按下 Subtle 底色，选中时底部 AccentFill 指示条（高 3），聚焦时 WinUI 双层描边；
-/// 语义角色 Tab + Selected，经 SelectableGroup 组成选择组。
+/// 标签绘制修饰符（对应 WinUI3 <c>SelectorBarItem</c>/<c>TabViewItem</c>）：持有选中/启用态与
+/// 悬停/按下自跟踪状态，绘制悬停/按下 Subtle 底色、选中底部 AccentFill 指示条（高 3）与焦点双环。
+/// 参数由 <see cref="TabControl"/> 在创建/更新时写入（语义 Selected 由工厂同步到语义节点）。
 /// </summary>
-public sealed class TabNode : Node
+internal sealed class TabDrawModifierNode : DrawModifierNode
 {
-    private const double PaddingX = 16;
-    private const double PaddingY = 12;
     private const double IndicatorHeight = 3;
-    private const double MinHeight = 32;
-
-    private readonly Clickable _clickable = new();
-    private readonly Focusable _focusable = new();
-    private readonly Semantics _semantics = new();
 
     private bool _selected;
-    private bool _enabled = true;
+    private bool _enabled;
 
-    public TabNode(bool selected = false, Action? onClick = null, bool enabled = true)
-        : base(NodeKind.Custom)
+    internal TabDrawModifierNode(bool selected, bool enabled, Action? onClick, Focusable focusable)
     {
         _selected = selected;
-        OnClick = onClick;
         _enabled = enabled;
-
-        _clickable.Enabled = enabled;
-        _clickable.OnClick = Activate;
-        _semantics.Role = SemanticsRole.Tab;
-        _semantics.Configuration.Set(SemanticsProperties.Selected, selected);
-        _focusable.FocusStateChanged += _ => InvalidateDraw();
-
-        Modifiers.AddPinned(_clickable);
-        Modifiers.AddPinned(_focusable);
-        Modifiers.AddPinned(new TabObserveNode(this));
-        Modifiers.AddPinned(new TabKeyNode(this));
-        Modifiers.AddPinned(_semantics);
+        OnClick = onClick;
+        Focusable = focusable;
+        focusable.FocusStateChanged += _ => Host?.InvalidateDraw();
     }
 
-    /// <summary>是否被选中（受控：由外部赋值，语义与指示条同步）。</summary>
-    public bool Selected
+    /// <summary>激活回调（点击/键盘触发；调用方据此切换选中行与面板）。</summary>
+    internal Action? OnClick { get; set; }
+
+    /// <summary>同节点钉住的焦点目标（供绘制读焦点态）。</summary>
+    internal Focusable Focusable { get; }
+
+    /// <summary>是否被选中（受控：由外部经更新路径赋值，语义与指示条同步）。</summary>
+    internal bool Selected
     {
         get => _selected;
         set
@@ -53,16 +39,12 @@ public sealed class TabNode : Node
                 return;
 
             _selected = value;
-            _semantics.Configuration.Set(SemanticsProperties.Selected, value);
-            InvalidateDraw();
+            Host?.InvalidateDraw();
         }
     }
 
-    /// <summary>激活回调（点击/键盘触发；调用方据此切换选中行与面板）。</summary>
-    public Action? OnClick { get; set; }
-
     /// <summary>是否可操作（禁用时不响应并灰显指示条）。</summary>
-    public bool Enabled
+    internal bool Enabled
     {
         get => _enabled;
         set
@@ -71,10 +53,15 @@ public sealed class TabNode : Node
                 return;
 
             _enabled = value;
-            _clickable.Enabled = value;
-            InvalidateDraw();
+            Host?.InvalidateDraw();
         }
     }
+
+    /// <summary>指针悬停中（观察节点自跟踪写入）。</summary>
+    internal bool PointerHovered { get; set; }
+
+    /// <summary>指针按下中（观察节点自跟踪写入）。</summary>
+    internal bool PointerPressed { get; set; }
 
     internal void Activate()
     {
@@ -84,42 +71,15 @@ public sealed class TabNode : Node
         OnClick?.Invoke();
     }
 
-    protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
-    {
-        var contentConstraints = constraints.Deflate(new Thickness(PaddingX, PaddingY, PaddingX, PaddingY));
-        var placeables = new List<Placeable>(Children.Count);
-        double maxWidth = 0;
-        double maxHeight = 0;
-        foreach (var child in Children)
-        {
-            var placeable = scope.Measure(child, contentConstraints);
-            placeables.Add(placeable);
-            maxWidth = Math.Max(maxWidth, placeable.Width);
-            maxHeight = Math.Max(maxHeight, placeable.Height);
-        }
-
-        var size = constraints.Constrain(new Size(maxWidth + PaddingX * 2, Math.Max(MinHeight, maxHeight + PaddingY * 2)));
-        return scope.Layout(size.Width, size.Height, s =>
-        {
-            foreach (var placeable in placeables)
-            {
-                s.Place(
-                    placeable,
-                    (size.Width - placeable.Width) / 2,
-                    (size.Height - placeable.Height) / 2);
-            }
-        });
-    }
-
-    protected override void DrawCore(DrawScope scope)
+    public override void Draw(DrawScope scope, DrawNext next)
     {
         var theme = ThemeAmbient.Current;
         var bounds = scope.SpaceBounds;
         var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
 
-        if (_enabled && _clickable.Pressed)
+        if (_enabled && PointerPressed)
             scope.Fill(bounds, radius, theme.SubtleFillColorTertiary);
-        else if (_enabled && _clickable.Hovered)
+        else if (_enabled && PointerHovered)
             scope.Fill(bounds, radius, theme.SubtleFillColorSecondary);
 
         if (_selected)
@@ -131,79 +91,155 @@ public sealed class TabNode : Node
                 color);
         }
 
-        if (_focusable.IsFocused)
+        if (Focusable.IsFocused)
         {
             // WinUI 焦点视觉：外层 1px 外框 + 内层 1px 边框。
             scope.Stroke(bounds.Inflate(Thickness.All(1)), CornerRadius.All(UiTheme.ControlCornerRadius + 1), theme.FocusStrokeColorOuter, 1);
             scope.Stroke(bounds, radius, theme.FocusStrokeColorInner, 1);
         }
-    }
 
-    /// <summary>悬停/按下状态变化时让节点重绘（不消费事件，同 Button 观察节点）。</summary>
-    private sealed class TabObserveNode(TabNode owner) : PointerInputModifierNode
+        next(scope);
+    }
+}
+
+/// <summary>标签悬停/按下观察节点（Main 趟）：按事件类型自跟踪并写回绘制节点，不消费事件。</summary>
+internal sealed class TabObserveModifierNode(TabDrawModifierNode draw) : PointerInputModifierNode
+{
+    public override void OnPointerEvent(PointerEvent pointerEvent, PointerEventPass pass, Size size)
     {
-        public override void OnPointerEvent(PointerEvent pointerEvent, PointerEventPass pass, Size size)
+        if (pass != PointerEventPass.Main)
+            return;
+
+        switch (pointerEvent.Type)
         {
-            if (pass != PointerEventPass.Main)
+            case PointerEventType.Enter:
+                draw.PointerHovered = true;
+                break;
+            case PointerEventType.Exit:
+                draw.PointerHovered = false;
+                draw.PointerPressed = false;
+                break;
+            case PointerEventType.Press:
+                draw.PointerPressed = true;
+                break;
+            case PointerEventType.Release:
+            case PointerEventType.Cancel:
+                draw.PointerPressed = false;
+                break;
+            case PointerEventType.Move:
+                if (draw.PointerPressed &&
+                    !new Rect(0, 0, size.Width, size.Height).Contains(pointerEvent.Position))
+                {
+                    draw.PointerPressed = false;
+                }
+
+                break;
+            default:
                 return;
-
-            if (pointerEvent.Type is
-                PointerEventType.Enter or PointerEventType.Exit or
-                PointerEventType.Press or PointerEventType.Release or PointerEventType.Move)
-            {
-                owner.InvalidateDraw();
-            }
         }
+
+        Host?.InvalidateDraw();
     }
 
-    /// <summary>键盘激活节点：焦点后 Space/Enter 触发 OnClick。</summary>
-    private sealed class TabKeyNode(TabNode owner) : KeyInputModifierNode
+    public override void OnCancelPointerInput()
     {
-        public override bool OnKeyEvent(KeyEvent keyEvent, KeyEventPass pass)
-        {
-            if (pass != KeyEventPass.Main ||
-                keyEvent.Type != KeyEventType.KeyDown ||
-                keyEvent.Key is not (Key.Space or Key.Enter) ||
-                !owner.Enabled)
-            {
-                return false;
-            }
+        draw.PointerPressed = false;
+        Host?.InvalidateDraw();
+    }
+}
 
-            owner.Activate();
-            return true;
+/// <summary>标签键盘激活节点：焦点后 Space/Enter 触发绘制节点的激活。</summary>
+internal sealed class TabKeyModifierNode(TabDrawModifierNode draw) : KeyInputModifierNode
+{
+    public override bool OnKeyEvent(KeyEvent keyEvent, KeyEventPass pass)
+    {
+        if (pass != KeyEventPass.Main ||
+            keyEvent.Type != KeyEventType.KeyDown ||
+            keyEvent.Key is not (Key.Space or Key.Enter) ||
+            !draw.Enabled)
+        {
+            return false;
         }
+
+        draw.Activate();
+        return true;
     }
 }
 
 /// <summary>
-/// 标签行节点（对应 WinUI3 <c>SelectorBar</c>）：行排标签并标记 SelectableGroup，
-/// 使子标签在语义/UIA 上组成单选组；指示条由各 Tab 自绘（无行级滑动指示动画）。
+/// 组合式标签组装工厂（供声明层工厂与测试共用同一套接线）：
+/// 通用容器节点（Box 居中，种类 Tab）+ 钉住的绘制/Clickable/Focusable/Semantics/键盘/观察节点
+/// + 最小高 32 与内边距 16×12 布局节点；语义角色 Tab + Selected 经 SelectableGroup 组成选择组。
 /// </summary>
-public sealed class TabRowNode : Node
+internal static class TabControl
 {
-    private readonly Semantics _semantics = new() { SelectableGroup = true };
-    private double _spacing;
+    // WinUI SelectorBarItem：Padding 16,12、MinHeight 32。
+    private static readonly Thickness TabPadding = new(16, 12, 16, 12);
+    private const double TabMinHeight = 32;
 
-    public TabRowNode(double spacing = 0)
-        : base(NodeKind.Custom)
+    internal static ContainerNode Create(bool selected, Action? onClick, bool enabled)
     {
-        _spacing = spacing;
-        MeasurePolicy = new RowLayout(spacing);
-        Modifiers.AddPinned(_semantics);
+        var container = new ContainerNode(
+            new BoxLayout
+            {
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+            NodeKind.Tab);
+        var focusable = new Focusable();
+        var draw = new TabDrawModifierNode(selected, enabled, onClick, focusable);
+        var clickable = new Clickable
+        {
+            Enabled = enabled,
+            OnClick = draw.Activate,
+        };
+        var semantics = new Semantics { Role = SemanticsRole.Tab };
+        semantics.Configuration.Set(SemanticsProperties.Selected, selected);
+
+        container.Modifiers.AddPinned(draw);
+        container.Modifiers.AddPinned(clickable);
+        container.Modifiers.AddPinned(focusable);
+        container.Modifiers.AddPinned(semantics);
+        container.Modifiers.AddPinned(new TabKeyModifierNode(draw));
+        container.Modifiers.AddPinned(new TabObserveModifierNode(draw));
+        container.Modifiers.AddPinned(new MinSizeModifierNode(null, TabMinHeight));
+        container.Modifiers.AddPinned(new PaddingModifierNode(TabPadding));
+        return container;
     }
 
-    /// <summary>标签间距。</summary>
-    public double Spacing
+    /// <summary>声明层更新路径：把新参数写入同一组钉住节点（选中态同步语义配置）。</summary>
+    internal static void Update(ContainerNode container, bool selected, Action? onClick, bool enabled)
     {
-        get => _spacing;
-        set
-        {
-            if (_spacing == value)
-                return;
+        var draw = container.Modifiers.Find<TabDrawModifierNode>()!;
+        draw.Selected = selected;
+        draw.OnClick = onClick;
+        draw.Enabled = enabled;
 
-            _spacing = value;
-            MeasurePolicy = new RowLayout(value);
-            InvalidateMeasure();
-        }
+        var clickable = container.Modifiers.Find<Clickable>()!;
+        clickable.Enabled = enabled;
+
+        var semantics = container.Modifiers.Find<Semantics>()!;
+        semantics.Configuration.Set(SemanticsProperties.Selected, selected);
+    }
+}
+
+/// <summary>
+/// 组合式标签行组装工厂（对应 WinUI3 <c>SelectorBar</c>）：通用容器（RowLayout 行排，种类 TabRow），
+/// 仅钉一个 SelectableGroup 语义节点；指示条由各标签自绘（无行级滑动指示动画）。
+/// </summary>
+internal static class TabRowControl
+{
+    internal static ContainerNode Create(double spacing)
+    {
+        var container = new ContainerNode(new RowLayout(spacing), NodeKind.TabRow);
+        container.Modifiers.AddPinned(new Semantics { SelectableGroup = true });
+        return container;
+    }
+
+    /// <summary>声明层更新路径：更换行排策略并失效量测。</summary>
+    internal static void Update(ContainerNode container, double spacing)
+    {
+        container.MeasurePolicy = new RowLayout(spacing);
+        container.InvalidateMeasure();
     }
 }

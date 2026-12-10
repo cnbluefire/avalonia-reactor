@@ -27,7 +27,7 @@ public sealed class DropdownTests
         var popup = Find<PopupNode>(root);
         Assert.Single(popup.Children);
         var panel = Assert.IsType<ContainerNode>(popup.Children[0]);
-        Assert.Equal(2, panel.Children.OfType<MenuItemNode>().Count());
+        Assert.Equal(2, panel.Children.Count(c => c.Modifiers.Find<MenuItemDrawModifierNode>() is not null));
 
         // 锚点高 32，菜单居其下方；第一项中心约 (30, 32+18)。
         var processor = new PointerInputEventProcessor();

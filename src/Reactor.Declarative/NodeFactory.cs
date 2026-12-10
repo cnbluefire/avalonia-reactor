@@ -45,10 +45,10 @@ public sealed class NodeFactory
             RangeSliderElement range => new RangeSliderNode(range.StartValue, range.EndValue, range.OnValueChange, range.Min, range.Max, range.Steps, range.OnValueChangeFinished, range.Enabled, _frameClock),
             LinearProgressElement linear => new LinearProgressNode(linear.Progress, _frameClock),
             CircularProgressElement circular => new CircularProgressNode(circular.Progress, _frameClock),
-            TabElement tab => new TabNode(tab.Selected, tab.OnClick, tab.Enabled),
-            TabRowElement tabRow => new TabRowNode(tabRow.Spacing),
+            TabElement tab => TabControl.Create(tab.Selected, tab.OnClick, tab.Enabled),
+            TabRowElement tabRow => TabRowControl.Create(tabRow.Spacing),
             ButtonElement button => ButtonControl.Create(button.Variant, button.OnClick, button.Enabled, button.IsDefault),
-            MenuItemElement item => new MenuItemNode(item.OnClick, item.Enabled),
+            MenuItemElement item => MenuItemControl.Create(item.OnClick, item.Enabled),
             ExposedDropdownAnchorElement anchor => new ExposedDropdownAnchorNode(_textShaper, anchor.Text, anchor.Expanded, anchor.OnClick, anchor.Enabled, anchor.Width, anchor.Style),
             EditableExposedDropdownAnchorElement editableAnchor => new EditableDropdownAnchorNode(_textShaper, editableAnchor.Value, editableAnchor.OnValueChange, editableAnchor.Expanded, editableAnchor.OnToggleExpand, editableAnchor.Enabled, editableAnchor.Width, editableAnchor.Style, _frameClock, _clipboardProvider) { OnDone = editableAnchor.OnDone },
             EditableExposedDropdownElement editable => new DropdownMenuNode(),
@@ -193,11 +193,11 @@ public sealed class NodeFactory
         ElementKind.RangeSlider => NodeKind.Custom,
         ElementKind.LinearProgress => NodeKind.Custom,
         ElementKind.CircularProgress => NodeKind.Custom,
-        ElementKind.Tab => NodeKind.Custom,
-        ElementKind.TabRow => NodeKind.Custom,
+        ElementKind.Tab => NodeKind.Tab,
+        ElementKind.TabRow => NodeKind.TabRow,
         ElementKind.Button => NodeKind.Button,
         ElementKind.DropdownMenu => NodeKind.Custom,
-        ElementKind.MenuItem => NodeKind.Custom,
+        ElementKind.MenuItem => NodeKind.MenuItem,
         ElementKind.ExposedDropdown => NodeKind.Custom,
         ElementKind.ExposedDropdownAnchor => NodeKind.Custom,
         ElementKind.EditableExposedDropdown => NodeKind.Custom,
@@ -303,14 +303,14 @@ public sealed class NodeFactory
                 circularNode.Progress = circular.Progress;
                 break;
 
-            case TabElement tab when node is TabNode tabNode:
-                tabNode.Selected = tab.Selected;
-                tabNode.OnClick = tab.OnClick;
-                tabNode.Enabled = tab.Enabled;
+            case TabElement tab when node is ContainerNode tabContainer &&
+                tabContainer.Modifiers.Find<TabDrawModifierNode>() is not null:
+                TabControl.Update(tabContainer, tab.Selected, tab.OnClick, tab.Enabled);
                 break;
 
-            case TabRowElement tabRow when node is TabRowNode tabRowNode:
-                tabRowNode.Spacing = tabRow.Spacing;
+            case TabRowElement tabRow when node is ContainerNode tabRowContainer &&
+                tabRowContainer.Modifiers.Find<Semantics>() is { SelectableGroup: true }:
+                TabRowControl.Update(tabRowContainer, tabRow.Spacing);
                 break;
 
             case ButtonElement button when node is ContainerNode buttonContainer &&
@@ -318,9 +318,9 @@ public sealed class NodeFactory
                 ButtonControl.Update(buttonContainer, button.Variant, button.OnClick, button.Enabled, button.IsDefault);
                 break;
 
-            case MenuItemElement item when node is MenuItemNode itemNode:
-                itemNode.OnClick = item.OnClick;
-                itemNode.Enabled = item.Enabled;
+            case MenuItemElement item when node is ContainerNode itemContainer &&
+                itemContainer.Modifiers.Find<MenuItemDrawModifierNode>() is not null:
+                MenuItemControl.Update(itemContainer, item.OnClick, item.Enabled);
                 break;
 
             case DropdownMenuElement:

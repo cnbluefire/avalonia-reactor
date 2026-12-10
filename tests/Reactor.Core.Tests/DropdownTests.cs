@@ -63,9 +63,9 @@ public sealed class DropdownTests
         Assert.Equal(24, dropdown.Size.Height);
     }
 
-    static MenuItemNode MakeItem(Action onClick, bool enabled = true)
+    static ContainerNode MakeItem(Action onClick, bool enabled = true)
     {
-        var item = new MenuItemNode(onClick, enabled);
+        var item = MenuItemControl.Create(onClick, enabled);
         item.Add(new ContainerNode(new FixedSize(40, 16)));
         return item;
     }

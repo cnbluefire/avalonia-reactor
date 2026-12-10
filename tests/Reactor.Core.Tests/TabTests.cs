@@ -71,7 +71,7 @@ public sealed class TabTests
         Assert.Equal(3, indicator.Rect.Height);
         Assert.Equal(31, indicator.Rect.Y);
 
-        node.Selected = false;
+        TabControl.Update(node, selected: false, onClick: null, enabled: true);
         Assert.False(semantics.Configuration.Get(SemanticsProperties.Selected));
         Assert.DoesNotContain(DrawOps(node).OfType<FillRoundedRectOp>(), f => f.Rect.Height == 3);
     }
@@ -79,7 +79,7 @@ public sealed class TabTests
     [Fact]
     public void TabRow_Measures_Row_And_Marks_Selectable_Group()
     {
-        var row = new TabRowNode(spacing: 4);
+        var row = TabRowControl.Create(spacing: 4);
         row.Add(MakeTab(true, null), MakeTab(false, null));
 
         row.Measure(Constraints.Loose(500, 100), new MeasureContext());
@@ -91,9 +91,9 @@ public sealed class TabTests
         Assert.True(semantics.SelectableGroup);
     }
 
-    static TabNode MakeTab(bool selected, System.Action? onClick, bool enabled = true)
+    static ContainerNode MakeTab(bool selected, System.Action? onClick, bool enabled = true)
     {
-        var tab = new TabNode(selected, onClick, enabled);
+        var tab = TabControl.Create(selected, onClick, enabled);
         tab.Add(new ContainerNode(new FixedSize(40, 10)));
         return tab;
     }

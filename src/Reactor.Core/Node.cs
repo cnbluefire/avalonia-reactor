@@ -19,6 +19,15 @@ public enum NodeKind
 
     /// <summary>组合式按钮容器节点（ButtonControl 组装，防与普通容器跨型复用）。</summary>
     Button,
+
+    /// <summary>组合式标签容器节点（TabControl 组装，防与普通容器跨型复用）。</summary>
+    Tab,
+
+    /// <summary>组合式标签行容器节点（TabRowControl 组装，防与普通容器跨型复用）。</summary>
+    TabRow,
+
+    /// <summary>组合式菜单项容器节点（MenuItemControl 组装，防与普通容器跨型复用）。</summary>
+    MenuItem,
 }
 
 /// <summary>节点失效的阶段（对应 Compose 的 measure/arrange/draw 三阶段失效）。</summary>
