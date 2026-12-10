@@ -42,8 +42,8 @@ public sealed class ScrollbarNode : Node
     private const double DefaultThickness = 12;
     private const double MinThumbLength = 30;
     private const double ThumbInset = 2;
-    // 收缩态滑块宽（模板 ScrollBarVerticalThumbMinWidth=8，横向对应 MinHeight=8）。
-    private const double ContractedThumbWidth = 8;
+    // 收缩态细线滑块宽 2（WinUI 空闲指示的细线形态，距外侧边 2px、不贴边）。
+    private const double ContractedThumbWidth = 2;
     private const double LineStep = 48;
     private const long RepeatDelayNanos = 400_000_000L;
     private const long RepeatIntervalNanos = 50_000_000L;
@@ -348,8 +348,11 @@ public sealed class ScrollbarNode : Node
         InvalidateDraw();
     }
 
-    /// <summary>当前是否应保持显示：悬停、拖滑块或关联状态有滚动动画在途。</summary>
-    internal bool IsShowActive() => Hovered || DraggingThumb || State.IsScrollInProgress;
+    /// <summary>
+    /// 当前是否应保持展开：仅鼠标悬停在滚动条上（WinUI 行为：滚动本身不展开，内容滚动时只有细线滑块移动）。
+    /// 拖滑块/按住箭头期间指针被捕获，悬停状态保持。
+    /// </summary>
+    internal bool IsShowActive() => Hovered || DraggingThumb || _pressedButton >= 0;
 
     /// <summary>
     /// 按当前模式刷新展开目标（在测量/绘制/悬停变化时调用）：
@@ -504,11 +507,11 @@ public sealed class ScrollbarNode : Node
             if (length > 0)
             {
                 var crossSize = vertical ? bounds.Width : bounds.Height;
-                // 模板字面几何：收缩宽 ScrollBarVerticalThumbMinWidth(8)、偏移 ScrollBarThumbOffset(2)；
-                // 展开宽 ScrollBarSize(12=轴宽满幅)、偏移 0。ThumbVisual 为纯填充矩形（描边透明）。
+                // 收缩（TouchIndicator 的 PanningThumb）：宽 2、距外侧边 2（Margin 2,0,2,0），不贴边；
+                // 展开（ConsciousStates Expanded）：宽 ScrollBarSize=轴宽满幅、偏移 0（模板字面值）。
                 var contractedCross = Math.Min(ContractedThumbWidth, crossSize);
                 var thumbCross = contractedCross + (crossSize - contractedCross) * fraction;
-                var contractedPos = (crossSize - contractedCross) / 2;
+                var contractedPos = crossSize - 2 - contractedCross;
                 var crossPos = contractedPos * (1 - fraction);
                 var thumbRect = vertical
                     ? new Rect(bounds.X + crossPos, bounds.Y + start, thumbCross, length)

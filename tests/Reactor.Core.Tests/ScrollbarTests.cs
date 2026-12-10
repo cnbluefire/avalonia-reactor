@@ -53,8 +53,8 @@ public sealed class ScrollbarTests
         // 轨道 → 上箭头 → 下箭头 → 滑块。
         Assert.Equal(4, list.Ops.Count);
         var track = Assert.IsType<FillRoundedRectOp>(list.Ops[0]);
-        Assert.IsType<StrokePathOp>(list.Ops[1]);
-        Assert.IsType<StrokePathOp>(list.Ops[2]);
+        Assert.IsType<FillPathOp>(list.Ops[1]);
+        Assert.IsType<FillPathOp>(list.Ops[2]);
         var thumb = Assert.IsType<FillRoundedRectOp>(list.Ops[3]);
         Assert.Equal(new Rect(0, 0, 12, 100), track.Rect);
         Assert.Equal(0, thumb.Rect.X);
@@ -160,23 +160,38 @@ public sealed class ScrollbarTests
     }
 
     [Fact]
-    public async Task Auto_Contracts_When_Idle_And_Expands_While_Scrolling()
+    public async Task Auto_Stays_Contracted_While_Scrolling_And_Expands_On_Hover()
     {
         var clock = new ManualFrameClock();
         var state = new ScrollState { MaxValue = 900 };
         var node = new ScrollbarNode(state, clock: clock, visibility: ScrollbarVisibility.Auto);
         Layout(node);
 
-        // 空闲收缩态：只有贴边细线滑块（宽 3、靠右内缩 1：x=12−1−3=8），无轨道无箭头。
+        // 空闲收缩态（TouchIndicator 的 PanningThumb）：2px 细线、距右边缘 2（x=12−2−2=8），无轨道无箭头。
         var idle = new DrawList();
         node.Draw(idle, new DrawContext());
         Assert.Equal(0f, node.ExpandFraction);
         var idleThumb = Assert.Single(idle.Ops.OfType<FillRoundedRectOp>());
-        Assert.Equal(new Rect(2, 0, 8, 30), idleThumb.Rect);
+        Assert.Equal(new Rect(8, 0, 2, 30), idleThumb.Rect);
         Assert.DoesNotContain(idle.Ops, op => op is StrokePathOp);
 
+        // 滚动本身不展开（WinUI 行为：内容滚动时只有细线滑块移动，展开仅由悬停触发）。
         _ = state.Animatable.AnimateTo(450, new TweenSpec<float>(200), clock);
-        node.Draw(new DrawList(), new DrawContext()); // 观察到滚动中 → 展开
+        for (var i = 0; i < 20; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(2);
+        }
+
+        Assert.Equal(450f, state.Offset);
+        Assert.Equal(0f, node.ExpandFraction);
+        var scrolling = new DrawList();
+        node.Draw(scrolling, new DrawContext());
+        var scrollingThumb = Assert.Single(scrolling.Ops.OfType<FillRoundedRectOp>());
+        Assert.Equal(2, scrollingThumb.Rect.Width);
+
+        // 悬停才展开：轨道 + 双箭头（共 4 条指令）+ 满幅滑块。
+        node.SetHovered(true);
         for (var i = 0; i < 40 && node.ExpandFraction < 1f; i++)
         {
             clock.Advance(50_000_000);
@@ -188,18 +203,19 @@ public sealed class ScrollbarTests
         node.Draw(shown, new DrawContext());
         Assert.Equal(4, shown.Ops.Count);
 
+        node.SetHovered(false);
         for (var i = 0; i < 300 && node.ExpandFraction > 0.01f; i++)
         {
             clock.Advance(50_000_000);
             await Task.Delay(2);
         }
 
-        // 停滚 2 秒后收缩（不是消失）：只剩细线滑块。
-        Assert.True(node.ExpandFraction <= 0.01f, $"停滚 2 秒后应收缩，实际 {node.ExpandFraction}");
+        // 离开悬停 2 秒后收缩回细线（不是消失）。
+        Assert.True(node.ExpandFraction <= 0.01f, $"离开悬停 2 秒后应收缩，实际 {node.ExpandFraction}");
         var contracted = new DrawList();
         node.Draw(contracted, new DrawContext());
         var contractedThumb = Assert.Single(contracted.Ops.OfType<FillRoundedRectOp>());
-        Assert.True(Math.Abs(contractedThumb.Rect.Width - 8) < 0.1, $"收缩滑块宽={contractedThumb.Rect.Width}");
+        Assert.True(Math.Abs(contractedThumb.Rect.Width - 2) < 0.1, $"收缩滑块宽={contractedThumb.Rect.Width}");
         Assert.DoesNotContain(contracted.Ops, op => op is StrokePathOp);
     }
 
@@ -275,16 +291,16 @@ public sealed class ScrollbarTests
 
         var list = new DrawList();
         node.Draw(list, new DrawContext());
-        var chevrons = list.Ops.OfType<StrokePathOp>().ToList();
+        var chevrons = list.Ops.OfType<FillPathOp>().ToList();
         Assert.Equal(2, chevrons.Count);
         // 偏移 0：上箭头禁用色；下箭头常态色。
         var theme = ThemeAmbient.Peek;
         Assert.Equal(
             theme.ControlStrongFillColorDisabled,
-            Assert.IsType<SolidColor>(chevrons[0].Stroke).Color);
+            Assert.IsType<SolidColor>(chevrons[0].Fill).Color);
         Assert.Equal(
             theme.ControlStrongFillColorDefault,
-            Assert.IsType<SolidColor>(chevrons[1].Stroke).Color);
+            Assert.IsType<SolidColor>(chevrons[1].Fill).Color);
     }
 
     static void Near((double Start, double Length) expected, (double Start, double Length) actual)

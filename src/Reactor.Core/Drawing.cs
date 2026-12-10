@@ -323,22 +323,29 @@ public sealed class DrawScope
     }
 
     /// <summary>
-    /// 折线箭头（WinUI 小箭头字形/AnimatedChevron 的等价画法：中心线描边、圆头圆角）：
+    /// 填充折线箭头（WinUI 小箭头字形 E70D/E70E 等价画法：实心厚 V 形）：
     /// 尖朝上/下由 <paramref name="up"/> 决定，<paramref name="size"/> 为字形盒边长
-    /// （ComboBox 12、NumberBox 12、ScrollBar 8），笔画宽按边长比例（约 0.15×）。
+    /// （ComboBox 12、NumberBox 12、ScrollBar 8）。
     /// </summary>
     public void FillChevron(Point center, bool up, Color color, double size = 10)
     {
         var dir = up ? -1 : 1;
-        var halfWidth = size * 0.42;
-        var halfHeight = size * 0.3;
+        var halfWidth = size * 0.38;
+        var apexY = dir * size * 0.26;
+        var armOuterY = -dir * size * 0.18;
+        var armInnerY = dir * size * 0.10;
+        var innerApexY = -dir * size * 0.02;
         var path = new PathNode[]
         {
-            new PathNode.MoveTo(center.X - halfWidth, center.Y - dir * halfHeight * 0.55),
-            new PathNode.LineTo(center.X, center.Y + dir * halfHeight),
-            new PathNode.LineTo(center.X + halfWidth, center.Y - dir * halfHeight * 0.55),
+            new PathNode.MoveTo(center.X - halfWidth, center.Y + armOuterY),
+            new PathNode.LineTo(center.X, center.Y + apexY),
+            new PathNode.LineTo(center.X + halfWidth, center.Y + armOuterY),
+            new PathNode.LineTo(center.X + halfWidth, center.Y + armInnerY),
+            new PathNode.LineTo(center.X, center.Y + innerApexY),
+            new PathNode.LineTo(center.X - halfWidth, center.Y + armInnerY),
+            PathNode.Close.Instance,
         };
-        StrokePath(path, color, Math.Max(1.2, size * 0.15), StrokeLineCap.Round, StrokeLineJoin.Round);
+        FillPath(path, color);
     }
 
     /// <summary>把矢量图按目标矩形映射绘制（viewport 等比放缩到 <paramref name="dest"/>）。</summary>
