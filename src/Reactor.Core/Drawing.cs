@@ -325,7 +325,7 @@ public sealed class DrawScope
     /// <summary>
     /// 填充折线箭头（WinUI 小箭头字形 E70D/E70E 等价画法：实心厚 V 形）：
     /// 尖朝上/下由 <paramref name="up"/> 决定，<paramref name="size"/> 为字形盒边长
-    /// （ComboBox 12、NumberBox 12、ScrollBar 8）。
+    /// （ComboBox 12、NumberBox 12）。ScrollBar 箭头改用 SegoeIcons 字形轮廓，不走此处。
     /// </summary>
     public void FillChevron(Point center, bool up, Color color, double size = 10)
     {
