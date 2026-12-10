@@ -1,6 +1,10 @@
 using System;
+using Avalonia.Animation;
+using Avalonia.Animation.Easings;
 using Avalonia.Rendering.Composition;
+using Avalonia.Rendering.Composition.Animations;
 using AvaloniaVector = global::Avalonia.Vector;
+using AvaloniaVector3D = global::Avalonia.Vector3D;
 
 namespace Reactor.Core;
 
@@ -42,10 +46,6 @@ internal sealed class ProgressState
     // 指示器2 宽 60%、0.75s 前停在 -150%、2s 平移到 166%。两段共用 KeySpline (0.4,0,0.6,1)。
     internal const double LinearIndicator1WidthFraction = 0.4;
     internal const double LinearIndicator2WidthFraction = 0.6;
-
-    private static readonly InfiniteRepeatableSpec<float> LinearCompositionSpec = new(
-        new TweenSpec<float>(2000, easing: EasingFunctions.ProgressBarIndeterminate),
-        RepeatMode.Restart);
 
     private float? _progress;
 
@@ -116,7 +116,19 @@ internal sealed class ProgressState
 
         _rotationStarted = true;
         _rotationVisual = visual;
-        CompositionAnimations.StartRotation(visual, CircularRotationDurationMs);
+
+        // 直接在视觉上起无限旋转：绕中心顺时针，周期 3s（RotationAngle 单位是弧度，一圈 2π）。
+        visual.AnchorPoint = new AvaloniaVector(0, 0);
+        visual.CenterPoint = new AvaloniaVector3D(visual.Size.X / 2, visual.Size.Y / 2, 0);
+        var animation = visual.Compositor.CreateScalarKeyFrameAnimation();
+        animation.Duration = TimeSpan.FromMilliseconds(CircularRotationDurationMs);
+        animation.IterationBehavior = AnimationIterationBehavior.Forever;
+        animation.IterationCount = 1;
+        animation.Direction = PlaybackDirection.Normal;
+        var easing = new LinearEasing();
+        animation.InsertKeyFrame(0f, 0f, easing);
+        animation.InsertKeyFrame(1f, (float)(2 * Math.PI), easing);
+        visual.StartAnimation("RotationAngle", animation);
 
         // 绝对枢轴只按当下尺寸落一次；再以比例声明交给树同步每趟兑现
         // （挂载可能早于量测、尺寸事后可能变化，比例不会过期）。
@@ -127,7 +139,7 @@ internal sealed class ProgressState
     /// <summary>停止给定视觉上的前景弧旋转并复位角度（挂载回调的卸载侧与模式切换共用）。</summary>
     internal void StopRotation(CompositionVisual visual)
     {
-        CompositionAnimations.Stop(visual, "RotationAngle");
+        visual.StopAnimation("RotationAngle");
         visual.RotationAngle = 0f;
         if (ReferenceEquals(ForegroundRef?.BoundVisual, visual))
             ForegroundRef.PivotFraction = null;
@@ -194,33 +206,36 @@ internal sealed class ProgressState
         var w = (float)width;
         var width1 = w * (float)LinearIndicator1WidthFraction;
         var width2 = w * (float)LinearIndicator2WidthFraction;
-        CompositionAnimations.StartTranslation(
+        StartIndicatorTranslation(
             Indicator1Ref!.BoundVisual!,
-            new[]
-            {
-                new CompositionVectorKeyframe(0f, new AnimationVector3D(-width1, 0, 0)),
-                new CompositionVectorKeyframe(0.75f, new AnimationVector3D(width1 * 3f, 0, 0)),
-                new CompositionVectorKeyframe(1f, new AnimationVector3D(width1 * 3f, 0, 0)),
-            },
-            LinearCompositionSpec);
-        CompositionAnimations.StartTranslation(
+            (0f, -width1), (0.75f, width1 * 3f), (1f, width1 * 3f));
+        StartIndicatorTranslation(
             Indicator2Ref!.BoundVisual!,
-            new[]
-            {
-                new CompositionVectorKeyframe(0f, new AnimationVector3D(width2 * -1.5f, 0, 0)),
-                new CompositionVectorKeyframe(0.375f, new AnimationVector3D(width2 * -1.5f, 0, 0)),
-                new CompositionVectorKeyframe(1f, new AnimationVector3D(width2 * 1.66f, 0, 0)),
-            },
-            LinearCompositionSpec);
+            (0f, width2 * -1.5f), (0.375f, width2 * -1.5f), (1f, width2 * 1.66f));
+    }
+
+    /// <summary>双指示器共用：2s 一周期无限重复平移（WinUI 故事板 KeySpline (0.4,0,0.6,1)）。</summary>
+    static void StartIndicatorTranslation(CompositionVisual visual, params (float Offset, float X)[] frames)
+    {
+        var animation = visual.Compositor.CreateVector3DKeyFrameAnimation();
+        animation.Duration = TimeSpan.FromMilliseconds(2000);
+        animation.IterationBehavior = AnimationIterationBehavior.Forever;
+        animation.IterationCount = 1;
+        animation.Direction = PlaybackDirection.Normal;
+        var easing = new SplineEasing(0.4, 0, 0.6, 1);
+        foreach (var (offset, x) in frames)
+            animation.InsertKeyFrame(offset, new AvaloniaVector3D(x, 0, 0), easing);
+
+        visual.StartAnimation("Translation", animation);
     }
 
     private void StopLinearIndicators()
     {
         if (Indicator1Ref?.BoundVisual is { } visual1)
-            CompositionAnimations.Stop(visual1, "Translation");
+            visual1.StopAnimation("Translation");
 
         if (Indicator2Ref?.BoundVisual is { } visual2)
-            CompositionAnimations.Stop(visual2, "Translation");
+            visual2.StopAnimation("Translation");
         _linearStarted = false;
         _linearVisual1 = null;
         _linearVisual2 = null;
