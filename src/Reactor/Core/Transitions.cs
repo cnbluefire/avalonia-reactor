@@ -27,9 +27,9 @@ public abstract record Transition
     public static Transition Scale(float from = 0.85f) => new ScaleTransition(from);
 
     /// <summary>
-    /// 从指定枢轴行向上下裂开进入/向枢轴行收拢离开（对应 WinUI 的 <c>SplitOpenThemeAnimation</c>）：
-    /// 内容竖向从 <paramref name="fromScaleY"/> 以枢轴行为不动点放大到自然尺寸。
-    /// 枢轴行 = 选中项中心在面板中的占比（面板通常已把该项居中，故近似面板中线）。
+    /// 从指定枢轴行竖向缩放进入/离开（近似裂开）：内容竖向从 <paramref name="fromScaleY"/>
+    /// 以枢轴行为不动点放大到自然尺寸。注：WinUI 原版 <c>SplitOpenThemeAnimation</c> 是裁剪窗动画而非缩放，
+    /// 面板级裂开应用 <see cref="SplitClipState"/>；本预设保留给一般元素的竖向缩放过渡。
     /// </summary>
     public static Transition Split(double pivotFractionY, float fromScaleY = 0.1f) =>
         new SplitTransition(pivotFractionY, fromScaleY);

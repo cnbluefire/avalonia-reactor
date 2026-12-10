@@ -100,7 +100,7 @@ public class TooltipComponent : Component<TooltipProps>
                     {
                         Layout = LayoutKind.Box,
                         Modifier = new ClipElement(radius: CornerRadius.All(UiTheme.ControlCornerRadius))
-                            .Then(new BackgroundElement(theme.CardBackgroundFillColorTertiary))
+                            .Then(new BackgroundElement(theme.SolidBackgroundFillColorTertiary))
                             .Then(new BorderElement(theme.CardStrokeColorDefault, 1))
                             .Then(new PaddingElement(new Thickness(8, 4, 8, 4))),
                         Children = new Element[] { new TextElement { Text = Props.Text } },

@@ -43,8 +43,8 @@ public static class PopupShadow
 /// </summary>
 public sealed class PopupShadowState
 {
-    /// <summary>展示动画播完后阴影才开始入场的等待（毫秒，与面板 Split 时长一致）。</summary>
-    public const int ShowDelayMillis = 167;
+    /// <summary>展示动画播完后阴影才开始入场的等待（毫秒，与面板 Split 时长 250 一致）。</summary>
+    public const int ShowDelayMillis = 250;
 
     /// <summary>阴影淡入时长（毫秒）。</summary>
     public const int ShowDurationMillis = 200;

@@ -29,12 +29,12 @@ internal sealed class Reconciler
     // 滚动状态却须长期持有（新实例会重置偏移）；键用下拉宿主的身份路径（树位置稳定即键稳定）。
     private readonly Dictionary<NodeIdentity, ScrollState> _dropdownScrollStates = new();
 
-    // 面板阴影状态按同一身份缓存、仅在打开沿新建：阴影须在展示动画播完后才淡入（WinUI 语义），
+    // 面板阴影/裁剪状态按同一身份缓存、仅在打开沿新建：阴影须在展示动画播完后才淡入（WinUI 语义），
     // 每开一次一个新状态淡入一轮；关闭保留引用待下个打开沿替换（容器关闭时内容不建节点、不绘制）。
-    private readonly Dictionary<NodeIdentity, (bool WasExpanded, PopupShadowState? State)> _popupShadowStates = new();
+    private readonly Dictionary<NodeIdentity, (bool WasExpanded, PopupShadowState? State, SplitClipState? Split)> _popupShadowStates = new();
 
-    // 面板开合动画时长：对齐 WinUI ControlNormalAnimationDuration（167ms）；规格须共享同一实例（描述符相等按引用）。
-    private static readonly TweenSpec<float> SplitAnimationSpec = new(167);
+    // 面板离场保活时长：与裂开收拢同拍（250ms，对齐 WinUI Split s_OpenDuration），规格须共享同一实例（描述符相等按引用）。
+    private static readonly TweenSpec<float> SplitAnimationSpec = new(SplitClipState.DurationMillis);
 
     public Reconciler(
         NodeFactory factory,
@@ -402,8 +402,25 @@ internal sealed class Reconciler
     }
 
     /// <summary>
+    /// 裂开枢轴占比估算：居中项中心在可见视口高中的位置（项高按菜单项最小高 36 的既有估算口径，
+    /// 偏移取滚动状态当前值——打开沿随后由 PopupNode 滚到居中，本值仅动画起点近似）。
+    /// </summary>
+    static double SplitPivotFraction(int centerIndex, int itemCount, double maxPopupHeight, ScrollState scroll)
+    {
+        var contentHeight = itemCount * 36.0;
+        var viewportHeight = double.IsFinite(maxPopupHeight)
+            ? Math.Min(maxPopupHeight, contentHeight)
+            : contentHeight;
+        var visibleCenter = centerIndex * 36.0 + 18 - scroll.Offset;
+        return viewportHeight > 0
+            ? Math.Clamp(visibleCenter / viewportHeight, 0, 1)
+            : 0.5;
+    }
+
+    /// <summary>
     /// 下拉类控件的合成子元素：锚点 + 模态浮层菜单（竖排面板），供 DropdownMenu 与 ExposedDropdown 共用。
-    /// 面板底/边取当前主题语义色（CardBackgroundFillColorTertiary / CardStrokeColorDefault，Peek 读：
+    /// 面板底/边取当前主题语义色（SolidBackgroundFillColorQuarternary 实色 / CardStrokeColorDefault，Peek 读：
+    /// 实色而非卡片半透明色——独立弹窗窗背后是桌面，半透明会透出底色发灰，如 WinUI 无亚克力时的实色回退）。
     /// 合成发生在协调期、无组合跟踪帧，主题切换经上层重组合重新合成即更新）。
     /// 内容竖排外包一层滚动视口：高度超 MaxPopupHeight（已在 PopupNode 量测端封顶）时可滚，
     /// 状态按宿主身份路径缓存在协调器上（合成元素每帧新建、状态必须同实例）。
@@ -428,18 +445,28 @@ internal sealed class Reconciler
         // 选择器类面板宽对齐选择头（WinUI ComboBox 弹出层与框体等宽）；菜单/日历面板按内容宽。
         // 定宽钉在列容器上（而非面板外层）：列拿到定宽约束后 Stretch 两趟以约束宽为目标，项整行拉满；
         // 钉在外层会在 Box/Scroll 层逐级丢 MinWidth（面板宽对了但项仍按内容宽）。
-        // 阴影状态：打开沿新建（展示动画播完后才淡入）；会话内复用同一实例保持描述符稳定。
+        // 阴影/裁剪状态：打开沿新建（阴影展示动画播完后才淡入、裁剪从枢轴行裂开）；会话内复用同一实例保持描述符稳定。
         _popupShadowStates.TryGetValue(identity, out var shadowEntry);
         PopupShadowState? shadowState = shadowEntry.State;
+        SplitClipState? splitState = shadowEntry.Split;
         if (expanded && !shadowEntry.WasExpanded)
+        {
             shadowState = new PopupShadowState(_factory.FrameClock);
-        _popupShadowStates[identity] = (expanded, shadowState);
+            splitState = centerItemIndex >= 0 && items.Count > 0
+                ? new SplitClipState(_factory.FrameClock, SplitPivotFraction(centerItemIndex, items.Count, maxPopupHeight, scrollState))
+                : null;
+        }
 
-        // 阴影在最外（先于裁剪绘制，不被面板裁）：向外扩边须画在 Clip 之前。
+        _popupShadowStates[identity] = (expanded, shadowState, splitState);
+
+        // 阴影在最外（先于裁剪绘制，不被面板裁）：向外扩边须画在 Clip 之前；裁剪同步紧随其后（同帧新内缩生效）。
         Action<DrawScope> shadowDraw = shadowState is not null ? shadowState.Draw : PopupShadow.Draw;
-        Modifier panelModifier = new CustomDrawElement(shadowState, shadowDraw)
+        Modifier panelModifier = new CustomDrawElement(shadowState, shadowDraw);
+        if (splitState is not null)
+            panelModifier = panelModifier.Then(new CustomDrawElement(splitState, splitState.SyncClip));
+        panelModifier = panelModifier
             .Then(new ClipElement(radius: CornerRadius.All(UiTheme.ControlCornerRadius)))
-            .Then(new BackgroundElement(theme.CardBackgroundFillColorTertiary))
+            .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary))
             .Then(new BorderElement(theme.CardStrokeColorDefault, 1));
         Modifier? columnModifier = null;
         if (matchAnchorWidth)
@@ -453,18 +480,12 @@ internal sealed class Reconciler
             if (anchorWidth > 0)
                 columnModifier = new SizeElement(anchorWidth, null);
         }
-        if (centerItemIndex >= 0 && items.Count > 0)
+        if (splitState is not null)
         {
-            var contentHeight = items.Count * 36.0;
-            var viewportHeight = double.IsFinite(maxPopupHeight)
-                ? Math.Min(maxPopupHeight, contentHeight)
-                : contentHeight;
-            var visibleCenter = centerItemIndex * 36.0 + 18 - scrollState.Offset;
-            var fraction = viewportHeight > 0
-                ? Math.Clamp(visibleCenter / viewportHeight, 0, 1)
-                : 0.5;
+            // 离场保活：收拢动画期间节点须留在树上（250ms），整体淡出与裁剪收拢叠播（WinUI SplitClose 近似）；
+            // 入场不挂过渡（裁剪窗由 SplitClipState 逐帧驱动内缩，内容不缩放）。
             panelModifier = panelModifier.Then(
-                new TransitionElement(Transition.Split(fraction), SplitAnimationSpec));
+                new TransitionElement(Transition.Exit(Transition.Fade), SplitAnimationSpec));
         }
 
         return new Element[]

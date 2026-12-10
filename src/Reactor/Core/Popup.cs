@@ -460,6 +460,12 @@ internal sealed class PopupNode : Node
     private int _snappedItemCount = -1;
 
     /// <summary>
+    /// 摆放用的冻结滚动偏移：打开沿居中滚落位时的偏移，之后用户在面板内滚动不改变它——
+    /// 面板位置只在打开时按选中项定一次，滚动只移动视口内内容（否则面板随偏移实时漂移）。
+    /// </summary>
+    internal double PlacementScrollOffset { get; private set; }
+
+    /// <summary>
     /// 打开居中滚：量测得内容尺寸后、摆放计算前，把居中项滚到滚动视口中央。
     /// 仅在（居中项, 项数）组合变化时执行——用户手动滚动后的例行量测不回拉。
     /// 无滚动视口或内容不足一屏时偏移钳为 0，退化为按累计高居中对齐。
@@ -489,6 +495,7 @@ internal sealed class PopupNode : Node
 
         var target = above + items[CenterItemIndex].MeasuredSize.Height / 2 - scroll.MeasuredSize.Height / 2;
         scroll.State.ScrollTo((float)target);
+        PlacementScrollOffset = scroll.State.Offset;
     }
 
     /// <summary>在内容子树中找第一个滚动视口（居中对齐/打开居中滚用；无则 null）。</summary>
@@ -589,9 +596,8 @@ internal sealed class PopupNode : Node
             hasBoundedHeight ? hostH : double.PositiveInfinity);
         SnapScrollToCenterItem(Children[0]);
         var itemHeights = CenterItemIndex >= 0 ? ItemHeightsOf(Children[0]) : null;
-        var scrollOffset = FindScrollNode(Children[0])?.State.Offset ?? 0;
         var rect = ComputePlacement(
-            anchorLocal, hostLocal, new Size(contentW, contentH), itemHeights, scrollOffset);
+            anchorLocal, hostLocal, new Size(contentW, contentH), itemHeights, PlacementScrollOffset);
         var x = rect.X;
         var y = rect.Y;
 

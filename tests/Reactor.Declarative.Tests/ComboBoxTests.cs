@@ -31,11 +31,13 @@ public sealed class ComboBoxTests
         Assert.Equal(PopupShadow.Margin, popup.ShadowMargin);
         var panel = popup.Children[0];
         // SplitOpen 挂在面板上：3 项 × 36 = 108 高，选中项中心 54 → 枢轴占比 0.5。
-        var split = panel.Modifiers.Find<EnterExitTransitionNode>()?.Enter as SplitTransition;
+        // 裂开裁剪状态挂在面板绘制持有者上（双 CustomDraw：阴影+裁剪同步，找裁剪状态的那个）。
+        var split = FindSplitState(panel);
         Assert.NotNull(split);
         Assert.Equal(0.5, split.PivotFractionY, 3);
         // 阴影为延时状态（展示动画播完才淡入），首开即新建实例挂在面板绘制持有者上。
-        Assert.IsType<PopupShadowState>(panel.Modifiers.Find<CustomDrawModifierNode>()!.Holder);
+        Assert.Contains(panel.Modifiers.FindAll<CustomDrawModifierNode>(),
+            node => node.Holder is PopupShadowState);
         // 选中项（第二项）中心压住锚点中心 116：面板顶 = 116 − (36 + 18) = 62。
         Assert.Equal(62, panel.Position.Y);
         var items = Find<ScrollNode>(root).Children[0].Children;
@@ -173,6 +175,23 @@ public sealed class ComboBoxTests
         Assert.Equal(10, items.Count);
         // 选中项中心仍压住锚点中心 116（面板顶 = 116 − 72 = 44，项顶 = 44 + 216 − 162 = 98）。
         Assert.Equal(98, items[6].Position.Y);
+
+        // 用户在面板内滚动后：面板位置冻结（摆放偏移只在打开沿定），不随偏移漂移。
+        scroll.State.ScrollTo(0f);
+        Layout(root);
+        Assert.Equal(44, panel.Position.Y);
+        Assert.Equal(260, items[6].Position.Y);
+    }
+
+    static SplitClipState? FindSplitState(Node panel)
+    {
+        foreach (var node in panel.Modifiers.FindAll<CustomDrawModifierNode>())
+        {
+            if (node.Holder is SplitClipState split)
+                return split;
+        }
+
+        return null;
     }
 
     static void Layout(Node root)

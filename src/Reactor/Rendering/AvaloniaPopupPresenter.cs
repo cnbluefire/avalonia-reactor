@@ -209,12 +209,12 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         }
 
         double[]? heights = null;
-        double scrollOffset = 0;
+        // 摆放偏移取打开沿冻结值（用户滚动不漂移面板），见 PopupNode.PlacementScrollOffset。
+        var scrollOffset = node.PlacementScrollOffset;
         if (node.CenterItemIndex >= 0 && root.Children.Count > 0)
         {
             var panel = PopupNode.ItemsPanelOf(root.Children[0]);
             heights = panel.Children.Select(c => c.MeasuredSize.Height).ToArray();
-            scrollOffset = PopupNode.FindScrollNode(root.Children[0])?.State.Offset ?? 0;
         }
 
         return (root.Size, heights, scrollOffset);

@@ -262,6 +262,47 @@ public sealed class PopupTests
         Assert.Equal(1f, state.Alpha);
     }
 
+    [Fact]
+    public async Task SplitClipState_Grows_Clip_Window_From_Pivot_And_Shrinks_On_Exit()
+    {
+        var clock = new ManualFrameClock();
+        var node = new ContainerNode(new BoxLayout());
+        var clip = new Clip(radius: CornerRadius.All(4));
+        node.Modifiers.AddPinned(clip);
+        node.Measure(Constraints.Tight(100, 200), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+        var scope = new DrawScope(node, new DrawList(), new DrawContext());
+        var state = new SplitClipState(clock, pivotFractionY: 0.5);
+
+        // 首帧：进度 0，裁剪窗半高居中（上下内缩各 50）。
+        state.SyncClip(scope);
+        Assert.Equal(new Thickness(0, 50, 0, 50), clip.Insets);
+
+        // 250ms 补间播完：全开、内缩清零（内容形状不变、只是窗长满）。
+        for (var i = 0; i < 10 && state.Progress < 1f; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(1);
+            state.SyncClip(scope);
+        }
+
+        Assert.Equal(1f, state.Progress);
+        Assert.Equal(Thickness.Zero, clip.Insets);
+
+        // 离场：反向收拢回半高窗。
+        node.Exiting = true;
+        state.SyncClip(scope);
+        for (var i = 0; i < 10 && state.Progress > 0f; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(1);
+            state.SyncClip(scope);
+        }
+
+        Assert.Equal(0f, state.Progress);
+        Assert.Equal(new Thickness(0, 50, 0, 50), clip.Insets);
+    }
+
     private sealed class FakePresenter : IPopupPresenter
     {
         public List<PopupNode> Synced { get; } = new();
