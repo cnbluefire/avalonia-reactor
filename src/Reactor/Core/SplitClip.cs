@@ -56,10 +56,12 @@ public sealed class SplitClipState
     {
         var pivot = 0.5;
         var scroll = PopupNode.FindScrollNode(panelNode);
-        var items = PopupNode.ItemsPanelOf(panelNode).Children;
+        var itemsNode = PopupNode.ItemsPanelOf(panelNode);
+        var items = itemsNode.Children;
         if (scroll is not null && centerIndex >= 0 && centerIndex < items.Count)
         {
-            var above = 0.0;
+            // 与 PopupNode 居中滚同一口径：累计高含列容器上内边距。
+            var above = (itemsNode.MeasurePolicy as Padding)?.Insets.Top ?? 0;
             for (var i = 0; i < centerIndex; i++)
                 above += items[i].MeasuredSize.Height;
 

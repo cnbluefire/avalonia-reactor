@@ -251,9 +251,6 @@ public sealed class CompositionRoot : Control
         if (ScrollDiagnostics.Enabled) _arrangeRunCount++;
         var watch = ScrollDiagnostics.Enabled ? Stopwatch.StartNew() : null;
         _root?.Place(Reactor.Core.Point.Zero, _placementContext);
-        // 静止光标下内容滚动/布局变化后纠正 hover（无 Move 事件时 Enter/Exit 永不重合成，表现为高亮时灵时不灵）。
-        if (_root is not null)
-            _inputProcessor.RefreshHover(_root);
         var placeMs = watch?.Elapsed.TotalMilliseconds ?? 0;
         UpdateTree();
         var treeMs = watch is null ? 0 : watch.Elapsed.TotalMilliseconds - placeMs;
@@ -645,6 +642,10 @@ public sealed class CompositionRoot : Control
     private void UpdateTree()
     {
         _tree?.Update();
+        // 静止光标下内容滚动/布局变化后纠正 hover（无 Move 事件时 Enter/Exit 永不重合成，表现为高亮时灵时不灵）：
+        // 布局后（Arrange→UpdateTree）与纯绘制帧（裁剪动画）都走到这里，统一在此刷新。
+        if (_root is not null)
+            _inputProcessor.RefreshHover(_root);
         if (_frameStatsEnabled && _tree?.RootVisual is { } rootVisual)
             EnsureOverlayChild(rootVisual.Visual);
     }

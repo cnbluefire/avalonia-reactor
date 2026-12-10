@@ -845,6 +845,12 @@ internal sealed class PointerInputEventProcessor
         }
 
         var size = HitPathTracker.EntrySize(entry);
+        if (ScrollDiagnostics.Enabled)
+        {
+            ScrollDiagnostics.Log(
+                $"[hover] {type} node={entry.PointerInputNode.GetType().Name} entrySize={size.Width:F0}x{size.Height:F0} at=({pointerEvent.Position.X:F0},{pointerEvent.Position.Y:F0})");
+        }
+
         var hoverEvent = pointerEvent.WithChanges(changes).WithType(type);
         entry.PointerInputNode.OnPointerEvent(hoverEvent, PointerEventPass.Initial, size);
         entry.PointerInputNode.OnPointerEvent(hoverEvent, PointerEventPass.Main, size);

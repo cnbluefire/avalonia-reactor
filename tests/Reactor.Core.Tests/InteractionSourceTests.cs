@@ -125,6 +125,47 @@ public sealed class InteractionSourceTests
         Assert.True(sourceB.IsHovered);
     }
 
+    [Fact]
+    public void Hover_Reaches_Partially_Visible_Edge_Items()
+    {
+        var sources = new InteractionSource[8];
+        var column = new ContainerNode(new ColumnLayout());
+        for (var i = 0; i < 8; i++)
+        {
+            sources[i] = new InteractionSource();
+            var item = new FixedNode(new Size(100, 36));
+            item.Modifiers.AddPinned(new Clickable { InteractionSource = sources[i] });
+            column.Add(item);
+        }
+
+        var state = new ScrollState();
+        var scroll = new ScrollNode(state);
+        scroll.Add(column);
+        scroll.Measure(Constraints.Tight(100, 144), new MeasureContext());
+        scroll.Place(Point.Zero, new PlacementContext());
+        state.ScrollTo(130f); // 视口露出下半：顶部项 3 只剩 14px、底部项 7 只剩 22px（演示同款偏移）
+        scroll.Place(Point.Zero, new PlacementContext());
+
+        var processor = new PointerInputEventProcessor();
+
+        // 光标停在顶部残片上（视口 y=7 → 内容 y=137，属第 3 项 108..144 的可见段）。
+        Send(processor, scroll, PointerEventType.Move, new Point(50, 7));
+        Assert.True(sources[3].IsHovered, "顶部残片项应悬停");
+        Assert.False(sources[4].IsHovered);
+
+        // 光标移到视口底部残片（y=140 → 内容 y=270，属第 7 项 252..288）。
+        Send(processor, scroll, PointerEventType.Move, new Point(50, 140));
+        Assert.True(sources[7].IsHovered, "底部残片项应悬停");
+        Assert.False(sources[3].IsHovered);
+
+        // 滚回顶部（偏移 0）后光标不动：RefreshHover 应纠正到现在位于光标下的第 3 项（y=140 → 第 3 项 108..144 全显）。
+        state.ScrollTo(0f);
+        scroll.Place(Point.Zero, new PlacementContext());
+        processor.RefreshHover(scroll);
+        Assert.True(sources[3].IsHovered, "滚动后静止光标应命中新位置的项");
+        Assert.False(sources[7].IsHovered);
+    }
+
     static ContainerNode MakeContainer(InteractionSource source, params ModifierNode[] extra)
     {
         var container = new ContainerNode(new BoxLayout(), NodeKind.Container);

@@ -449,7 +449,7 @@ internal sealed class Reconciler
         if (splitState is not null)
             panelModifier = panelModifier.Then(new CustomDrawElement(splitState, splitState.SyncClip));
         panelModifier = panelModifier
-            // Win11 浮层圆角 8（Flyout/ComboBox 弹出层一致），非控件圆角 4。
+            // 浮层圆角 8（Win11 OverlayCornerRadius；模板 PopupBorder 本身未设、由 Popup 覆盖层统一）。
             .Then(new ClipElement(radius: CornerRadius.All(8)))
             .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary))
             .Then(new BorderElement(theme.CardStrokeColorDefault, 1));
@@ -501,6 +501,9 @@ internal sealed class Reconciler
                                     Layout = LayoutKind.Column,
                                     // 项横向拉满面板宽（WinUI 菜单项语义）：命中区与视觉一致，不只文字宽。
                                     HorizontalAlignment = HorizontalAlignment.Stretch,
+                                    // 面板内边距 4（WinUI 组合框下拉内容边距 0,4,0,4 + 项高亮内缩观感）：
+                                    // 居中滚/裁剪枢轴的累计高已把上内边距计入（见 PopupNode/SplitClip）。
+                                    Padding = new Thickness(4, 4, 4, 4),
                                     Modifier = columnModifier ?? Modifier.Empty,
                                     Children = items,
                                 },

@@ -474,6 +474,9 @@ internal sealed class PopupNode : Node
     /// 仅在（居中项, 项数）组合变化时执行——用户手动滚动后的例行量测不回拉。
     /// 无滚动视口或内容不足一屏时偏移钳为 0，退化为按累计高居中对齐。
     /// </summary>
+    /// <summary>打开沿武装标记：关闭量测时置位，下次打开的首次量测必居中滚（即使选中/项数没变——WinUI 重开必对齐选中项）。</summary>
+    private bool _snapArmed = true;
+
     void SnapScrollToCenterItem(Node contentPanel)
     {
         // 离场期间绝不重滚：点选关闭时选中索引变化会触发本逻辑——那一刻内容必须保持用户点击时的
@@ -495,17 +498,21 @@ internal sealed class PopupNode : Node
         if (scroll is null || scroll.Children.Count == 0)
             return;
 
-        var items = ItemsPanelOf(contentPanel).Children;
+        var itemsNode = ItemsPanelOf(contentPanel);
+        var items = itemsNode.Children;
         if (CenterItemIndex >= items.Count)
             return;
 
-        if (_snappedCenterIndex == CenterItemIndex && _snappedItemCount == items.Count)
+        // 非打开沿且（居中项,项数）未变：例行量测不回拉（用户手动滚动保留）。
+        if (!_snapArmed && _snappedCenterIndex == CenterItemIndex && _snappedItemCount == items.Count)
             return;
 
+        _snapArmed = false;
         _snappedCenterIndex = CenterItemIndex;
         _snappedItemCount = items.Count;
 
-        var above = 0.0;
+        // 累计高含列容器上内边距（面板视觉内边距的一部分，项在内容坐标里的真实起点）。
+        var above = (itemsNode.MeasurePolicy as Padding)?.Insets.Top ?? 0;
         for (var i = 0; i < CenterItemIndex; i++)
             above += items[i].MeasuredSize.Height;
 
@@ -588,6 +595,8 @@ internal sealed class PopupNode : Node
 
         if (Children.Count == 0)
         {
+            // 关闭量测：重新武装打开沿居中滚（下次打开必对齐选中项，不论上次滚到哪）。
+            _snapArmed = true;
             var closed = constraints.Constrain(Size.Zero);
             return scope.Layout(closed.Width, closed.Height, _ => { });
         }

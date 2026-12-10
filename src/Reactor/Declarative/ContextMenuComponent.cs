@@ -93,7 +93,9 @@ public class ContextMenuComponent : Component<ContextMenuProps>
                     Content = new ContainerElement
                     {
                         Layout = LayoutKind.Column,
+                        Padding = new Thickness(4, 4, 4, 4),
                         Modifier = new CustomDrawElement(null, PopupShadow.Draw)
+                            // 菜单浮层圆角 8（FlyoutPresenter 默认 CornerRadius）
                             .Then(new ClipElement(radius: CornerRadius.All(8)))
                             .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary))
                             .Then(new BorderElement(theme.CardStrokeColorDefault, 1))
