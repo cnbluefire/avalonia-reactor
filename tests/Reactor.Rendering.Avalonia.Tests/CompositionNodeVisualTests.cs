@@ -584,6 +584,23 @@ public sealed class CompositionNodeVisualTests
     }
 
     [Fact]
+    public void Binder_Configure_Applies_Spec_Delay_As_BeforeDelay()
+    {
+        // 延时淡入（如阴影：先等展示动画播完再浮现）靠规格 Delay + 按首帧行为，
+        // 延迟期内保持入场起始值（0）而非自然值，否则延时形同虚设。
+        var compositor = TestComposition.Compositor;
+        var animation = compositor.CreateScalarKeyFrameAnimation();
+        VisualAnimationBinder.Configure(
+            animation,
+            new VisualAnimationBinder.Resolved(new TweenSpec<float>(200, 250), 1, false, false));
+
+        Assert.Equal(TimeSpan.FromMilliseconds(250), animation.DelayTime);
+        Assert.Equal(
+            global::Avalonia.Rendering.Composition.Animations.AnimationDelayBehavior.SetInitialValueBeforeDelay,
+            animation.DelayBehavior);
+    }
+
+    [Fact]
     public void Update_Maps_Clip_Opacity_Visibility_And_Layer_Transform()
     {
         var (root, first, _) = BuildColumn();

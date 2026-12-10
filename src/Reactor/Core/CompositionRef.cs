@@ -50,6 +50,10 @@ internal static class CompositionAnimationSpecs
         // 关键帧动画最短 1ms；0 时长按瞬时处理（时长钳到下限，视觉上等价于立刻到达）。
         animation.Duration = TimeSpan.FromMilliseconds(Math.Max(1, resolved.Tween.DurationMillis));
         animation.DelayTime = TimeSpan.FromMilliseconds(resolved.Tween.DelayMillis);
+        // 有延迟时延迟期保持首帧值（入场从离场态开始等待），而非基值（自然值）——延时淡入靠它。
+        animation.DelayBehavior = resolved.Tween.DelayMillis > 0
+            ? global::Avalonia.Rendering.Composition.Animations.AnimationDelayBehavior.SetInitialValueBeforeDelay
+            : default;
         animation.IterationBehavior = resolved.Infinite
             ? AnimationIterationBehavior.Forever
             : AnimationIterationBehavior.Count;

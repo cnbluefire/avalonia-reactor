@@ -517,6 +517,41 @@ public sealed class Border : DrawModifierNode
     }
 }
 
+/// <summary>
+/// 投影（对应 Compose <c>Modifier.shadow</c> 的绘制侧）：在内容之前按边缘向外分层扩边
+/// 画半透明圆角矩形近似模糊投影（快照无真模糊原语）。<see cref="BlurRadius"/> 为外扩总量，
+/// <see cref="Offset"/> 为光源方向偏移。节点不改变量测，投影画到节点边界之外（不被自身裁剪，
+/// 由外层 Clip 决定是否裁边）。入场延时淡入由外层 Transition 规格的 Delay 驱动（见绑定器）。
+/// </summary>
+public sealed class DropShadow : DrawModifierNode
+{
+    public DropShadow(double blurRadius = 12, Color? color = null, CornerRadius radius = default, Point? offset = null)
+    {
+        BlurRadius = blurRadius;
+        Color = color ?? new Color(255, 0, 0, 0);
+        Radius = radius;
+        Offset = offset ?? new Point(0, 2);
+    }
+
+    /// <summary>投影外扩总量（像素；0 表示不画）。</summary>
+    public double BlurRadius { get; set; }
+
+    /// <summary>投影颜色（黑、不透明为默认；分层时按内浓外淡缩放其 alpha）。</summary>
+    public Color Color { get; set; }
+
+    /// <summary>投影圆角（应与被投影元素的圆角一致，逐层扩边时同步放大）。</summary>
+    public CornerRadius Radius { get; set; }
+
+    /// <summary>光源偏移（默认 (0,2)，向下）。</summary>
+    public Point Offset { get; set; }
+
+    public override void Draw(DrawScope scope, DrawNext next)
+    {
+        PopupShadow.DrawShadow(scope, BlurRadius, Color, Radius, Offset);
+        next(scope);
+    }
+}
+
 /// <summary>给子树加裁剪。绘制时压栈，命中时先检查裁剪矩形。运行时节点，对应 Compose 的 DrawModifierNode。</summary>
 public sealed class Clip : DrawModifierNode
 {
@@ -888,6 +923,49 @@ public sealed class BackgroundElement : ModifierNodeElement<Background>
         other.Radius.Equals(Radius);
 
     public override int GetHashCode() => HashCode.Combine(Color, Radius);
+}
+
+/// <summary><see cref="DropShadow"/> 的不可变描述符（对应 Compose 的 <c>Modifier.shadow</c> 参数面）。</summary>
+public sealed class DropShadowElement : ModifierNodeElement<DropShadow>
+{
+    public DropShadowElement(double blurRadius = 12, Color? color = null, CornerRadius radius = default, Point? offset = null)
+    {
+        BlurRadius = blurRadius;
+        Color = color ?? new Color(255, 0, 0, 0);
+        Radius = radius;
+        Offset = offset ?? new Point(0, 2);
+    }
+
+    /// <summary>投影外扩总量（像素）。</summary>
+    public double BlurRadius { get; }
+
+    /// <summary>投影颜色（分层时按内浓外淡缩放其 alpha）。</summary>
+    public Color Color { get; }
+
+    /// <summary>投影圆角（应与被投影元素一致）。</summary>
+    public CornerRadius Radius { get; }
+
+    /// <summary>光源偏移。</summary>
+    public Point Offset { get; }
+
+    protected override DropShadow Create() => new(BlurRadius, Color, Radius, Offset);
+
+    protected override void Update(DropShadow node)
+    {
+        node.BlurRadius = BlurRadius;
+        node.Color = Color;
+        node.Radius = Radius;
+        node.Offset = Offset;
+    }
+
+    public override bool Equals(object? obj) =>
+        obj is DropShadowElement other &&
+        other.BlurRadius.Equals(BlurRadius) &&
+        other.Color.Equals(Color) &&
+        other.Radius.Equals(Radius) &&
+        other.Offset.Equals(Offset);
+
+    public override int GetHashCode() => HashCode.Combine(BlurRadius, Color, Radius, Offset);
 }
 
 /// <summary><see cref="Border"/> 的不可变描述符。</summary>

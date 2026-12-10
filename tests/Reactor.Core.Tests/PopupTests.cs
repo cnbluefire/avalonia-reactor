@@ -238,65 +238,6 @@ public sealed class PopupTests
     }
 
     [Fact]
-    public async Task PopupShadowState_Delays_Until_Show_Animation_Completes()
-    {
-        var clock = new ManualFrameClock();
-        var state = new PopupShadowState(clock);
-        state.BeginShow();
-
-        // 展示动画时长内（167ms）：阴影强度仍为 0。
-        for (var i = 0; i < 3; i++)
-        {
-            clock.Advance(50_000_000);
-            await Task.Delay(1);
-        }
-
-        Assert.Equal(0f, state.Alpha);
-
-        // 之后淡入，200ms 补间走完到全强度。
-        for (var i = 0; i < 12 && state.Alpha < 1f; i++)
-        {
-            clock.Advance(50_000_000);
-            await Task.Delay(1);
-        }
-
-        Assert.Equal(1f, state.Alpha);
-    }
-
-    [Fact]
-    public async Task PopupShadowState_Fades_Out_On_Exit()
-    {
-        var clock = new ManualFrameClock();
-        var state = new PopupShadowState(clock);
-        var node = new ContainerNode(new BoxLayout());
-        node.Measure(Constraints.Tight(100, 100), new MeasureContext());
-        node.Place(Point.Zero, new PlacementContext());
-        var scope = new DrawScope(node, new DrawList(), new DrawContext());
-
-        // 未离场绘制：启动延时淡入并播完。
-        state.Draw(scope);
-        for (var i = 0; i < 16 && state.Alpha < 1f; i++)
-        {
-            clock.Advance(50_000_000);
-            await Task.Delay(1);
-        }
-
-        Assert.Equal(1f, state.Alpha);
-
-        // 离场：反向短淡出与面板退场同拍。
-        node.Exiting = true;
-        state.Draw(scope);
-        for (var i = 0; i < 10 && state.Alpha > 0f; i++)
-        {
-            clock.Advance(50_000_000);
-            await Task.Delay(1);
-            state.Draw(scope);
-        }
-
-        Assert.Equal(0f, state.Alpha);
-    }
-
-    [Fact]
     public async Task SplitClipState_Grows_Clip_Window_From_Pivot_And_Shrinks_On_Exit()
     {
         var clock = new ManualFrameClock();

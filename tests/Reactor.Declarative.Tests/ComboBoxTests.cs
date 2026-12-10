@@ -34,9 +34,8 @@ public sealed class ComboBoxTests
         var split = FindSplitState(panel.Children[0]);
         Assert.NotNull(split);
         Assert.Equal(0.5, split.PivotFractionY, 3);
-        // 阴影为独立外层 element（单独视觉、延时状态绘制）：持有者挂在本包裹层上。
-        Assert.Contains(panel.Modifiers.FindAll<CustomDrawModifierNode>(),
-            node => node.Holder is PopupShadowState);
+        // 阴影为独立外层 element（通用 DropShadow modifier + Transition 延时淡入）：挂在本包裹层上。
+        Assert.NotNull(panel.Modifiers.Find<DropShadow>());
         // 选中项（第二项）中心压住锚点中心 116：面板顶 = 116 − (上内边距 4 + 36 + 18) = 58。
         Assert.Equal(58, panel.Position.Y);
         var items = Find<ScrollNode>(root).Children[0].Children;

@@ -138,7 +138,10 @@ public sealed class EnterExitTransitionNode : ModifierNode
     /// <summary>播放用的动画规格（Tween 走组合层；为空或其它规格按立即生效处理，保留时长按规格计算）。</summary>
     public AnimationSpec<float>? Animation { get; internal set; }
 
-    /// <summary>离场保留时长（纳秒）：按规格以 0→1 标量动画算出；无限规格钳到 300ms，无规格为 0。</summary>
+    /// <summary>
+    /// 离场保留时长（纳秒）：规格时长（不含入场延迟——离场无延迟、基值先行写终点，保留时长只需覆盖离场动画本身）；
+    /// 无限规格钳到 300ms，无规格为 0。
+    /// </summary>
     internal long GetExitDurationNanos()
     {
         if (Animation is null)
@@ -146,7 +149,11 @@ public sealed class EnterExitTransitionNode : ModifierNode
 
         var duration = Animation.Vectorize(TwoWayConverters.Float)
             .GetDurationNanos(new AnimationVector1D(0), new AnimationVector1D(1), new AnimationVector1D(0));
-        return duration == long.MaxValue ? 300_000_000L : Math.Max(0, duration);
+        if (duration == long.MaxValue)
+            return 300_000_000L;
+
+        var delayNanos = Animation is TweenSpec<float> tween ? tween.DelayMillis * 1_000_000L : 0L;
+        return Math.Max(0, duration - delayNanos);
     }
 }
 

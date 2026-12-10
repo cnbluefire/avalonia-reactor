@@ -190,6 +190,36 @@ public sealed class InteractionSourceTests
         Assert.True(source.IsHovered);
     }
 
+    [Fact]
+    public void DropShadow_Draws_Layered_Shadow_Before_Content()
+    {
+        var container = new ContainerNode(new BoxLayout(), NodeKind.Container);
+        container.Modifiers.AddPinned(new SizeModifierNode(100, 100));
+        container.Modifiers.AddPinned(new DropShadow(12, radius: CornerRadius.All(8)));
+        container.Modifiers.AddPinned(new Background(Color.FromRgb(200, 200, 200)));
+        Layout(container);
+
+        var fills = DrawOps(container).OfType<FillRoundedRectOp>().ToList();
+        // 5 层投影在背景之前：前 5 个填充为黑系且 alpha 由外向内递增。
+        var shadow = fills.Take(5).Select(fill => SolidOf(fill.Fill)).ToList();
+        Assert.Equal(5, shadow.Count);
+        Assert.All(shadow, color =>
+        {
+            Assert.Equal(0, color.R);
+            Assert.Equal(0, color.G);
+            Assert.Equal(0, color.B);
+        });
+        Assert.True(shadow[0].A < shadow[^1].A, $"外层 alpha 应小于内层，实际 {shadow[0].A} vs {shadow[^1].A}");
+    }
+
+    [Fact]
+    public void EnterExit_ExitDuration_Excludes_Enter_Delay()
+    {
+        // 延时淡入规格（200ms 时长 + 250ms 延迟）：离场保活只按离场动画本身 200ms，不含入场延迟。
+        var node = new EnterExitTransitionNode(Transition.Fade, new TweenSpec<float>(200, 250));
+        Assert.Equal(200_000_000L, node.GetExitDurationNanos());
+    }
+
     static ContainerNode MakeContainer(InteractionSource source, params ModifierNode[] extra)
     {
         var container = new ContainerNode(new BoxLayout(), NodeKind.Container);

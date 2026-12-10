@@ -35,6 +35,11 @@ public static class ModifierFluentExtensions
     public static Modifier Border(this Modifier modifier, Color color, double width = 1, CornerRadius radius = default) =>
         modifier.Then(new BorderElement(color, width, radius));
 
+    /// <summary>投影（对应 Compose 的 <c>Modifier.shadow</c>）：在内容之前画分层模糊阴影；elevation 折算外扩模糊半径（×2）。</summary>
+    public static Modifier Shadow(
+        this Modifier modifier, double elevation = 4, CornerRadius? radius = null, Color? color = null) =>
+        modifier.Then(new DropShadowElement(elevation * 2, color, radius ?? CornerRadius.All(4)));
+
     public static Modifier Clip(this Modifier modifier, CornerRadius radius = default, Thickness? insets = null) =>
         modifier.Then(new ClipElement(insets, radius));
 
@@ -152,6 +157,10 @@ public static class ElementFluentExtensions
 
     public static T Border<T>(this T element, Color color, double width = 1, CornerRadius radius = default) where T : Element =>
         With(element, new BorderElement(color, width, radius));
+
+    /// <summary>投影（对应 Compose 的 <c>Modifier.shadow</c>）：默认 elevation 4 的柔和默认阴影。</summary>
+    public static T Shadow<T>(this T element, double elevation = 4, CornerRadius? radius = null, Color? color = null) where T : Element =>
+        With(element, new DropShadowElement(elevation * 2, color, radius ?? CornerRadius.All(4)));
 
     public static T Clip<T>(this T element, CornerRadius radius = default, Thickness? insets = null) where T : Element =>
         With(element, new ClipElement(insets, radius));

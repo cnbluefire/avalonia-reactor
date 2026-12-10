@@ -29,13 +29,16 @@ internal sealed class Reconciler
     // 滚动状态却须长期持有（新实例会重置偏移）；键用下拉宿主的身份路径（树位置稳定即键稳定）。
     private readonly Dictionary<NodeIdentity, ScrollState> _dropdownScrollStates = new();
 
-    // 面板阴影/裁剪状态按同一身份缓存、仅在打开沿新建：阴影须在展示动画播完后才淡入（WinUI 语义），
-    // 每开一次一个新状态淡入一轮；关闭保留引用待下个打开沿替换（容器关闭时内容不建节点、不绘制）。
-    private readonly Dictionary<NodeIdentity, (bool WasExpanded, PopupShadowState? State, SplitClipState? Split)> _popupShadowStates = new();
+    // 面板裁剪状态按宿主身份缓存、仅在打开沿新建（阴影是无状态绘制 + Transition 延时淡入，不再需要状态对象）；
+    // 关闭保留引用待下个打开沿替换（容器关闭时内容不建节点、不绘制）。
+    private readonly Dictionary<NodeIdentity, (bool WasExpanded, SplitClipState? Split)> _popupShadowStates = new();
 
     // 面板离场保活时长：选中后短淡出即可（无收拢动画，WinUI 现状为跳变切除）；规格须共享同一实例（描述符相等按引用）。
     // 阴影包裹层与面板本体各挂一份 Exit(Fade)：留存时长按被移除的直接子节点（包裹层）算，淡出分层生效。
     private static readonly TweenSpec<float> SplitAnimationSpec = new(120);
+
+    // 阴影淡入规格：先等裂开动画播完（250ms）再用 200ms 淡入（Transition 规格的 Delay 由绑定器承接）。
+    private static readonly TweenSpec<float> ShadowFadeSpec = new(200, 250);
 
     public Reconciler(
         NodeFactory factory,
@@ -433,22 +436,19 @@ internal sealed class Reconciler
         // 选择器类面板宽对齐选择头（WinUI ComboBox 弹出层与框体等宽）；菜单/日历面板按内容宽。
         // 定宽钉在列容器上（而非面板外层）：列拿到定宽约束后 Stretch 两趟以约束宽为目标，项整行拉满；
         // 钉在外层会在 Box/Scroll 层逐级丢 MinWidth（面板宽对了但项仍按内容宽）。
-        // 阴影/裁剪状态：打开沿新建（阴影展示动画播完后才淡入、裁剪从枢轴行裂开）；会话内复用同一实例保持描述符稳定。
+        // 裁剪状态：打开沿新建（裁剪从枢轴行裂开）；会话内复用同一实例保持描述符稳定。
         _popupShadowStates.TryGetValue(identity, out var shadowEntry);
-        PopupShadowState? shadowState = shadowEntry.State;
         SplitClipState? splitState = shadowEntry.Split;
         if (expanded && !shadowEntry.WasExpanded)
         {
-            shadowState = new PopupShadowState(_factory.FrameClock);
             splitState = centerItemIndex >= 0 && items.Count > 0
                 ? new SplitClipState(_factory.FrameClock, centerItemIndex)
                 : null;
         }
 
-        _popupShadowStates[identity] = (expanded, shadowState, splitState);
+        _popupShadowStates[identity] = (expanded, splitState);
 
-        // 裁剪同步在链首（与 Clip 同帧：先改内缩再推剪）；阴影独立成外层 element（见下方 Content 包裹层）。
-        Action<DrawScope> shadowDraw = shadowState is not null ? shadowState.Draw : PopupShadow.Draw;
+        // 裁剪同步在链首（与 Clip 同帧：先改内缩再推剪）；阴影独立外层 element（见下方 Content 包裹层）。
         Modifier panelModifier = Modifier.Empty;
         if (splitState is not null)
             panelModifier = panelModifier.Then(new CustomDrawElement(splitState, splitState.SyncClip));
@@ -488,15 +488,15 @@ internal sealed class Reconciler
                 CenterItemIndex = centerItemIndex,
                 ShadowMargin = PopupShadow.Margin,
                 MaxPopupHeight = maxPopupHeight,
-                // 阴影独立外层 element：单独视觉、状态对象控制延时淡入/离场淡出（面板本体不掺阴影绘制）。
+                // 阴影独立外层 element：通用 DropShadow modifier 绘制 + Transition 延时淡入
+                //（裂开播完后才浮现；离场保活淡出仅裁剪模式挂，其余面板保持即时移除旧行为）。
                 Content = new ContainerElement
                 {
                     Layout = LayoutKind.Box,
-                    // 保活淡出只在裁剪模式（splitState）挂：其余面板（菜单/日期/可编辑）保持即时移除的旧行为。
                     Modifier = splitState is not null
-                        ? new CustomDrawElement(shadowState, shadowDraw)
-                            .Then(new TransitionElement(Transition.Exit(Transition.Fade), SplitAnimationSpec))
-                        : new CustomDrawElement(shadowState, shadowDraw),
+                        ? new DropShadowElement(PopupShadow.Margin, radius: CornerRadius.All(8))
+                            .Then(new TransitionElement(Transition.Fade, ShadowFadeSpec))
+                        : new DropShadowElement(PopupShadow.Margin, radius: CornerRadius.All(8)),
                     Children = new Element[]
                     {
                         new ContainerElement
