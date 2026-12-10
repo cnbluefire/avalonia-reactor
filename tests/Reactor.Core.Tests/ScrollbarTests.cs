@@ -81,6 +81,25 @@ public sealed class ScrollbarTests
     }
 
     [Fact]
+    public void Dragging_Thumb_Under_Loose_Constraints_Moves_Offset()
+    {
+        // 生产布局是松约束（行排量子节点）：内容段必须拿到期望的紧尺寸，
+        // 否则指针段为 0 尺寸、命中不到滚动条（悬停不展开、拖不动）。
+        var state = new ScrollState { MaxValue = 900 };
+        state.ScrollTo(450);
+        var node = ScrollbarControl.Create(state);
+        node.Measure(Constraints.Loose(500, 100), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+        Assert.Equal(new Size(12, 100), node.Size);
+
+        var processor = new PointerInputEventProcessor();
+        Send(processor, node, PointerEventType.Press, new Point(6, 62), pressed: true, previousPressed: false);
+        Send(processor, node, PointerEventType.Move, new Point(6, 72), pressed: true, previousPressed: true);
+
+        Assert.True(Math.Abs(state.Offset - 585) < 0.5, $"offset={state.Offset}");
+    }
+
+    [Fact]
     public async Task Track_Click_Pages_With_Animation()
     {
         var clock = new ManualFrameClock();

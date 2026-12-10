@@ -298,9 +298,9 @@ internal sealed class ScrollbarDrawModifierNode : LayoutModifierNode
         if (Visibility == ScrollbarVisibility.Hidden ||
             (Visibility == ScrollbarVisibility.Auto && State.MaxValue <= 0f))
         {
-            var placeable = content.Measure(constraints);
             var collapsed = constraints.Constrain(Size.Zero);
-            return scope.Layout(collapsed.Width, collapsed.Height, s => s.Place(placeable, 0, 0));
+            var collapsedPlaceable = content.Measure(Constraints.Tight(collapsed.Width, collapsed.Height));
+            return scope.Layout(collapsed.Width, collapsed.Height, s => s.Place(collapsedPlaceable, 0, 0));
         }
 
         UpdateAutoVisibility();
@@ -311,7 +311,9 @@ internal sealed class ScrollbarDrawModifierNode : LayoutModifierNode
         var size = constraints.Constrain(vertical
             ? new Size(Thickness, axis)
             : new Size(axis, Thickness));
-        var measured = content.Measure(constraints);
+        // 内容按期望尺寸紧约束量测：其空间段（内层修饰符的尺寸口径）必须与节点同尺寸，
+        // 若按松约束量叶子内容为 0×0，钉在其后的指针节点将没有任何命中面积。
+        var measured = content.Measure(Constraints.Tight(size.Width, size.Height));
         return scope.Layout(size.Width, size.Height, s => s.Place(measured, 0, 0));
     }
 
