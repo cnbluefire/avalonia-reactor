@@ -19,7 +19,7 @@ public sealed class DemoWindow : Window
     {
         Title = "Reactor on Avalonia — 新项目";
         Width = 900;
-        Height = 720;
+        Height = 500;
         Background = new SolidColorBrush(Avalonia.Media.Color.Parse("#1E1E1E"));
 
         _host = new ReactorHost(new DemoComponent(OpenSecondWindow, CreateDemoImage()));
