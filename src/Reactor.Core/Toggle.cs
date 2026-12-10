@@ -6,7 +6,7 @@ namespace Reactor.Core;
 
 /// <summary>
 /// 开关类控件种类（组合式开关的尺寸/角色参数）。对应 WinUI 的 ToggleSwitch/CheckBox/RadioButton，
-/// 三者共用同一组修饰符节点，仅尺寸、绘制与中间态不同——不再为每个开关维护专属 Node 类（M55 试点）。
+/// 三者共用同一组通用件，仅尺寸、绘制与中间态不同——不再为每个开关维护专属节点类（M55 试点、M56 收敛）。
 /// </summary>
 internal enum ToggleKind
 {
@@ -16,13 +16,11 @@ internal enum ToggleKind
 }
 
 /// <summary>
-/// 开关绘制修饰符（持有选中弹簧动画值与滑块悬停动画值）：
-/// Switch 画 40×20 轨道（关闭 ControlAltFill 三级 + 强描边交叉淡出、开启 AccentFill 三级)与滑块
-/// （关闭 TextFillColorSecondary→开启 TextOnAccentFillColorPrimary，悬停 12→14、按下 17×14）；
-/// Checkbox 画 20×20 方框 + Fluent 对勾多边形（或中间态横杠）；
-/// RadioButton 画圆环 + 缩放中心点。参数由工厂在创建/更新时写入。
+/// 开关状态持有者（纯状态对象）：持有选中弹簧、悬停/中心点动画值与同步逻辑，并提供按种类绘制的方法；
+/// 绘制执行由通用 <see cref="CustomDrawModifierNode"/> 的委托承载，指针瞬态经 <see cref="InteractionSource"/>
+/// 在绘制期同步（取代旧观察节点）。Switch 画 40×20 轨道与滑块；Checkbox 画方框+对勾/横杠；RadioButton 画圆环+中心点。
 /// </summary>
-internal sealed class ToggleDrawModifierNode : DrawModifierNode
+internal sealed class ToggleState
 {
     private static readonly SpringSpec<float> ToggleSpec = new(dampingRatio: 1f, stiffness: 400f);
     // WinUI ControlFasterAnimationDuration = 83ms（ToggleSwitch 悬停/按下状态动画时长）。
@@ -50,16 +48,22 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
     private float _glyphTarget = 12f;
     private float _pressedGlyphTarget = 4f;
 
-    internal ToggleDrawModifierNode(
-        ToggleKind kind, bool isChecked, bool indeterminate, bool enabled, MonotonicFrameClock? clock)
+    private bool _hovered;
+    private bool _pressed;
+
+    internal ToggleState(
+        ToggleKind kind, bool isChecked, bool indeterminate, bool enabled,
+        MonotonicFrameClock? clock, InteractionSource source)
     {
         Kind = kind;
         Checked = isChecked;
         Indeterminate = indeterminate;
         Enabled = enabled;
         Clock = clock;
+        Source = source;
         _anim.SnapTo(Target());
         _animTarget = Target();
+        source.Changed += SyncInteraction;
     }
 
     internal ToggleKind Kind { get; set; }
@@ -72,11 +76,13 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
 
     internal MonotonicFrameClock? Clock { get; set; }
 
-    /// <summary>指针悬停中（观察节点自跟踪写入；同节点 Main 趟逆序派发，读 Clickable 会读到旧值）。</summary>
-    internal bool PointerHovered { get; set; }
+    internal InteractionSource Source { get; }
 
-    /// <summary>指针按下中（观察节点自跟踪写入）。</summary>
-    internal bool PointerPressed { get; set; }
+    /// <summary>选中变化回调（受控回写：调用方据此更新 Checked）。</summary>
+    internal Action<bool>? OnCheckedChange { get; set; }
+
+    /// <summary>宿主绘制失效回调（工厂在挂载后接线到绘制节点）。</summary>
+    internal Action? InvalidateDraw { get; set; }
 
     /// <summary>选中动画值（0 未选、0.5 中间态、1 已选；绘制读取，测试断言终点）。</summary>
     internal float AnimValue => _anim.Value;
@@ -106,8 +112,21 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
                 _ = AnimateAsync(target);
         }
 
+        SyncInteraction();
+        InvalidateDraw?.Invoke();
+    }
+
+    /// <summary>从交互快照同步悬停/按下（绘制期调用，变化时驱动悬停动画；读快照即订阅重绘）。</summary>
+    internal void SyncInteraction()
+    {
+        var hovered = Source.IsHovered;
+        var pressed = Source.IsPressed;
+        if (hovered == _hovered && pressed == _pressed)
+            return;
+
+        _hovered = hovered;
+        _pressed = pressed;
         OnPointerStateChanged();
-        Host?.InvalidateDraw();
     }
 
     async Task AnimateAsync(float target)
@@ -128,7 +147,7 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
         {
             // PressedCheckGlyph：按下时 4->10（Fast 167ms），松开/禁用即回落到 4（模板无离场过渡）。
             // 目标未变化不重启动画：重组帧会反复调用本方法，重启会让动画永远走不完。
-            var pressedGlyphTarget = Enabled && PointerPressed ? 10f : 4f;
+            var pressedGlyphTarget = Enabled && _pressed ? 10f : 4f;
             if (pressedGlyphTarget != _pressedGlyphTarget)
             {
                 _pressedGlyphTarget = pressedGlyphTarget;
@@ -146,7 +165,7 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
             }
 
             // 模板：悬停/按下用 ControlNormalAnimationDuration(250ms)，常态/禁用用 Fast(167ms)。
-            var glyphTarget = !Enabled ? 14f : PointerPressed ? 10f : PointerHovered ? 14f : 12f;
+            var glyphTarget = !Enabled ? 14f : _pressed ? 10f : _hovered ? 14f : 12f;
             if (glyphTarget == _glyphTarget)
                 return;
 
@@ -164,7 +183,7 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
         if (Kind != ToggleKind.Switch)
             return;
 
-        var target = !Enabled ? 0f : PointerPressed ? 2f : PointerHovered ? 1f : 0f;
+        var target = !Enabled ? 0f : _pressed ? 2f : _hovered ? 1f : 0f;
         if (target == _hoverTarget)
             return;
 
@@ -208,7 +227,7 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
         }
     }
 
-    public override void Draw(DrawScope scope, DrawNext next)
+    internal void Draw(DrawScope scope)
     {
         switch (Kind)
         {
@@ -222,8 +241,6 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
                 DrawRadio(scope);
                 break;
         }
-
-        next(scope);
     }
 
     static Color LerpColor(Color from, Color to, float t)
@@ -239,8 +256,8 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
         var bounds = scope.SpaceBounds;
         var t = AnimValue;
         var trackRadius = CornerRadius.All(bounds.Height / 2);
-        var hovered = Enabled && PointerHovered;
-        var pressed = Enabled && PointerPressed;
+        var hovered = Enabled && _hovered;
+        var pressed = Enabled && _pressed;
 
         var trackOff = !Enabled ? theme.ControlAltFillColorDisabled
             : pressed ? theme.ControlAltFillColorQuarternary
@@ -342,9 +359,8 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
         var theme = ThemeAmbient.Current;
         var bounds = scope.SpaceBounds;
         var t = AnimValue;
-        var radius = CornerRadius.All(bounds.Width / 2);
-        var hovered = Enabled && PointerHovered;
-        var pressed = Enabled && PointerPressed;
+        var hovered = Enabled && _hovered;
+        var pressed = Enabled && _pressed;
 
         // 外圈填充/描边按模板状态资源（未选 AltFill 三级 + 强描边；选中 Accent 三级），
         // 选中态以动画值交叉淡入（模板 CheckOuterEllipse 透明度动画的等价合成）。
@@ -360,8 +376,8 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
             : hovered ? theme.AccentFillColorSecondary
             : theme.AccentFillColorDefault;
 
-        scope.Fill(bounds, radius, LerpColor(outerFill, checkedFill, t));
-        scope.Stroke(bounds, radius, LerpColor(outerStroke, checkedFill, t), 1);
+        scope.Fill(bounds, CornerRadius.All(bounds.Width / 2), LerpColor(outerFill, checkedFill, t));
+        scope.Stroke(bounds, CornerRadius.All(bounds.Width / 2), LerpColor(outerStroke, checkedFill, t), 1);
 
         if (t > 0.01f)
         {
@@ -403,87 +419,10 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
 }
 
 /// <summary>
-/// 开关悬停/按下观察节点（Main 趟）：按事件类型自跟踪状态写回绘制节点并驱动悬停动画，不消费事件。
-/// 自跟踪的原因见 <see cref="ToggleDrawModifierNode.PointerHovered"/>。
-/// </summary>
-internal sealed class ToggleObserveModifierNode(ToggleDrawModifierNode draw) : PointerInputModifierNode
-{
-    public override void OnPointerEvent(PointerEvent pointerEvent, PointerEventPass pass, Size size)
-    {
-        if (pass != PointerEventPass.Main)
-            return;
-
-        switch (pointerEvent.Type)
-        {
-            case PointerEventType.Enter:
-                draw.PointerHovered = true;
-                break;
-            case PointerEventType.Exit:
-                draw.PointerHovered = false;
-                draw.PointerPressed = false;
-                break;
-            case PointerEventType.Press:
-                draw.PointerPressed = true;
-                break;
-            case PointerEventType.Release:
-            case PointerEventType.Cancel:
-                draw.PointerPressed = false;
-                break;
-            case PointerEventType.Move:
-                if (draw.PointerPressed &&
-                    !new Rect(0, 0, size.Width, size.Height).Contains(pointerEvent.Position))
-                {
-                    draw.PointerPressed = false;
-                }
-
-                break;
-            default:
-                return;
-        }
-
-        draw.OnPointerStateChanged();
-        Host?.InvalidateDraw();
-    }
-
-    public override void OnCancelPointerInput()
-    {
-        draw.PointerPressed = false;
-        draw.OnPointerStateChanged();
-        Host?.InvalidateDraw();
-    }
-}
-
-/// <summary>开关键盘触发节点：焦点后 Space/Enter 以期望新值回调（与 Clickable 激活同口径）。</summary>
-internal sealed class ToggleKeyModifierNode : KeyInputModifierNode
-{
-    internal bool Enabled { get; set; }
-
-    /// <summary>期望的新选中值（由工厂按当前参数组装闭包，更新时刷新）。</summary>
-    internal Func<bool>? NextValue { get; set; }
-
-    /// <summary>选中变化回调（受控回写：调用方据此更新 Checked）。</summary>
-    internal Action<bool>? Callback { get; set; }
-
-    public override bool OnKeyEvent(KeyEvent keyEvent, KeyEventPass pass)
-    {
-        if (pass != KeyEventPass.Main ||
-            keyEvent.Type != KeyEventType.KeyDown ||
-            keyEvent.Key is not (Key.Space or Key.Enter) ||
-            !Enabled)
-        {
-            return false;
-        }
-
-        Callback?.Invoke(NextValue?.Invoke() ?? false);
-        return true;
-    }
-}
-
-/// <summary>
 /// 组合式开关组装工厂（供声明层工厂与测试共用同一套接线）：
-/// 容器节点（种类 Toggle）+ 钉住的 Size/绘制/Clickable/Focusable/Semantics/键盘/观察节点。
-/// 受控模型与旧 ToggleNode 一致：Checked 由外部持有，激活只上报期望值、节点不自翻转；
-/// Checkbox 中间态激活报告 true。
+/// 通用容器节点（种类 Toggle）+ Size/通用绘制/Clickable（写交互快照）/Focusable/Semantics/通用键盘激活节点。
+/// 受控模型与旧型号一致：Checked 由外部持有，激活只上报期望值、状态对象不自翻转；
+/// Checkbox 中间态激活报告 true。绘制几何在 <see cref="ToggleState"/> 的绘制委托里，在绘制期同步交互快照。
 /// </summary>
 internal static class ToggleControl
 {
@@ -492,65 +431,80 @@ internal static class ToggleControl
         Action<bool>? onCheckedChange, MonotonicFrameClock? clock)
     {
         var container = new ContainerNode(null, NodeKind.Toggle);
-        var draw = new ToggleDrawModifierNode(kind, isChecked, indeterminate, enabled, clock);
+        var source = new InteractionSource();
+        var state = new ToggleState(kind, isChecked, indeterminate, enabled, clock, source)
+        {
+            OnCheckedChange = onCheckedChange,
+        };
+        var custom = new CustomDrawModifierNode
+        {
+            Holder = state,
+            DrawAction = scope =>
+            {
+                state.SyncInteraction();
+                state.Draw(scope);
+            },
+        };
+        state.InvalidateDraw = () => custom.Host?.InvalidateDraw();
+
         var clickable = new Clickable
         {
             Enabled = enabled,
-            OnClick = () => Activate(kind, isChecked, indeterminate, enabled, onCheckedChange),
+            InteractionSource = source,
+            OnClick = () => Activate(state),
         };
+        var focusable = new Focusable { InteractionSource = source };
         var semantics = new Semantics
         {
             Role = Role(kind),
             ToggleableState = State(kind, isChecked, indeterminate),
         };
-        var key = new ToggleKeyModifierNode
+        var key = new KeyActivateModifierNode
         {
             Enabled = enabled,
-            NextValue = () => Next(kind, isChecked, indeterminate),
-            Callback = onCheckedChange,
+            Callback = () => Activate(state),
+            Holder = state,
         };
 
         container.Modifiers.AddPinned(new SizeModifierNode(Width(kind), Height(kind)));
-        container.Modifiers.AddPinned(draw);
+        container.Modifiers.AddPinned(custom);
         container.Modifiers.AddPinned(clickable);
-        container.Modifiers.AddPinned(new Focusable());
+        container.Modifiers.AddPinned(focusable);
         container.Modifiers.AddPinned(semantics);
         container.Modifiers.AddPinned(key);
-        container.Modifiers.AddPinned(new ToggleObserveModifierNode(draw));
         return container;
     }
 
-    /// <summary>声明层更新路径：把新参数写入同一组钉住节点（动画值保留在绘制节点中不重置）。</summary>
+    /// <summary>声明层更新路径：把新参数写入状态对象与同一组钉住节点（动画值保留在状态对象中不重置）。</summary>
     internal static void Update(
         ContainerNode container, ToggleKind kind, bool isChecked, bool indeterminate, bool enabled,
         Action<bool>? onCheckedChange)
     {
-        var draw = container.Modifiers.Find<ToggleDrawModifierNode>()!;
+        var state = StateOf(container);
         var size = container.Modifiers.Find<SizeModifierNode>()!;
         size.Width = Width(kind);
         size.Height = Height(kind);
 
-        draw.Kind = kind;
-        draw.Checked = isChecked;
-        draw.Indeterminate = indeterminate;
-        draw.Enabled = enabled;
-        draw.RefreshState();
+        state.Kind = kind;
+        state.Checked = isChecked;
+        state.Indeterminate = indeterminate;
+        state.Enabled = enabled;
+        state.OnCheckedChange = onCheckedChange;
+        state.RefreshState();
 
-        var clickable = container.Modifiers.Find<Clickable>()!;
-        clickable.Enabled = enabled;
-        clickable.OnClick = () => Activate(kind, isChecked, indeterminate, enabled, onCheckedChange);
+        container.Modifiers.Find<Clickable>()!.Enabled = enabled;
 
         var semantics = container.Modifiers.Find<Semantics>()!;
         semantics.Role = Role(kind);
         semantics.ToggleableState = State(kind, isChecked, indeterminate);
 
-        var key = container.Modifiers.Find<ToggleKeyModifierNode>()!;
-        key.Enabled = enabled;
-        key.NextValue = () => Next(kind, isChecked, indeterminate);
-        key.Callback = onCheckedChange;
+        container.Modifiers.Find<KeyActivateModifierNode>()!.Enabled = enabled;
 
         container.InvalidateMeasure();
     }
+
+    internal static ToggleState StateOf(ContainerNode container) =>
+        (ToggleState)container.Modifiers.Find<CustomDrawModifierNode>()!.Holder!;
 
     static double Width(ToggleKind kind) => kind == ToggleKind.Switch ? 40 : 20;
 
@@ -568,13 +522,12 @@ internal static class ToggleControl
         : isChecked ? ToggleableState.On
         : ToggleableState.Off;
 
-    static bool Next(ToggleKind kind, bool isChecked, bool indeterminate) =>
-        kind == ToggleKind.Checkbox && indeterminate || !isChecked;
+    static bool Next(ToggleState state) =>
+        state.Kind == ToggleKind.Checkbox && state.Indeterminate || !state.Checked;
 
-    static void Activate(
-        ToggleKind kind, bool isChecked, bool indeterminate, bool enabled, Action<bool>? onCheckedChange)
+    static void Activate(ToggleState state)
     {
-        if (enabled)
-            onCheckedChange?.Invoke(Next(kind, isChecked, indeterminate));
+        if (state.Enabled)
+            state.OnCheckedChange?.Invoke(Next(state));
     }
 }

@@ -23,11 +23,23 @@ public sealed class InteractionSource
     /// <summary>获得焦点中（在跟踪上下文中读取会建立观察关系）。</summary>
     public bool IsFocused => _focused.Value;
 
-    internal void SetHovered(bool value) => _hovered.Value = value;
+    /// <summary>任一状态实际变化时的即时通知（供动画驱动方在事件时刻启动补间；绘制期读取另走快照订阅）。</summary>
+    internal event Action? Changed;
 
-    internal void SetPressed(bool value) => _pressed.Value = value;
+    internal void SetHovered(bool value) => Apply(_hovered, value);
 
-    internal void SetFocused(bool value) => _focused.Value = value;
+    internal void SetPressed(bool value) => Apply(_pressed, value);
+
+    internal void SetFocused(bool value) => Apply(_focused, value);
+
+    void Apply(SnapshotState<bool> state, bool value)
+    {
+        if (state.Peek() == value)
+            return;
+
+        state.Value = value;
+        Changed?.Invoke();
+    }
 
     /// <summary>组装视觉状态参数（绘制期调用；源为空时三态皆假）。</summary>
     internal VisualState CaptureState(UiTheme theme, bool enabled) =>

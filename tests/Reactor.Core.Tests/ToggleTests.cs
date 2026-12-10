@@ -27,7 +27,7 @@ public sealed class ToggleTests
             ToggleControl.Update(node, ToggleKind.Switch, v, false, true, onChange);
         };
         node = ToggleControl.Create(ToggleKind.Switch, false, false, true, onChange, clock);
-        var draw = node.Modifiers.Find<ToggleDrawModifierNode>()!;
+        var draw = ToggleControl.StateOf(node);
         Layout(node, 40, 20);
         var processor = new PointerInputEventProcessor();
 
@@ -99,7 +99,7 @@ public sealed class ToggleTests
         Action<bool> onChange = null!;
         onChange = v => ToggleControl.Update(node, ToggleKind.Checkbox, v, false, true, onChange);
         node = ToggleControl.Create(ToggleKind.Checkbox, false, false, true, onChange, clock);
-        var draw = node.Modifiers.Find<ToggleDrawModifierNode>()!;
+        var draw = ToggleControl.StateOf(node);
         Layout(node, 20, 20);
 
         var before = DrawOps(node);
@@ -122,7 +122,7 @@ public sealed class ToggleTests
     {
         var clock = new ManualFrameClock();
         var node = ToggleControl.Create(ToggleKind.Switch, false, false, true, _ => { }, clock);
-        var draw = node.Modifiers.Find<ToggleDrawModifierNode>()!;
+        var draw = ToggleControl.StateOf(node);
         Layout(node, 40, 20);
         var processor = new PointerInputEventProcessor();
 
@@ -164,7 +164,7 @@ public sealed class ToggleTests
 
         ToggleControl.Update(node, ToggleKind.RadioButton, true, false, true, _ => { });
         Assert.Equal(ToggleableState.On, semantics.ToggleableState);
-        Assert.Equal(1f, node.Modifiers.Find<ToggleDrawModifierNode>()!.AnimValue); // 无时钟时直接落终值
+        Assert.Equal(1f, ToggleControl.StateOf(node).AnimValue); // 无时钟时直接落终值
     }
 
     [Fact]
@@ -172,7 +172,7 @@ public sealed class ToggleTests
     {
         bool? captured = null;
         var node = ToggleControl.Create(ToggleKind.Checkbox, false, false, true, v => captured = v, null);
-        var draw = node.Modifiers.Find<ToggleDrawModifierNode>()!;
+        var draw = ToggleControl.StateOf(node);
         Layout(node, 20, 20);
         var semantics = node.Modifiers.Find<Semantics>()!;
 
@@ -199,7 +199,7 @@ public sealed class ToggleTests
     {
         var clock = new ManualFrameClock();
         var node = ToggleControl.Create(ToggleKind.RadioButton, false, false, true, _ => { }, clock);
-        var draw = node.Modifiers.Find<ToggleDrawModifierNode>()!;
+        var draw = ToggleControl.StateOf(node);
         Layout(node, 20, 20);
         var processor = new PointerInputEventProcessor();
 
@@ -236,7 +236,7 @@ public sealed class ToggleTests
     {
         var clock = new ManualFrameClock();
         var node = ToggleControl.Create(ToggleKind.RadioButton, true, false, true, _ => { }, clock);
-        var draw = node.Modifiers.Find<ToggleDrawModifierNode>()!;
+        var draw = ToggleControl.StateOf(node);
         Layout(node, 20, 20);
         var processor = new PointerInputEventProcessor();
 
@@ -278,7 +278,7 @@ public sealed class ToggleTests
     {
         var clock = new ManualFrameClock();
         var node = ToggleControl.Create(ToggleKind.RadioButton, true, false, true, _ => { }, clock);
-        var draw = node.Modifiers.Find<ToggleDrawModifierNode>()!;
+        var draw = ToggleControl.StateOf(node);
         Layout(node, 20, 20);
         var processor = new PointerInputEventProcessor();
 

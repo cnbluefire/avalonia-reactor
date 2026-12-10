@@ -260,17 +260,17 @@ internal sealed class NodeFactory
                 break;
 
             case SwitchElement sw when node is ContainerNode toggle
-                && toggle.Modifiers.Find<ToggleDrawModifierNode>() is not null:
+                && toggle.Modifiers.Find<CustomDrawModifierNode>()?.Holder is ToggleState:
                 ToggleControl.Update(toggle, ToggleKind.Switch, sw.Checked, false, sw.Enabled, sw.OnCheckedChange);
                 break;
 
             case CheckboxElement cb when node is ContainerNode toggle
-                && toggle.Modifiers.Find<ToggleDrawModifierNode>() is not null:
+                && toggle.Modifiers.Find<CustomDrawModifierNode>()?.Holder is ToggleState:
                 ToggleControl.Update(toggle, ToggleKind.Checkbox, cb.Checked, cb.Indeterminate, cb.Enabled, cb.OnCheckedChange);
                 break;
 
             case RadioButtonElement radio when node is ContainerNode toggle
-                && toggle.Modifiers.Find<ToggleDrawModifierNode>() is not null:
+                && toggle.Modifiers.Find<CustomDrawModifierNode>()?.Holder is ToggleState:
                 ToggleControl.Update(toggle, ToggleKind.RadioButton, radio.Selected, false, radio.Enabled, radio.OnSelectedChange);
                 break;
 
