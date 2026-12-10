@@ -39,8 +39,6 @@ public sealed class CalendarGridNode : Node
 
     private ITextLayout? _titleLayout;
     private ITextLayout? _weekdayLayout;
-    private ITextLayout? _prevLayout;
-    private ITextLayout? _nextLayout;
 
     public CalendarGridNode(
         ITextShaper shaper,
@@ -218,10 +216,7 @@ public sealed class CalendarGridNode : Node
             new AnnotatedString(TitleText), Style, double.PositiveInfinity, scope.LayoutDirection).Layout;
         _weekdayLayout = _measurer.Measure(
             new AnnotatedString(string.Join(" ", WeekdayNames)), Style, double.PositiveInfinity, scope.LayoutDirection).Layout;
-        _prevLayout = _measurer.Measure(
-            new AnnotatedString("‹"), Style, double.PositiveInfinity, scope.LayoutDirection).Layout;
-        _nextLayout = _measurer.Measure(
-            new AnnotatedString("›"), Style, double.PositiveInfinity, scope.LayoutDirection).Layout;
+        // 翻月箭头为图标字形轮廓（EDD9/EDDA，见 IconGlyphs），不再量测文本。
 
         var gridWidth = CellSize * 7;
         var width = gridWidth;
@@ -297,8 +292,8 @@ public sealed class CalendarGridNode : Node
             scope.Text(_titleLayout, titleOrigin, textColor);
         }
 
-        DrawNavGlyph(scope, bounds, _prevLayout, isPrev: true);
-        DrawNavGlyph(scope, bounds, _nextLayout, isPrev: false);
+        DrawNavGlyph(scope, bounds, isPrev: true);
+        DrawNavGlyph(scope, bounds, isPrev: false);
 
         // 星期行。
         if (_weekdayLayout is not null)
@@ -321,17 +316,17 @@ public sealed class CalendarGridNode : Node
         }
     }
 
-    void DrawNavGlyph(DrawScope scope, Rect bounds, ITextLayout? glyph, bool isPrev)
+    void DrawNavGlyph(DrawScope scope, Rect bounds, bool isPrev)
     {
-        if (glyph is null)
-            return;
-
         var theme = ThemeAmbient.Peek;
         var x = isPrev ? bounds.X : bounds.Right - NavButtonWidth;
-        var origin = new Point(
-            x + (NavButtonWidth - glyph.Size.Width) / 2,
-            bounds.Y + (HeaderHeight - glyph.Size.Height) / 2);
-        scope.Text(glyph, origin, _enabled ? theme.TextColorFor(Style) : theme.TextFillColorDisabled);
+        var center = new Point(
+            x + (NavButtonWidth / 2),
+            bounds.Y + (HeaderHeight / 2));
+        scope.FillGlyph(
+            isPrev ? IconGlyphs.ChevronLeft8 : IconGlyphs.ChevronRight8,
+            center,
+            _enabled ? theme.TextColorFor(Style) : theme.TextFillColorDisabled);
     }
 
     /// <summary>翻月钮命中（标题行两端）。</summary>

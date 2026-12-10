@@ -192,8 +192,6 @@ public sealed class TimePickerPanelNode : Node
         private bool _enabled = true;
 
         private ITextLayout? _valueLayout;
-        private ITextLayout? _upLayout;
-        private ITextLayout? _downLayout;
 
         private int _hoverPart = -1; // -1 无、0 上箭头、1 数值区、2 下箭头
         private int _pressedPart = -1;
@@ -289,10 +287,7 @@ public sealed class TimePickerPanelNode : Node
                 : _owner._value.Minute.ToString("00", CultureInfo.InvariantCulture);
             _valueLayout = _owner._measurer.Measure(
                 new AnnotatedString(valueText), _owner.Style, double.PositiveInfinity, scope.LayoutDirection).Layout;
-            _upLayout = _owner._measurer.Measure(
-                new AnnotatedString("▴"), _owner.Style, double.PositiveInfinity, scope.LayoutDirection).Layout;
-            _downLayout = _owner._measurer.Measure(
-                new AnnotatedString("▾"), _owner.Style, double.PositiveInfinity, scope.LayoutDirection).Layout;
+            // 上下步进箭头为图标字形轮廓（E70E/E70D，见 IconGlyphs），不再量测文本。
 
             var size = constraints.Constrain(new Size(ColumnWidth, ArrowHeight * 2 + ValueHeight));
             return scope.Layout(size.Width, size.Height, _ => { });
@@ -303,9 +298,9 @@ public sealed class TimePickerPanelNode : Node
             var theme = ThemeAmbient.Current;
             var bounds = scope.SpaceBounds;
 
-            DrawPart(scope, theme, bounds, 0, _upLayout);
-            DrawPart(scope, theme, bounds, 1, _valueLayout);
-            DrawPart(scope, theme, bounds, 2, _downLayout);
+            DrawPart(scope, theme, bounds, 0);
+            DrawPart(scope, theme, bounds, 1);
+            DrawPart(scope, theme, bounds, 2);
 
             if (_focusable.IsFocused)
             {
@@ -315,7 +310,7 @@ public sealed class TimePickerPanelNode : Node
             }
         }
 
-        void DrawPart(DrawScope scope, UiTheme theme, Rect bounds, int part, ITextLayout? glyph)
+        void DrawPart(DrawScope scope, UiTheme theme, Rect bounds, int part)
         {
             var top = part switch
             {
@@ -331,16 +326,25 @@ public sealed class TimePickerPanelNode : Node
             else if (_enabled && _hoverPart == part)
                 scope.Fill(rect, CornerRadius.All(UiTheme.ControlCornerRadius), theme.SubtleFillColorSecondary);
 
-            if (glyph is null)
-                return;
+            var color = _enabled ? theme.TextColorFor(_owner.Style) : theme.TextFillColorDisabled;
+            if (part == 1)
+            {
+                if (_valueLayout is not { } glyph)
+                    return;
 
-            var origin = new Point(
-                rect.X + (rect.Width - glyph.Size.Width) / 2,
-                rect.Y + (rect.Height - glyph.Size.Height) / 2);
-            scope.Text(
-                glyph,
-                origin,
-                _enabled ? theme.TextColorFor(_owner.Style) : theme.TextFillColorDisabled);
+                var origin = new Point(
+                    rect.X + (rect.Width - glyph.Size.Width) / 2,
+                    rect.Y + (rect.Height - glyph.Size.Height) / 2);
+                scope.Text(glyph, origin, color);
+            }
+            else
+            {
+                var center = new Point(rect.X + (rect.Width / 2), rect.Y + (rect.Height / 2));
+                scope.FillGlyph(
+                    part == 0 ? IconGlyphs.ChevronUp12 : IconGlyphs.ChevronDown12,
+                    center,
+                    color);
+            }
         }
 
         internal void SetHoverPart(int part)

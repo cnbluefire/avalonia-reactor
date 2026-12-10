@@ -11,8 +11,10 @@ namespace Reactor.Core;
 /// </summary>
 public abstract class ProgressIndicatorNode : Node
 {
+    // 不确定型循环周期 2000ms：ProgressBar 模板两指示器故事板总时长 2s（ProgressBar.xaml:100-110），
+    // ProgressRing 动画视觉时长 20000000 ticks = 2s（ProgressRingIndeterminate.cpp:51）。
     private static readonly InfiniteRepeatableSpec<float> IndeterminateSpec = new(
-        new TweenSpec<float>(1200, easing: EasingFunctions.Linear),
+        new TweenSpec<float>(2000, easing: EasingFunctions.Linear),
         RepeatMode.Restart);
 
     private readonly MonotonicFrameClock? _clock;

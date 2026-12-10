@@ -241,11 +241,10 @@ public sealed class EditableDropdownAnchorNode : Node
         }
 
         var textColor = _enabled ? theme.TextFillColorSecondary : theme.TextFillColorDisabled;
-        scope.FillChevron(
+        scope.FillGlyph(
+            _expanded ? IconGlyphs.ChevronUp12 : IconGlyphs.ChevronDown12,
             new Point(bounds.Right - 14 - ChevronWidth / 2, bounds.Y + bounds.Height / 2),
-            up: _expanded,
-            textColor,
-            size: 12);
+            textColor);
     }
 
     /// <summary>箭头区拦截：Initial 趟按下即消费，避免内嵌字段抢去点击；抬起触发展开意图。</summary>

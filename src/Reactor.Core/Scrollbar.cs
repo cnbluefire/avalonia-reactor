@@ -59,10 +59,15 @@ public sealed class ScrollbarNode : Node
     /// <summary>Auto 模式停滚/离 hover 后保持展开的时长（纳秒，对应 WinUI 的 2000ms 收缩倒计时）。</summary>
     private const long HideDelayNanos = 2_000_000_000L;
 
+    // 展开/收缩几何时长（模板 ScrollBarExpandDuration/ContractDuration = 167ms）。
     private static readonly TweenSpec<float> ExpandSpec = new(167, easing: EasingFunctions.FastOutSlowIn);
+
+    // 轨道/箭头不透明度时长（模板 ScrollBarOpacityChangeDuration = 83ms，独立于几何动画）。
+    private static readonly TweenSpec<float> OpacitySpec = new(83, easing: EasingFunctions.Linear);
 
     private readonly MonotonicFrameClock? _clock;
     private readonly Animatable<float, AnimationVector1D> _expandAnim;
+    private readonly Animatable<float, AnimationVector1D> _opacityAnim;
     private CancellationTokenSource? _hideStop;
     private int _hideGeneration;
     private bool _hideCountdownPending;
@@ -90,6 +95,8 @@ public sealed class ScrollbarNode : Node
         Visibility = visibility;
         _expandAnim = new Animatable<float, AnimationVector1D>(
             visibility == ScrollbarVisibility.Visible ? 1f : 0f, TwoWayConverters.Float);
+        _opacityAnim = new Animatable<float, AnimationVector1D>(
+            visibility == ScrollbarVisibility.Visible ? 1f : 0f, TwoWayConverters.Float);
         _expandTarget = _expandAnim.Value;
         Thickness = thickness > 0 ? thickness : DefaultThickness;
         _thumbColorOverride = thumbColor;
@@ -108,6 +115,9 @@ public sealed class ScrollbarNode : Node
 
     /// <summary>当前展开度（0 收缩细线、1 完全展开带箭头；Visible 恒 1）。</summary>
     internal float ExpandFraction => _expandAnim.Value;
+
+    /// <summary>当前不透明度（轨道/箭头淡入淡出，83ms；与几何展开度独立）。</summary>
+    internal float OpacityFraction => _opacityAnim.Value;
 
     /// <summary>是否处于展开态（展开度过半；箭头按钮仅展开态可点）。</summary>
     internal bool IsExpanded => _expandAnim.Value > 0.5f;
@@ -279,6 +289,7 @@ public sealed class ScrollbarNode : Node
             _pressedButton = -1;
             _hoverButton = -1;
             _expandAnim.SnapTo(visibility == ScrollbarVisibility.Visible ? 1f : 0f);
+            _opacityAnim.SnapTo(visibility == ScrollbarVisibility.Visible ? 1f : 0f);
             _expandTarget = _expandAnim.Value;
             InvalidateMeasure();
         }
@@ -449,6 +460,7 @@ public sealed class ScrollbarNode : Node
         if (_clock is null)
         {
             _expandAnim.SnapTo(target);
+            _opacityAnim.SnapTo(target);
             return;
         }
 
@@ -459,7 +471,9 @@ public sealed class ScrollbarNode : Node
     {
         try
         {
-            await _expandAnim.AnimateTo(target, ExpandSpec, _clock!);
+            await Task.WhenAll(
+                _expandAnim.AnimateTo(target, ExpandSpec, _clock!),
+                _opacityAnim.AnimateTo(target, OpacitySpec, _clock!));
         }
         catch (OperationCanceledException)
         {
@@ -486,91 +500,8 @@ public sealed class ScrollbarNode : Node
     /// </summary>
     private sealed class ScrollbarDrawNode(ScrollbarNode owner) : DrawModifierNode
     {
-        // 箭头字形轮廓：提取自 SegoeIcons.ttf 的 glyf 表（upem 2048），
-        // 码点与模板 FontIcon 一一对应（ScrollBar_themeresources.xaml:258/301/344/387）：
-        // EDDB 上、EDDC 下、EDD9 左、EDDA 右；按 ScrollBarButtonArrowIconFontSize=8 换算，
-        // 以墨迹包围盒中心为原点。Pressed 时按 ScrollBarButtonArrowScalePressed=0.875 缩放。
+        // 箭头字形见 IconGlyphs（SegoeIcons 提取，8px 组）；Pressed 时按 ScrollBarButtonArrowScalePressed=0.875 缩放。
         private const double PressedArrowScale = 0.875;
-
-        private static readonly PathNode[] ChevronUpGlyph =
-        {
-            new PathNode.MoveTo(-3.008, 2.98), new PathNode.QuadTo(-3.215, 2.98, -3.395, 2.9),
-            new PathNode.QuadTo(-3.574, 2.82, -3.709, 2.686), new PathNode.QuadTo(-3.844, 2.551, -3.922, 2.369),
-            new PathNode.QuadTo(-4, 2.188, -4, 1.98), new PathNode.QuadTo(-4, 1.816, -3.955, 1.68),
-            new PathNode.QuadTo(-3.91, 1.543, -3.82, 1.41), new PathNode.LineTo(-1.219, -2.375),
-            new PathNode.QuadTo(-1.117, -2.523, -0.98, -2.637), new PathNode.QuadTo(-0.844, -2.75, -0.686, -2.826),
-            new PathNode.QuadTo(-0.527, -2.902, -0.352, -2.941), new PathNode.QuadTo(-0.176, -2.98, 0, -2.98),
-            new PathNode.QuadTo(0.176, -2.98, 0.352, -2.941), new PathNode.QuadTo(0.527, -2.902, 0.686, -2.826),
-            new PathNode.QuadTo(0.844, -2.75, 0.98, -2.637), new PathNode.QuadTo(1.117, -2.523, 1.219, -2.375),
-            new PathNode.LineTo(3.82, 1.41), new PathNode.QuadTo(3.91, 1.543, 3.955, 1.68),
-            new PathNode.QuadTo(4, 1.816, 4, 1.98), new PathNode.QuadTo(4, 2.188, 3.922, 2.369),
-            new PathNode.QuadTo(3.844, 2.551, 3.711, 2.686), new PathNode.QuadTo(3.578, 2.82, 3.396, 2.9),
-            new PathNode.QuadTo(3.215, 2.98, 3.012, 2.98), new PathNode.LineTo(-3.008, 2.98),
-            PathNode.Close.Instance,
-        };
-
-        private static readonly PathNode[] ChevronDownGlyph =
-        {
-            new PathNode.MoveTo(-4, -2), new PathNode.QuadTo(-4, -2.203, -3.922, -2.387),
-            new PathNode.QuadTo(-3.844, -2.57, -3.709, -2.705), new PathNode.QuadTo(-3.574, -2.84, -3.395, -2.92),
-            new PathNode.QuadTo(-3.215, -3, -3.008, -3), new PathNode.LineTo(3.012, -3),
-            new PathNode.QuadTo(3.215, -3, 3.396, -2.922), new PathNode.QuadTo(3.578, -2.844, 3.711, -2.707),
-            new PathNode.QuadTo(3.844, -2.57, 3.922, -2.389), new PathNode.QuadTo(4, -2.207, 4, -2.004),
-            new PathNode.QuadTo(4, -1.84, 3.955, -1.703), new PathNode.QuadTo(3.91, -1.566, 3.82, -1.43),
-            new PathNode.LineTo(1.219, 2.355), new PathNode.QuadTo(1.012, 2.656, 0.689, 2.828),
-            new PathNode.QuadTo(0.367, 3, 0, 3), new PathNode.QuadTo(-0.367, 3, -0.689, 2.828),
-            new PathNode.QuadTo(-1.012, 2.656, -1.219, 2.355), new PathNode.LineTo(-3.82, -1.43),
-            new PathNode.QuadTo(-3.91, -1.563, -3.955, -1.699), new PathNode.QuadTo(-4, -1.836, -4, -2),
-            PathNode.Close.Instance,
-        };
-
-        private static readonly PathNode[] ChevronLeftGlyph =
-        {
-            new PathNode.MoveTo(-3, 0), new PathNode.QuadTo(-3, -0.367, -2.828, -0.689),
-            new PathNode.QuadTo(-2.656, -1.012, -2.355, -1.219), new PathNode.LineTo(1.43, -3.82),
-            new PathNode.QuadTo(1.563, -3.91, 1.699, -3.955), new PathNode.QuadTo(1.836, -4, 2, -4),
-            new PathNode.QuadTo(2.203, -4, 2.387, -3.922), new PathNode.QuadTo(2.57, -3.844, 2.705, -3.709),
-            new PathNode.QuadTo(2.84, -3.574, 2.92, -3.395), new PathNode.QuadTo(3, -3.215, 3, -3.008),
-            new PathNode.LineTo(3, 3.008), new PathNode.QuadTo(3, 3.215, 2.92, 3.395),
-            new PathNode.QuadTo(2.84, 3.574, 2.705, 3.709), new PathNode.QuadTo(2.57, 3.844, 2.387, 3.922),
-            new PathNode.QuadTo(2.203, 4, 2, 4), new PathNode.QuadTo(1.691, 4, 1.43, 3.82),
-            new PathNode.LineTo(-2.355, 1.219), new PathNode.QuadTo(-2.656, 1.012, -2.828, 0.689),
-            new PathNode.QuadTo(-3, 0.367, -3, 0), PathNode.Close.Instance,
-        };
-
-        private static readonly PathNode[] ChevronRightGlyph =
-        {
-            new PathNode.MoveTo(-3, 3.008), new PathNode.LineTo(-3, -3.008),
-            new PathNode.QuadTo(-3, -3.215, -2.92, -3.395), new PathNode.QuadTo(-2.84, -3.574, -2.705, -3.709),
-            new PathNode.QuadTo(-2.57, -3.844, -2.389, -3.922), new PathNode.QuadTo(-2.207, -4, -2, -4),
-            new PathNode.QuadTo(-1.691, -4, -1.43, -3.82), new PathNode.LineTo(2.355, -1.219),
-            new PathNode.QuadTo(2.66, -1.008, 2.83, -0.688), new PathNode.QuadTo(3, -0.367, 3, 0),
-            new PathNode.QuadTo(3, 0.367, 2.83, 0.688), new PathNode.QuadTo(2.66, 1.008, 2.355, 1.219),
-            new PathNode.LineTo(-1.43, 3.82), new PathNode.QuadTo(-1.691, 4, -2, 4),
-            new PathNode.QuadTo(-2.207, 4, -2.389, 3.922), new PathNode.QuadTo(-2.84, 3.574, -2.705, 3.709),
-            new PathNode.QuadTo(-2.57, 3.844, -2.389, 3.922), new PathNode.QuadTo(-3, 3.215, -3, 3.008),
-            PathNode.Close.Instance,
-        };
-
-        private static PathNode[] Transformed(PathNode[] glyph, Point center, double scale)
-        {
-            var result = new PathNode[glyph.Length];
-            for (int i = 0; i < glyph.Length; i++)
-            {
-                result[i] = glyph[i] switch
-                {
-                    PathNode.MoveTo m => new PathNode.MoveTo(center.X + (m.X * scale), center.Y + (m.Y * scale)),
-                    PathNode.LineTo l => new PathNode.LineTo(center.X + (l.X * scale), center.Y + (l.Y * scale)),
-                    PathNode.QuadTo q => new PathNode.QuadTo(
-                        center.X + (q.X1 * scale), center.Y + (q.Y1 * scale),
-                        center.X + (q.X2 * scale), center.Y + (q.Y2 * scale)),
-                    PathNode.Close => PathNode.Close.Instance,
-                    var other => other,
-                };
-            }
-            return result;
-        }
-
         public override void Draw(DrawScope scope, DrawNext next)
         {
             if (owner.Visibility == ScrollbarVisibility.Hidden)
@@ -581,6 +512,7 @@ public sealed class ScrollbarNode : Node
 
             owner.UpdateAutoVisibility();
             var fraction = owner.ExpandFraction;
+            var opacityFraction = owner.OpacityFraction;
             var theme = ThemeAmbient.Current;
             var bounds = scope.SpaceBounds;
             var vertical = owner.Orientation == ScrollOrientation.Vertical;
@@ -590,9 +522,9 @@ public sealed class ScrollbarNode : Node
 
             if (fraction > 0.01f)
             {
-                scope.Fill(bounds, radius, WithOpacity(owner.EffectiveTrackColor(theme), fraction));
-                DrawButton(scope, theme, bounds, vertical, axisLength, button: 0, fraction);
-                DrawButton(scope, theme, bounds, vertical, axisLength, button: 1, fraction);
+                scope.Fill(bounds, radius, WithOpacity(owner.EffectiveTrackColor(theme), opacityFraction));
+                DrawButton(scope, theme, bounds, vertical, axisLength, button: 0, opacityFraction);
+                DrawButton(scope, theme, bounds, vertical, axisLength, button: 1, opacityFraction);
             }
 
             var (start, length) = owner.GetThumbGeometry(axisLength);
@@ -649,10 +581,10 @@ public sealed class ScrollbarNode : Node
                     rect.Y + (rect.Height / 2));
 
             var glyph = vertical
-                ? button == 0 ? ChevronUpGlyph : ChevronDownGlyph
-                : button == 0 ? ChevronLeftGlyph : ChevronRightGlyph;
+                ? button == 0 ? IconGlyphs.ChevronUp8 : IconGlyphs.ChevronDown8
+                : button == 0 ? IconGlyphs.ChevronLeft8 : IconGlyphs.ChevronRight8;
             var scale = owner._pressedButton == button ? PressedArrowScale : 1.0;
-            scope.FillPath(Transformed(glyph, center, scale), WithOpacity(arrow, fraction));
+            scope.FillGlyph(glyph, center, WithOpacity(arrow, fraction), scale);
         }
     }
 

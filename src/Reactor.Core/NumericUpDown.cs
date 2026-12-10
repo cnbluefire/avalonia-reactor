@@ -364,7 +364,7 @@ public sealed class NumericUpDownNode : Node
             : theme.TextFillColorSecondary;
 
         var center = new Point(rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
-        scope.FillChevron(center, up: index == 0, color, size: 12);
+        scope.FillGlyph(index == 0 ? IconGlyphs.ChevronUp12 : IconGlyphs.ChevronDown12, center, color);
     }
 
     internal void SetHoverButton(int index)

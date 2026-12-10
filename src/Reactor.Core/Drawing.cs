@@ -323,28 +323,26 @@ public sealed class DrawScope
     }
 
     /// <summary>
-    /// 填充折线箭头（WinUI 小箭头字形 E70D/E70E 等价画法：实心厚 V 形）：
-    /// 尖朝上/下由 <paramref name="up"/> 决定，<paramref name="size"/> 为字形盒边长
-    /// （ComboBox 12、NumberBox 12）。ScrollBar 箭头改用 SegoeIcons 字形轮廓，不走此处。
+    /// 以图标字形轮廓（<see cref="IconGlyphs"/>，墨迹中心为原点）填充：平移到 <paramref name="center"/>，
+    /// 并按 <paramref name="scale"/> 绕中心缩放（模板 Pressed 态箭头缩放 0.875 即用此参数）。
     /// </summary>
-    public void FillChevron(Point center, bool up, Color color, double size = 10)
+    public void FillGlyph(PathNode[] glyph, Point center, Color color, double scale = 1)
     {
-        var dir = up ? -1 : 1;
-        var halfWidth = size * 0.38;
-        var apexY = dir * size * 0.26;
-        var armOuterY = -dir * size * 0.18;
-        var armInnerY = dir * size * 0.10;
-        var innerApexY = -dir * size * 0.02;
-        var path = new PathNode[]
+        ArgumentNullException.ThrowIfNull(glyph);
+        var path = new PathNode[glyph.Length];
+        for (int i = 0; i < glyph.Length; i++)
         {
-            new PathNode.MoveTo(center.X - halfWidth, center.Y + armOuterY),
-            new PathNode.LineTo(center.X, center.Y + apexY),
-            new PathNode.LineTo(center.X + halfWidth, center.Y + armOuterY),
-            new PathNode.LineTo(center.X + halfWidth, center.Y + armInnerY),
-            new PathNode.LineTo(center.X, center.Y + innerApexY),
-            new PathNode.LineTo(center.X - halfWidth, center.Y + armInnerY),
-            PathNode.Close.Instance,
-        };
+            path[i] = glyph[i] switch
+            {
+                PathNode.MoveTo m => new PathNode.MoveTo(center.X + (m.X * scale), center.Y + (m.Y * scale)),
+                PathNode.LineTo l => new PathNode.LineTo(center.X + (l.X * scale), center.Y + (l.Y * scale)),
+                PathNode.QuadTo q => new PathNode.QuadTo(
+                    center.X + (q.X1 * scale), center.Y + (q.Y1 * scale),
+                    center.X + (q.X2 * scale), center.Y + (q.Y2 * scale)),
+                PathNode.Close => PathNode.Close.Instance,
+                var other => other,
+            };
+        }
         FillPath(path, color);
     }
 
@@ -392,6 +390,105 @@ public sealed class DrawScope
         if (_depth != 0)
             throw new InvalidOperationException($"Draw stack is not balanced: {_depth} unclosed push(es).");
     }
+}
+
+/// <summary>
+/// SegoeIcons 图标字形轮廓（墨迹包围盒中心为原点）：从系统符号字体的 glyf 表按码点提取，
+/// 按模板字号换算为像素坐标。8px 组对应 <c>ScrollBarButtonArrowIconFontSize</c>（ScrollBar 箭头、
+/// CalendarView 导航钮）；12px 组对应 ComboBox/NumberBox 的 FontIcon（E70D/E70E）。
+/// 用 <see cref="DrawScope.FillGlyph"/> 绘制。码点与模板出处见各字段注释。
+/// </summary>
+public static class IconGlyphs
+{
+    /// <summary>U+EDDB 上箭头（ScrollBar VerticalDecrement、CalendarView PreviousButton，FontSize 8）。</summary>
+    public static PathNode[] ChevronUp8 { get; } =
+    {
+        new PathNode.MoveTo(-3.008, 2.98), new PathNode.QuadTo(-3.215, 2.98, -3.395, 2.9),
+        new PathNode.QuadTo(-3.574, 2.82, -3.709, 2.686), new PathNode.QuadTo(-3.844, 2.551, -3.922, 2.369),
+        new PathNode.QuadTo(-4, 2.188, -4, 1.98), new PathNode.QuadTo(-4, 1.816, -3.955, 1.68),
+        new PathNode.QuadTo(-3.91, 1.543, -3.82, 1.41), new PathNode.LineTo(-1.219, -2.375),
+        new PathNode.QuadTo(-1.117, -2.523, -0.98, -2.637), new PathNode.QuadTo(-0.844, -2.75, -0.686, -2.826),
+        new PathNode.QuadTo(-0.527, -2.902, -0.352, -2.941), new PathNode.QuadTo(-0.176, -2.98, 0, -2.98),
+        new PathNode.QuadTo(0.176, -2.98, 0.352, -2.941), new PathNode.QuadTo(0.527, -2.902, 0.686, -2.826),
+        new PathNode.QuadTo(0.844, -2.75, 0.98, -2.637), new PathNode.QuadTo(1.117, -2.523, 1.219, -2.375),
+        new PathNode.LineTo(3.82, 1.41), new PathNode.QuadTo(3.91, 1.543, 3.955, 1.68),
+        new PathNode.QuadTo(4, 1.816, 4, 1.98), new PathNode.QuadTo(4, 2.188, 3.922, 2.369),
+        new PathNode.QuadTo(3.844, 2.551, 3.711, 2.686), new PathNode.QuadTo(3.578, 2.82, 3.396, 2.9),
+        new PathNode.QuadTo(3.215, 2.98, 3.012, 2.98), new PathNode.LineTo(-3.008, 2.98),
+        PathNode.Close.Instance,
+    };
+
+    /// <summary>U+EDDC 下箭头（ScrollBar VerticalIncrement、CalendarView NextButton，FontSize 8）。</summary>
+    public static PathNode[] ChevronDown8 { get; } =
+    {
+        new PathNode.MoveTo(-4, -2), new PathNode.QuadTo(-4, -2.203, -3.922, -2.387),
+        new PathNode.QuadTo(-3.844, -2.57, -3.709, -2.705), new PathNode.QuadTo(-3.574, -2.84, -3.395, -2.92),
+        new PathNode.QuadTo(-3.215, -3, -3.008, -3), new PathNode.LineTo(3.012, -3),
+        new PathNode.QuadTo(3.215, -3, 3.396, -2.922), new PathNode.QuadTo(3.578, -2.844, 3.711, -2.707),
+        new PathNode.QuadTo(3.844, -2.57, 3.922, -2.389), new PathNode.QuadTo(4, -2.207, 4, -2.004),
+        new PathNode.QuadTo(4, -1.84, 3.955, -1.703), new PathNode.QuadTo(3.91, -1.566, 3.82, -1.43),
+        new PathNode.LineTo(1.219, 2.355), new PathNode.QuadTo(1.012, 2.656, 0.689, 2.828),
+        new PathNode.QuadTo(0.367, 3, 0, 3), new PathNode.QuadTo(-0.367, 3, -0.689, 2.828),
+        new PathNode.QuadTo(-1.012, 2.656, -1.219, 2.355), new PathNode.LineTo(-3.82, -1.43),
+        new PathNode.QuadTo(-3.91, -1.563, -3.955, -1.699), new PathNode.QuadTo(-4, -1.836, -4, -2),
+        PathNode.Close.Instance,
+    };
+
+    /// <summary>U+EDD9 左箭头（ScrollBar HorizontalDecrement，FontSize 8）。</summary>
+    public static PathNode[] ChevronLeft8 { get; } =
+    {
+        new PathNode.MoveTo(-3, 0), new PathNode.QuadTo(-3, -0.367, -2.828, -0.689),
+        new PathNode.QuadTo(-2.656, -1.012, -2.355, -1.219), new PathNode.LineTo(1.43, -3.82),
+        new PathNode.QuadTo(1.563, -3.91, 1.699, -3.955), new PathNode.QuadTo(1.836, -4, 2, -4),
+        new PathNode.QuadTo(2.203, -4, 2.387, -3.922), new PathNode.QuadTo(2.57, -3.844, 2.705, -3.709),
+        new PathNode.QuadTo(2.84, -3.574, 2.92, -3.395), new PathNode.QuadTo(3, -3.215, 3, -3.008),
+        new PathNode.LineTo(3, 3.008), new PathNode.QuadTo(3, 3.215, 2.92, 3.395),
+        new PathNode.QuadTo(2.84, 3.574, 2.705, 3.709), new PathNode.QuadTo(2.57, 3.844, 2.387, 3.922),
+        new PathNode.QuadTo(2.203, 4, 2, 4), new PathNode.QuadTo(1.691, 4, 1.43, 3.82),
+        new PathNode.LineTo(-2.355, 1.219), new PathNode.QuadTo(-2.656, 1.012, -2.828, 0.689),
+        new PathNode.QuadTo(-3, 0.367, -3, 0), PathNode.Close.Instance,
+    };
+
+    /// <summary>U+EDDA 右箭头（ScrollBar HorizontalIncrement，FontSize 8）。</summary>
+    public static PathNode[] ChevronRight8 { get; } =
+    {
+        new PathNode.MoveTo(-3, 3.008), new PathNode.LineTo(-3, -3.008),
+        new PathNode.QuadTo(-3, -3.215, -2.92, -3.395), new PathNode.QuadTo(-2.84, -3.574, -2.705, -3.709),
+        new PathNode.QuadTo(-2.57, -3.844, -2.389, -3.922), new PathNode.QuadTo(-2.207, -4, -2, -4),
+        new PathNode.QuadTo(-1.691, -4, -1.43, -3.82), new PathNode.LineTo(2.355, -1.219),
+        new PathNode.QuadTo(2.66, -1.008, 2.83, -0.688), new PathNode.QuadTo(3, -0.367, 3, 0),
+        new PathNode.QuadTo(3, 0.367, 2.83, 0.688), new PathNode.QuadTo(2.66, 1.008, 2.355, 1.219),
+        new PathNode.LineTo(-1.43, 3.82), new PathNode.QuadTo(-1.691, 4, -2, 4),
+        new PathNode.QuadTo(-2.207, 4, -2.389, 3.922), new PathNode.QuadTo(-2.57, 3.844, -2.705, 3.709),
+        new PathNode.QuadTo(-2.84, 3.574, -2.92, 3.395), new PathNode.QuadTo(-3, 3.215, -3, 3.008),
+        PathNode.Close.Instance,
+    };
+
+    /// <summary>U+E70E 上箭头（ComboBox 展开态、NumberBox UpSpinButton，FontSize 12）。</summary>
+    public static PathNode[] ChevronUp12 { get; } =
+    {
+        new PathNode.MoveTo(-4.5, 2.063), new PathNode.QuadTo(-4.5, 1.91, -4.389, 1.799),
+        new PathNode.LineTo(-0.264, -2.326), new PathNode.QuadTo(-0.152, -2.438, 0, -2.438),
+        new PathNode.QuadTo(0.152, -2.438, 0.264, -2.326), new PathNode.LineTo(4.389, 1.799),
+        new PathNode.QuadTo(4.5, 1.91, 4.5, 2.063), new PathNode.QuadTo(4.5, 2.215, 4.389, 2.326),
+        new PathNode.QuadTo(4.277, 2.438, 4.125, 2.438), new PathNode.QuadTo(3.973, 2.438, 3.861, 2.326),
+        new PathNode.LineTo(0, -1.529), new PathNode.LineTo(-3.861, 2.326),
+        new PathNode.QuadTo(-3.973, 2.438, -4.125, 2.438), new PathNode.QuadTo(-4.277, 2.438, -4.389, 2.326),
+        new PathNode.QuadTo(-4.5, 2.215, -4.5, 2.063), PathNode.Close.Instance,
+    };
+
+    /// <summary>U+E70D 下箭头（ComboBox 收起态、NumberBox DownSpinButton，FontSize 12）。</summary>
+    public static PathNode[] ChevronDown12 { get; } =
+    {
+        new PathNode.MoveTo(-4.5, -2.063), new PathNode.QuadTo(-4.5, -2.215, -4.389, -2.326),
+        new PathNode.QuadTo(-4.277, -2.438, -4.125, -2.438), new PathNode.QuadTo(-3.973, -2.438, -3.861, -2.326),
+        new PathNode.LineTo(0, 1.529), new PathNode.LineTo(3.861, -2.326),
+        new PathNode.QuadTo(3.973, -2.438, 4.125, -2.438), new PathNode.QuadTo(4.277, -2.438, 4.389, -2.326),
+        new PathNode.QuadTo(4.5, -2.215, 4.5, -2.063), new PathNode.QuadTo(4.5, -1.91, 4.389, -1.799),
+        new PathNode.LineTo(0.264, 2.326), new PathNode.QuadTo(0.152, 2.438, 0, 2.438),
+        new PathNode.QuadTo(-0.152, 2.438, -0.264, 2.326), new PathNode.LineTo(-4.389, -1.799),
+        new PathNode.QuadTo(-4.5, -1.91, -4.5, -2.063), PathNode.Close.Instance,
+    };
 }
 
 /// <summary><see cref="DrawScope"/> 进入 layout modifier 内容空间前的保存点。</summary>
