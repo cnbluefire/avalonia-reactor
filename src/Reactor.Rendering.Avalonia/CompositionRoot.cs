@@ -217,6 +217,8 @@ public sealed class CompositionRoot : Control
         if (_root is null)
             return default;
 
+        EnsureTree();
+
         if (ScrollDiagnostics.Enabled) _measureRunCount++;
         var watch = ScrollDiagnostics.Enabled ? Stopwatch.StartNew() : null;
         _root.Measure(
@@ -244,6 +246,7 @@ public sealed class CompositionRoot : Control
 
     protected override global::Avalonia.Size ArrangeOverride(global::Avalonia.Size finalSize)
     {
+        EnsureTree();
         UpdateOverlayLayout(finalSize);
         if (ScrollDiagnostics.Enabled) _arrangeRunCount++;
         var watch = ScrollDiagnostics.Enabled ? Stopwatch.StartNew() : null;
@@ -560,6 +563,18 @@ public sealed class CompositionRoot : Control
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+
+        EnsureTree();
+    }
+
+    /// <summary>
+    /// 确保合成树已建：附加到视觉树时 ElementVisual 可能尚未就绪（弹窗窗模板应用时机不同），
+    /// 未就绪时由量测/排列入口重试补建，避免内容宿主永远没有视觉树（白窗）。
+    /// </summary>
+    private void EnsureTree()
+    {
+        if (_tree is not null || _root is null)
+            return;
 
         var elementVisual = ElementComposition.GetElementVisual(this);
         if (elementVisual is null)

@@ -8,9 +8,9 @@ using Reactor.Core;
 namespace Reactor.Rendering.Avalonia;
 
 /// <summary>
-/// 浮层呈现器（渲染层默认实现，<see cref="IPopupPresenter"/>）：用 Avalonia 的 <see cref="Popup"/> 托管浮层内容，
-/// 宿主选择窗口内叠层（ShouldUseOverlayLayer=true）：与单窗口平台（移动/WASM 等不允许多窗口的平台）的
-/// OverlayPopupHost 路径一致，渲染走宿主窗口同一复合器，弹窗位置由 ManagedPopupPositioner 按锚点矩形计算并钳位。
+/// 浮层呈现器（渲染层默认实现，<see cref="IPopupPresenter"/>）：用 Avalonia 的 <see cref="Popup"/> 托管浮层内容。
+/// 默认 ShouldUseOverlayLayer=false：桌面平台为单独的非激活弹窗窗（可溢出宿主窗界），单窗口平台
+/// （移动/WASM 等不允许多窗口的平台）由 Avalonia 自动回退为窗口内叠层；弹窗窗创建失败时回退叠层重试。
 /// 内容是嵌套的 <see cref="CompositionRoot"/>，其根就是浮层节点本身的弹窗树模式。
 /// 键盘经 Avalonia 焦点系统路由到弹窗树（焦点陷阱仍由 Core 的浮层节点逻辑负责）。
 /// </summary>
@@ -88,6 +88,13 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
                 {
                     popup.IsOpen = true;
                 }
+                catch (System.Runtime.InteropServices.ExternalException)
+                {
+                    // 平台弹窗窗创建失败时回退窗口内叠层（内容不溢出窗界）。
+                    popup.ShouldUseOverlayLayer = true;
+                    popup.IsOpen = false;
+                    popup.IsOpen = true;
+                }
                 finally
                 {
                     _syncing = false;
@@ -105,6 +112,7 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
             try
             {
                 state.Popup.IsOpen = false;
+                ((global::Avalonia.Controls.ISetLogicalParent)state.Popup).SetParent(null);
             }
             finally
             {
@@ -144,9 +152,9 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         {
             Child = contentRoot,
             OverlayDismissEventPassThrough = false,
-            // 默认走窗口内叠层（与单窗口平台一致、渲染路径与主窗口同源）；
-            // 独立弹窗窗模式在部分会话下建窗/呈现不稳定，故不作为默认。
-            ShouldUseOverlayLayer = true,
+            // 默认走平台原生弹窗窗（桌面为非激活弹窗窗、可溢出窗界；单窗口平台自动回退叠层）；
+            // 建窗失败时打开回调里回退 ShouldUseOverlayLayer=true。
+            ShouldUseOverlayLayer = false,
         };
         popup.Closed += (_, _) =>
         {
@@ -154,6 +162,9 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
             if (!_syncing)
                 node.RequestDismiss();
         };
+        // 挂到宿主根的逻辑树：PopupRoot 的样式父链经本 Popup 回到宿主窗口，主题（透明背景等）才能生效；
+        // 脱离树创建的 Popup 拿不到主题、PopupRoot 背景为默认白色，内容白字白底不可见。
+        ((global::Avalonia.Controls.ISetLogicalParent)popup).SetParent(_hostRoot);
         var state = new PopupState { Popup = popup };
         _states[node] = state;
         return state;
