@@ -83,7 +83,7 @@ public class ProgressComponent : Component<ProgressProps>
             // 裁剪空间按链上在先的布局件收窄到内容测量尺寸（120）会误裁到半条外。
             chain = chain.Then(new ClipElement());
 
-        chain = chain.Then(new CustomDrawElement(state, _draw, state.Measure));
+        chain = chain.CustomDraw(state, _draw, state.Measure);
 
         Element[] children = state.Kind == ProgressKind.Linear
             ? new Element[]
@@ -96,7 +96,7 @@ public class ProgressComponent : Component<ProgressProps>
                 new ContainerElement
                 {
                     Layout = LayoutKind.None,
-                    Modifier = new CustomDrawElement(state, state.DrawForegroundArc, MeasureForeground)
+                    Modifier = Modifier.Empty.CustomDraw(state, state.DrawForegroundArc, MeasureForeground)
                         .Then(new CompositionRefElement(state.ForegroundRef!)),
                 },
             };
@@ -113,7 +113,7 @@ public class ProgressComponent : Component<ProgressProps>
     ContainerElement Indicator(double widthFraction, CompositionRef reference) => new()
     {
         Layout = LayoutKind.None,
-        Modifier = new CustomDrawElement(
+        Modifier = Modifier.Empty.CustomDraw(
                 State, _indicatorDraw,
                 (scope, content, constraints) => MeasureIndicator(scope, constraints, widthFraction))
             .Then(new CompositionRefElement(reference)),

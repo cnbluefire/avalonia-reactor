@@ -424,6 +424,23 @@ internal sealed class CustomDrawModifierNode : LayoutModifierNode
     }
 }
 
+/// <summary><see cref="Modifier"/> 的自定义绘制扩展（第一方与第三方控件共用同一入口）：把绘制/量测委托挂进链，节点本身保持内部。</summary>
+public static class ModifierCustomDrawExtensions
+{
+    /// <summary>
+    /// 在链上追加自定义绘制节：<paramref name="holder"/> 为状态回挂（可空，供按节点反查状态），
+    /// <paramref name="draw"/> 在绘制期执行（读交互快照自动失效重绘），<paramref name="measure"/> 接管量测（为空直通内容）。
+    /// 委托须稳定引用（状态对象的方法或一次性构造的委托字段），描述符按引用与委托相等判定复用。
+    /// </summary>
+    public static Modifier CustomDraw(
+        this Modifier modifier,
+        object? holder,
+        Action<DrawScope>? draw = null,
+        Func<MeasureScope, Measurable, Constraints, MeasureResult>? measure = null,
+        Action<DrawScope>? drawAfter = null) =>
+        modifier.Then(new CustomDrawElement(holder, draw, measure, drawAfter));
+}
+
 /// <summary>
 /// <see cref="CustomDrawModifierNode"/> 的不可变描述符：携带状态持有者与绘制/量测委托，
 /// 供声明层组件把自绘控件拼成普通元素树（状态对象须稳定、委托须稳定引用，相等性按引用与委托相等判定）。

@@ -62,7 +62,7 @@ public class ToggleComponent : Component<ToggleProps>
         {
             Layout = LayoutKind.None,
             Modifier = new SizeElement(ToggleControl.Width(Props.Kind), ToggleControl.Height(Props.Kind))
-                .Then(new CustomDrawElement(state, _draw))
+                .CustomDraw(state, _draw)
                 .Then(new ClickableElement(_activate) { Enabled = Props.Enabled, InteractionSource = _source })
                 .Then(new FocusableElement(_source))
                 .Then(new SemanticsElement(semantics))

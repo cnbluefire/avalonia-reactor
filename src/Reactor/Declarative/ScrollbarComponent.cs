@@ -54,7 +54,7 @@ public class ScrollbarComponent : Component<ScrollbarProps>
         return new ContainerElement
         {
             Layout = LayoutKind.None,
-            Modifier = new CustomDrawElement(state, _draw, _measure)
+            Modifier = Modifier.Empty.CustomDraw(state, _draw, _measure)
                 .Then(new PointerHandlerElement(state.OnPointer) { Cancelled = state.OnPointerCancelled }),
         };
     }

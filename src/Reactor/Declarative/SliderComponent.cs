@@ -69,7 +69,7 @@ public class SliderComponent : Component<SliderProps>
         return new ContainerElement
         {
             Layout = LayoutKind.None,
-            Modifier = new CustomDrawElement(state, _draw)
+            Modifier = Modifier.Empty.CustomDraw(state, _draw)
                 .Then(new FocusableElement(existingNode: _focusable))
                 .Then(new PointerHandlerElement(state.OnPointer) { Cancelled = state.OnPointerCancelled })
                 .Then(new KeyHandlerElement(state.OnKey))
@@ -158,7 +158,7 @@ public class RangeSliderComponent : Component<RangeSliderProps>
         {
             Layout = LayoutKind.None,
             Modifier = new PointerHandlerElement(state.OnPointer) { Cancelled = state.OnPointerCancelled }
-                .Then(new CustomDrawElement(state, _draw, _measure))
+                .CustomDraw(state, _draw, _measure)
                 .Then(new FocusRingElement { FocusedProbe = HasThumbFocus }),
             Children = new Element[]
             {
