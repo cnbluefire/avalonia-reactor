@@ -862,7 +862,7 @@ Reactor.Rendering.Avalonia
 >    组件元素 + 每组件 RenderContext + 脏组件调度 + 子树协调入口。
 >
 > 步骤（逐项提交、逐项验证）：
-> - [ ] 第一步 绘制同步剪枝：Node 增子树视觉脏标记（失效冒泡时置位、摆放位置变化时置位），
+> - [x] 第一步 绘制同步剪枝：Node 增子树视觉脏标记（失效冒泡时置位、摆放位置变化时置位），
 >   `CompositionNodeTree.Update` 干净子树整棵剪掉（Popup 节点不剪，保证 SyncPopup 每趟）
 > - [ ] 第二步 摆放剪枝：`PlaceAt` 在位置未变且子树摆放合法时跳过闭包下钻
 > - [ ] 第三步 重组作用域：引入组件元素与每组件时钟/状态槽，状态写只重渲染所属组件子树
@@ -1036,3 +1036,4 @@ dotnet test
 | 2026-12-10 | M57 收尾：动画冒烟 | Demo 实测滑杆拖动 40→86、开关弹簧开→关（绑定钟驱动）、按钮点击/焦点环、滚动条拖动均正常；全库残余钟字段仅剩 `StateTransition` 工厂对象一处（为后续子动画绑定，属合法存钟点）与 `Animatable` 绑定钟本身 |
 | 2026-12-10 | CompositionRef 合成动画洞口 | 新增 `CompositionRef`/`ICompositionTarget`/`CompositionRefModifierNode` 与 `UseCompositionRef()` 钩子 + `.CompositionRef()` fluent（元素与 Modifier 双侧）；渲染层 `AvaloniaCompositionTarget` 经显式关键帧动画启停单个节点视觉（Opacity/RotationAngle/Translation/Scale），Spring/未知属性快速失败；`CompositionNodeTree` 同步绑定/解绑并在旋转存活时恢复中心点。圆形不确定进度环绑定后改走服务端无限旋转（2000ms/圈、UI 零通知），未绑定回退相位循环；全量 712 测试通过 |
 | 2026-12-10 | 进度环对齐 ModernWpf 托管实现 | 不确定型扫掠固定 160°、旋转周期改 1600ms（ModernWpf `ProgressRing.xaml` 故事板起始角 305→665 用 1.6s；`ProgressRingIndicator.cs` 默认扫掠 160），相位兜底同步同运动；圆环几何改比例公式（设计尺寸 32、半径 8、描边 1.5、缩放 1.77，40px 时半径 17.7/描边 3.32）。绘制指令仍 UI 线程录制、快照由合成线程回放，持续旋转由服务端关键帧动画求值（不通知 UI）；全量通过 |
+| 2026-12-10 | M60 第一步：绘制同步脏集剪枝 | `Node` 新增子树视觉脏标记（失效冒泡/量测重跑/摆放移位三路置位、`Opacity`/`IsVisible`/`Clip.Insets`/`Radius` 设值补失效），`CompositionNodeTree.Update` 干净子树整棵剪掉（Popup 例外保证 SyncPopup 每趟、新视觉必全量）；新增剪枝/移位同步两例测试，全量 714 通过 |

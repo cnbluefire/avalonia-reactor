@@ -5,6 +5,7 @@ using Avalonia.Platform;
 using Avalonia.Rendering.Composition;
 using Reactor.Core;
 using Xunit;
+using AvaloniaVector3D = global::Avalonia.Vector3D;
 
 namespace Reactor.Rendering.Avalonia.Tests;
 
@@ -77,6 +78,48 @@ public sealed class CompositionNodeVisualTests
 
         Assert.Same(rootVisual, tree.RootVisual);
         Assert.Same(firstVisual, tree.RootVisual!.Children[0]);
+    }
+
+    [Fact]
+    public void Update_Skips_Clean_Subtree_Until_Invalidated()
+    {
+        var (root, first, _) = BuildColumn();
+
+        var tree = new CompositionNodeTree(TestComposition.Compositor);
+        tree.SetRoot(root);
+        tree.Update();
+
+        var firstVisual = tree.RootVisual!.Children[0];
+        // 毒化视觉偏移：干净子树被剪枝时 UpdateVisual 不应跑，毒值保留。
+        firstVisual.Visual.Offset = new AvaloniaVector3D(999, 999, 0);
+        tree.Update();
+        Assert.Equal(999, firstVisual.Visual.Offset.X, 3);
+
+        // 失效后恢复同步。
+        first.InvalidateDraw();
+        tree.Update();
+        Assert.Equal(first.RelativePosition.X, firstVisual.Visual.Offset.X, 3);
+        Assert.Equal(first.RelativePosition.Y, firstVisual.Visual.Offset.Y, 3);
+    }
+
+    [Fact]
+    public void Update_Syncs_Placement_Change_Without_InvalidateCall()
+    {
+        var (root, _, _) = BuildColumn();
+
+        var tree = new CompositionNodeTree(TestComposition.Compositor);
+        tree.SetRoot(root);
+        tree.Update();
+
+        var rootVisual = tree.RootVisual!;
+        rootVisual.Visual.Offset = new AvaloniaVector3D(999, 999, 0);
+
+        // 只摆放移位、无任何失效调用：摆放变化本身应让根视觉重新同步偏移。
+        root.Place(new Point(10, 20));
+        tree.Update();
+
+        Assert.Equal(10, rootVisual.Visual.Offset.X, 3);
+        Assert.Equal(20, rootVisual.Visual.Offset.Y, 3);
     }
 
     [Fact]

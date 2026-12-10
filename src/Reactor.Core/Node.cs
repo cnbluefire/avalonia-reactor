@@ -85,6 +85,7 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
     private Constraints? _lastConstraints;
     private bool _isPlaced;
     private bool _isSelfDrawValid;
+    private bool _subtreeVisualDirty = true;
     private LayoutCoordinates? _coordinates;
     private NodeCoordinator[] _layoutCoordinators = Array.Empty<NodeCoordinator>();
     private Dictionary<IStateObservation, int>? _observations;
@@ -178,9 +179,35 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
     /// <summary>协调器分配的稳定身份路径；测试或手动建树时可为空（协调时按位置兜底匹配）。</summary>
     internal NodeIdentity? Identity { get; set; }
 
-    public bool IsVisible { get; set; } = true;
+    private bool _isVisible = true;
 
-    public double Opacity { get; set; } = 1;
+    public bool IsVisible
+    {
+        get => _isVisible;
+        set
+        {
+            if (_isVisible == value)
+                return;
+
+            _isVisible = value;
+            InvalidateDraw();
+        }
+    }
+
+    private double _opacity = 1;
+
+    public double Opacity
+    {
+        get => _opacity;
+        set
+        {
+            if (_opacity.Equals(value))
+                return;
+
+            _opacity = value;
+            InvalidateDraw();
+        }
+    }
 
     /// <summary>兼容字段。Compose 的命中目标由 pointer input modifier 决定，不看这个值。</summary>
     public bool IsHitTestVisible { get; set; } = true;
@@ -212,6 +239,22 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
     /// 不把子节点混进同一个 DrawList；因此需要和整棵树级别的 <see cref="IsDrawValid"/> 分开。
     /// </summary>
     public bool IsSelfDrawValid => _isSelfDrawValid;
+
+    /// <summary>
+    /// 本节点或任一后代的合成视觉同步输入（自身内容/尺寸/位置/透明度/结构）已变、尚未被后端树同步消费。
+    /// 三条置位路径：三阶段失效冒泡、三者通用的量测重跑、摆放位置变化；置位同时标到祖先链。
+    /// 后端树同步在处理节点时消费（清零），干净子树据此整棵剪枝不再逐节点到访同步。
+    /// 新节点初始为脏，保证首次同步全量处理。
+    /// </summary>
+    internal bool SubtreeVisualDirty => _subtreeVisualDirty;
+
+    internal void MarkSubtreeVisualDirty()
+    {
+        for (Node? node = this; node is not null; node = node.Parent)
+            node._subtreeVisualDirty = true;
+    }
+
+    internal void ClearSubtreeVisualDirty() => _subtreeVisualDirty = false;
 
     public bool IsMeasureValid { get; private set; }
 
@@ -265,6 +308,8 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
         IsArrangeValid = false;
         IsDrawValid = false;
         _isSelfDrawValid = false;
+        // 重量测意味着尺寸可能已变：视觉同步输入置脏（祖先链一并标，覆盖窗口缩放等无失效事件入口）。
+        MarkSubtreeVisualDirty();
     }
 
     /// <summary>
@@ -326,6 +371,8 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
         _relativePosition = new Point(x, y);
         _isPlaced = true;
         IsArrangeValid = true;
+        if (changed)
+            MarkSubtreeVisualDirty();
 
         if (!changed && _measureResult == null)
             return;
@@ -436,6 +483,7 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
 
         IsDrawValid = true;
         _isSelfDrawValid = true;
+        _subtreeVisualDirty = false;
     }
 
     /// <summary>
@@ -769,6 +817,7 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
         IsArrangeValid = false;
         IsDrawValid = false;
         _isSelfDrawValid = false;
+        _subtreeVisualDirty = true;
         ScrollDiagnostics.NoteInvalidation(GetType().Name, (int)InvalidationPhase.Measure);
         Invalidated?.Invoke(this, InvalidationPhase.Measure);
         Parent?.InvalidateMeasure();
@@ -781,6 +830,7 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
 
         IsArrangeValid = false;
         IsDrawValid = false;
+        _subtreeVisualDirty = true;
         // 摆放只改视觉偏移，不改变本地内容几何；因此不强制重录自身 DrawList。
         ScrollDiagnostics.NoteInvalidation(GetType().Name, (int)InvalidationPhase.Arrange);
         Invalidated?.Invoke(this, InvalidationPhase.Arrange);
@@ -797,6 +847,7 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
 
         IsDrawValid = false;
         _isSelfDrawValid = false;
+        _subtreeVisualDirty = true;
         ScrollDiagnostics.NoteInvalidation(GetType().Name, (int)InvalidationPhase.Draw);
         Invalidated?.Invoke(this, InvalidationPhase.Draw);
         Parent?.InvalidateDraw();

@@ -522,13 +522,38 @@ public sealed class Clip : DrawModifierNode
 {
     public Clip(Thickness? insets = null, CornerRadius radius = default)
     {
-        Insets = insets ?? Thickness.Zero;
-        Radius = radius;
+        _insets = insets ?? Thickness.Zero;
+        _radius = radius;
     }
 
-    public Thickness Insets { get; set; }
+    private Thickness _insets;
+    private CornerRadius _radius;
 
-    public CornerRadius Radius { get; set; }
+    public Thickness Insets
+    {
+        get => _insets;
+        set
+        {
+            if (_insets.Equals(value))
+                return;
+
+            _insets = value;
+            Host?.InvalidateDraw();
+        }
+    }
+
+    public CornerRadius Radius
+    {
+        get => _radius;
+        set
+        {
+            if (_radius.Equals(value))
+                return;
+
+            _radius = value;
+            Host?.InvalidateDraw();
+        }
+    }
 
     /// <summary>
     /// 裁剪所在的 layout 空间在节点本地坐标里的矩形（不扣 <see cref="Insets"/>）。

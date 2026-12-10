@@ -56,7 +56,13 @@ internal sealed class CompositionNodeTree
 
         _visited.Clear();
         if (ScrollDiagnostics.Enabled)
+        {
             _redrawnByType.Clear();
+            _visitedCount = 0;
+            _processedCount = 0;
+            _prunedCount = 0;
+        }
+
         UpdateNode(_root);
         Prune();
 
@@ -72,18 +78,44 @@ internal sealed class CompositionNodeTree
 
             ScrollDiagnostics.LogThrottled(
                 "nodetree",
-                $"[nodetree] redrawn={total} {string.Join(" ", parts)}");
+                $"[nodetree] redrawn={total} visited={_visitedCount} processed={_processedCount} pruned={_prunedCount} {string.Join(" ", parts)}");
         }
     }
 
     private readonly Dictionary<string, int> _redrawnByType = new();
+
+    private int _visitedCount;
+    private int _processedCount;
+    private int _prunedCount;
 
     private void UpdateNode(Node node)
     {
         if (!_visited.Add(node))
             return;
 
+        if (ScrollDiagnostics.Enabled)
+            _visitedCount++;
+
+        var existed = _visuals.ContainsKey(node);
         var visual = GetOrCreate(node);
+
+        // 干净子树剪枝：本节点与后代的视觉输入都未变（SubtreeVisualDirty 为假）时整棵跳过，
+        // 只补记到访供 Prune 判定存活。Popup 节点例外——SyncPopup 依赖锚点实时位置，必须每趟同步。
+        // 视觉对象刚创建（existed 为假）的节点永远完整处理一轮。
+        if (existed && !node.SubtreeVisualDirty && node is not PopupNode)
+        {
+            if (ScrollDiagnostics.Enabled)
+                _prunedCount++;
+
+            MarkVisitedSubtree(node);
+            return;
+        }
+
+        // 入口消费脏标记：处理期间再被失效会重新置位，留待下一趟（与 flush 重入循环配合）。
+        node.ClearSubtreeVisualDirty();
+        if (ScrollDiagnostics.Enabled)
+            _processedCount++;
+
         visual.UpdateVisual();
 
         if (!node.IsSelfDrawValid)
@@ -126,6 +158,24 @@ internal sealed class CompositionNodeTree
         // 滚动动画恒走快照时钟执行器（UI 线程滚动，2026-12-10 起不再绑组合执行器）：
         // 组合执行器“终值先行写视觉偏移”的服务端插值与快照偏移天然错位一拍，
         // 嵌套飞行与虚拟窗口同步都会因此露白/错行，故滚动整条切回时钟驱动、偏移即画面。
+    }
+
+    /// <summary>把剪枝子树的全部后代补记为已到访（只做存活判定，不做任何视觉同步）。</summary>
+    private void MarkVisitedSubtree(Node node)
+    {
+        var stack = new List<Node> { node };
+        while (stack.Count > 0)
+        {
+            var current = stack[^1];
+            stack.RemoveAt(stack.Count - 1);
+            foreach (var child in current.Children)
+            {
+                if (_visited.Add(child) && ScrollDiagnostics.Enabled)
+                    _visitedCount++;
+
+                stack.Add(child);
+            }
+        }
     }
 
     private CompositionNodeVisual GetOrCreate(Node node)
