@@ -838,7 +838,7 @@ Reactor.Rendering.Avalonia
 > - [x] ScrollBehavior/回弹效果/LazyList/Pager 时钟传播改绑定式
 > - [x] TextField 光标闪烁与 StateTransition/过渡的钟改绑定式
 > - [x] 剪贴板提供者去构造器穿线（工厂组装后设置）
-> - [ ] 全量测试 + Demo 动画冒烟（弹簧/悬停/飞行/相位/闪烁）
+> - [x] 全量测试 + Demo 动画冒烟（弹簧/悬停/飞行/相位/闪烁）
 
 #### M31 文本框密码模式（2026-12-10 定）
 
@@ -978,3 +978,4 @@ dotnet test
 | 2026-12-10 | M57 第三步：滚动链时钟改绑定式 | `ScrollBehavior` 删除钟字段（构造时绑进 `ScrollState.Animatable` 与回弹效果，Clock/FrameClock 改为计算属性取绑定钟，换状态时经旧状态动画对象传播）；`ScrollState.FrameClock` 删除；LazyList/Pager 的定位动画与项动画改走绑定钟（项动画创建时绑定）；全量绿 |
 | 2026-12-10 | M57 第四步：TextField 闪烁与 StateTransition 改绑定钟 | TextField 删除钟字段（闪烁循环经绑定动画对象取钟）；StateTransitionAnimationState 删钟（动画绑定于构造），StateTransition 工厂对象保留一份钟仅用于给后续子动画绑定（其唯一合法存钟点）；过渡播放本就是调用点传钟、无字段；全量绿 |
 | 2026-12-10 | M57 第五步：剪贴板去穿线 + 收尾 | `TextFieldNode` 剪贴板提供者改为内部可写属性（工厂组装尾部按节点类型接线，引擎层仍是唯一替换点），选择头/NumericUpDown 构造器参数删除（同类审计结论：`ITextShaper` 属工厂边界装配服务、调度器与呈现器覆盖属宿主级替换点，均保留不动）；全量绿 |
+| 2026-12-10 | M57 收尾：动画冒烟 | Demo 实测滑杆拖动 40→86、开关弹簧开→关（绑定钟驱动）、按钮点击/焦点环、滚动条拖动均正常；全库残余钟字段仅剩 `StateTransition` 工厂对象一处（为后续子动画绑定，属合法存钟点）与 `Animatable` 绑定钟本身 |
