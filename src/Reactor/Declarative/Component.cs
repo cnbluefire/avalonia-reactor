@@ -230,26 +230,25 @@ public sealed class RenderContext
 
     /// <summary>
     /// 合成引用钩子：返回跨渲染稳定的 <see cref="CompositionRef"/>，经 .CompositionRef(ref) 挂到目标元素上后，
-    /// 渲染层把该元素节点的 `CompositionVisual` 直接交给 mount 回调、解绑时交给 unmount 回调；
-    /// 回调里可用原始 CompositionVisual 启动合成动画（如转圈），全程不经过快照状态、不通知 UI 更新。
+    /// 渲染层把元素节点的 `CompositionVisual` 连同绑定变化（挂载/尺寸变化/解绑，见 <see cref="CompositionRefChange"/>）
+    /// 一并交给变化回调；回调里可用原始 CompositionVisual 启动合成动画（如转圈），全程不经过快照状态、不通知 UI 更新。
+    /// 注意挂载可能早于量测：尺寸相关的配置请在 Resized 时做（或声明 <see cref="CompositionRef.PivotFraction"/> 交给同步兑现）。
     /// 每次渲染传入最新回调即可（令牌同一实例，回调随后更新）。
     /// </summary>
     public CompositionRef UseCompositionRef(
-        Action<global::Avalonia.Rendering.Composition.CompositionVisual>? mount = null,
-        Action<global::Avalonia.Rendering.Composition.CompositionVisual>? unmount = null)
+        Action<CompositionRefChange>? onChange = null)
     {
         var slot = NextSlot();
 
         if (!slot.HasValue)
         {
-            slot.Value = new CompositionRef(mount, unmount);
+            slot.Value = new CompositionRef(onChange);
             slot.HasValue = true;
         }
         else
         {
             var existing = (CompositionRef)slot.Value!;
-            existing.MountCallback = mount;
-            existing.UnmountCallback = unmount;
+            existing.ChangeCallback = onChange;
         }
 
         return (CompositionRef)slot.Value!;
@@ -335,9 +334,8 @@ public abstract class Component
 
     /// <summary>合成引用钩子，见 <see cref="RenderContext.UseCompositionRef"/>。</summary>
     protected CompositionRef UseCompositionRef(
-        Action<global::Avalonia.Rendering.Composition.CompositionVisual>? mount = null,
-        Action<global::Avalonia.Rendering.Composition.CompositionVisual>? unmount = null) =>
-        RequireContext().UseCompositionRef(mount, unmount);
+        Action<CompositionRefChange>? onChange = null) =>
+        RequireContext().UseCompositionRef(onChange);
 
     private RenderContext RequireContext() =>
         Context ?? throw new InvalidOperationException(

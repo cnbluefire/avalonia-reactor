@@ -223,7 +223,9 @@ internal sealed class CompositionNodeTree
         _boundRefs.TryGetValue(node, out var bound);
         if (ReferenceEquals(desired, bound))
         {
-            // 引用声明了枢轴比例时每趟按当前尺寸落回：挂载可能早于量测、尺寸事后也会变。
+            // 先通知尺寸变化（回调可据此重配置尺寸相关的动画），后兑现枢轴比例
+            // （引用声明了枢轴比例时归同步所有，每趟按当前尺寸落回；挂载可能早于量测）。
+            desired?.NotifyResized(visual.Visual);
             desired?.ApplyPivotFraction(visual.Visual);
             return;
         }

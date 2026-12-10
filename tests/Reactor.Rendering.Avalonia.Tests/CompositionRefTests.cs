@@ -16,29 +16,66 @@ public sealed class CompositionRefTests
     static CompositionRefTests() => TestPlatform.Initialize();
 
     [Fact]
-    public void Bind_Invokes_Mount_And_Unbind_Invokes_Unmount_With_Bound_Visual()
+    public void Bind_Emits_Mounted_And_Unbind_Emits_Unmounted_With_Visuals()
     {
         var visual = TestComposition.Compositor.CreateContainerVisual();
         visual.Size = new AvaloniaVector(40, 32);
-        var mounted = new List<CompositionVisual>();
-        var unmounted = new List<CompositionVisual>();
-        var reference = new CompositionRef(mounted.Add, unmounted.Add);
+        var changes = new List<CompositionRefChange>();
+        var reference = new CompositionRef(changes.Add);
 
         reference.BindVisual(visual);
-        Assert.Same(visual, Assert.Single(mounted));
+        var mount = Assert.Single(changes);
+        Assert.Equal(CompositionRefUpdateType.Mounted, mount.Type);
+        Assert.Null(mount.OldVisual);
+        Assert.Same(visual, mount.NewVisual);
         Assert.True(reference.IsAttached);
 
-        // 同视觉重复绑定不重复触发挂载。
+        // 同视觉重复绑定不重复发出变化。
         reference.BindVisual(visual);
-        Assert.Single(mounted);
+        Assert.Single(changes);
 
         reference.UnbindVisual();
-        Assert.Same(visual, Assert.Single(unmounted));
+        Assert.Equal(2, changes.Count);
+        var unmount = changes[1];
+        Assert.Equal(CompositionRefUpdateType.Unmounted, unmount.Type);
+        Assert.Same(visual, unmount.OldVisual);
+        Assert.Null(unmount.NewVisual);
         Assert.False(reference.IsAttached);
 
         // 解绑后再次解绑为无操作。
         reference.UnbindVisual();
-        Assert.Single(unmounted);
+        Assert.Equal(2, changes.Count);
+    }
+
+    [Fact]
+    public void NotifyResized_Emits_Only_On_Size_Change_With_Old_And_New_Sizes()
+    {
+        var visual = TestComposition.Compositor.CreateContainerVisual();
+        visual.Size = new AvaloniaVector(40, 32);
+        var changes = new List<CompositionRefChange>();
+        var reference = new CompositionRef(changes.Add);
+        reference.BindVisual(visual);
+        changes.Clear();
+
+        // 尺寸未变：不发出。
+        reference.NotifyResized(visual);
+        Assert.Empty(changes);
+
+        // 挂载时尺寸未定（0）的场景同理：量出真实尺寸后首次同步补发 Resized。
+        visual.Size = new AvaloniaVector(10, 8);
+        reference.NotifyResized(visual);
+        var resized = Assert.Single(changes);
+        Assert.Equal(CompositionRefUpdateType.Resized, resized.Type);
+        Assert.Same(visual, resized.OldVisual);
+        Assert.Same(visual, resized.NewVisual);
+        Assert.Equal(40, resized.OldSize.X);
+        Assert.Equal(32, resized.OldSize.Y);
+        Assert.Equal(10, resized.NewSize.X);
+        Assert.Equal(8, resized.NewSize.Y);
+
+        // 再次同步尺寸无变化：不重复发出。
+        reference.NotifyResized(visual);
+        Assert.Single(changes);
     }
 
     [Fact]

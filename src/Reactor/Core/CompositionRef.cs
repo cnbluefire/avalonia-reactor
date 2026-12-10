@@ -81,26 +81,48 @@ internal static class CompositionAnimationSpecs
     }
 }
 
+/// <summary>合成引用绑定变化的类型（见 <see cref="CompositionRefChange"/>）。</summary>
+public enum CompositionRefUpdateType
+{
+    /// <summary>绑定到新视觉（<see cref="CompositionRefChange.NewVisual"/>）；挂载时尺寸可能未定（量测前同步），尺寸相关的配置请在 Resized 时做。</summary>
+    Mounted,
+
+    /// <summary>已绑定视觉的尺寸变化（含挂载后首次量出尺寸：0 → 真实尺寸）。</summary>
+    Resized,
+
+    /// <summary>与视觉解绑（<see cref="CompositionRefChange.OldVisual"/> 为离开的视觉）。</summary>
+    Unmounted,
+}
+
+/// <summary>
+/// 一次合成引用绑定变化的事件载体：回调方据 <see cref="Type"/> 分支，
+/// Mounted 时读 NewVisual、Unmounted 时读 OldVisual、Resized 时 OldVisual 与 NewVisual 相同且 OldSize/NewSize 给出变化（也可直接读 NewVisual.Size）。
+/// </summary>
+public readonly record struct CompositionRefChange(
+    CompositionRefUpdateType Type,
+    CompositionVisual? OldVisual,
+    CompositionVisual? NewVisual,
+    AvaloniaVector OldSize,
+    AvaloniaVector NewSize);
+
 /// <summary>
 /// 合成引用（对应 React 的 ref 模式、由 <c>UseCompositionRef</c> 钩子创建）：
 /// 经 <c>.CompositionRef(ref)</c> 修饰挂到节点上后，渲染层树同步把该节点的 `CompositionVisual`
-/// 直接绑进本引用，挂载/卸载时分别回调注册时传入的 mount/unmount（参数即原始 CompositionVisual，
-/// 回调里直接用 Avalonia 组合 API 操作）。本类本身不提供动画方法。
+/// 直接绑进本引用，绑定/尺寸变化/解绑统一通过一个变化回调（<see cref="CompositionRefChange"/>）报告，
+/// 回调里用原始 CompositionVisual 直接操作 Avalonia 组合 API。本类本身不提供动画方法。
 /// Core 只使用 Avalonia.Base 的组合原语（约定见 csproj），不碰控件。
 /// </summary>
 public sealed class CompositionRef
 {
-    public CompositionRef(
-        Action<CompositionVisual>? mount = null,
-        Action<CompositionVisual>? unmount = null)
+    public CompositionRef(Action<CompositionRefChange>? onChange = null)
     {
-        MountCallback = mount;
-        UnmountCallback = unmount;
+        ChangeCallback = onChange;
     }
 
-    internal Action<CompositionVisual>? MountCallback { get; set; }
+    internal Action<CompositionRefChange>? ChangeCallback { get; set; }
 
-    internal Action<CompositionVisual>? UnmountCallback { get; set; }
+    // 上次已通知的视觉尺寸（挂载时即记录为基线；之后每次变化触发 Resized 并刷新）。
+    private AvaloniaVector _lastNotifiedSize;
 
     internal CompositionVisual? BoundVisual { get; private set; }
 
@@ -112,7 +134,7 @@ public sealed class CompositionRef
     /// 渲染层同步每趟按当前尺寸落回 CenterPoint。挂载时视觉尺寸可能还没量出来（宿主预同步）、
     /// 事后尺寸也可能变化，绝对枢轴会过期，故枢轴以比例形式在引用上声明、由同步统一兑现。
     /// </summary>
-    internal AvaloniaVector? PivotFraction { get; set; }
+    public AvaloniaVector? PivotFraction { get; set; }
 
     /// <summary>按声明的枢轴比例把当前视觉的 CenterPoint 落回（未声明则无操作）。</summary>
     internal void ApplyPivotFraction(CompositionVisual visual)
@@ -122,31 +144,53 @@ public sealed class CompositionRef
                 fraction.X * visual.Size.X, fraction.Y * visual.Size.Y, 0);
     }
 
-    /// <summary>渲染层绑定：记录视觉并触发挂载回调（同视觉重复绑定忽略）。</summary>
+    /// <summary>渲染层绑定：记录视觉并发出 Mounted 变化（同视觉重复绑定忽略）。</summary>
     internal void BindVisual(CompositionVisual visual)
     {
         if (ReferenceEquals(BoundVisual, visual))
             return;
 
+        var old = BoundVisual;
         BoundVisual = visual;
         PivotFraction = null;
-        MountCallback?.Invoke(visual);
+        _lastNotifiedSize = visual.Size;
+        ChangeCallback?.Invoke(new CompositionRefChange(
+            CompositionRefUpdateType.Mounted, old, visual, old?.Size ?? default, visual.Size));
     }
 
-    /// <summary>渲染层解绑：触发卸载回调并清绑定（在途动画随视觉摘除停播）。</summary>
+    /// <summary>渲染层解绑：发出 Unmounted 变化并清绑定（在途动画随视觉摘除停播）。</summary>
     internal void UnbindVisual()
     {
         var visual = BoundVisual;
         BoundVisual = null;
         PivotFraction = null;
         if (visual is not null)
-            UnmountCallback?.Invoke(visual);
+        {
+            _lastNotifiedSize = default;
+            ChangeCallback?.Invoke(new CompositionRefChange(
+                CompositionRefUpdateType.Unmounted, visual, null, visual.Size, default));
+        }
+    }
+
+    /// <summary>
+    /// 渲染层尺寸同步后调用：已绑定视觉的尺寸与上次通知不同则发出 Resized 变化。
+    /// 挂载时尺寸为 0 的场景，量测出真实尺寸后的首趟同步会在这里补发。
+    /// </summary>
+    internal void NotifyResized(CompositionVisual visual)
+    {
+        if (!ReferenceEquals(BoundVisual, visual) || visual.Size.Equals(_lastNotifiedSize))
+            return;
+
+        var oldSize = _lastNotifiedSize;
+        _lastNotifiedSize = visual.Size;
+        ChangeCallback?.Invoke(new CompositionRefChange(
+            CompositionRefUpdateType.Resized, visual, visual, oldSize, visual.Size));
     }
 }
 
 /// <summary>
 /// 内部动画助手（进度等 Core 控件用）：直接对 CompositionVisual 启停关键帧动画。
-/// 用户侧不需要它——UseCompositionRef 的 mount 回调直接拿 CompositionVisual 自行操作即可。
+/// 用户侧不需要它——UseCompositionRef 的变化回调直接拿 CompositionVisual 自行操作即可。
 /// </summary>
 internal static class CompositionAnimations
 {

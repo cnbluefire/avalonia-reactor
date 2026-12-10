@@ -106,8 +106,8 @@ internal sealed class ProgressState
     internal bool IndicatorsActive => _linearStarted;
 
     /// <summary>
-    /// 在给定视觉上启动圆形前景弧无限旋转（幂等；仅不确定型）。由合成引用的挂载回调调用
-    /// （绑定发生在首次树同步、此时视觉尺寸已写好，枢轴可按当前尺寸设中心）。
+    /// 在给定视觉上启动圆形前景弧无限旋转（幂等；仅不确定型）。由合成引用的变化回调调用
+    /// （Mounted/Resized 均可到——挂载可能早于量测，枢轴以比例声明由同步兑现，不依赖挂载时尺寸）。
     /// </summary>
     internal void StartRotation(CompositionVisual visual)
     {
@@ -420,10 +420,20 @@ internal static class ProgressControl
         }
         else
         {
-            // 挂载即启动旋转（绑定时视觉尺寸已写好）、卸载停播；模式切换时启停由状态同步负责。
-            state.ForegroundRef = new CompositionRef(
-                mount: visual => state.StartRotation(visual),
-                unmount: visual => state.StopRotation(visual));
+            // 绑定/尺寸变化时启动旋转（幂等，尺寸无关的枢轴由比例声明兑现）、解绑停播；
+            // 模式切换时启停由状态同步负责。
+            state.ForegroundRef = new CompositionRef(change =>
+            {
+                if (change.Type == CompositionRefUpdateType.Unmounted)
+                {
+                    if (change.OldVisual is { } old)
+                        state.StopRotation(old);
+                }
+                else if (change.NewVisual is { } visual)
+                {
+                    state.StartRotation(visual);
+                }
+            });
             container.Add(CreateCircularForeground(state, state.ForegroundRef));
         }
 
