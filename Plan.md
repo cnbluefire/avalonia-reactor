@@ -778,6 +778,7 @@ Reactor.Rendering.Avalonia
 - [ ] 日期选择器浮层：月历面板不透明底 + 内边距，标题行/星期行/日格层次对齐 WinUI `CalendarView`（选中填充、今天标记、补位灰显已在 M53 走主题色，本期补面板级样式）
 - [ ] 时间选择器浮层：步进面板不透明底 + 列间距/箭头区底色对齐 WinUI `TimePicker` flyout
 - [ ] 对话框：对齐 WinUI `ContentDialog`——不透明 Layer 底、圆角 8、内边距 24、标题/正文/按钮区布局，默认按钮位置与双描边；Demo 对话框文案/按钮按此重排（默认按钮文本色已先行修复）
+- [ ] NumberBox `SpinButtonMode`（Hidden/Compact/Inline）单控件三模式（不拆两个控件，与 WinUI 同款）：Inline 现状已是并排双按钮常显形态；Compact 待本期 Popup 重写后补——右侧堆叠箭头指示字形（E486、12px、距右 8），获焦开浮层（36px 上下双 RepeatButton、按住连发、失焦/外点关）、Popup 表面随本期浮层样式统一
 
 ---
 
