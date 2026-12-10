@@ -27,7 +27,7 @@ internal sealed class ExposedDropdownAnchorNode : Node
     private const double ChevronWidth = 12;
 
     public ExposedDropdownAnchorNode(
-        ITextShaper shaper,
+        AvaloniaTextShaper shaper,
         string text = "",
         bool expanded = false,
         Action? onToggleExpand = null,

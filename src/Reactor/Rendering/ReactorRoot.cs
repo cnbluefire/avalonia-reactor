@@ -19,9 +19,9 @@ public sealed class ReactorRoot : Control
     private readonly DrawContext _drawContext = new();
     private Node? _root;
 
-    public ReactorRoot(ITextShaper textShaper)
+    public ReactorRoot(AvaloniaTextShaper? textShaper = null)
     {
-        _measureContext = new MeasureContext { TextShaper = textShaper };
+        _measureContext = new MeasureContext { TextShaper = textShaper ?? new AvaloniaTextShaper() };
         IsHitTestVisible = false;
     }
 

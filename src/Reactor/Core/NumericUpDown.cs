@@ -40,7 +40,7 @@ internal sealed class NumericUpDownNode : Node
     private bool _spinnerFired;
 
     public NumericUpDownNode(
-        ITextShaper shaper,
+        AvaloniaTextShaper shaper,
         float value = 0f,
         Action<float>? onValueChange = null,
         float min = 0f,

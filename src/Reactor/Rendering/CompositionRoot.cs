@@ -31,7 +31,7 @@ namespace Reactor.Rendering.Avalonia;
 public sealed class CompositionRoot : Control
 {
     private readonly MeasureContext _measureContext;
-    private readonly ITextShaper _textShaper;
+    private readonly AvaloniaTextShaper _textShaper;
     private readonly PlacementContext _placementContext = new();
     private readonly DrawContext _drawContext = new();
     private readonly InputTranslator _inputTranslator;
@@ -111,10 +111,10 @@ public sealed class CompositionRoot : Control
             (root, e) => root.OnTextInputMethodClientRequested(e));
     }
 
-    public CompositionRoot(ITextShaper textShaper)
+    public CompositionRoot(AvaloniaTextShaper? textShaper = null)
     {
-        _textShaper = textShaper ?? throw new ArgumentNullException(nameof(textShaper));
-        _measureContext = new MeasureContext { TextShaper = textShaper };
+        _textShaper = textShaper ?? new AvaloniaTextShaper();
+        _measureContext = new MeasureContext { TextShaper = _textShaper };
         _inputTranslator = new InputTranslator(this);
         _semanticsBridge = new AvaloniaSemanticsBridge(this);
 

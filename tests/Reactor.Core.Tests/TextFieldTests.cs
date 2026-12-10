@@ -549,10 +549,21 @@ public sealed class TextFieldTests
     }
 
     /// <summary>按字符宽 8 换行的测试整形器（行界/偏移查询齐备）。</summary>
-    private sealed class WrapShaper : ITextShaper
+    private sealed class WrapShaper : AvaloniaTextShaper
     {
-        public ITextLayout Create(string text, TextStyle style, double maxWidth) =>
+        public override ITextLayout Create(string text, TextStyle style, double maxWidth) =>
             new WrapLayout(text, maxWidth);
+
+        public override ITextLayout Create(
+            string text, TextStyle style, double maxWidth, LayoutDirection layoutDirection) =>
+            Create(text, style, maxWidth);
+
+        public override ITextLayout Create(AnnotatedString text, TextStyle style, double maxWidth) =>
+            throw new NotSupportedException("WrapShaper 不支持带 span 的文本。");
+
+        public override ITextLayout Create(
+            AnnotatedString text, TextStyle style, double maxWidth, LayoutDirection layoutDirection) =>
+            throw new NotSupportedException("WrapShaper 不支持带 span 的文本。");
     }
 
     private sealed class WrapLayout : ITextLayout, ITextLayoutQuery

@@ -143,7 +143,7 @@ public sealed class MeasureResult
 /// </summary>
 public sealed class MeasureScope
 {
-    public MeasureScope(Density density, LayoutDirection layoutDirection, ITextShaper? textShaper = null)
+    public MeasureScope(Density density, LayoutDirection layoutDirection, AvaloniaTextShaper? textShaper = null)
     {
         Density = density;
         LayoutDirection = layoutDirection;
@@ -154,7 +154,7 @@ public sealed class MeasureScope
 
     public LayoutDirection LayoutDirection { get; }
 
-    public ITextShaper? TextShaper { get; }
+    public AvaloniaTextShaper? TextShaper { get; }
 
     public Placeable Measure(Measurable measurable, Constraints constraints) =>
         measurable.Measure(constraints);

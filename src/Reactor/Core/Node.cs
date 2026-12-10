@@ -1281,13 +1281,13 @@ internal sealed class TextNode : Node
 
     public static readonly HorizontalAlignmentLine Baseline = new();
 
-    public TextNode(ITextShaper shaper, string text, TextStyle style, double maxWidth = double.PositiveInfinity)
+    public TextNode(AvaloniaTextShaper shaper, string text, TextStyle style, double maxWidth = double.PositiveInfinity)
         : this(shaper, new AnnotatedString(text), style, maxWidth)
     {
     }
 
     public TextNode(
-        ITextShaper shaper,
+        AvaloniaTextShaper shaper,
         AnnotatedString text,
         TextStyle style,
         double maxWidth = double.PositiveInfinity)

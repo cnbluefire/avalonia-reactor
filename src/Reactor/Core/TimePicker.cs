@@ -28,7 +28,7 @@ internal sealed class TimePickerPanelNode : Node
     private bool _enabled = true;
 
     public TimePickerPanelNode(
-        ITextShaper shaper,
+        AvaloniaTextShaper shaper,
         TimeOnly value,
         Action<TimeOnly>? onValueChange = null,
         int minuteStep = 1,

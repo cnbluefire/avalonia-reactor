@@ -163,7 +163,7 @@ public sealed class AnnotatedStringTests
         var error = Assert.Throws<NotSupportedException>(() =>
             measurer.Measure(text, TextStyle.Default, 100));
 
-        Assert.Contains(nameof(IAnnotatedTextShaper), error.Message);
+        Assert.Contains("不支持带 span", error.Message);
     }
 
     [Fact]
@@ -285,7 +285,7 @@ public sealed class AnnotatedStringTests
         Assert.Equal(2, shaper.CallCount);
     }
 
-    private sealed class RecordingAnnotatedShaper : IAnnotatedTextShaper
+    private sealed class RecordingAnnotatedShaper : AvaloniaTextShaper
     {
         public int AnnotatedCreateCount { get; private set; }
 
@@ -293,33 +293,41 @@ public sealed class AnnotatedStringTests
 
         public AnnotatedString? LastAnnotated { get; private set; }
 
-        public ITextLayout Create(string text, TextStyle style, double maxWidth)
+        public override ITextLayout Create(string text, TextStyle style, double maxWidth)
         {
             PlainCreateCount++;
             return new TestLayout(text);
         }
 
-        public ITextLayout Create(AnnotatedString text, TextStyle style, double maxWidth)
+        public override ITextLayout Create(AnnotatedString text, TextStyle style, double maxWidth)
         {
             AnnotatedCreateCount++;
             LastAnnotated = text;
             return new TestLayout(text.Text);
         }
+
+        public override ITextLayout Create(
+            string text, TextStyle style, double maxWidth, LayoutDirection layoutDirection) =>
+            Create(text, style, maxWidth);
+
+        public override ITextLayout Create(
+            AnnotatedString text, TextStyle style, double maxWidth, LayoutDirection layoutDirection) =>
+            Create(text, style, maxWidth);
     }
 
-    private sealed class DirectionRecordingShaper : ITextShaper
+    private sealed class DirectionRecordingShaper : AvaloniaTextShaper
     {
         public int CallCount { get; private set; }
 
         public LayoutDirection LastDirection { get; private set; }
 
-        public ITextLayout Create(string text, TextStyle style, double maxWidth)
+        public override ITextLayout Create(string text, TextStyle style, double maxWidth)
         {
             CallCount++;
             return new TestLayout(text);
         }
 
-        public ITextLayout Create(
+        public override ITextLayout Create(
             string text,
             TextStyle style,
             double maxWidth,
@@ -331,9 +339,20 @@ public sealed class AnnotatedStringTests
         }
     }
 
-    private sealed class PlainShaper : ITextShaper
+    private sealed class PlainShaper : AvaloniaTextShaper
     {
-        public ITextLayout Create(string text, TextStyle style, double maxWidth) => new TestLayout(text);
+        public override ITextLayout Create(string text, TextStyle style, double maxWidth) => new TestLayout(text);
+
+        public override ITextLayout Create(
+            string text, TextStyle style, double maxWidth, LayoutDirection layoutDirection) =>
+            Create(text, style, maxWidth);
+
+        public override ITextLayout Create(AnnotatedString text, TextStyle style, double maxWidth) =>
+            throw new NotSupportedException("PlainShaper 不支持带 span 的文本。");
+
+        public override ITextLayout Create(
+            AnnotatedString text, TextStyle style, double maxWidth, LayoutDirection layoutDirection) =>
+            throw new NotSupportedException("PlainShaper 不支持带 span 的文本。");
     }
 
     private sealed class TestLayout : ITextLayout

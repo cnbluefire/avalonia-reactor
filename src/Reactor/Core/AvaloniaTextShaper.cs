@@ -5,7 +5,6 @@ using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using Avalonia.Media.TextFormatting;
 using Avalonia.Utilities;
-using Reactor.Core;
 using CoreColor = Reactor.Core.Color;
 using CoreBrush = Reactor.Core.Brush;
 using CoreFontStyle = Reactor.Core.FontStyle;
@@ -18,22 +17,23 @@ using AvaloniaFontWeight = Avalonia.Media.FontWeight;
 using AvaloniaTextAlignment = Avalonia.Media.TextAlignment;
 using AvaloniaTextWrapping = Avalonia.Media.TextWrapping;
 
-namespace Reactor.Rendering.Avalonia;
+namespace Reactor.Core;
 
 /// <summary>
-/// ITextShaper 的 Avalonia 实现。它负责整形和断行；
-/// Core 只拿回一个 ITextLayout，不接触字形。
+/// 文本整形实现（Avalonia.Base 的 TextLayout/FormattedText）。负责整形和断行，
+/// 结果仍以 ITextLayout 暴露给节点（绘制后端按 AvaloniaTextLayout 回放）。
+/// 方法虚化仅供测试替身子类以固定度量替代真实字体（见 FixedTextShaper）。
 ///
 /// 纯文本走轻量的 <see cref="FormattedText"/>；带 span 的文本走
 /// <see cref="TextLayout"/> + 逐段 <see cref="TextRunProperties"/>，因为
 /// FormattedText 不能表达多段样式。
 /// </summary>
-public sealed class AvaloniaTextShaper : ITextShaper, IAnnotatedTextShaper
+public class AvaloniaTextShaper
 {
-    public ITextLayout Create(string text, TextStyle style, double maxWidth) =>
+    public virtual ITextLayout Create(string text, TextStyle style, double maxWidth) =>
         Create(text, style, maxWidth, LayoutDirection.Ltr);
 
-    public ITextLayout Create(
+    public virtual ITextLayout Create(
         string text,
         TextStyle style,
         double maxWidth,
@@ -100,10 +100,10 @@ public sealed class AvaloniaTextShaper : ITextShaper, IAnnotatedTextShaper
             style.FontSize);
     }
 
-    public ITextLayout Create(AnnotatedString text, TextStyle style, double maxWidth) =>
+    public virtual ITextLayout Create(AnnotatedString text, TextStyle style, double maxWidth) =>
         Create(text, style, maxWidth, LayoutDirection.Ltr);
 
-    public ITextLayout Create(
+    public virtual ITextLayout Create(
         AnnotatedString text,
         TextStyle style,
         double maxWidth,

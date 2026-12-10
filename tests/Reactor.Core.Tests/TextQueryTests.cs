@@ -250,13 +250,26 @@ public sealed class TextQueryTests
         public int VisibleLength => Length - NewLineLength - TrailingWhitespace;
     }
 
-    private sealed class StubShaper : ITextShaper
+    private sealed class StubShaper : AvaloniaTextShaper
     {
         private readonly ITextLayout _layout;
 
         public StubShaper(ITextLayout layout) => _layout = layout;
 
-        public ITextLayout Create(string text, TextStyle style, double maxWidth) => _layout;
+        public override ITextLayout Create(string text, TextStyle style, double maxWidth) => _layout;
+
+        public override ITextLayout Create(
+            string text, TextStyle style, double maxWidth, LayoutDirection layoutDirection) =>
+            layoutDirection == LayoutDirection.Ltr
+                ? _layout
+                : throw new NotSupportedException("StubShaper 还不支持 RTL/BiDi（默认只支持 LTR）。");
+
+        public override ITextLayout Create(AnnotatedString text, TextStyle style, double maxWidth) =>
+            throw new NotSupportedException("StubShaper 不支持带 span 的文本。");
+
+        public override ITextLayout Create(
+            AnnotatedString text, TextStyle style, double maxWidth, LayoutDirection layoutDirection) =>
+            throw new NotSupportedException("StubShaper 不支持带 span 的文本。");
     }
 
     /// <summary>

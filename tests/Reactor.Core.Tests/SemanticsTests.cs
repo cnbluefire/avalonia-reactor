@@ -6,7 +6,7 @@ namespace Reactor.Core.Tests;
 
 public sealed class SemanticsTests
 {
-    private static readonly ITextShaper Shaper = new FixedTextShaper();
+    private static readonly AvaloniaTextShaper Shaper = new FixedTextShaper();
 
     [Fact]
     public void Unmerged_Tree_Skips_Layout_Nodes_Without_Semantics()

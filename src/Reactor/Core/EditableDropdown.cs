@@ -28,7 +28,7 @@ internal sealed class EditableDropdownAnchorNode : Node
 
 
     public EditableDropdownAnchorNode(
-        ITextShaper shaper,
+        AvaloniaTextShaper shaper,
         string value = "",
         Action<string>? onValueChange = null,
         bool expanded = false,

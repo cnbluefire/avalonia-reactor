@@ -211,21 +211,29 @@ public sealed class ParagraphLayoutTests
         TextStyle Style,
         IReadOnlyList<AnnotatedRange<SpanStyle>> Spans);
 
-    private sealed class RecordingShaper : IAnnotatedTextShaper
+    private sealed class RecordingShaper : AvaloniaTextShaper
     {
         public List<Call> Calls { get; } = new();
 
-        public ITextLayout Create(string text, TextStyle style, double maxWidth)
+        public override ITextLayout Create(string text, TextStyle style, double maxWidth)
         {
             Calls.Add(new Call(text, style, Array.Empty<AnnotatedRange<SpanStyle>>()));
             return new SyntheticLayout(text);
         }
 
-        public ITextLayout Create(AnnotatedString text, TextStyle style, double maxWidth)
+        public override ITextLayout Create(AnnotatedString text, TextStyle style, double maxWidth)
         {
             Calls.Add(new Call(text.Text, style, text.SpanStyles.ToList()));
             return new SyntheticLayout(text.Text);
         }
+
+        public override ITextLayout Create(
+            string text, TextStyle style, double maxWidth, LayoutDirection layoutDirection) =>
+            Create(text, style, maxWidth);
+
+        public override ITextLayout Create(
+            AnnotatedString text, TextStyle style, double maxWidth, LayoutDirection layoutDirection) =>
+            Create(text, style, maxWidth);
     }
 
     private sealed class RecordingDrawingContext : ITextDrawingContext

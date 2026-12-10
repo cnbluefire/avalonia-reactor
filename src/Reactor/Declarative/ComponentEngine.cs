@@ -27,7 +27,7 @@ internal sealed class ComponentEngine : IDisposable
 
     public ComponentEngine(
         Component rootComponent,
-        ITextShaper textShaper,
+        AvaloniaTextShaper? textShaper = null,
         INodeMutator? mutator = null,
         IRecomposerScheduler? scheduler = null,
         MonotonicFrameClock? frameClock = null,

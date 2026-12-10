@@ -25,11 +25,11 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
     }
 
     private readonly CompositionRoot _hostRoot;
-    private readonly ITextShaper _shaper;
+    private readonly AvaloniaTextShaper _shaper;
     private readonly Dictionary<PopupNode, PopupState> _states = new();
     private bool _syncing;
 
-    public AvaloniaPopupPresenter(CompositionRoot hostRoot, ITextShaper shaper)
+    public AvaloniaPopupPresenter(CompositionRoot hostRoot, AvaloniaTextShaper shaper)
     {
         _hostRoot = hostRoot ?? throw new ArgumentNullException(nameof(hostRoot));
         _shaper = shaper ?? throw new ArgumentNullException(nameof(shaper));

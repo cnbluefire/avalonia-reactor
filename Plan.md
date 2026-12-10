@@ -1044,3 +1044,4 @@ dotnet test
 | 2026-12-10 | 线性不确定型两处修复 | 指示器宽高改以最终条宽量测（原按可用宽放大数倍）；全幅 `Clip` 改钉在 `CustomDraw` 之前——原在之后时裁剪空间被布局修饰符收窄到内容测量宽（120）、指示器被裁到半条外（像素探针实证：跨度上限 119→修复后 199）；新增条宽基准与钉序回归测试，全量通过 |
 | 2026-12-10 | 圆形进度环改 ModernWpf 结构 | 前景弧拆为自持子节点经 `CompositionRef` 服务端旋转（160° 固定扫掠、1600ms 一圈），包装快照只画静态轨道；未绑定走相位弧兜底、确定型快照不变；协调器跳过圆形自持子层；全量通过，Demo 目视前景弧原地旋转 |
 | 2026-12-10 | 三库合并 + CompositionRef 直连 | Core/Declarative/Rendering 三工程合为单 `Reactor` 库（命名空间/文件夹不变，测试工程保持拆分）；新约定：允许引用 Avalonia 包但只用 Base 原语、禁控件（边界测试改为控件类型扫描）；`CompositionRef` 回到 Core 直持 `CompositionVisual`（mount/unmount 回调直拿原始对象），删接口与适配器两层，进度环方向修正为顺时针；全量 720 通过 |
+| 2026-12-10 | TextShaper 反转纠正 | `AvaloniaTextShaper`/`AvaloniaTextLayout` 搬入 Core（仅用 Avalonia.Base），删 `ITextShaper`/`IAnnotatedTextShaper` 接口，节点与工厂直持具体类（方法虚化供测试替身子类以固定宽度替代），引擎/工厂/宿主构造不再强制传整形器；全量 720 通过 |

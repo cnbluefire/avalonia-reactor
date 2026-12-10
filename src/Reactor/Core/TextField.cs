@@ -67,7 +67,7 @@ internal sealed class TextFieldNode : Node
     private string _layoutText = string.Empty;
 
     public TextFieldNode(
-        ITextShaper shaper,
+        AvaloniaTextShaper shaper,
         string value = "",
         Action<string>? onValueChange = null,
         string? placeholder = null,

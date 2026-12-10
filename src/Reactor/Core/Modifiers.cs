@@ -10,7 +10,7 @@ public delegate void DrawNext(DrawScope scope);
 /// <summary>测量阶段传给节点和布局策略的上下文。</summary>
 public sealed class MeasureContext
 {
-    public ITextShaper? TextShaper { get; init; }
+    public AvaloniaTextShaper? TextShaper { get; init; }
 
     public double Density { get; init; } = 1;
 

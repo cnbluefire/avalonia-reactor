@@ -57,7 +57,7 @@ public readonly record struct TextStyle(
 
 /// <summary>
 /// 一段已经整形好的文本。Core 只持有它、测量它、把它放进 DrawList；
-/// 真正的字形、断行、字体回退由 ITextShaper 的实现负责。
+/// 真正的字形、断行、字体回退由 AvaloniaTextShaper（Core 内具体实现）负责。
 /// </summary>
 public interface ITextLayout
 {
@@ -218,48 +218,4 @@ public interface ITextDrawingContext
             throw new NotSupportedException(
                 $"文本后端上下文 {GetType().Name} 不支持渐变画刷绘制；请覆盖 DrawTextLayout(ITextLayout, Point, Brush)。");
     }
-}
-
-/// <summary>
-/// 文本整形/断行入口。测试用固定宽度 mock，生产用 Avalonia 的 FormattedText / TextLayout。
-/// </summary>
-public interface ITextShaper
-{
-    ITextLayout Create(string text, TextStyle style, double maxWidth);
-
-    /// <summary>
-    /// 带方向的整形重载。默认只支持 LTR；后端需要显式覆盖才能接到
-    /// <see cref="LayoutDirection.Rtl"/>，避免静默返回“看起来是 LTR”的布局。
-    /// </summary>
-    ITextLayout Create(
-        string text,
-        TextStyle style,
-        double maxWidth,
-        LayoutDirection layoutDirection) =>
-        layoutDirection == LayoutDirection.Ltr
-            ? Create(text, style, maxWidth)
-            : throw new NotSupportedException(
-                $"文本后端 {GetType().Name} 还不支持 RTL/BiDi（默认只支持 LTR）；请覆盖四参数 Create。");
-}
-
-/// <summary>
-/// 支持逐段样式的文本整形入口。对应 Compose 里 <c>TextMeasurer</c> 调用的
-/// <c>MultiParagraph</c> 构造路径。
-///
-/// 只有能真正把 span 映射到后端 run 的 shaper 才实现它；<see cref="TextMeasurer"/>
-/// 遇到带 span 的文本而 shaper 没实现时会报错，而不是静默丢掉样式。
-/// </summary>
-public interface IAnnotatedTextShaper : ITextShaper
-{
-    ITextLayout Create(AnnotatedString text, TextStyle style, double maxWidth);
-
-    ITextLayout Create(
-        AnnotatedString text,
-        TextStyle style,
-        double maxWidth,
-        LayoutDirection layoutDirection) =>
-        layoutDirection == LayoutDirection.Ltr
-            ? Create(text, style, maxWidth)
-            : throw new NotSupportedException(
-                $"文本后端 {GetType().Name} 还不支持 RTL/BiDi（默认只支持 LTR）；请覆盖四参数 Create。");
 }

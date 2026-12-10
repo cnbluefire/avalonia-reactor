@@ -9,18 +9,18 @@ namespace Reactor.Declarative;
 /// </summary>
 internal sealed class NodeFactory
 {
-    private readonly ITextShaper _textShaper;
+    private readonly AvaloniaTextShaper _textShaper;
     private readonly MonotonicFrameClock? _frameClock;
     private readonly Func<IClipboard?>? _clipboardProvider;
     private readonly ComponentRegistry _components;
 
     public NodeFactory(
-        ITextShaper textShaper,
+        AvaloniaTextShaper? textShaper = null,
         MonotonicFrameClock? frameClock = null,
         Func<IClipboard?>? clipboardProvider = null,
         ComponentRegistry? components = null)
     {
-        _textShaper = textShaper;
+        _textShaper = textShaper ?? new AvaloniaTextShaper();
         _frameClock = frameClock;
         _clipboardProvider = clipboardProvider;
         _components = components ?? new ComponentRegistry(frameClock, _ => { });

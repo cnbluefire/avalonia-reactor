@@ -147,12 +147,12 @@ public sealed class TextLayoutResult
 /// </summary>
 public sealed class TextMeasurer
 {
-    private readonly ITextShaper _shaper;
+    private readonly AvaloniaTextShaper _shaper;
     private readonly int _cacheSize;
     private readonly Dictionary<MeasureKey, CacheEntry> _cache = new();
     private readonly LinkedList<MeasureKey> _order = new();
 
-    public TextMeasurer(ITextShaper shaper, int cacheSize = 8)
+    public TextMeasurer(AvaloniaTextShaper shaper, int cacheSize = 8)
     {
         _shaper = shaper ?? throw new ArgumentNullException(nameof(shaper));
 
@@ -279,12 +279,7 @@ public sealed class TextMeasurer
             return _shaper.Create(content.Text, paragraphStyle, maxWidth, layoutDirection);
         }
 
-        if (_shaper is IAnnotatedTextShaper annotated)
-            return annotated.Create(content, paragraphStyle, maxWidth, layoutDirection);
-
-        throw new NotSupportedException(
-            $"文本后端 {_shaper.GetType().Name} 不支持带 span 或行内内容的 AnnotatedString；" +
-            $"请实现 {nameof(IAnnotatedTextShaper)}。");
+        return _shaper.Create(content, paragraphStyle, maxWidth, layoutDirection);
     }
 
     private readonly record struct MeasureKey(

@@ -21,11 +21,9 @@ public sealed class ReactorHost : IDisposable
     {
         ArgumentNullException.ThrowIfNull(rootComponent);
 
-        var textShaper = new AvaloniaTextShaper();
-        _surface = new CompositionRoot(textShaper);
+        _surface = new CompositionRoot();
         _engine = new ComponentEngine(
             rootComponent,
-            textShaper,
             scheduler: _surface.CreateRecomposerScheduler(),
             frameClock: _surface.FrameClock,
             clipboardProvider: _surface.GetClipboard);

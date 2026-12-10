@@ -41,7 +41,7 @@ internal sealed class CalendarGridNode : Node
     private ITextLayout? _weekdayLayout;
 
     public CalendarGridNode(
-        ITextShaper shaper,
+        AvaloniaTextShaper shaper,
         DateOnly? selectedDate,
         DateOnly today,
         Action<DateOnly>? onDateSelected = null,
