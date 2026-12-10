@@ -41,8 +41,8 @@ public sealed class NodeFactory
             SwitchElement sw => ToggleControl.Create(ToggleKind.Switch, sw.Checked, false, sw.Enabled, sw.OnCheckedChange, _frameClock),
             CheckboxElement cb => ToggleControl.Create(ToggleKind.Checkbox, cb.Checked, cb.Indeterminate, cb.Enabled, cb.OnCheckedChange, _frameClock),
             RadioButtonElement radio => ToggleControl.Create(ToggleKind.RadioButton, radio.Selected, false, radio.Enabled, radio.OnSelectedChange, _frameClock),
-            SliderElement slider => new SliderNode(slider.Value, slider.OnValueChange, slider.Min, slider.Max, slider.Steps, slider.OnValueChangeFinished, slider.Enabled, _frameClock),
-            RangeSliderElement range => new RangeSliderNode(range.StartValue, range.EndValue, range.OnValueChange, range.Min, range.Max, range.Steps, range.OnValueChangeFinished, range.Enabled, _frameClock),
+            SliderElement slider => SliderControl.Create(slider.Value, slider.OnValueChange, slider.Min, slider.Max, slider.Steps, slider.OnValueChangeFinished, slider.Enabled, _frameClock),
+            RangeSliderElement range => RangeSliderControl.Create(range.StartValue, range.EndValue, range.OnValueChange, range.Min, range.Max, range.Steps, range.OnValueChangeFinished, range.Enabled, _frameClock),
             LinearProgressElement linear => ProgressControl.Create(ProgressKind.Linear, linear.Progress, _frameClock),
             CircularProgressElement circular => ProgressControl.Create(ProgressKind.Circular, circular.Progress, _frameClock),
             TabElement tab => TabControl.Create(tab.Selected, tab.OnClick, tab.Enabled),
@@ -189,8 +189,8 @@ public sealed class NodeFactory
         ElementKind.Switch => NodeKind.Toggle,
         ElementKind.Checkbox => NodeKind.Toggle,
         ElementKind.RadioButton => NodeKind.Toggle,
-        ElementKind.Slider => NodeKind.Custom,
-        ElementKind.RangeSlider => NodeKind.Custom,
+        ElementKind.Slider => NodeKind.Slider,
+        ElementKind.RangeSlider => NodeKind.RangeSlider,
         ElementKind.LinearProgress => NodeKind.Progress,
         ElementKind.CircularProgress => NodeKind.Progress,
         ElementKind.Tab => NodeKind.Tab,
@@ -274,25 +274,14 @@ public sealed class NodeFactory
                 ToggleControl.Update(toggle, ToggleKind.RadioButton, radio.Selected, false, radio.Enabled, radio.OnSelectedChange);
                 break;
 
-            case SliderElement slider when node is SliderNode sliderNode:
-                sliderNode.Min = slider.Min;
-                sliderNode.Max = slider.Max;
-                sliderNode.Steps = slider.Steps;
-                sliderNode.OnValueChange = slider.OnValueChange;
-                sliderNode.OnValueChangeFinished = slider.OnValueChangeFinished;
-                sliderNode.Enabled = slider.Enabled;
-                sliderNode.Value = slider.Value;
+            case SliderElement slider when node is ContainerNode sliderContainer &&
+                sliderContainer.Modifiers.Find<SliderDrawModifierNode>() is not null:
+                SliderControl.Update(sliderContainer, slider.Value, slider.OnValueChange, slider.Min, slider.Max, slider.Steps, slider.OnValueChangeFinished, slider.Enabled);
                 break;
 
-            case RangeSliderElement range when node is RangeSliderNode rangeNode:
-                rangeNode.Min = range.Min;
-                rangeNode.Max = range.Max;
-                rangeNode.Steps = range.Steps;
-                rangeNode.OnValueChange = range.OnValueChange;
-                rangeNode.OnValueChangeFinished = range.OnValueChangeFinished;
-                rangeNode.Enabled = range.Enabled;
-                rangeNode.StartValue = range.StartValue;
-                rangeNode.EndValue = range.EndValue;
+            case RangeSliderElement range when node is ContainerNode rangeContainer &&
+                rangeContainer.Modifiers.Find<RangeSliderDrawModifierNode>() is not null:
+                RangeSliderControl.Update(rangeContainer, range.StartValue, range.EndValue, range.OnValueChange, range.Min, range.Max, range.Steps, range.OnValueChangeFinished, range.Enabled);
                 break;
 
             case LinearProgressElement linear when node is ContainerNode linearContainer &&

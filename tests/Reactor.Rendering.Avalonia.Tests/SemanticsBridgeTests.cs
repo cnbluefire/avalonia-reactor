@@ -642,8 +642,8 @@ public sealed class SemanticsBridgeTests
     [Fact]
     public void RangeValue_Provider_On_Slider_Reads_And_Writes()
     {
-        SliderNode node = null!;
-        node = new SliderNode(25f, v => node.Value = v, min: 0f, max: 100f, steps: 3);
+        ContainerNode node = null!;
+        node = SliderControl.Create(25f, v => node.Modifiers.Find<SliderDrawModifierNode>()!.Value = v, min: 0f, max: 100f, steps: 3);
         var root = new ContainerNode(new BoxLayout());
         root.Add(node);
 
@@ -663,7 +663,7 @@ public sealed class SemanticsBridgeTests
 
         provider.SetValue(80);
         // steps=3 时档距 25：80 吸附到 75。
-        Assert.Equal(75f, node.Value);
+        Assert.Equal(75f, node.Modifiers.Find<SliderDrawModifierNode>()!.Value);
 
         Rearrange(control, 200, 100);
         Assert.Equal(75d, sliderPeer.GetProvider<IRangeValueProvider>()!.Value);
@@ -672,7 +672,7 @@ public sealed class SemanticsBridgeTests
     [Fact]
     public void RangeValue_Provider_On_Disabled_Slider_Is_ReadOnly()
     {
-        var node = new SliderNode(0.4f, _ => { }, enabled: false);
+        var node = SliderControl.Create(0.4f, _ => { }, enabled: false);
         var root = new ContainerNode(new BoxLayout());
         root.Add(node);
 
@@ -684,7 +684,7 @@ public sealed class SemanticsBridgeTests
         Assert.NotNull(provider);
         Assert.True(provider!.IsReadOnly);
         Assert.Throws<InvalidOperationException>(() => provider.SetValue(0.9));
-        Assert.Equal(0.4f, node.Value);
+        Assert.Equal(0.4f, node.Modifiers.Find<SliderDrawModifierNode>()!.Value);
     }
 
     [Fact]

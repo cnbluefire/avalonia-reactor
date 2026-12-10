@@ -3,37 +3,95 @@ using System;
 namespace Reactor.Core;
 
 /// <summary>
-/// 双端滑杆节点（对应 WinUI3 <c>Slider</c> 的双拇指形，样式按 WinUI 资源：轨道高 4、拇指直径 20）：区间两端
-///（<see cref="StartValue"/> ≤ <see cref="EndValue"/>）由外部持有，变化经
-/// <see cref="OnValueChange"/> 回写（(start, end) 元组）；按下即按落点就近选中拇指并拖动，
-/// 拖拽不得越过另一拇指（停在其处），<see cref="Steps"/> 大于 0 时吸附等分档位，
-/// 松手触发 <see cref="OnValueChangeFinished"/>；每拇指独立可聚焦，方向键/Page/Home/End
-/// 步进当前拇指（到界消费但不再触发回调）。语义上每拇指一份 RangeInfo 与 SetProgress
-///（起始拇指范围 (Min..End)、结束拇指范围 (Start..Max)），同 Compose 的双拇指拆分；
-/// 两拇指各自为一个内部子节点（同一节点的两份语义配置会在语义树构建时键冲突）。
+/// 双端滑杆绘制修饰符（对应 WinUI3 <c>Slider</c> 的双拇指形，样式按 WinUI 资源：轨道高 4、拇指直径 22）：
+/// 持有区间两端/范围/档位/启用态、双拇指悬停按下状态与双内点动画值；绘制轨道、区间填充段、刻度、双拇指与整控件焦点框。
+/// 区间两端（Start ≤ End）由外部持有，变化经回调上报（节点不自改值本体）；
+/// 每拇指的焦点与语义挂在各自的子容器上（同节点两份语义配置会在语义树构建时键冲突），
+/// 本节点持有两拇指的 Focusable/Semantics 引用以同步范围信息与焦点环。
 /// </summary>
-public sealed class RangeSliderNode : Node
+internal sealed class RangeSliderDrawModifierNode : DrawModifierNode
 {
     private const double ThumbDiameter = 22;
     private const double TrackHeight = 4;
 
-    private readonly RangeThumbNode _startThumb;
-    private readonly RangeThumbNode _endThumb;
+    // 双拇指内点直径动画值（同 Slider 模板：基准12，常态×0.86、悬停×1.167、按下×0.71）。
+    private readonly Animatable<float, AnimationVector1D> _startInnerAnim = new(12 * 0.86f, TwoWayConverters.Float);
+    private readonly Animatable<float, AnimationVector1D> _endInnerAnim = new(12 * 0.86f, TwoWayConverters.Float);
 
+    private readonly MonotonicFrameClock? _clock;
     private float _start;
     private float _end;
     private float _min;
     private float _max = 1f;
     private int _steps;
     private bool _enabled = true;
-    private int _pressedThumb = -1; // -1 无、0 起始拇指、1 结束拇指（拖动中的拇指，驱动其内点按下缩放）
-    private int _hoverThumb = -1; // -1 无、0 起始拇指、1 结束拇指（指针位于其拇指外圈上时，驱动其内点放大）
-    private bool _hovered; // 整控件悬停（根状态，只驱动内点/轨道填充颜色）
-    private readonly MonotonicFrameClock? _clock;
 
-    // 双拇指内点直径动画值（同 Slider 模板：基准12，常态×0.86、悬停×1.167、按下×0.71）。
-    private readonly Animatable<float, AnimationVector1D> _startInnerAnim = new(12 * 0.86f, TwoWayConverters.Float);
-    private readonly Animatable<float, AnimationVector1D> _endInnerAnim = new(12 * 0.86f, TwoWayConverters.Float);
+    internal RangeSliderDrawModifierNode(
+        float startValue,
+        float endValue,
+        Action<float, float>? onValueChange,
+        float min,
+        float max,
+        int steps,
+        Action? onValueChangeFinished,
+        bool enabled,
+        MonotonicFrameClock? clock,
+        Focusable startFocusable,
+        Focusable endFocusable,
+        Semantics startSemantics,
+        Semantics endSemantics)
+    {
+        if (steps < 0)
+            throw new ArgumentOutOfRangeException(nameof(steps), "Steps 不能为负。");
+
+        if (max <= min)
+            throw new ArgumentOutOfRangeException(nameof(max), "Max 必须大于 Min。");
+
+        _min = min;
+        _max = max;
+        _steps = steps;
+        _enabled = enabled;
+        _clock = clock;
+        OnValueChange = onValueChange;
+        OnValueChangeFinished = onValueChangeFinished;
+        StartFocusable = startFocusable;
+        EndFocusable = endFocusable;
+        StartSemantics = startSemantics;
+        EndSemantics = endSemantics;
+
+        var resolvedStart = SliderDrawModifierNode.ResolveValue(startValue, min, max, steps);
+        var resolvedEnd = SliderDrawModifierNode.ResolveValue(endValue, min, max, steps);
+        if (resolvedStart > resolvedEnd)
+            (resolvedStart, resolvedEnd) = (resolvedEnd, resolvedStart);
+
+        _start = resolvedStart;
+        _end = resolvedEnd;
+
+        StartSemantics.Role = SemanticsRole.Slider;
+        EndSemantics.Role = SemanticsRole.Slider;
+        StartSemantics.SetProgress = enabled ? v => ReportThumb(false, v, fireFinished: true) : null;
+        EndSemantics.SetProgress = enabled ? v => ReportThumb(true, v, fireFinished: true) : null;
+        RefreshRangeInfos();
+
+        startFocusable.FocusStateChanged += _ => Host?.InvalidateDraw();
+        endFocusable.FocusStateChanged += _ => Host?.InvalidateDraw();
+    }
+
+    /// <summary>起始/结束拇指子容器的焦点目标（焦点环绘制与指针按下聚焦用）。</summary>
+    internal Focusable StartFocusable { get; }
+
+    internal Focusable EndFocusable { get; }
+
+    /// <summary>起始/结束拇指子容器的语义节点（范围信息同步用）。</summary>
+    internal Semantics StartSemantics { get; }
+
+    internal Semantics EndSemantics { get; }
+
+    internal int PressedThumb { get; set; } = -1; // -1 无、0 起始拇指、1 结束拇指（拖动中的拇指，驱动其内点按下缩放）
+
+    internal int HoverThumb { get; set; } = -1; // -1 无、0 起始拇指、1 结束拇指（指针位于其拇指外圈上时，驱动其内点放大）
+
+    internal bool PointerHovered { get; set; } // 整控件悬停（根状态，只驱动内点/轨道填充颜色）
 
     /// <summary>内点直径动画值（绘制读取；测试断言终点）。</summary>
     internal float StartInnerAnimValue => _startInnerAnim.Value;
@@ -43,8 +101,8 @@ public sealed class RangeSliderNode : Node
     /// <summary>按悬停/按下/禁用刷新双拇指内点目标直径（时长口径同 Slider 模板）。</summary>
     internal void RefreshInnerState()
     {
-        RefreshInner(_startInnerAnim, isPressed: _pressedThumb == 0, isHovered: _hoverThumb == 0);
-        RefreshInner(_endInnerAnim, isPressed: _pressedThumb == 1, isHovered: _hoverThumb == 1);
+        RefreshInner(_startInnerAnim, isPressed: PressedThumb == 0, isHovered: HoverThumb == 0);
+        RefreshInner(_endInnerAnim, isPressed: PressedThumb == 1, isHovered: HoverThumb == 1);
     }
 
     void RefreshInner(Animatable<float, AnimationVector1D> anim, bool isPressed, bool isHovered)
@@ -63,7 +121,7 @@ public sealed class RangeSliderNode : Node
         _ = AnimateInnerAsync(anim, target, duration);
     }
 
-    async Task AnimateInnerAsync(Animatable<float, AnimationVector1D> anim, float target, int durationMs)
+    async System.Threading.Tasks.Task AnimateInnerAsync(Animatable<float, AnimationVector1D> anim, float target, int durationMs)
     {
         try
         {
@@ -75,83 +133,40 @@ public sealed class RangeSliderNode : Node
         }
     }
 
-    public RangeSliderNode(
-        float startValue = 0f,
-        float endValue = 1f,
-        Action<float, float>? onValueChange = null,
-        float min = 0f,
-        float max = 1f,
-        int steps = 0,
-        Action? onValueChangeFinished = null,
-        bool enabled = true,
-        MonotonicFrameClock? clock = null)
-        : base(NodeKind.Custom)
-    {
-        if (steps < 0)
-            throw new ArgumentOutOfRangeException(nameof(steps), "Steps 不能为负。");
-
-        if (max <= min)
-            throw new ArgumentOutOfRangeException(nameof(max), "Max 必须大于 Min。");
-
-        _min = min;
-        _max = max;
-        _steps = steps;
-        _enabled = enabled;
-        _clock = clock;
-        OnValueChange = onValueChange;
-        OnValueChangeFinished = onValueChangeFinished;
-
-        var resolvedStart = SliderNode.ResolveValue(startValue, min, max, steps);
-        var resolvedEnd = SliderNode.ResolveValue(endValue, min, max, steps);
-        if (resolvedStart > resolvedEnd)
-            (resolvedStart, resolvedEnd) = (resolvedEnd, resolvedStart);
-
-        _start = resolvedStart;
-        _end = resolvedEnd;
-
-        _startThumb = new RangeThumbNode(this, isEnd: false);
-        _endThumb = new RangeThumbNode(this, isEnd: true);
-        RefreshRangeInfos();
-
-        Modifiers.AddPinned(new RangeSliderPointerNode(this));
-        Add(_startThumb);
-        Add(_endThumb);
-    }
-
     /// <summary>区间起始值（受控：赋值时钳到 [Min, End] 并吸附档位）。</summary>
-    public float StartValue
+    internal float StartValue
     {
         get => _start;
         set
         {
-            var resolved = ClampToRange(SliderNode.ResolveValue(value, _min, _max, _steps), _min, _end);
+            var resolved = ClampToRange(SliderDrawModifierNode.ResolveValue(value, _min, _max, _steps), _min, _end);
             if (_start == resolved)
                 return;
 
             _start = resolved;
             RefreshRangeInfos();
-            InvalidateDraw();
+            Host?.InvalidateDraw();
         }
     }
 
     /// <summary>区间结束值（受控：赋值时钳到 [Start, Max] 并吸附档位）。</summary>
-    public float EndValue
+    internal float EndValue
     {
         get => _end;
         set
         {
-            var resolved = ClampToRange(SliderNode.ResolveValue(value, _min, _max, _steps), _start, _max);
+            var resolved = ClampToRange(SliderDrawModifierNode.ResolveValue(value, _min, _max, _steps), _start, _max);
             if (_end == resolved)
                 return;
 
             _end = resolved;
             RefreshRangeInfos();
-            InvalidateDraw();
+            Host?.InvalidateDraw();
         }
     }
 
     /// <summary>最小值（默认 0；须小于 <see cref="Max"/>）。</summary>
-    public float Min
+    internal float Min
     {
         get => _min;
         set
@@ -168,7 +183,7 @@ public sealed class RangeSliderNode : Node
     }
 
     /// <summary>最大值（默认 1；须大于 <see cref="Min"/>）。</summary>
-    public float Max
+    internal float Max
     {
         get => _max;
         set
@@ -185,7 +200,7 @@ public sealed class RangeSliderNode : Node
     }
 
     /// <summary>内部离散档位数（0=连续）。</summary>
-    public int Steps
+    internal int Steps
     {
         get => _steps;
         set
@@ -202,13 +217,13 @@ public sealed class RangeSliderNode : Node
     }
 
     /// <summary>区间变化回调（参数为期望的 (start, end)；调用方据此更新两端值）。</summary>
-    public Action<float, float>? OnValueChange { get; set; }
+    internal Action<float, float>? OnValueChange { get; set; }
 
     /// <summary>拖动结束/步进后的完成回调。</summary>
-    public Action? OnValueChangeFinished { get; set; }
+    internal Action? OnValueChangeFinished { get; set; }
 
     /// <summary>是否可操作（禁用时不响应指针/键盘、双 SetProgress 摘除、整体灰显）。</summary>
-    public bool Enabled
+    internal bool Enabled
     {
         get => _enabled;
         set
@@ -217,21 +232,21 @@ public sealed class RangeSliderNode : Node
                 return;
 
             _enabled = value;
-            _startThumb.Semantics.SetProgress = value ? v => ReportThumb(false, v, fireFinished: true) : null;
-            _endThumb.Semantics.SetProgress = value ? v => ReportThumb(true, v, fireFinished: true) : null;
+            StartSemantics.SetProgress = value ? v => ReportThumb(false, v, fireFinished: true) : null;
+            EndSemantics.SetProgress = value ? v => ReportThumb(true, v, fireFinished: true) : null;
             if (value)
             {
-                _startThumb.Semantics.Configuration.Remove(SemanticsProperties.Enabled);
-                _endThumb.Semantics.Configuration.Remove(SemanticsProperties.Enabled);
+                StartSemantics.Configuration.Remove(SemanticsProperties.Enabled);
+                EndSemantics.Configuration.Remove(SemanticsProperties.Enabled);
             }
             else
             {
-                _startThumb.Semantics.Configuration.Set(SemanticsProperties.Enabled, false);
-                _endThumb.Semantics.Configuration.Set(SemanticsProperties.Enabled, false);
+                StartSemantics.Configuration.Set(SemanticsProperties.Enabled, false);
+                EndSemantics.Configuration.Set(SemanticsProperties.Enabled, false);
             }
 
             RefreshInnerState();
-            InvalidateDraw();
+            Host?.InvalidateDraw();
         }
     }
 
@@ -245,22 +260,22 @@ public sealed class RangeSliderNode : Node
 
     void Renormalize()
     {
-        _start = ClampToRange(SliderNode.ResolveValue(_start, _min, _max, _steps), _min, _end);
-        _end = ClampToRange(SliderNode.ResolveValue(_end, _min, _max, _steps), _start, _max);
+        _start = ClampToRange(SliderDrawModifierNode.ResolveValue(_start, _min, _max, _steps), _min, _end);
+        _end = ClampToRange(SliderDrawModifierNode.ResolveValue(_end, _min, _max, _steps), _start, _max);
         RefreshRangeInfos();
-        InvalidateDraw();
+        Host?.InvalidateDraw();
     }
 
     void RefreshRangeInfos()
     {
-        _startThumb.Semantics.ProgressBarRangeInfo = new ProgressBarRangeInfo(_start, _min, _end, _steps);
-        _endThumb.Semantics.ProgressBarRangeInfo = new ProgressBarRangeInfo(_end, _start, _max, _steps);
+        StartSemantics.ProgressBarRangeInfo = new ProgressBarRangeInfo(_start, _min, _end, _steps);
+        EndSemantics.ProgressBarRangeInfo = new ProgressBarRangeInfo(_end, _start, _max, _steps);
     }
 
     /// <summary>上报一端拇指的期望值（钳到不越另一端并吸附）；无变化不触发任何回调。</summary>
     internal bool ReportThumb(bool isEnd, float target, bool fireFinished)
     {
-        var resolved = SliderNode.ResolveValue(target, _min, _max, _steps);
+        var resolved = SliderDrawModifierNode.ResolveValue(target, _min, _max, _steps);
         float newStart = _start;
         float newEnd = _end;
         if (isEnd)
@@ -296,22 +311,7 @@ public sealed class RangeSliderNode : Node
         return trackLeft + trackLength * fraction;
     }
 
-    protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
-    {
-        var childConstraints = Constraints.Tight(ThumbDiameter, ThumbDiameter);
-        var startPlaceable = scope.Measure(_startThumb, childConstraints);
-        var endPlaceable = scope.Measure(_endThumb, childConstraints);
-
-        var size = constraints.Constrain(new Size(200, 24));
-        return scope.Layout(size.Width, size.Height, s =>
-        {
-            // 拇指子节点只为语义/焦点定位，放置在其拇指中心处（小且透明，不绘制）。
-            s.Place(startPlaceable, ThumbCenterX(_start, 0, size.Width) - ThumbDiameter / 2, (size.Height - ThumbDiameter) / 2);
-            s.Place(endPlaceable, ThumbCenterX(_end, 0, size.Width) - ThumbDiameter / 2, (size.Height - ThumbDiameter) / 2);
-        });
-    }
-
-    protected override void DrawCore(DrawScope scope)
+    public override void Draw(DrawScope scope, DrawNext next)
     {
         var theme = ThemeAmbient.Current;
         var bounds = scope.SpaceBounds;
@@ -324,8 +324,8 @@ public sealed class RangeSliderNode : Node
         var trackOff = _enabled ? theme.ControlStrongFillColorDefault : theme.ControlStrongFillColorDisabled;
         // 已填充段与双内点颜色走根状态（整控件悬停/按下变色，同 Slider 模板）。
         var trackOn = !_enabled ? theme.AccentFillColorDisabled
-            : _pressedThumb >= 0 ? theme.AccentFillColorTertiary
-            : _hovered ? theme.AccentFillColorSecondary
+            : PressedThumb >= 0 ? theme.AccentFillColorTertiary
+            : PointerHovered ? theme.AccentFillColorSecondary
             : theme.AccentFillColorDefault;
         var dotColor = trackOn;
         scope.Fill(
@@ -361,7 +361,7 @@ public sealed class RangeSliderNode : Node
         DrawThumb(scope, theme, startX, centerY, dotColor, _startInnerAnim.Value);
         DrawThumb(scope, theme, endX, centerY, dotColor, _endInnerAnim.Value);
 
-        if (_startThumb.Focusable.IsFocused || _endThumb.Focusable.IsFocused)
+        if (StartFocusable.IsFocused || EndFocusable.IsFocused)
         {
             // 焦点视觉为整控件外框（模板 FocusBorder），不是拇指圈。
             scope.Stroke(
@@ -371,6 +371,8 @@ public sealed class RangeSliderNode : Node
                 1);
             scope.Stroke(bounds, CornerRadius.All(UiTheme.ControlCornerRadius), theme.FocusStrokeColorInner, 1);
         }
+
+        next(scope);
     }
 
     void DrawThumb(DrawScope scope, UiTheme theme, double centerX, double centerY, Color dotColor, float innerDiameter)
@@ -391,201 +393,264 @@ public sealed class RangeSliderNode : Node
             innerDiameter);
         scope.Fill(dotRect, CornerRadius.All(innerDiameter / 2), dotColor);
     }
+}
 
-    /// <summary>指针节点：按下按像素距离就近选拇指并跳到该值，移动拖动该拇指，松手触发完成回调。</summary>
-    private sealed class RangeSliderPointerNode(RangeSliderNode owner) : PointerInputModifierNode
+/// <summary>指针节点：按下按像素距离就近选拇指并跳到该值，移动拖动该拇指，松手触发完成回调。</summary>
+internal sealed class RangeSliderPointerModifierNode(RangeSliderDrawModifierNode draw) : PointerInputModifierNode
+{
+    private bool _dragging;
+    private bool _activeIsEnd;
+    private long _trackedId;
+
+    public override void OnPointerEvent(PointerEvent pointerEvent, PointerEventPass pass, Size size)
     {
-        private bool _dragging;
-        private bool _activeIsEnd;
-        private long _trackedId;
+        if (!draw.Enabled || pass != PointerEventPass.Main || pointerEvent.Changes.Count == 0)
+            return;
 
-        public override void OnPointerEvent(PointerEvent pointerEvent, PointerEventPass pass, Size size)
+        var change = pointerEvent.Changes[0];
+        switch (pointerEvent.Type)
         {
-            if (!owner.Enabled || pass != PointerEventPass.Main || pointerEvent.Changes.Count == 0)
-                return;
+            case PointerEventType.Enter:
+                draw.PointerHovered = true;
+                draw.HoverThumb = ThumbAt(draw, change.Position, size);
+                draw.RefreshInnerState();
+                Host?.InvalidateDraw();
+                break;
 
-            var change = pointerEvent.Changes[0];
-            switch (pointerEvent.Type)
+            case PointerEventType.Exit:
+                if (!_dragging)
+                {
+                    draw.PointerHovered = false;
+                    draw.HoverThumb = -1;
+                    draw.RefreshInnerState();
+                    Host?.InvalidateDraw();
+                }
+
+                break;
+
+            case PointerEventType.Press:
             {
-                case PointerEventType.Enter:
-                    owner._hovered = true;
-                    owner._hoverThumb = ThumbAt(owner, change.Position, size);
-                    owner.RefreshInnerState();
-                    owner.InvalidateDraw();
+                if (change.IsConsumed)
                     break;
 
-                case PointerEventType.Exit:
+                var x = change.Position.X;
+                var startX = draw.ThumbCenterX(draw.StartValue, 0, size.Width);
+                var endX = draw.ThumbCenterX(draw.EndValue, 0, size.Width);
+                _activeIsEnd = Math.Abs(x - endX) < Math.Abs(x - startX);
+                _dragging = true;
+                draw.PressedThumb = _activeIsEnd ? 1 : 0;
+                draw.HoverThumb = draw.PressedThumb;
+                draw.RefreshInnerState();
+                Host?.InvalidateDraw();
+                _trackedId = change.Id;
+
+                if (_activeIsEnd)
+                    draw.EndFocusable.RequestFocus();
+                else
+                    draw.StartFocusable.RequestFocus();
+
+                draw.ReportThumb(_activeIsEnd, draw.ValueFromPosition(x, 0, size.Width), fireFinished: false);
+                change.Consume();
+                break;
+            }
+
+            case PointerEventType.Move:
+            {
+                if (!_dragging || change.Id != _trackedId)
+                {
                     if (!_dragging)
                     {
-                        owner._hovered = false;
-                        owner._hoverThumb = -1;
-                        owner.RefreshInnerState();
-                        owner.InvalidateDraw();
+                        draw.HoverThumb = ThumbAt(draw, change.Position, size);
+                        draw.RefreshInnerState();
+                        Host?.InvalidateDraw();
                     }
 
                     break;
-
-                case PointerEventType.Press:
-                {
-                    if (change.IsConsumed)
-                        break;
-
-                    var x = change.Position.X;
-                    var startX = owner.ThumbCenterX(owner.StartValue, 0, size.Width);
-                    var endX = owner.ThumbCenterX(owner.EndValue, 0, size.Width);
-                    _activeIsEnd = Math.Abs(x - endX) < Math.Abs(x - startX);
-                    _dragging = true;
-                    owner._pressedThumb = _activeIsEnd ? 1 : 0;
-                    owner._hoverThumb = owner._pressedThumb;
-                    owner.RefreshInnerState();
-                    owner.InvalidateDraw();
-                    _trackedId = change.Id;
-
-                    if (_activeIsEnd)
-                        owner._endThumb.Focusable.RequestFocus();
-                    else
-                        owner._startThumb.Focusable.RequestFocus();
-
-                    owner.ReportThumb(_activeIsEnd, owner.ValueFromPosition(x, 0, size.Width), fireFinished: false);
-                    change.Consume();
-                    break;
                 }
 
-                case PointerEventType.Move:
-                {
-                    if (!_dragging || change.Id != _trackedId)
-                    {
-                        if (!_dragging)
-                        {
-                            owner._hoverThumb = ThumbAt(owner, change.Position, size);
-                            owner.RefreshInnerState();
-                            owner.InvalidateDraw();
-                        }
-
-                        break;
-                    }
-
-                    owner.ReportThumb(_activeIsEnd, owner.ValueFromPosition(change.Position.X, 0, size.Width), fireFinished: false);
-                    change.Consume();
-                    break;
-                }
-
-                case PointerEventType.Release:
-                {
-                    if (!_dragging || change.Id != _trackedId)
-                        break;
-
-                    _dragging = false;
-                    owner._pressedThumb = -1;
-                    owner._hoverThumb = ThumbAt(owner, change.Position, size);
-                    owner.RefreshInnerState();
-                    owner.InvalidateDraw();
-                    owner.OnValueChangeFinished?.Invoke();
-                    change.Consume();
-                    break;
-                }
-
-                case PointerEventType.Cancel:
-                    _dragging = false;
-                    owner._pressedThumb = -1;
-                    owner._hoverThumb = -1;
-                    owner._hovered = false;
-                    owner.RefreshInnerState();
-                    owner.InvalidateDraw();
-                    break;
+                draw.ReportThumb(_activeIsEnd, draw.ValueFromPosition(change.Position.X, 0, size.Width), fireFinished: false);
+                change.Consume();
+                break;
             }
-        }
 
-        static int NearerThumb(RangeSliderNode owner, double x, double width)
-        {
-            var startX = owner.ThumbCenterX(owner.StartValue, 0, width);
-            var endX = owner.ThumbCenterX(owner.EndValue, 0, width);
-            return Math.Abs(x - endX) < Math.Abs(x - startX) ? 1 : 0;
-        }
+            case PointerEventType.Release:
+            {
+                if (!_dragging || change.Id != _trackedId)
+                    break;
 
-        // 指针位于哪个拇指外圈（直径 ThumbDiameter 的圆）上；都不在返回 -1。
-        // 内点放大只由拇指自身悬停驱动，轨道悬停不放大（同 Slider 模板行为）。
-        static int ThumbAt(RangeSliderNode owner, Point position, Size size)
-        {
-            var startX = owner.ThumbCenterX(owner.StartValue, 0, size.Width);
-            var endX = owner.ThumbCenterX(owner.EndValue, 0, size.Width);
-            var centerY = size.Height / 2;
-            var r = RangeSliderNode.ThumbDiameter / 2;
-            var ds = ((position.X - startX) * (position.X - startX)) + ((position.Y - centerY) * (position.Y - centerY));
-            var de = ((position.X - endX) * (position.X - endX)) + ((position.Y - centerY) * (position.Y - centerY));
-            var insideStart = ds <= r * r;
-            var insideEnd = de <= r * r;
-            if (insideStart && insideEnd)
-                return ds <= de ? 0 : 1;
-            return insideStart ? 0 : insideEnd ? 1 : -1;
-        }
+                _dragging = false;
+                draw.PressedThumb = -1;
+                draw.HoverThumb = ThumbAt(draw, change.Position, size);
+                draw.RefreshInnerState();
+                Host?.InvalidateDraw();
+                draw.OnValueChangeFinished?.Invoke();
+                change.Consume();
+                break;
+            }
 
-        public override void OnCancelPointerInput()
-        {
-            _dragging = false;
-            owner._pressedThumb = -1;
-            owner._hoverThumb = -1;
-            owner._hovered = false;
-            owner.RefreshInnerState();
-            owner.InvalidateDraw();
+            case PointerEventType.Cancel:
+                _dragging = false;
+                draw.PressedThumb = -1;
+                draw.HoverThumb = -1;
+                draw.PointerHovered = false;
+                draw.RefreshInnerState();
+                Host?.InvalidateDraw();
+                break;
         }
     }
 
-    /// <summary>单拇指的内部子节点：独立持有可聚焦目标与语义（RangeInfo 与 SetProgress）。</summary>
-    private sealed class RangeThumbNode : Node
+    // 指针位于哪个拇指外圈（直径 22 的圆）上；都不在返回 -1。
+    // 内点放大只由拇指自身悬停驱动，轨道悬停不放大（同 Slider 模板行为）。
+    static int ThumbAt(RangeSliderDrawModifierNode draw, Point position, Size size)
     {
-        internal Focusable Focusable { get; } = new();
-
-        internal Semantics Semantics { get; } = new();
-
-        internal RangeThumbNode(RangeSliderNode owner, bool isEnd)
-            : base(NodeKind.Custom)
-        {
-            Semantics.Role = SemanticsRole.Slider;
-            Semantics.SetProgress = owner.Enabled
-                ? v => owner.ReportThumb(isEnd, v, fireFinished: true)
-                : null;
-            Modifiers.AddPinned(Focusable);
-            Modifiers.AddPinned(new RangeThumbKeyNode(owner, isEnd));
-            Modifiers.AddPinned(Semantics);
-        }
-
-        protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
-        {
-            var size = constraints.Constrain(new Size(ThumbDiameter, ThumbDiameter));
-            return scope.Layout(size.Width, size.Height, _ => { });
-        }
+        var startX = draw.ThumbCenterX(draw.StartValue, 0, size.Width);
+        var endX = draw.ThumbCenterX(draw.EndValue, 0, size.Width);
+        var centerY = size.Height / 2;
+        const double r = 22 / 2.0;
+        var ds = ((position.X - startX) * (position.X - startX)) + ((position.Y - centerY) * (position.Y - centerY));
+        var de = ((position.X - endX) * (position.X - endX)) + ((position.Y - centerY) * (position.Y - centerY));
+        var insideStart = ds <= r * r;
+        var insideEnd = de <= r * r;
+        if (insideStart && insideEnd)
+            return ds <= de ? 0 : 1;
+        return insideStart ? 0 : insideEnd ? 1 : -1;
     }
 
-    /// <summary>单拇指键盘节点：方向键小步、PageUp/PageDown 大步、Home/End 到该端可用端点。</summary>
-    private sealed class RangeThumbKeyNode(RangeSliderNode owner, bool isEnd) : KeyInputModifierNode
+    public override void OnCancelPointerInput()
     {
-        public override bool OnKeyEvent(KeyEvent keyEvent, KeyEventPass pass)
+        _dragging = false;
+        draw.PressedThumb = -1;
+        draw.HoverThumb = -1;
+        draw.PointerHovered = false;
+        draw.RefreshInnerState();
+        Host?.InvalidateDraw();
+    }
+}
+
+/// <summary>单拇指键盘节点：方向键小步、PageUp/PageDown 大步、Home/End 到该端可用端点。</summary>
+internal sealed class RangeThumbKeyModifierNode(RangeSliderDrawModifierNode draw, bool isEnd) : KeyInputModifierNode
+{
+    public override bool OnKeyEvent(KeyEvent keyEvent, KeyEventPass pass)
+    {
+        // 挂在各自拇指子容器上：只有活动路径上的那份能收到事件，焦点归属天然分流。
+        if (pass != KeyEventPass.Main ||
+            keyEvent.Type != KeyEventType.KeyDown ||
+            !draw.Enabled)
         {
-            // 挂在各自拇指子节点上：只有活动路径上的那份能收到事件，焦点归属天然分流。
-            if (pass != KeyEventPass.Main ||
-                keyEvent.Type != KeyEventType.KeyDown ||
-                !owner.Enabled)
-            {
-                return false;
-            }
-
-            var current = isEnd ? owner.EndValue : owner.StartValue;
-            float? target = keyEvent.Key switch
-            {
-                Key.Right or Key.Up => current + owner.SmallStep,
-                Key.Left or Key.Down => current - owner.SmallStep,
-                Key.PageUp => current + owner.LargeStep,
-                Key.PageDown => current - owner.LargeStep,
-                Key.Home => isEnd ? owner.StartValue : owner.Min,
-                Key.End => isEnd ? owner.Max : owner.EndValue,
-                _ => null,
-            };
-            if (target is null)
-                return false;
-
-            owner.ReportThumb(isEnd, target.Value, fireFinished: true);
-            return true;
+            return false;
         }
+
+        var current = isEnd ? draw.EndValue : draw.StartValue;
+        float? target = keyEvent.Key switch
+        {
+            Key.Right or Key.Up => current + draw.SmallStep,
+            Key.Left or Key.Down => current - draw.SmallStep,
+            Key.PageUp => current + draw.LargeStep,
+            Key.PageDown => current - draw.LargeStep,
+            Key.Home => isEnd ? draw.StartValue : draw.Min,
+            Key.End => isEnd ? draw.Max : draw.EndValue,
+            _ => null,
+        };
+        if (target is null)
+            return false;
+
+        draw.ReportThumb(isEnd, target.Value, fireFinished: true);
+        return true;
+    }
+}
+
+/// <summary>
+/// 双拇指定位布局修饰符：量测时按紧约束量两拇指子容器并放到各自拇指中心处，
+/// 本体期望尺寸 200×24（拇指子节点只为语义/焦点定位，小且透明、不绘制）。
+/// </summary>
+internal sealed class RangeThumbLayoutModifierNode(
+    RangeSliderDrawModifierNode draw, Node startThumb, Node endThumb) : LayoutModifierNode
+{
+    private const double ThumbDiameter = 22;
+
+    public override MeasureResult Measure(MeasureScope scope, Measurable content, Constraints constraints)
+    {
+        var childConstraints = Constraints.Tight(ThumbDiameter, ThumbDiameter);
+        var startPlaceable = scope.Measure(startThumb, childConstraints);
+        var endPlaceable = scope.Measure(endThumb, childConstraints);
+
+        var size = constraints.Constrain(new Size(200, 24));
+        return scope.Layout(size.Width, size.Height, s =>
+        {
+            s.Place(startPlaceable, draw.ThumbCenterX(draw.StartValue, 0, size.Width) - ThumbDiameter / 2, (size.Height - ThumbDiameter) / 2);
+            s.Place(endPlaceable, draw.ThumbCenterX(draw.EndValue, 0, size.Width) - ThumbDiameter / 2, (size.Height - ThumbDiameter) / 2);
+        });
+    }
+}
+
+/// <summary>
+/// 组合式双端滑杆组装工厂（供声明层工厂与测试共用同一套接线）：
+/// 通用容器节点（种类 RangeSlider）+ 钉住的绘制/指针节点 + 双拇指定位布局节点，
+/// 两拇指各为通用子容器（种类 RangeThumb），分别钉 Focusable/键盘/Semantics（RangeInfo 与 SetProgress 各一份）。
+/// </summary>
+internal static class RangeSliderControl
+{
+    internal static ContainerNode Create(
+        float startValue = 0f,
+        float endValue = 1f,
+        Action<float, float>? onValueChange = null,
+        float min = 0f,
+        float max = 1f,
+        int steps = 0,
+        Action? onValueChangeFinished = null,
+        bool enabled = true,
+        MonotonicFrameClock? clock = null)
+    {
+        var container = new ContainerNode(null, NodeKind.RangeSlider);
+
+        var startFocusable = new Focusable();
+        var endFocusable = new Focusable();
+        var startSemantics = new Semantics();
+        var endSemantics = new Semantics();
+        var draw = new RangeSliderDrawModifierNode(
+            startValue, endValue, onValueChange, min, max, steps, onValueChangeFinished,
+            enabled, clock, startFocusable, endFocusable, startSemantics, endSemantics);
+
+        var startThumb = CreateThumb(draw, isEnd: false, startFocusable, startSemantics);
+        var endThumb = CreateThumb(draw, isEnd: true, endFocusable, endSemantics);
+
+        container.Modifiers.AddPinned(draw);
+        container.Modifiers.AddPinned(new RangeSliderPointerModifierNode(draw));
+        container.Modifiers.AddPinned(new RangeThumbLayoutModifierNode(draw, startThumb, endThumb));
+        container.Add(startThumb, endThumb);
+        return container;
+    }
+
+    static ContainerNode CreateThumb(
+        RangeSliderDrawModifierNode draw, bool isEnd, Focusable focusable, Semantics semantics)
+    {
+        var thumb = new ContainerNode(null, NodeKind.RangeThumb);
+        thumb.Modifiers.AddPinned(focusable);
+        thumb.Modifiers.AddPinned(new RangeThumbKeyModifierNode(draw, isEnd));
+        thumb.Modifiers.AddPinned(semantics);
+        return thumb;
+    }
+
+    /// <summary>声明层更新路径：依次写入范围/档位/回调/启用/两端值（次序同旧节点更新路径）。</summary>
+    internal static void Update(
+        ContainerNode container,
+        float startValue,
+        float endValue,
+        Action<float, float>? onValueChange,
+        float min,
+        float max,
+        int steps,
+        Action? onValueChangeFinished,
+        bool enabled)
+    {
+        var draw = container.Modifiers.Find<RangeSliderDrawModifierNode>()!;
+        draw.Min = min;
+        draw.Max = max;
+        draw.Steps = steps;
+        draw.OnValueChange = onValueChange;
+        draw.OnValueChangeFinished = onValueChangeFinished;
+        draw.Enabled = enabled;
+        draw.StartValue = startValue;
+        draw.EndValue = endValue;
     }
 }

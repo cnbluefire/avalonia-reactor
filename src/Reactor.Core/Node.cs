@@ -31,6 +31,15 @@ public enum NodeKind
 
     /// <summary>组合式进度指示器容器节点（ProgressControl 组装，防与普通容器跨型复用）。</summary>
     Progress,
+
+    /// <summary>组合式滑杆容器节点（SliderControl 组装，防与普通容器跨型复用）。</summary>
+    Slider,
+
+    /// <summary>组合式双端滑杆容器节点（RangeSliderControl 组装，防与普通容器跨型复用）。</summary>
+    RangeSlider,
+
+    /// <summary>双端滑杆单拇指子容器节点（仅语义/焦点定位，由定位布局修饰符摆放）。</summary>
+    RangeThumb,
 }
 
 /// <summary>节点失效的阶段（对应 Compose 的 measure/arrange/draw 三阶段失效）。</summary>

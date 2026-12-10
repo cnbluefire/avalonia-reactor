@@ -791,7 +791,7 @@ Reactor.Rendering.Avalonia
 - [x] Button 去 Node 化：容器 Box 居中 + 内边距/最小高布局修饰符 + 绘制修饰符（变体状态色/默认按钮双描边）+ 观察/键盘节点组合（新增通用 MinSizeModifierNode 对应 Compose defaultMinSize；PopupNode.DefaultButton 改为绘制节点类型）
 - [x] Tab/TabRow、MenuItem 去 Node 化：行排容器 + 内边距/最小高 + 绘制修饰符（指示条/Subtle 底色）组合（Tab=Box 居中容器+绘制节点，TabRow=RowLayout 容器+SelectableGroup 语义，MenuItem=RowLayout 居中容器+绘制节点；新 NodeKind.Tab/TabRow/MenuItem）
 - [x] Progress 去 Node 化：固定尺寸容器 + 绘制修饰符（相位动画值由绘制节点持有）
-- [ ] Slider/RangeSlider 去 Node 化：指针拖动修饰符 + 绘制修饰符 + 双拇指子容器定位布局修饰符
+- [x] Slider/RangeSlider 去 Node 化：指针拖动修饰符 + 绘制修饰符 + 双拇指子容器定位布局修饰符（拇指子容器改为通用容器+Focusable/键盘/Semantics 钉住，定位由 RangeThumbLayoutModifierNode 布局修饰符负责）
 - [ ] Scrollbar 去 Node 化：绘制/指针修饰符共享展开与连发状态，量测退化为容器尺寸约束或布局修饰符
 - [ ] 弹出层选择头收尾：`DatePickerNode`/`TimePickerNode`/`DropdownMenuNode` 薄包装改为元素合成（消一层 Node），选择头绘制节点化（与 M54 弹出样式同期）
 
@@ -916,3 +916,4 @@ dotnet test
 | 2026-12-10 | Button 去 Node 化（M55） | 删除 `ButtonNode`，改为通用容器（新 `NodeKind.Button`，Box 居中）+ 钉住修饰符：`ButtonDrawModifierNode` 持有变体/启用/默认态与悬停按下自跟踪（观察节点写入）、焦点环读同节点 Focusable（订阅失效）；新增通用 `MinSizeModifierNode`（对应 Compose `defaultMinSize`）承担最小高 32、`PaddingModifierNode` 承担 11,5,11,6，绘制/Clickable/Focusable/Semantics 钉在布局节点之前取整块边界；`PopupNode.DefaultButton` 改为绘制节点类型（内部），`NodeFactory.ResolveDefaultButton` 按子树绘制节点 IsDefault 解析；组装收敛 `ButtonControl.Create/Update`；测试迁移，全量 692 通过，Demo 目视按钮尺寸/点击/焦点环正常 |
 | 2026-12-10 | Tab/TabRow、MenuItem 去 Node 化（M55） | 删除 `TabNode`/`TabRowNode`/`MenuItemNode`：Tab 改容器（Box 居中）+ `TabDrawModifierNode`（选中/启用/悬停按下自跟踪，底部 3px 指示条，语义 Selected 由 `TabControl.Update` 同步）；TabRow 改 RowLayout 容器 + SelectableGroup 语义钉住节点（间距更新换策略）；MenuItem 改容器（RowLayout 间距 8、垂直居中）+ `MenuItemDrawModifierNode`（悬停/聚焦/按下 Subtle 底），`DropdownMenuNode` 首项聚焦改按子树绘制节点找 Focusable；工厂组装 `TabControl`/`TabRowControl`/`MenuItemControl`；测试迁移，全量 692 通过，Demo 目视标签切换与菜单点选正常 |
 | 2026-12-10 | Progress 去 Node 化（M55） | 删除 `ProgressIndicatorNode`/`LinearProgressNode`/`CircularProgressNode`，改为通用容器（新 `NodeKind.Progress`）+ `ProgressDrawModifierNode`（同时是布局与绘制节点：量测时按种类给期望尺寸 200×3/40×40 并幂等启动相位循环，转确定型即停；绘制分支画轨道线/弧，2s 相位周期不变）+ 语义节点（确定型 RangeInfo、工厂同步）；组装收敛 `ProgressControl.Create/Update`；测试迁移，全量 692 通过，Demo 目视不确定弧转动正常 |
+| 2026-12-10 | Slider/RangeSlider 去 Node 化（M55） | 删除 `SliderNode`/`RangeSliderNode`/`RangeThumbNode`：状态（值/范围/档位/启用/悬停按下与拇指自身状态、内点动画）收进 `SliderDrawModifierNode`/`RangeSliderDrawModifierNode`（持有同链 Focusable/Semantics 并同步 RangeInfo 与 SetProgress），指针/键盘节点按事件类型自跟踪改指向绘制节点；RangeSlider 两拇指改为通用子容器（新 `NodeKind.RangeThumb`）+ Focusable/单拇指键盘/Semantics 钉住，定位由 `RangeThumbLayoutModifierNode` 量测摆放，容器本体尺寸由 Size/定位布局修饰符给 200×24；组装收敛 `SliderControl`/`RangeSliderControl`；测试迁移，全量 692 通过，Demo 实拖单滑杆 40→86、区间 20–80→20–63 正常 |

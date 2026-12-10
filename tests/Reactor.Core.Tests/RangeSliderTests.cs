@@ -15,12 +15,12 @@ public sealed class RangeSliderTests
     {
         var reported = new List<(float Start, float End)>();
         var finished = 0;
-        RangeSliderNode node = null!;
-        node = new RangeSliderNode(20f, 80f, (s, e) =>
+        ContainerNode node = null!;
+        node = RangeSliderControl.Create(20f, 80f, (s, e) =>
         {
             reported.Add((s, e));
-            node.StartValue = s;
-            node.EndValue = e;
+            DrawOf(node).StartValue = s;
+            DrawOf(node).EndValue = e;
         }, min: 0f, max: 100f, onValueChangeFinished: () => finished++);
         Layout(node, 200, 24);
         var processor = new PointerInputEventProcessor();
@@ -42,12 +42,12 @@ public sealed class RangeSliderTests
     public void Start_Thumb_Cannot_Cross_End_Thumb()
     {
         (float Start, float End)? captured = null;
-        RangeSliderNode node = null!;
-        node = new RangeSliderNode(30f, 60f, (s, e) =>
+        ContainerNode node = null!;
+        node = RangeSliderControl.Create(30f, 60f, (s, e) =>
         {
             captured = (s, e);
-            node.StartValue = s;
-            node.EndValue = e;
+            DrawOf(node).StartValue = s;
+            DrawOf(node).EndValue = e;
         }, min: 0f, max: 100f);
         Layout(node, 200, 24);
         var processor = new PointerInputEventProcessor();
@@ -65,11 +65,11 @@ public sealed class RangeSliderTests
     public void Keyboard_Moves_Focused_Thumb_To_Bounds()
     {
         var finished = 0;
-        RangeSliderNode node = null!;
-        node = new RangeSliderNode(20f, 80f, (s, e) =>
+        ContainerNode node = null!;
+        node = RangeSliderControl.Create(20f, 80f, (s, e) =>
         {
-            node.StartValue = s;
-            node.EndValue = e;
+            DrawOf(node).StartValue = s;
+            DrawOf(node).EndValue = e;
         }, min: 0f, max: 100f, onValueChangeFinished: () => finished++);
         Layout(node, 200, 24);
 
@@ -79,20 +79,20 @@ public sealed class RangeSliderTests
         Assert.True(owner.RequestFocus(focusables[0]));
 
         Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Home, KeyEventType.KeyDown)));
-        Assert.Equal(0f, node.StartValue);
+        Assert.Equal(0f, DrawOf(node).StartValue);
 
         Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.End, KeyEventType.KeyDown)));
-        Assert.Equal(80f, node.StartValue);
+        Assert.Equal(80f, DrawOf(node).StartValue);
         Assert.Equal(2, finished);
 
         Assert.True(owner.RequestFocus(focusables[1]));
         // 结束拇指当前 80、起始拇指已顶到 80：PageDown 被钳在起始拇指处（不交叉），值不变但事件仍被消费。
         Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.PageDown, KeyEventType.KeyDown)));
-        Assert.Equal(80f, node.EndValue);
+        Assert.Equal(80f, DrawOf(node).EndValue);
         Assert.Equal(2, finished);
 
         Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Right, KeyEventType.KeyDown)));
-        Assert.Equal(81f, node.EndValue);
+        Assert.Equal(81f, DrawOf(node).EndValue);
         Assert.Equal(3, finished);
     }
 
@@ -100,12 +100,12 @@ public sealed class RangeSliderTests
     public void Steps_Snaps_Both_Thumbs()
     {
         (float Start, float End)? captured = null;
-        RangeSliderNode node = null!;
-        node = new RangeSliderNode(0f, 100f, (s, e) =>
+        ContainerNode node = null!;
+        node = RangeSliderControl.Create(0f, 100f, (s, e) =>
         {
             captured = (s, e);
-            node.StartValue = s;
-            node.EndValue = e;
+            DrawOf(node).StartValue = s;
+            DrawOf(node).EndValue = e;
         }, min: 0f, max: 100f, steps: 3);
         Layout(node, 200, 24);
         var processor = new PointerInputEventProcessor();
@@ -123,11 +123,11 @@ public sealed class RangeSliderTests
     [Fact]
     public void Semantics_Each_Thumb_Has_Its_Own_Range_And_SetProgress()
     {
-        RangeSliderNode node = null!;
-        node = new RangeSliderNode(20f, 80f, (s, e) =>
+        ContainerNode node = null!;
+        node = RangeSliderControl.Create(20f, 80f, (s, e) =>
         {
-            node.StartValue = s;
-            node.EndValue = e;
+            DrawOf(node).StartValue = s;
+            DrawOf(node).EndValue = e;
         }, min: 0f, max: 100f);
 
         // 两拇指为内部子节点，各自一份语义（同节点两份配置会在语义树构建时键冲突）。
@@ -139,12 +139,12 @@ public sealed class RangeSliderTests
         Assert.Equal(new ProgressBarRangeInfo(80f, 20f, 100f), endSemantics.ProgressBarRangeInfo);
 
         Assert.True(startSemantics.SetProgress!(50f));
-        Assert.Equal(50f, node.StartValue);
+        Assert.Equal(50f, DrawOf(node).StartValue);
 
         // 结束拇指不得被设到起始拇指之下（钳到起始拇指值 50，与当前结束值 80 不同 -> 无变化上报为 false）。
         // 注：此处先把结束拇指设到 50，再重复设 50 应返回 false。
         Assert.True(endSemantics.SetProgress!(50f));
-        Assert.Equal(50f, node.EndValue);
+        Assert.Equal(50f, DrawOf(node).EndValue);
         Assert.False(endSemantics.SetProgress!(50f));
     }
 
@@ -152,7 +152,7 @@ public sealed class RangeSliderTests
     public void Disabled_Ignores_Pointer_Keys_And_Semantics()
     {
         var changes = 0;
-        var node = new RangeSliderNode(20f, 80f, (_, _) => changes++, min: 0f, max: 100f, enabled: false);
+        var node = RangeSliderControl.Create(20f, 80f, (_, _) => changes++, min: 0f, max: 100f, enabled: false);
         Layout(node, 200, 24);
         var processor = new PointerInputEventProcessor();
 
@@ -172,19 +172,19 @@ public sealed class RangeSliderTests
     [Fact]
     public void Value_Setters_Clamp_Against_Other_Thumb()
     {
-        var node = new RangeSliderNode(30f, 60f, (_, _) => { }, min: 0f, max: 100f);
+        var node = RangeSliderControl.Create(30f, 60f, (_, _) => { }, min: 0f, max: 100f);
 
-        node.StartValue = 90f;
-        Assert.Equal(60f, node.StartValue);
+        DrawOf(node).StartValue = 90f;
+        Assert.Equal(60f, DrawOf(node).StartValue);
 
-        node.EndValue = 10f;
-        Assert.Equal(60f, node.EndValue);
+        DrawOf(node).EndValue = 10f;
+        Assert.Equal(60f, DrawOf(node).EndValue);
     }
 
     [Fact]
     public void Semantics_Tree_Builds_With_Two_Thumb_Nodes()
     {
-        var node = new RangeSliderNode(20f, 80f, (_, _) => { }, min: 0f, max: 100f);
+        var node = RangeSliderControl.Create(20f, 80f, (_, _) => { }, min: 0f, max: 100f);
         var root = new ContainerNode(new BoxLayout());
         root.Add(node);
         root.Measure(Constraints.Tight(200, 24), new MeasureContext());
@@ -202,7 +202,7 @@ public sealed class RangeSliderTests
     public async Task Hover_Enlarges_Only_Thumb_Under_Pointer()
     {
         var clock = new ManualFrameClock();
-        var node = new RangeSliderNode(20f, 80f, (_, _) => { }, min: 0f, max: 100f, clock: clock);
+        var node = RangeSliderControl.Create(20f, 80f, (_, _) => { }, min: 0f, max: 100f, clock: clock);
         Layout(node, 200, 24);
         var processor = new PointerInputEventProcessor();
 
@@ -214,20 +214,22 @@ public sealed class RangeSliderTests
             await Task.Delay(2);
         }
 
-        Assert.Equal(12 * 0.86f, node.StartInnerAnimValue);
-        Assert.Equal(12 * 0.86f, node.EndInnerAnimValue);
+        Assert.Equal(12 * 0.86f, DrawOf(node).StartInnerAnimValue);
+        Assert.Equal(12 * 0.86f, DrawOf(node).EndInnerAnimValue);
 
         // 移动到结束拇指（中心 x≈153）：只放大结束拇指。
         Send(processor, node, PointerEventType.Move, new Point(153, 12));
-        for (var i = 0; i < 40 && node.EndInnerAnimValue < 14f; i++)
+        for (var i = 0; i < 40 && DrawOf(node).EndInnerAnimValue < 14f; i++)
         {
             clock.Advance(50_000_000);
             await Task.Delay(2);
         }
 
-        Assert.Equal(14f, node.EndInnerAnimValue);
-        Assert.Equal(12 * 0.86f, node.StartInnerAnimValue);
+        Assert.Equal(14f, DrawOf(node).EndInnerAnimValue);
+        Assert.Equal(12 * 0.86f, DrawOf(node).StartInnerAnimValue);
     }
+
+    static RangeSliderDrawModifierNode DrawOf(Node node) => node.Modifiers.Find<RangeSliderDrawModifierNode>()!;
 
     static void Layout(Node node, double width, double height)
     {
