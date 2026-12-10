@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Reactor.Core;
+using Reactor.Declarative;
 using Xunit;
 
 namespace Reactor.Core.Tests;
@@ -117,7 +118,8 @@ public sealed class ThemeTests
         ThemeAmbient.Set(UiTheme.Dark());
         try
         {
-            var node = ToggleControl.Create(ToggleKind.Switch, false, false, true, null, null);
+            var (engine, node) = MountSwitch();
+            using var _ = engine;
             Layout(node, 40, 20);
 
             var darkOps = DrawOps(node);
@@ -143,7 +145,8 @@ public sealed class ThemeTests
     public void Winui_Control_Metrics()
     {
         // ToggleSwitch 轨道 40×20（拇指直径 12 由绘制比例保证，尺寸只断言轨道）。
-        var sw = ToggleControl.Create(ToggleKind.Switch, false, false, true, null, null);
+        var (swEngine, sw) = MountSwitch();
+        using var _ = swEngine;
         sw.Measure(Constraints.Loose(200, 100), new MeasureContext());
         Assert.Equal(40, sw.Size.Width);
         Assert.Equal(20, sw.Size.Height);
@@ -171,5 +174,32 @@ public sealed class ThemeTests
     {
         node.Measure(Constraints.Tight(width, height), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
+    }
+
+    static (ComponentEngine Engine, ContainerNode Node) MountSwitch()
+    {
+        var engine = new ComponentEngine(
+            new SwitchHost(), new FixedTextShaper(), scheduler: new ManualRecomposerScheduler());
+        engine.Mount();
+        return (engine, FindToggle(engine.Root!));
+    }
+
+    static ContainerNode FindToggle(Node root)
+    {
+        if (root.Modifiers.Find<CustomDrawModifierNode>()?.Holder is ToggleState)
+            return (ContainerNode)root;
+
+        foreach (var child in root.Children)
+        {
+            try { return FindToggle(child); }
+            catch (System.InvalidOperationException) { }
+        }
+
+        throw new System.InvalidOperationException("开关组装根未找到。");
+    }
+
+    private sealed class SwitchHost : Component
+    {
+        public override Element Render() => Switch(false, null);
     }
 }

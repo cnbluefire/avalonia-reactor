@@ -409,113 +409,33 @@ internal sealed class ToggleState
 }
 
 /// <summary>
-/// 组合式开关组装工厂（供声明层工厂与测试共用同一套接线）：
-/// 通用容器节点（种类 Toggle）+ Size/通用绘制/Clickable（写交互快照）/Focusable/Semantics/通用键盘激活节点。
-/// 受控模型与旧型号一致：Checked 由外部持有，激活只上报期望值、状态对象不自翻转；
-/// Checkbox 中间态激活报告 true。绘制几何在 <see cref="ToggleState"/> 的绘制委托里，在绘制期同步交互快照。
+/// 开关控件的共享小助手（状态对象在 ToggleState；组装已声明式化到 ToggleComponent）。
 /// </summary>
 internal static class ToggleControl
 {
-    internal static ContainerNode Create(
-        ToggleKind kind, bool isChecked, bool indeterminate, bool enabled,
-        Action<bool>? onCheckedChange, MonotonicFrameClock? clock)
-    {
-        var container = new ContainerNode(null, NodeKind.Toggle);
-        var source = new InteractionSource();
-        var state = new ToggleState(kind, isChecked, indeterminate, enabled, clock, source)
-        {
-            OnCheckedChange = onCheckedChange,
-        };
-        var custom = new CustomDrawModifierNode
-        {
-            Holder = state,
-            DrawAction = scope =>
-            {
-                state.SyncInteraction();
-                state.Draw(scope);
-            },
-        };
-        state.InvalidateDraw = () => custom.Host?.InvalidateDraw();
-
-        var clickable = new Clickable
-        {
-            Enabled = enabled,
-            InteractionSource = source,
-            OnClick = () => Activate(state),
-        };
-        var focusable = new Focusable { InteractionSource = source };
-        var semantics = new Semantics
-        {
-            Role = Role(kind),
-            ToggleableState = State(kind, isChecked, indeterminate),
-        };
-        var key = new KeyActivateModifierNode
-        {
-            Enabled = enabled,
-            Callback = () => Activate(state),
-            Holder = state,
-        };
-
-        container.Modifiers.AddPinned(new SizeModifierNode(Width(kind), Height(kind)));
-        container.Modifiers.AddPinned(custom);
-        container.Modifiers.AddPinned(clickable);
-        container.Modifiers.AddPinned(focusable);
-        container.Modifiers.AddPinned(semantics);
-        container.Modifiers.AddPinned(key);
-        return container;
-    }
-
-    /// <summary>声明层更新路径：把新参数写入状态对象与同一组钉住节点（动画值保留在状态对象中不重置）。</summary>
-    internal static void Update(
-        ContainerNode container, ToggleKind kind, bool isChecked, bool indeterminate, bool enabled,
-        Action<bool>? onCheckedChange)
-    {
-        var state = StateOf(container);
-        var size = container.Modifiers.Find<SizeModifierNode>()!;
-        size.Width = Width(kind);
-        size.Height = Height(kind);
-
-        state.Kind = kind;
-        state.Checked = isChecked;
-        state.Indeterminate = indeterminate;
-        state.Enabled = enabled;
-        state.OnCheckedChange = onCheckedChange;
-        state.RefreshState();
-
-        container.Modifiers.Find<Clickable>()!.Enabled = enabled;
-
-        var semantics = container.Modifiers.Find<Semantics>()!;
-        semantics.Role = Role(kind);
-        semantics.ToggleableState = State(kind, isChecked, indeterminate);
-
-        container.Modifiers.Find<KeyActivateModifierNode>()!.Enabled = enabled;
-
-        container.InvalidateMeasure();
-    }
-
     internal static ToggleState StateOf(ContainerNode container) =>
         (ToggleState)container.Modifiers.Find<CustomDrawModifierNode>()!.Holder!;
 
-    static double Width(ToggleKind kind) => kind == ToggleKind.Switch ? 40 : 20;
+    internal static double Width(ToggleKind kind) => kind == ToggleKind.Switch ? 40 : 20;
 
-    static double Height(ToggleKind kind) => 20;
+    internal static double Height(ToggleKind kind) => 20;
 
-    static SemanticsRole Role(ToggleKind kind) => kind switch
+    internal static SemanticsRole Role(ToggleKind kind) => kind switch
     {
         ToggleKind.Switch => SemanticsRole.Switch,
         ToggleKind.Checkbox => SemanticsRole.CheckBox,
         _ => SemanticsRole.RadioButton,
     };
 
-    static ToggleableState State(ToggleKind kind, bool isChecked, bool indeterminate) =>
+    internal static ToggleableState State(ToggleKind kind, bool isChecked, bool indeterminate) =>
         kind == ToggleKind.Checkbox && indeterminate ? ToggleableState.Indeterminate
         : isChecked ? ToggleableState.On
         : ToggleableState.Off;
 
-    static bool Next(ToggleState state) =>
+    internal static bool Next(ToggleState state) =>
         state.Kind == ToggleKind.Checkbox && state.Indeterminate || !state.Checked;
 
-    static void Activate(ToggleState state)
+    internal static void Activate(ToggleState state)
     {
         if (state.Enabled)
             state.OnCheckedChange?.Invoke(Next(state));

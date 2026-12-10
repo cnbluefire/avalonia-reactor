@@ -3,14 +3,15 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Reactor.Core;
+using Reactor.Declarative;
 using Xunit;
 
 namespace Reactor.Core.Tests;
 
 /// <summary>
-/// 开关控件契约（组合式开关：容器节点 + 绘制/键盘修饰符，M55 试点）：
+/// 开关控件契约（组件声明式组装：容器 + 通用绘制/点击/焦点/语义/键盘描述符）：
 /// 指针/键盘触发、受控回调、动画终点、禁用、语义状态、悬停滑块动画。
-/// 受控回写经 <see cref="ToggleControl.Update"/> 模拟父级写值。
+/// 受控回写经宿主组件改 props 模拟父级写值。
 /// </summary>
 public sealed class ToggleTests
 {
@@ -18,16 +19,17 @@ public sealed class ToggleTests
     public async Task Switch_Pointer_Toggles_Via_Callback_And_Animates_To_End()
     {
         var clock = new ManualFrameClock();
+        var scheduler = new ManualRecomposerScheduler();
         bool? captured = null;
-        ContainerNode node = null!;
+        ToggleHost host = null!;
         Action<bool> onChange = null!;
         onChange = v =>
         {
             captured = v;
-            ToggleControl.Update(node, ToggleKind.Switch, v, false, true, onChange);
+            UpdateToggle(host, scheduler, ToggleKind.Switch, v, false, true, onChange);
         };
-        node = ToggleControl.Create(ToggleKind.Switch, false, false, true, onChange, clock);
-        var draw = ToggleControl.StateOf(node);
+        host = new ToggleHost(ToggleKind.Switch, false, false, true, onChange);
+        using var engine = MountToggle(host, scheduler, clock, out var node, out var draw);
         Layout(node, 40, 20);
         var processor = new PointerInputEventProcessor();
 
@@ -50,7 +52,9 @@ public sealed class ToggleTests
     public void Release_Outside_Does_Not_Toggle()
     {
         bool? captured = null;
-        var node = ToggleControl.Create(ToggleKind.Switch, false, false, true, v => captured = v, null);
+        var scheduler = new ManualRecomposerScheduler();
+        var host = new ToggleHost(ToggleKind.Switch, false, false, true, v => captured = v);
+        using var engine = MountToggle(host, scheduler, null, out var node, out _);
         Layout(node, 40, 20);
         var processor = new PointerInputEventProcessor();
 
@@ -64,10 +68,12 @@ public sealed class ToggleTests
     public void Keyboard_Space_Toggles_When_Focused()
     {
         bool? captured = null;
-        var node = ToggleControl.Create(ToggleKind.Checkbox, false, false, true, v => captured = v, null);
-        Layout(node, 20, 20);
+        var scheduler = new ManualRecomposerScheduler();
+        var host = new ToggleHost(ToggleKind.Checkbox, false, false, true, v => captured = v);
+        using var engine = MountToggle(host, scheduler, null, out var node, out _);
+        Layout(engine.Root!, 20, 20);
 
-        var owner = new FocusOwner(node);
+        var owner = new FocusOwner(engine.Root!);
         Assert.True(owner.RequestFocus(node.Modifiers.Find<Focusable>()!));
         Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Space, KeyEventType.KeyDown)));
         Assert.True(captured);
@@ -77,15 +83,17 @@ public sealed class ToggleTests
     public void Disabled_Ignores_Pointer_And_Keyboard()
     {
         bool? captured = null;
-        var node = ToggleControl.Create(ToggleKind.Switch, false, false, false, v => captured = v, null);
-        Layout(node, 40, 20);
+        var scheduler = new ManualRecomposerScheduler();
+        var host = new ToggleHost(ToggleKind.Switch, false, false, false, v => captured = v);
+        using var engine = MountToggle(host, scheduler, null, out var node, out _);
+        Layout(engine.Root!, 40, 20);
         var processor = new PointerInputEventProcessor();
 
         Send(processor, node, PointerEventType.Press, new Point(20, 10));
         Send(processor, node, PointerEventType.Release, new Point(20, 10));
         Assert.Null(captured);
 
-        var owner = new FocusOwner(node);
+        var owner = new FocusOwner(engine.Root!);
         Assert.True(owner.RequestFocus(node.Modifiers.Find<Focusable>()!));
         Assert.False(owner.DispatchKeyEvent(new KeyEvent(Key.Space, KeyEventType.KeyDown)));
         Assert.Null(captured);
@@ -95,17 +103,18 @@ public sealed class ToggleTests
     public async Task Checkbox_Checkmark_Appears_After_Check_Animates()
     {
         var clock = new ManualFrameClock();
-        ContainerNode node = null!;
+        var scheduler = new ManualRecomposerScheduler();
+        ToggleHost host = null!;
         Action<bool> onChange = null!;
-        onChange = v => ToggleControl.Update(node, ToggleKind.Checkbox, v, false, true, onChange);
-        node = ToggleControl.Create(ToggleKind.Checkbox, false, false, true, onChange, clock);
-        var draw = ToggleControl.StateOf(node);
+        onChange = v => UpdateToggle(host, scheduler, ToggleKind.Checkbox, v, false, true, onChange);
+        host = new ToggleHost(ToggleKind.Checkbox, false, false, true, onChange);
+        using var engine = MountToggle(host, scheduler, clock, out var node, out var draw);
         Layout(node, 20, 20);
 
         var before = DrawOps(node);
         Assert.DoesNotContain(before, op => op is StrokePathOp);
 
-        ToggleControl.Update(node, ToggleKind.Checkbox, true, false, true, onChange);
+        UpdateToggle(host, scheduler, ToggleKind.Checkbox, true, false, true, onChange);
         for (var i = 0; i < 600 && draw.AnimValue < 1f; i++)
         {
             clock.Advance(50_000_000);
@@ -121,8 +130,9 @@ public sealed class ToggleTests
     public async Task Switch_Hover_Grows_Knob_And_Pressed_Widens()
     {
         var clock = new ManualFrameClock();
-        var node = ToggleControl.Create(ToggleKind.Switch, false, false, true, _ => { }, clock);
-        var draw = ToggleControl.StateOf(node);
+        var scheduler = new ManualRecomposerScheduler();
+        var host = new ToggleHost(ToggleKind.Switch, false, false, true, _ => { });
+        using var engine = MountToggle(host, scheduler, clock, out var node, out var draw);
         Layout(node, 40, 20);
         var processor = new PointerInputEventProcessor();
 
@@ -156,13 +166,15 @@ public sealed class ToggleTests
     [Fact]
     public void Semantics_ToggleState_Follows_Checked()
     {
-        var node = ToggleControl.Create(ToggleKind.RadioButton, false, false, true, _ => { }, null);
+        var scheduler = new ManualRecomposerScheduler();
+        var host = new ToggleHost(ToggleKind.RadioButton, false, false, true, _ => { });
+        using var engine = MountToggle(host, scheduler, null, out var node, out _);
         var semantics = node.Modifiers.Find<Semantics>();
         Assert.NotNull(semantics);
         Assert.Equal(ToggleableState.Off, semantics!.ToggleableState);
         Assert.Equal(SemanticsRole.RadioButton, semantics.Role);
 
-        ToggleControl.Update(node, ToggleKind.RadioButton, true, false, true, _ => { });
+        UpdateToggle(host, scheduler, ToggleKind.RadioButton, true, false, true, _ => { });
         Assert.Equal(ToggleableState.On, semantics.ToggleableState);
         Assert.Equal(1f, ToggleControl.StateOf(node).AnimValue); // 无时钟时直接落终值
     }
@@ -171,12 +183,13 @@ public sealed class ToggleTests
     public void Checkbox_Indeterminate_Semantics_Animation_Dash_And_Activation()
     {
         bool? captured = null;
-        var node = ToggleControl.Create(ToggleKind.Checkbox, false, false, true, v => captured = v, null);
-        var draw = ToggleControl.StateOf(node);
+        var scheduler = new ManualRecomposerScheduler();
+        var host = new ToggleHost(ToggleKind.Checkbox, false, false, true, v => captured = v);
+        using var engine = MountToggle(host, scheduler, null, out var node, out var draw);
         Layout(node, 20, 20);
         var semantics = node.Modifiers.Find<Semantics>()!;
 
-        ToggleControl.Update(node, ToggleKind.Checkbox, false, true, true, v => captured = v);
+        UpdateToggle(host, scheduler, ToggleKind.Checkbox, false, true, true, v => captured = v);
         Assert.Equal(ToggleableState.Indeterminate, semantics.ToggleableState);
         Assert.Equal(0.5f, draw.AnimValue);
         Assert.NotEmpty(DrawOps(node).OfType<StrokePathOp>());
@@ -186,10 +199,10 @@ public sealed class ToggleTests
         Send(processor, node, PointerEventType.Release, new Point(10, 10));
         Assert.True(captured);
 
-        ToggleControl.Update(node, ToggleKind.Checkbox, true, true, true, v => captured = v);
+        UpdateToggle(host, scheduler, ToggleKind.Checkbox, true, true, true, v => captured = v);
         Assert.Equal(ToggleableState.Indeterminate, semantics.ToggleableState);
 
-        ToggleControl.Update(node, ToggleKind.Checkbox, true, false, true, v => captured = v);
+        UpdateToggle(host, scheduler, ToggleKind.Checkbox, true, false, true, v => captured = v);
         Assert.Equal(ToggleableState.On, semantics.ToggleableState);
         Assert.Equal(1f, draw.AnimValue);
     }
@@ -198,8 +211,9 @@ public sealed class ToggleTests
     public async Task Radio_Unchecked_Pressed_Shows_Pressed_Dot_Then_Gone()
     {
         var clock = new ManualFrameClock();
-        var node = ToggleControl.Create(ToggleKind.RadioButton, false, false, true, _ => { }, clock);
-        var draw = ToggleControl.StateOf(node);
+        var scheduler = new ManualRecomposerScheduler();
+        var host = new ToggleHost(ToggleKind.RadioButton, false, false, true, _ => { });
+        using var engine = MountToggle(host, scheduler, clock, out var node, out var draw);
         Layout(node, 20, 20);
         var processor = new PointerInputEventProcessor();
 
@@ -235,8 +249,9 @@ public sealed class ToggleTests
     public async Task Radio_Checked_Hover_Grows_And_Pressed_Shrinks_Glyph()
     {
         var clock = new ManualFrameClock();
-        var node = ToggleControl.Create(ToggleKind.RadioButton, true, false, true, _ => { }, clock);
-        var draw = ToggleControl.StateOf(node);
+        var scheduler = new ManualRecomposerScheduler();
+        var host = new ToggleHost(ToggleKind.RadioButton, true, false, true, _ => { });
+        using var engine = MountToggle(host, scheduler, clock, out var node, out var draw);
         Layout(node, 20, 20);
         var processor = new PointerInputEventProcessor();
 
@@ -277,12 +292,13 @@ public sealed class ToggleTests
     public async Task Radio_Glyph_Animation_Not_Restarted_By_Repeated_Refresh()
     {
         var clock = new ManualFrameClock();
-        var node = ToggleControl.Create(ToggleKind.RadioButton, true, false, true, _ => { }, clock);
-        var draw = ToggleControl.StateOf(node);
+        var scheduler = new ManualRecomposerScheduler();
+        var host = new ToggleHost(ToggleKind.RadioButton, true, false, true, _ => { });
+        using var engine = MountToggle(host, scheduler, clock, out var node, out var draw);
         Layout(node, 20, 20);
         var processor = new PointerInputEventProcessor();
 
-        // 悬停放大期间每帧反复刷新状态（模拟宿主每帧重组走 Update 路径）：
+        // 悬停放大期间每帧反复刷新状态（模拟宿主每帧重组走参数写回路径）：
         // 动画不得被反复重启，320ms 内应完成 12->14。
         Send(processor, node, PointerEventType.Move, new Point(10, 10));
         for (var i = 0; i < 20; i++)
@@ -304,6 +320,73 @@ public sealed class ToggleTests
         }
 
         Assert.Equal(10f, draw.GlyphAnimValue);
+    }
+
+    static ComponentEngine MountToggle(
+        ToggleHost host, ManualRecomposerScheduler scheduler, ManualFrameClock? clock,
+        out ContainerNode node, out ToggleState draw)
+    {
+        var engine = new ComponentEngine(host, new FixedTextShaper(), scheduler: scheduler, frameClock: clock);
+        engine.Mount();
+        node = FindToggle(engine.Root!);
+        draw = ToggleControl.StateOf(node);
+        return engine;
+    }
+
+    static ContainerNode FindToggle(Node root)
+    {
+        if (root.Modifiers.Find<CustomDrawModifierNode>()?.Holder is ToggleState)
+            return (ContainerNode)root;
+
+        foreach (var child in root.Children)
+        {
+            try { return FindToggle(child); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException("开关组装根未找到。");
+    }
+
+    static void UpdateToggle(
+        ToggleHost host, ManualRecomposerScheduler scheduler,
+        ToggleKind kind, bool @checked, bool indeterminate, bool enabled, Action<bool>? onChange)
+    {
+        host.Kind = kind;
+        host.Checked = @checked;
+        host.Indeterminate = indeterminate;
+        host.Enabled = enabled;
+        host.OnChange = onChange;
+        host.Refresh!();
+        scheduler.RunFrame();
+    }
+
+    private sealed class ToggleHost : Component
+    {
+        private readonly ToggleComponent _toggle = new();
+
+        public ToggleHost(ToggleKind kind, bool @checked, bool indeterminate, bool enabled, Action<bool>? onChange)
+        {
+            Kind = kind;
+            Checked = @checked;
+            Indeterminate = indeterminate;
+            Enabled = enabled;
+            OnChange = onChange;
+        }
+
+        public ToggleKind Kind;
+        public bool Checked;
+        public bool Indeterminate;
+        public bool Enabled;
+        public Action<bool>? OnChange;
+        public Action? Refresh;
+
+        public override Element Render()
+        {
+            var (tick, setTick) = UseState(0);
+            Refresh = () => setTick(tick + 1);
+            return new ComponentElement<ToggleProps>(_toggle,
+                new ToggleProps(Kind, Checked, Indeterminate, Enabled, OnChange));
+        }
     }
 
     static List<DrawOp> DrawOps(Node node)

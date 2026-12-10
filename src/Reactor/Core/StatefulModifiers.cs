@@ -283,18 +283,23 @@ public sealed class KeyActivateElement : ModifierNodeElement<KeyActivateModifier
 
     public bool Enabled { get; init; } = true;
 
-    protected override KeyActivateModifierNode Create() => new() { Enabled = Enabled, Callback = Callback };
+    /// <summary>状态持有者回挂（供组装层按节点找回状态对象，同钉住节点的 Holder 口径）。</summary>
+    public object? Holder { get; init; }
+
+    protected override KeyActivateModifierNode Create() => new() { Enabled = Enabled, Callback = Callback, Holder = Holder };
 
     protected override void Update(KeyActivateModifierNode node)
     {
         node.Enabled = Enabled;
         node.Callback = Callback;
+        node.Holder = Holder;
     }
 
     public override bool Equals(object? obj) =>
-        obj is KeyActivateElement other && Equals(other.Callback, Callback) && other.Enabled == Enabled;
+        obj is KeyActivateElement other && Equals(other.Callback, Callback) && other.Enabled == Enabled
+        && ReferenceEquals(other.Holder, Holder);
 
-    public override int GetHashCode() => HashCode.Combine(Callback, Enabled);
+    public override int GetHashCode() => HashCode.Combine(Callback, Enabled, Holder);
 }
 
 /// <summary>
@@ -463,7 +468,7 @@ internal sealed class CustomDrawElement : ModifierNodeElement<CustomDrawModifier
     public override int GetHashCode()
     {
         var hash = new HashCode();
-        hash.Add(Holder, EqualityComparer<object>.Default);
+        hash.Add(Holder);
         hash.Add(DrawAction);
         hash.Add(MeasureAction);
         hash.Add(DrawAfterAction);

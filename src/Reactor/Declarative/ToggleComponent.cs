@@ -13,19 +13,60 @@ public sealed record ToggleProps(
 
 /// <summary>
 /// 开关三件套组件（Switch/Checkbox/RadioButton 共用一个组件、Kind 区分）：受控模型——
-/// Checked/Indeterminate 由外部持有，激活只上报期望值。组装与更新走自组装面（见 <see cref="IAssembledControl"/>），
-/// 绘制/动画状态住组装节点侧的 <see cref="ToggleState"/>，本类不持控件状态。
+/// Checked/Indeterminate 由外部持有，激活只上报期望值。状态住组件自持的 <see cref="ToggleState"/>，
+/// 组装声明为普通元素树（尺寸/绘制/点击/焦点/语义/键盘激活全走通用描述符）。
 /// </summary>
-public class ToggleComponent : Component<ToggleProps>, IAssembledControl
+public class ToggleComponent : Component<ToggleProps>
 {
-    public override Element Render() =>
-        new AssembledControlElement(this, NodeKind.Toggle, Array.Empty<Element>());
+    private ToggleState? _state;
+    private InteractionSource? _source;
+    private Node? _host;
+    private Action<DrawScope>? _draw;
+    private Action? _activate;
 
-    ContainerNode IAssembledControl.CreateNode(Func<Element, Node> createChild, MonotonicFrameClock? clock) =>
-        ToggleControl.Create(
-            Props.Kind, Props.Checked, Props.Indeterminate, Props.Enabled, Props.OnCheckedChange, clock);
+    ToggleState State => _state ??= CreateState();
 
-    void IAssembledControl.UpdateNode(ContainerNode node) =>
-        ToggleControl.Update(
-            node, Props.Kind, Props.Checked, Props.Indeterminate, Props.Enabled, Props.OnCheckedChange);
+    ToggleState CreateState()
+    {
+        _source = new InteractionSource();
+        var state = new ToggleState(
+            Props.Kind, Props.Checked, Props.Indeterminate, Props.Enabled, Context?.FrameClock, _source);
+        _draw = scope =>
+        {
+            _host = scope.Node;
+            state.SyncInteraction();
+            state.Draw(scope);
+        };
+        _activate = () => ToggleControl.Activate(state);
+        state.InvalidateDraw = () => _host?.InvalidateDraw();
+        return state;
+    }
+
+    public override Element Render()
+    {
+        var state = State;
+        state.Kind = Props.Kind;
+        state.Checked = Props.Checked;
+        state.Indeterminate = Props.Indeterminate;
+        state.Enabled = Props.Enabled;
+        state.OnCheckedChange = Props.OnCheckedChange;
+        state.RefreshState();
+
+        var semantics = new SemanticsConfiguration();
+        semantics.Set(SemanticsProperties.Role, ToggleControl.Role(Props.Kind));
+        semantics.Set(
+            SemanticsProperties.ToggleableState,
+            ToggleControl.State(Props.Kind, Props.Checked, Props.Indeterminate));
+
+        return new ContainerElement
+        {
+            Layout = LayoutKind.None,
+            Modifier = new SizeElement(ToggleControl.Width(Props.Kind), ToggleControl.Height(Props.Kind))
+                .Then(new CustomDrawElement(state, _draw))
+                .Then(new ClickableElement(_activate) { Enabled = Props.Enabled, InteractionSource = _source })
+                .Then(new FocusableElement(_source))
+                .Then(new SemanticsElement(semantics))
+                .Then(new KeyActivateElement(_activate) { Enabled = Props.Enabled, Holder = state }),
+        };
+    }
 }

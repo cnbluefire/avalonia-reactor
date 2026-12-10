@@ -3,6 +3,7 @@ using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Automation.Provider;
 using Reactor.Core;
+using Reactor.Declarative;
 using Xunit;
 using AvaloniaExpandCollapseState = Avalonia.Automation.ExpandCollapseState;
 using AvaloniaToggleState = Avalonia.Automation.Provider.ToggleState;
@@ -881,16 +882,22 @@ public sealed class SemanticsBridgeTests
     public void Toggle_Provider_On_Indeterminate_Checkbox_Reports_True_On_Toggle()
     {
         bool? captured = null;
-        ContainerNode node = null!;
+        var scheduler = new ManualRecomposerScheduler();
+        ToggleHost host = null!;
         Action<bool> onChange = null!;
         onChange = v =>
         {
             captured = v;
-            ToggleControl.Update(node, ToggleKind.Checkbox, v, false, true, onChange);
+            host.Checked = v;
+            host.Refresh!();
+            scheduler.RunFrame();
         };
-        node = ToggleControl.Create(ToggleKind.Checkbox, false, true, true, onChange, null);
-        var root = new ContainerNode(new BoxLayout());
-        root.Add(node);
+        host = new ToggleHost(onChange);
+        using var engine = new ComponentEngine(
+            host, new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+        var root = engine.Root!;
+        var node = FindToggle(root);
 
         var control = Arrange(root, 200, 100);
         var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
@@ -1004,6 +1011,33 @@ public sealed class SemanticsBridgeTests
         Assert.Same(SelectionPatternIdentifiers.CanSelectMultipleProperty, change.Property);
         Assert.Equal(false, change.OldValue);
         Assert.Equal(true, change.NewValue);
+    }
+
+    private static ContainerNode FindToggle(Node root)
+    {
+        if (root.Modifiers.Find<CustomDrawModifierNode>()?.Holder is Reactor.Core.ToggleState)
+            return (ContainerNode)root;
+
+        foreach (var child in root.Children)
+        {
+            try { return FindToggle(child); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException("开关组装根未找到。");
+    }
+
+    private sealed class ToggleHost(Action<bool> onChange) : Component
+    {
+        public bool Checked;
+        public Action? Refresh;
+
+        public override Element Render()
+        {
+            var (tick, setTick) = UseState(0);
+            Refresh = () => setTick(tick + 1);
+            return Checkbox(Checked, onChange, indeterminate: true);
+        }
     }
 
     private static CompositionRoot Arrange(Node root, double width, double height)
