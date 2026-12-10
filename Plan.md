@@ -797,6 +797,25 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M56 InteractionSource 与功能/视觉分层（2026-12-10 定，待审方案拍板后实施）
+
+> 决策（用户定）：纠正 M55「每控件一个专用绘制修饰符」的做法，对齐 Compose 的功能/视觉分层。
+> - **功能元素**：产生状态、响应事件、改变行为（输入、焦点、语义、滚动、激活）；判据：读输入、写状态、可被他人观察。
+> - **视觉元素**：只消费参数 + 状态快照绘制，无事件处理、无回调（背景、边框、裁剪、焦点环、图层变换）。
+> - **几何元素**：只变量测/摆放（Padding/Size/MinSize/FillMax/Offset），已通用、不变。
+> - 状态单向流：功能层生产快照状态 → 视觉层绘制时读取。`InteractionSource`（快照布尔三态：悬停/按下/聚焦，只读公开、写入限库内；由 `Clickable` 写入悬停按下、焦点变化转写聚焦）是功能↔视觉的唯一通道，控件工厂只负责组装（建 source、递给功能节点与视觉解析器）。
+> - 目标：消灭全部 `*DrawModifierNode` 专用类。简单控件（Button/Tab/MenuItem）拆为通用件拼装（StatefulBackground/StatefulBorder/FocusRing + 通用 KeyActivate）；自定义几何控件（Toggle/Slider/RangeSlider/Scrollbar/Progress）收敛为通用 CustomDraw 节点 + 纯状态持有对象（视觉状态合法，指针跟踪与激活逻辑移出到参数化通用功能节点）。
+> - 用户自研控件样式时全是现成积木：功能件接交互、视觉件配颜色规则、新几何写一段绘制委托，不再需要也不应有 per-control 专用节点类。
+>
+> 待办（审全库后细化，拍板后逐项实施、逐个提交）：
+> - [ ] InteractionSource 快照对象 + Clickable 写入（Enter/Exit/Press/Release/Cancel 与移出清按下）+ Focusable 聚焦转写
+> - [ ] 通用视觉件：StatefulBackground（填充解析委托）、StatefulBorder（边框解析委托）、FocusRing（焦点双环）、CustomDraw（绘制委托 + 纯状态持有）
+> - [ ] 通用功能件：KeyActivate（Space/Enter 激活，Enabled+回调属性）
+> - [ ] Button/Tab/MenuItem 拆解为通用件拼装，PopupNode.DefaultButton 改走句柄
+> - [ ] Toggle/Slider/RangeSlider/Scrollbar/Progress 改通用 CustomDraw + 状态对象，参数化通用拖动功能节点
+> - [ ] 保留型复杂节点（TextField/Calendar/Time/Numeric/Dropdown 头/Popup）内的观察节点自跟踪改走 InteractionSource 或保留并说明
+> - [ ] 删除全部 *DrawModifierNode 与对应 *Observe/*Key 兄弟类，测试迁移，全量绿 + Demo 目视
+
 #### M31 文本框密码模式（2026-12-10 定）
 
 > TextField.Password：显示掩码为 •（换行符保留，多行行数不变），光标/选区按真实偏移绘制（掩码后查询同源）；复制/剪切禁用（粘贴照常）；语义 Text/EditableText 只暴露掩码长度，SetText 动作仍写真实值，UIA Value 因而读到掩码。
