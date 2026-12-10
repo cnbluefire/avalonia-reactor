@@ -26,7 +26,7 @@ internal sealed class NodeFactory
         {
             TextElement text => new TextNode(_textShaper, text.Text, text.Style, text.MaxWidth),
             TextFieldElement field => new TextFieldNode(
-                _textShaper, field.Value, field.OnValueChange, field.Placeholder, field.Style, _frameClock, field.Enabled, field.SingleLine, _clipboardProvider, field.Password, field.OnDone),
+                _textShaper, field.Value, field.OnValueChange, field.Placeholder, field.Style, _frameClock, field.Enabled, field.SingleLine, field.Password, field.OnDone),
             ImageElement image => new ImageNode(image.Image, image.ContentDescription)
             {
                 Stretch = image.Stretch,
@@ -50,9 +50,9 @@ internal sealed class NodeFactory
             ButtonElement button => ButtonControl.Create(button.Variant, button.OnClick, button.Enabled, button.IsDefault),
             MenuItemElement item => MenuItemControl.Create(item.OnClick, item.Enabled),
             ExposedDropdownAnchorElement anchor => new ExposedDropdownAnchorNode(_textShaper, anchor.Text, anchor.Expanded, anchor.OnClick, anchor.Enabled, anchor.Width, anchor.Style),
-            EditableExposedDropdownAnchorElement editableAnchor => new EditableDropdownAnchorNode(_textShaper, editableAnchor.Value, editableAnchor.OnValueChange, editableAnchor.Expanded, editableAnchor.OnToggleExpand, editableAnchor.Enabled, editableAnchor.Width, editableAnchor.Style, _frameClock, _clipboardProvider) { OnDone = editableAnchor.OnDone },
+            EditableExposedDropdownAnchorElement editableAnchor => new EditableDropdownAnchorNode(_textShaper, editableAnchor.Value, editableAnchor.OnValueChange, editableAnchor.Expanded, editableAnchor.OnToggleExpand, editableAnchor.Enabled, editableAnchor.Width, editableAnchor.Style, _frameClock) { OnDone = editableAnchor.OnDone },
             EditableExposedDropdownElement editable => new DropdownMenuNode(),
-            NumericUpDownElement numeric => new NumericUpDownNode(_textShaper, numeric.Value, numeric.OnValueChange, numeric.Min, numeric.Max, numeric.Step, numeric.Enabled, numeric.Width, numeric.Style, _frameClock, _clipboardProvider),
+            NumericUpDownElement numeric => new NumericUpDownNode(_textShaper, numeric.Value, numeric.OnValueChange, numeric.Min, numeric.Max, numeric.Step, numeric.Enabled, numeric.Width, numeric.Style, _frameClock),
             DatePickerElement datePicker => new DatePickerNode(),
             TimePickerElement timePicker => new TimePickerNode(),
             TimePickerPanelElement panel => new TimePickerPanelNode(_textShaper, panel.Value, panel.OnValueChange, panel.MinuteStep, panel.Enabled, panel.Style),
@@ -120,6 +120,13 @@ internal sealed class NodeFactory
         };
 
         node.Tag = element.Key?.Value;
+        // 剪贴板供给在组装尾部按节点类型接线（引擎层是唯一替换点，不再穿构造器）。
+        if (node is TextFieldNode directField)
+            directField.ClipboardProvider = _clipboardProvider;
+        else if (node is EditableDropdownAnchorNode editableAnchorNode)
+            editableAnchorNode.Field.ClipboardProvider = _clipboardProvider;
+        else if (node is NumericUpDownNode numericNode)
+            numericNode.Field.ClipboardProvider = _clipboardProvider;
         node.Modifiers.Set(element.Modifier);
         return node;
     }

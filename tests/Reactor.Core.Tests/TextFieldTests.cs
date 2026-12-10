@@ -23,8 +23,8 @@ public sealed class TextFieldTests
                 node.Value = v;
             },
             placeholder: "PH", clock: clock, enabled: enabled,
-            clipboardProvider: clipboard is null ? null : () => clipboard,
             password: password);
+        node.ClipboardProvider = clipboard is null ? null : () => clipboard;
         node.Measure(Constraints.Loose(200, 100), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
         var owner = new FocusOwner(node);

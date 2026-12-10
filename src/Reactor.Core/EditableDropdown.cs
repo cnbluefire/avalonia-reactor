@@ -36,8 +36,7 @@ internal sealed class EditableDropdownAnchorNode : Node
         bool enabled = true,
         double width = 200,
         TextStyle style = default,
-        MonotonicFrameClock? clock = null,
-        Func<IClipboard?>? clipboardProvider = null)
+        MonotonicFrameClock? clock = null)
         : base(NodeKind.Custom)
     {
         ArgumentNullException.ThrowIfNull(shaper);
@@ -51,7 +50,7 @@ internal sealed class EditableDropdownAnchorNode : Node
 
         _field = new TextFieldNode(
             shaper, _value, ForwardValueChange, style: Style, clock: clock,
-            enabled: enabled, singleLine: true, clipboardProvider: clipboardProvider)
+            enabled: enabled, singleLine: true)
         {
             // 边框/底色由选择头外壳统一绘制，内嵌字段不自带（防双层框）。
             ShowChrome = false,

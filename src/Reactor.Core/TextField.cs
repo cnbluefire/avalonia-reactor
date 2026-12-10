@@ -26,9 +26,11 @@ internal sealed class TextFieldNode : Node
     private const long BlinkIntervalNanos = 530_000_000L;
 
     private readonly TextMeasurer _measurer;
-    private readonly Func<IClipboard?>? _clipboardProvider;
     private readonly Focusable _focusable = new();
     private readonly Semantics _semantics = new();
+
+    /// <summary>剪贴板供给（工厂组装后按宿主接线；为空则剪贴板快捷键为无操作）。</summary>
+    internal Func<IClipboard?>? ClipboardProvider { get; set; }
 
     private string _value = string.Empty;
     private string? _placeholder;
@@ -73,7 +75,6 @@ internal sealed class TextFieldNode : Node
         MonotonicFrameClock? clock = null,
         bool enabled = true,
         bool singleLine = true,
-        Func<IClipboard?>? clipboardProvider = null,
         bool password = false,
         Action? onDone = null)
         : base(NodeKind.Custom)
@@ -81,7 +82,6 @@ internal sealed class TextFieldNode : Node
         ArgumentNullException.ThrowIfNull(shaper);
         _measurer = new TextMeasurer(shaper);
         _blinkAnim = new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float, clock);
-        _clipboardProvider = clipboardProvider;
         _style = style.Equals(default(TextStyle)) ? TextStyle.Default : style;
         _value = value ?? string.Empty;
         _placeholder = placeholder;
@@ -911,7 +911,7 @@ internal sealed class TextFieldNode : Node
         if (_password || SelectionStart >= SelectionEnd)
             return;
 
-        var clipboard = _clipboardProvider?.Invoke();
+        var clipboard = ClipboardProvider?.Invoke();
         if (clipboard is null)
             return;
 
@@ -929,7 +929,7 @@ internal sealed class TextFieldNode : Node
 
     internal async Task PasteAsync()
     {
-        var clipboard = _clipboardProvider?.Invoke();
+        var clipboard = ClipboardProvider?.Invoke();
         if (clipboard is null)
             return;
 

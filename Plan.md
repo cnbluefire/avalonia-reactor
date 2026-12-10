@@ -835,9 +835,9 @@ Reactor.Rendering.Avalonia
 > 待办（逐项实施、逐个提交）：
 > - [x] Animatable 绑定钟 + AnimateTo 可选时钟（无钟落位）+ hooks 绑定上下文时钟
 > - [x] Toggle/Slider/RangeSlider/Scrollbar/Progress 状态对象删钟字段
-> - [ ] ScrollBehavior/回弹效果/LazyList/Pager 时钟传播改绑定式
-> - [ ] TextField 光标闪烁与 StateTransition/过渡的钟改绑定式
-> - [ ] 剪贴板提供者去构造器穿线（工厂组装后设置）
+> - [x] ScrollBehavior/回弹效果/LazyList/Pager 时钟传播改绑定式
+> - [x] TextField 光标闪烁与 StateTransition/过渡的钟改绑定式
+> - [x] 剪贴板提供者去构造器穿线（工厂组装后设置）
 > - [ ] 全量测试 + Demo 动画冒烟（弹簧/悬停/飞行/相位/闪烁）
 
 #### M31 文本框密码模式（2026-12-10 定）
@@ -977,3 +977,4 @@ dotnet test
 | 2026-12-10 | M57 第二步：五状态对象删钟 | Toggle/Slider/RangeSlider/Scrollbar/Progress 的状态对象不再存时钟：动画在构造时绑进各自 Animatable（空钟行为收敛为 AnimateTo 内落位），延时循环（Scrollbar 连发/收缩倒计时）从动画对象取绑定钟，Scrollbar 构造时把钟绑进共享 ScrollState 的 Animatable 供翻页动画；全量绿 |
 | 2026-12-10 | M57 第三步：滚动链时钟改绑定式 | `ScrollBehavior` 删除钟字段（构造时绑进 `ScrollState.Animatable` 与回弹效果，Clock/FrameClock 改为计算属性取绑定钟，换状态时经旧状态动画对象传播）；`ScrollState.FrameClock` 删除；LazyList/Pager 的定位动画与项动画改走绑定钟（项动画创建时绑定）；全量绿 |
 | 2026-12-10 | M57 第四步：TextField 闪烁与 StateTransition 改绑定钟 | TextField 删除钟字段（闪烁循环经绑定动画对象取钟）；StateTransitionAnimationState 删钟（动画绑定于构造），StateTransition 工厂对象保留一份钟仅用于给后续子动画绑定（其唯一合法存钟点）；过渡播放本就是调用点传钟、无字段；全量绿 |
+| 2026-12-10 | M57 第五步：剪贴板去穿线 + 收尾 | `TextFieldNode` 剪贴板提供者改为内部可写属性（工厂组装尾部按节点类型接线，引擎层仍是唯一替换点），选择头/NumericUpDown 构造器参数删除（同类审计结论：`ITextShaper` 属工厂边界装配服务、调度器与呈现器覆盖属宿主级替换点，均保留不动）；全量绿 |

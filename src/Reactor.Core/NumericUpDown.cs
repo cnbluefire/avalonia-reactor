@@ -49,8 +49,7 @@ internal sealed class NumericUpDownNode : Node
         bool enabled = true,
         double width = 160,
         TextStyle style = default,
-        MonotonicFrameClock? clock = null,
-        Func<IClipboard?>? clipboardProvider = null)
+        MonotonicFrameClock? clock = null)
         : base(NodeKind.Custom)
     {
         ArgumentNullException.ThrowIfNull(shaper);
@@ -71,7 +70,7 @@ internal sealed class NumericUpDownNode : Node
 
         _field = new TextFieldNode(
             shaper, _editText, OnFieldTextChanged, style: Style, clock: clock,
-            enabled: enabled, singleLine: true, clipboardProvider: clipboardProvider,
+            enabled: enabled, singleLine: true,
             onDone: CommitFromField)
         {
             // 边框/底色由数值框外壳统一绘制，内嵌字段不自带（防双层框）。
