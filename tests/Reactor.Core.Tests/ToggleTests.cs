@@ -231,6 +231,48 @@ public sealed class ToggleTests
             op => op.Rect.Width == 10);
     }
 
+    [Fact]
+    public async Task Radio_Checked_Hover_Grows_And_Pressed_Shrinks_Glyph()
+    {
+        var clock = new ManualFrameClock();
+        var node = ToggleControl.Create(ToggleKind.RadioButton, true, false, true, _ => { }, clock);
+        var draw = node.Modifiers.Find<ToggleDrawModifierNode>()!;
+        Layout(node, 20, 20);
+        var processor = new PointerInputEventProcessor();
+
+        Assert.Equal(12f, draw.GlyphAnimValue);
+
+        // 悬停已选单选钮：中心点 12->14（Normal 250ms）。
+        Send(processor, node, PointerEventType.Move, new Point(10, 10));
+        for (var i = 0; i < 40 && draw.GlyphAnimValue < 14f; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(2);
+        }
+
+        Assert.Equal(14f, draw.GlyphAnimValue);
+
+        // 按住已选单选钮：中心点缩小到 10（Normal 250ms）。
+        Send(processor, node, PointerEventType.Press, new Point(10, 10));
+        for (var i = 0; i < 40 && draw.GlyphAnimValue > 10f; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(2);
+        }
+
+        Assert.Equal(10f, draw.GlyphAnimValue);
+
+        // 松手仍悬停：回到 14。
+        Send(processor, node, PointerEventType.Release, new Point(10, 10));
+        for (var i = 0; i < 40 && draw.GlyphAnimValue < 14f; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(2);
+        }
+
+        Assert.Equal(14f, draw.GlyphAnimValue);
+    }
+
     static List<DrawOp> DrawOps(Node node)
     {
         var list = new DrawList();
