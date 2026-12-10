@@ -781,6 +781,21 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M55 Node 内部化与简单控件去 Node 化（2026-12-10 定）
+
+> 方向（用户定）：`Node` 不暴露给库使用者；库内不太复杂的控件不为每个控件维护一个专属 Node 类，改由通用容器节点 + 修饰符链组合（布局/绘制/指针/键盘/语义各归其 modifier 节点，动画状态由绘制修饰符节点持有，工厂负责组装与更新接线）。须保留专属 Node 的：`TextFieldNode`（编辑状态机）、`LazyListNode`/`LazyGridNode`/`LazyStaggeredGridNode`/`PagerNode`（窗口物化量测）、`CalendarGridNode`/`TimePickerPanelNode`（管理子节点集合）、`ScrollNode`、`PopupNode`（布局级状态机）。
+
+- [ ] Node 内部化：`Node` 及其子类、`NodeFactory`/`Reconciler`/`ComponentEngine`/`INodeMutator` 改 internal（程序集间经 `InternalsVisibleTo`），公开面收敛为 `ReactorHost` + Declarative 元素/组件 + Core 数据类型（Color/Brush/TextStyle/状态对象/修饰符描述符）；`ReactorHost.Root`/`ComponentEngine.Root` 的 Node 返回一并隐藏
+- [ ] Toggle 家族去 Node 化（试点）：删除 `ToggleNode`/`SwitchNode`/`CheckboxNode`/`RadioButtonNode`，改为容器节点 + 开关绘制修饰符（持有弹簧/悬停动画值）+ Clickable/Focusable/Semantics/键盘触发组合，工厂组装更新；行为与测试迁移（指针/键盘/三态/悬停动画/语义不变）
+- [ ] Button 去 Node 化：容器 Box 居中 + 内边距/最小高布局修饰符 + 绘制修饰符（变体状态色/默认按钮双描边）+ 观察/键盘节点组合
+- [ ] Tab/TabRow、MenuItem 去 Node 化：行排容器 + 内边距/最小高 + 绘制修饰符（指示条/Subtle 底色）组合
+- [ ] Progress 去 Node 化：固定尺寸容器 + 绘制修饰符（相位动画值由绘制节点持有）
+- [ ] Slider/RangeSlider 去 Node 化：指针拖动修饰符 + 绘制修饰符 + 双拇指子容器定位布局修饰符
+- [ ] Scrollbar 去 Node 化：绘制/指针修饰符共享展开与连发状态，量测退化为容器尺寸约束或布局修饰符
+- [ ] 弹出层选择头收尾：`DatePickerNode`/`TimePickerNode`/`DropdownMenuNode` 薄包装改为元素合成（消一层 Node），选择头绘制节点化（与 M54 弹出样式同期）
+
+---
+
 #### M31 文本框密码模式（2026-12-10 定）
 
 > TextField.Password：显示掩码为 •（换行符保留，多行行数不变），光标/选区按真实偏移绘制（掩码后查询同源）；复制/剪切禁用（粘贴照常）；语义 Text/EditableText 只暴露掩码长度，SetText 动作仍写真实值，UIA Value 因而读到掩码。
