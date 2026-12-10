@@ -143,7 +143,84 @@ internal sealed class PopupNode : Node
             return true;
         }
 
+        // 上下方向键在浮层内循环移动焦点（菜单/下拉语义；滑杆/文本框等已在焦点处先消费，不到这里）。
+        if (keyEvent.Key is Key.Up or Key.Down && MoveMenuFocus(keyEvent.Key == Key.Down))
+            return true;
+
         return false;
+    }
+
+    /// <summary>
+    /// 上下键焦点循环：按文档顺序在浮层可聚焦目标间移动（到头回绕），
+    /// 并把目标滚进滚动视口（BringIntoViewOnFocusChange 语义）。无可聚焦目标或无人聚焦返回 false（放行给上层）。
+    /// </summary>
+    bool MoveMenuFocus(bool down)
+    {
+        var targets = CollectFocusables(this);
+        // 滚动视口自身的 Focusable（ScrollNode 钉的）不算菜单项：回绕时别落到容器上。
+        targets.RemoveAll(target => target.Host is ScrollNode);
+        if (targets.Count == 0)
+            return false;
+
+        var index = -1;
+        for (var i = 0; i < targets.Count; i++)
+        {
+            if (targets[i].IsFocused)
+            {
+                index = i;
+                break;
+            }
+        }
+
+        if (index < 0)
+            return false;
+
+        var next = down
+            ? (index + 1) % targets.Count
+            : (index - 1 + targets.Count) % targets.Count;
+        var target = targets[next];
+        if (!target.RequestFocus())
+            return false;
+
+        ScrollItemIntoView(target.Host);
+        return true;
+    }
+
+    /// <summary>把刚获焦的项滚进面板滚动视口（最小滚动量；无滚动视口时无操作）。</summary>
+    void ScrollItemIntoView(Node? focusedHost)
+    {
+        if (focusedHost is null || Children.Count == 0)
+            return;
+
+        var scroll = FindScrollNode(Children[0]);
+        if (scroll is null || scroll.Children.Count == 0)
+            return;
+
+        var itemsNode = ItemsPanelOf(Children[0]);
+        // 焦点宿主可能在行容器内层：沿父链爬到列的直接子行。
+        Node? row = focusedHost;
+        while (row is not null && row.Parent != itemsNode)
+            row = row.Parent;
+
+        if (row is null)
+            return;
+
+        var top = (itemsNode.MeasurePolicy as Padding)?.Insets.Top ?? 0;
+        foreach (var sibling in itemsNode.Children)
+        {
+            if (ReferenceEquals(sibling, row))
+                break;
+
+            top += sibling.MeasuredSize.Height;
+        }
+
+        var viewportHeight = scroll.MeasuredSize.Height;
+        var bottom = top + row.MeasuredSize.Height;
+        var offset = scroll.State.Offset;
+        if (top < offset)
+            scroll.State.ScrollTo((float)top);
+        else if (bottom > offset + viewportHeight)
+            scroll.State.ScrollTo((float)(bottom - viewportHeight));
     }
 
     /// <summary>放置模式（默认 Top：目标下方、左边缘对齐）。</summary>

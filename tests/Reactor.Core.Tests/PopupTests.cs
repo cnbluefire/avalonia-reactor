@@ -338,6 +338,51 @@ public sealed class PopupTests
             new Size(200, 32), out _, out _, out _));
     }
 
+    [Fact]
+    public void Popup_ArrowKeys_Cycle_Focus_And_Scroll_Into_View()
+    {
+        var focusables = new Focusable[8];
+        var column = new ContainerNode(new ColumnLayout());
+        for (var i = 0; i < 8; i++)
+        {
+            var item = new FixedNode(new Size(100, 36));
+            focusables[i] = new Focusable();
+            item.Modifiers.AddPinned(focusables[i]);
+            item.Modifiers.AddPinned(new Clickable());
+            column.Add(item);
+        }
+
+        var scrollState = new ScrollState();
+        var scroll = new ScrollNode(scrollState);
+        scroll.Add(column);
+        var panel = new ContainerNode(new BoxLayout());
+        panel.Add(scroll);
+        var popup = new PopupNode { MaxPopupHeight = 144 };
+        popup.Add(panel);
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(popup);
+        root.Measure(Constraints.Tight(200, 144), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var owner = new FocusOwner(root);
+        Assert.True(owner.RequestFocus(focusables[0]));
+
+        // Down 移到下一项；连按到底回绕到首项。
+        Assert.True(popup.OnPopupKey(new KeyEvent(Key.Down, KeyEventType.KeyDown), KeyEventPass.Main));
+        Assert.True(focusables[1].IsFocused);
+        for (var i = 0; i < 6; i++)
+            Assert.True(popup.OnPopupKey(new KeyEvent(Key.Down, KeyEventType.KeyDown), KeyEventPass.Main));
+
+        Assert.True(focusables[7].IsFocused);
+        // 末项已滚入可见（视口 144，再往下必然动过偏移）。
+        Assert.True(scrollState.Offset > 0);
+
+        Assert.True(popup.OnPopupKey(new KeyEvent(Key.Down, KeyEventType.KeyDown), KeyEventPass.Main));
+        Assert.True(focusables[0].IsFocused);
+        Assert.True(popup.OnPopupKey(new KeyEvent(Key.Up, KeyEventType.KeyDown), KeyEventPass.Main));
+        Assert.True(focusables[7].IsFocused);
+    }
+
     private sealed class FakePresenter : IPopupPresenter
     {
         public List<PopupNode> Synced { get; } = new();
