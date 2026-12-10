@@ -816,6 +816,30 @@ Reactor.Rendering.Avalonia
 > - [x] 保留型复杂节点（TextField/Calendar/Time/Numeric/Dropdown 头/Popup）内的观察节点自跟踪改走 InteractionSource 或保留并说明
 > - [x] 删除全部 *DrawModifierNode 与对应 *Observe/*Key 兄弟类，测试迁移，全量绿 + Demo 目视
 
+#### M57 Clock 归位与测试注入收敛（2026-12-10 定，按 Compose Choreographer 模式）
+
+> 决策（用户定）：时钟是宿主运行时服务（Recomposer/Choreographer），可替换它做测试即可，
+> 不应由每个状态对象携带（现状五处 State 各存一份 `_clock`、空钟回退散落各动画方法；
+> `ToggleState.Clock` 等可写属性实际从未中途修改，是假可变；唯一真迁移在 ScrollBehavior 转写）。
+> - `Animatable` 创建时可选绑定时钟（执行环境的一部分，对应 Compose 的 frame clock 由运行时按组合作用域供给）；
+>   `AnimateTo` 时钟参数改可选、缺省用绑定钟、仍无钟则直接落位，空钟回退收敛到 Animatable 一处；
+>   hooks 创建 Animatable 时绑 RenderContext 的时钟（ComponentEngine 持有、可替换测试时钟）。
+> - 各 State/Behavior 删除 `_clock` 字段：动画只调 `AnimateTo(target, spec)`；需要帧时间循环的
+>   （Scrollbar 连发/收缩倒计时、滚动飞行、Pager 吸附、TextField 光标闪烁）从所属 Animatable 的绑定钟取；
+>   `ScrollBehavior` 构造时把钟绑进 `ScrollState.Animatable` 与回弹效果，不再自存、换绑时经绑定传播；
+>   `LazyListState.ScrollToItem`/`PagerState` 的时钟参数删除（用已绑定钟）。
+> - 同步审同类「为测试而泄漏」的注入线并收敛：剪贴板提供者不再穿过选择头/NumericUpDown 构造器
+>   （工厂组装后经内部属性设到内嵌字段，引擎层仍是可替换点）；`ITextShaper` 在工厂边界注入（组装服务，
+>   非状态字段）保留；调度器与呈现器覆盖等宿主级可替换点保留。
+>
+> 待办（逐项实施、逐个提交）：
+> - [ ] Animatable 绑定钟 + AnimateTo 可选时钟（无钟落位）+ hooks 绑定上下文时钟
+> - [ ] Toggle/Slider/RangeSlider/Scrollbar/Progress 状态对象删钟字段
+> - [ ] ScrollBehavior/回弹效果/LazyList/Pager 时钟传播改绑定式
+> - [ ] TextField 光标闪烁与 StateTransition/过渡的钟改绑定式
+> - [ ] 剪贴板提供者去构造器穿线（工厂组装后设置）
+> - [ ] 全量测试 + Demo 动画冒烟（弹簧/悬停/飞行/相位/闪烁）
+
 #### M31 文本框密码模式（2026-12-10 定）
 
 > TextField.Password：显示掩码为 •（换行符保留，多行行数不变），光标/选区按真实偏移绘制（掩码后查询同源）；复制/剪切禁用（粘贴照常）；语义 Text/EditableText 只暴露掩码长度，SetText 动作仍写真实值，UIA Value 因而读到掩码。
