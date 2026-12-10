@@ -97,10 +97,12 @@ public sealed class CompositionNodeTree
             visual.SetContent(content, overlay, node.Position, node.Size);
         }
 
-        if (node is PopupNode popup && _popupPresenter is not null && !popup.IsPopupRoot)
+        if (node is PopupNode popup && _popupPresenter is not null && !ReferenceEquals(node, _root))
         {
             // 浮层拦截：内容改由独立弹窗树承载，宿主树只保留空视觉占位并同步呈现状态。
-            // IsPopupRoot 时本节点正是弹窗树的根（嵌套宿主内渲染），不再拦截、正常建视觉。
+            // 本树的根就是浮层节点本身时（弹窗树内渲染根）不再拦截、正常建视觉；
+            // 其余情况（含浮层打开期间）都进呈现器同步：开关沿与锚点位置都靠这里更新，
+            // 用 IsPopupRoot 判会把打开期间的宿主同步全跳过、关窗后标记不清又让重开无人同步。
             popup.Presenter ??= _popupPresenter;
             _popupPresenter.SyncPopup(popup);
             visual.SyncChildren(new List<CompositionNodeVisual>());

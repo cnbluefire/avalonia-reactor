@@ -52,9 +52,6 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
 
     public void SyncPopup(PopupNode node)
     {
-        if (node.IsPopupRoot)
-            return;
-
         if (!node.HasContent)
         {
             Hide(node);
@@ -62,6 +59,10 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         }
 
         var state = GetOrCreate(node);
+        // 每次打开都重assert弹窗树标记：Hide 关窗时已清除，复用旧状态（GetOrCreate 命中既有）
+        // 不走创建路径，不重assert的话量测分支会把本节点当宿主占位（零尺寸）。
+        node.IsPopupRoot = true;
+        node.IsTreeRoot = true;
         var popup = state.Popup;
         popup.PlacementTarget = _hostRoot;
         popup.Placement = PlacementMode.AnchorAndGravity;
@@ -86,6 +87,8 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
                 _syncing = true;
                 try
                 {
+                    // 每次打开都先试平台弹窗窗：上次回退置的叠层标志不得粘到下次打开。
+                    popup.ShouldUseOverlayLayer = false;
                     popup.IsOpen = true;
                 }
                 catch (System.Runtime.InteropServices.ExternalException)
@@ -138,6 +141,11 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
                 _syncing = false;
             }
         }
+
+        // 关窗后清弹窗树标记（同步关窗已把内容宿主摘下）：宿主量测回到零占位分支，
+        // 下次打开由 SyncPopup 重assert；不清的话宿主量测/拦截会一直按弹窗树模式走。
+        node.IsPopupRoot = false;
+        node.IsTreeRoot = false;
     }
 
     private PopupState GetOrCreate(PopupNode node)
