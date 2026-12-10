@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using System.Threading;
 using Avalonia.Media.Imaging;
 using Reactor.Core;
 using Xunit;
@@ -423,6 +424,71 @@ public sealed class CompositionPixelTests
                 AssertPixel(PixelReader.Read(frame, 20, 38), 0x2E, 0xA4, 0xFF, tolerance: 24);
                 AssertPixel(PixelReader.Read(frame, 7, 7), 0x8B, 0x8B, 0x8B, tolerance: 24);
                 AssertPixel(PixelReader.Read(frame, 2, 20), 0x2E, 0xA4, 0xFF, tolerance: 24);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    /// <summary>
+    /// 不确定圆环确实按墙钟时间旋转（3000ms 一圈）：静置 750ms（四分之一周期）后，
+    /// 弧应顺时针转过约 90°——顶部离开弧（变轨道灰）、底部进入弧（变 accent）。
+    /// 回归护栏：RotationAngle 单位是弧度，若误填 -360（当成角度），一圈会被当成 57 圈。
+    /// </summary>
+    [Fact]
+    public void Circular_Indeterminate_Arc_Rotates_Clockwise_Over_Time()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var node = ProgressControl.Create(ProgressKind.Circular, null);
+            var root = new ContainerNode(new BoxLayout());
+            root.Add(node);
+
+            var control = new CompositionRoot(new AvaloniaTextShaper());
+            control.SetRoot(root);
+
+            var window = HeadlessComposition.Show(control, 40, 40);
+            try
+            {
+                // 弧中点角（0°=顶部、顺时针为正）由半径 18 圆周采样求 accent 像素的向量和方向。
+                // 挂载在 SetRoot 时已启动，首帧绝对相位不作断言，只看两帧之差。
+                static double ArcMidpointAngle(WriteableBitmap frame)
+                {
+                    double sx = 0, sy = 0;
+                    for (var deg = 0; deg < 360; deg++)
+                    {
+                        var rad = deg * Math.PI / 180;
+                        var x = (int)Math.Round(20 + 18 * Math.Sin(rad));
+                        var y = (int)Math.Round(20 - 18 * Math.Cos(rad));
+                        var c = PixelReader.Read(frame, Math.Clamp(x, 0, 39), Math.Clamp(y, 0, 39));
+                        if (c.B > 180 && c.G > 100 && c.R < 120)
+                        {
+                            sx += Math.Sin(rad);
+                            sy += -Math.Cos(rad);
+                        }
+                    }
+
+                    return Math.Atan2(sx, -sy) * 180 / Math.PI;
+                }
+
+                double first;
+                using (var frame = HeadlessComposition.Render(window))
+                    first = ArcMidpointAngle(frame);
+
+                Thread.Sleep(750);
+
+                double delta;
+                using (var frame2 = HeadlessComposition.Render(window))
+                {
+                    delta = ArcMidpointAngle(frame2) - first;
+                    while (delta > 180) delta -= 360;
+                    while (delta < -180) delta += 360;
+                }
+
+                // 3000ms 一圈、静置 750ms ≈ 顺时针 90°（渲染准备抖动留宽容带）。
+                Assert.True(delta is > 40 and < 140, $"arc delta={delta:0.#}deg, expected clockwise ~90deg");
             }
             finally
             {

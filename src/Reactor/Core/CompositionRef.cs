@@ -200,7 +200,9 @@ internal static class CompositionAnimations
         visual.CenterPoint = new AvaloniaVector3D(visual.Size.X / 2, visual.Size.Y / 2, 0);
     }
 
-    /// <summary>绕视觉中心顺时针无限旋转（Avalonia 的 RotationAngle 正值在屏幕上是逆时针，故关键帧取负）。</summary>
+    /// <summary>
+    /// 绕视觉中心顺时针无限旋转。注意 RotationAngle 的单位是弧度（同 WinUI Composition），一圈是 2π 不是 360。
+    /// </summary>
     internal static void StartRotation(CompositionVisual visual, double durationMs)
     {
         SetRotationPivot(visual);
@@ -211,7 +213,7 @@ internal static class CompositionAnimations
         animation.Direction = PlaybackDirection.Normal;
         var easing = new global::Avalonia.Animation.Easings.LinearEasing();
         animation.InsertKeyFrame(0f, 0f, easing);
-        animation.InsertKeyFrame(1f, -360f, easing);
+        animation.InsertKeyFrame(1f, (float)(2 * Math.PI), easing);
         visual.StartAnimation("RotationAngle", animation);
     }
 
