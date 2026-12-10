@@ -175,6 +175,42 @@ public sealed class ProgressTests
     }
 
     [Fact]
+    public void Linear_Indicators_Measure_Against_Bar_Width_Not_Available_Width()
+    {
+        var node = ProgressControl.Create(ProgressKind.Linear, null, null);
+        var state = DrawOf(node);
+
+        // 可用宽 800、条期望宽 200：指示器应按条宽的 40%/60%（80/120），不是可用宽的比例。
+        node.Measure(Constraints.Loose(800, 100), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+
+        Assert.Equal(200, node.Size.Width);
+        Assert.Equal(80, state.Indicator1Node!.Size.Width);
+        Assert.Equal(120, state.Indicator2Node!.Size.Width);
+        Assert.Equal(3, state.Indicator1Node.Size.Height);
+    }
+
+    [Fact]
+    public void Linear_Clip_Is_Pinned_Before_CustomDraw_Layout_Modifier()
+    {
+        // 裁剪空间按链上在先的布局修饰符收窄：Clip 若钉在 CustomDraw 之后，
+        // 空间会取内容测量宽（120）而把指示器裁到半条外。钉在前面取节点全幅。
+        var node = ProgressControl.Create(ProgressKind.Linear, null, null);
+        var clipIndex = -1;
+        var customIndex = -1;
+        for (var i = 0; i < node.Modifiers.Count; i++)
+        {
+            if (node.Modifiers[i] is Clip)
+                clipIndex = i;
+            if (node.Modifiers[i] is CustomDrawModifierNode)
+                customIndex = i;
+        }
+
+        Assert.True(clipIndex >= 0 && customIndex >= 0 && clipIndex < customIndex,
+            $"clip={clipIndex} custom={customIndex}");
+    }
+
+    [Fact]
     public void Semantics_RangeInfo_Only_When_Determinate()
     {
         var node = ProgressControl.Create(ProgressKind.Linear, 0.4f, null);

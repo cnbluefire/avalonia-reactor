@@ -262,8 +262,13 @@ internal sealed class ProgressState
     internal MeasureResult Measure(MeasureScope scope, Measurable content, Constraints constraints)
     {
         EnsureIndeterminateLoop();
-        var placeable = content.Measure(constraints);
         var size = constraints.Constrain(DesiredSize);
+        // 线性指示器宽高按最终条宽比例（模板口径以条宽为基准），
+        // 必须以定后尺寸量测子层；按可用宽量测会把段宽放大到整条的数倍。
+        var contentConstraints = Kind == ProgressKind.Linear
+            ? Constraints.Loose(size.Width, size.Height)
+            : constraints;
+        var placeable = content.Measure(contentConstraints);
         // 线性指示器子层（高 3）在高条内垂直居中，与快照轨道/指示条的居中口径一致。
         var offsetY = Kind == ProgressKind.Linear
             ? Math.Max(0, (size.Height - placeable.Height) / 2)
@@ -448,6 +453,11 @@ internal static class ProgressControl
         state.CompositionRef = compositionRef;
 
         container.Modifiers.AddPinned(semantics);
+        if (kind == ProgressKind.Linear)
+            // 模板以 ClipRect 裁剪滑出条外的指示器段。必须钉在 CustomDraw（布局修饰符）之前：
+            // 裁剪空间按链上在先的布局修饰符收窄到内容测量尺寸（120）会误裁到半条外。
+            container.Modifiers.AddPinned(new Clip());
+
         container.Modifiers.AddPinned(custom);
         container.Modifiers.AddPinned(new CompositionRefModifierNode(compositionRef));
 
@@ -460,8 +470,6 @@ internal static class ProgressControl
             state.Indicator1Node = indicator1;
             state.Indicator2Node = indicator2;
             container.Add(indicator1, indicator2);
-            // 模板以 ClipRect 裁剪滑出条外的指示器段：钉全幅裁剪使子层在条界内呈现。
-            container.Modifiers.AddPinned(new Clip());
         }
 
         return container;
