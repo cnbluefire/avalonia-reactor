@@ -73,6 +73,82 @@ public sealed class FocusTrapTests
         Assert.True(focusC.IsFocused);
     }
 
+    [Fact]
+    public void Enter_Triggers_Default_Button_Over_Focused_Button()
+    {
+        var (root, popup, buttonA, buttonB, _) = Build(trapping: true, open: true);
+        var owner = new FocusOwner(root);
+        var clicksA = 0;
+        var clicksB = 0;
+        buttonA.OnClick = () => clicksA++;
+        buttonB.OnClick = () => clicksB++;
+        buttonB.IsDefault = true;
+        popup.DefaultButton = buttonB;
+
+        Assert.True(owner.RequestFocus(FocusOf(buttonA)));
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Enter, KeyEventType.KeyDown)));
+
+        Assert.Equal(0, clicksA);
+        Assert.Equal(1, clicksB);
+    }
+
+    [Fact]
+    public void Enter_Falls_Back_To_Focused_Button_When_Default_Disabled()
+    {
+        var (root, popup, buttonA, buttonB, _) = Build(trapping: true, open: true);
+        var owner = new FocusOwner(root);
+        var clicksA = 0;
+        var clicksB = 0;
+        buttonA.OnClick = () => clicksA++;
+        buttonB.OnClick = () => clicksB++;
+        buttonB.IsDefault = true;
+        buttonB.Enabled = false;
+        popup.DefaultButton = buttonB;
+
+        Assert.True(owner.RequestFocus(FocusOf(buttonA)));
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Enter, KeyEventType.KeyDown)));
+
+        Assert.Equal(1, clicksA);
+        Assert.Equal(0, clicksB);
+    }
+
+    [Fact]
+    public void Escape_Dismisses_Instead_Of_Default_Button()
+    {
+        var (root, popup, buttonA, buttonB, _) = Build(trapping: true, open: true);
+        var owner = new FocusOwner(root);
+        var clicksB = 0;
+        var dismissed = false;
+        buttonB.OnClick = () => clicksB++;
+        buttonB.IsDefault = true;
+        popup.DefaultButton = buttonB;
+        popup.OnDismissRequest = () => dismissed = true;
+
+        Assert.True(owner.RequestFocus(FocusOf(buttonA)));
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Escape, KeyEventType.KeyDown)));
+
+        Assert.True(dismissed);
+        Assert.Equal(0, clicksB);
+    }
+
+    [Fact]
+    public void Open_Focuses_Default_Button_First()
+    {
+        var (root, popup, buttonA, buttonB, buttonC) = Build(trapping: true, open: false);
+        var owner = new FocusOwner(root);
+        buttonB.IsDefault = true;
+        popup.DefaultButton = buttonB;
+
+        // 先把焦点放到浮层外（没有先前焦点时新目标无 Owner 可借，请求必然失败）。
+        Assert.True(owner.RequestFocus(FocusOf(buttonC)));
+
+        popup.Add(MakeContent(buttonA, buttonB));
+        Arrange(root);
+
+        Assert.True(FocusOf(buttonB).IsFocused);
+        Assert.False(FocusOf(buttonA).IsFocused);
+    }
+
     static (ContainerNode Root, PopupNode Popup, ButtonNode A, ButtonNode B, ButtonNode C) Build(bool trapping, bool open)
     {
         var buttonA = MakeButton();

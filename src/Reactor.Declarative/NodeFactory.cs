@@ -41,7 +41,7 @@ public sealed class NodeFactory
             CircularProgressElement circular => new CircularProgressNode(circular.Progress, _frameClock),
             TabElement tab => new TabNode(tab.Selected, tab.OnClick, tab.Enabled),
             TabRowElement tabRow => new TabRowNode(tabRow.Spacing),
-            ButtonElement button => new ButtonNode(button.Variant, button.OnClick, button.Enabled),
+            ButtonElement button => new ButtonNode(button.Variant, button.OnClick, button.Enabled) { IsDefault = button.IsDefault },
             MenuItemElement item => new MenuItemNode(item.OnClick, item.Enabled),
             ExposedDropdownAnchorElement anchor => new ExposedDropdownAnchorNode(_textShaper, anchor.Text, anchor.Expanded, anchor.OnClick, anchor.Enabled, anchor.Width, anchor.Style),
             EditableExposedDropdownAnchorElement editableAnchor => new EditableDropdownAnchorNode(_textShaper, editableAnchor.Value, editableAnchor.OnValueChange, editableAnchor.Expanded, editableAnchor.OnToggleExpand, editableAnchor.Enabled, editableAnchor.Width, editableAnchor.Style, _frameClock, _clipboardProvider) { OnDone = editableAnchor.OnDone },
@@ -132,9 +132,39 @@ public sealed class NodeFactory
         };
 
         if (popup.IsOpen)
+        {
             node.Add(Create(popup.Content));
+            node.DefaultButton = ResolveDefaultButton(node, popup.DefaultButton);
+        }
 
         return node;
+    }
+
+    /// <summary>
+    /// 在浮层子树中按已同步的 <see cref="ButtonNode.IsDefault"/> 找到默认按钮节点；
+    /// 找不到返回 null（调用方未标默认或误配时退化为无默认）。
+    /// 不按元素引用比较：每帧 Render 都会新建元素实例，引用在更新路径不可靠。
+    /// </summary>
+    internal static ButtonNode? ResolveDefaultButton(Node root, ButtonElement? element)
+    {
+        if (element is null)
+            return null;
+
+        return FindDefaultButton(root);
+    }
+
+    static ButtonNode? FindDefaultButton(Node node)
+    {
+        if (node is ButtonNode button && button.IsDefault)
+            return button;
+
+        foreach (var child in node.Children)
+        {
+            if (FindDefaultButton(child) is { } found)
+                return found;
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -276,6 +306,7 @@ public sealed class NodeFactory
                 buttonNode.Variant = button.Variant;
                 buttonNode.OnClick = button.OnClick;
                 buttonNode.Enabled = button.Enabled;
+                buttonNode.IsDefault = button.IsDefault;
                 break;
 
             case MenuItemElement item when node is MenuItemNode itemNode:
@@ -436,6 +467,7 @@ public sealed class NodeFactory
                 popupNode.DismissOnOutsideClick = popup.DismissOnOutsideClick;
                 popupNode.OnDismissRequest = popup.OnDismissRequest;
                 popupNode.FocusTrapping = popup.FocusTrapping;
+                popupNode.DefaultButton = ResolveDefaultButton(popupNode, popup.DefaultButton);
                 popupNode.InvalidateMeasure();
                 break;
 

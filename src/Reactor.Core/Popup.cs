@@ -68,6 +68,13 @@ public sealed class PopupNode : Node
     /// </summary>
     public bool FocusTrapping { get; set; }
 
+    /// <summary>
+    /// 默认按钮（对话框语义；可空）：陷阱开启且焦点位于浮层内时，Enter 优先触发本按钮
+    ///（未设或已禁用时放行焦点按钮的既有激活）。打开沿优先聚焦本按钮。
+    /// 声明层经 PopupElement.DefaultButton 元素引用传入，协调更新时同步。
+    /// </summary>
+    public ButtonNode? DefaultButton { get; set; }
+
     /// <summary>当前是否有内容（打开态）。</summary>
     internal bool HasContent => Children.Count > 0;
 
@@ -124,14 +131,17 @@ public sealed class PopupNode : Node
             }
 
             // 动态加入的目标可能尚未登记到 FocusOwner（Owner 为空时请求无声失败），
-            // 故在焦点进入浮层前每次量测都重试一次。
+            // 故在焦点进入浮层前每次量测都重试一次；有默认按钮时优先聚焦它。
             var targets = CollectFocusables(this);
             if (targets.Count > 0 && !targets.Any(t => t.IsFocused))
             {
+                var preferred = DefaultButton is { Enabled: true } db && targets.Contains(db.Focusable)
+                    ? db.Focusable
+                    : targets[0];
                 if (_previousFocus?.Owner is { } owner)
-                    owner.RequestFocus(targets[0]);
+                    owner.RequestFocus(preferred);
                 else
-                    targets[0].RequestFocus();
+                    preferred.RequestFocus();
             }
         }
         else if (_trapCaptured)
@@ -263,17 +273,34 @@ public sealed class PopupNode : Node
         }
     }
 
-    /// <summary>Escape 关闭与焦点陷阱：焦点位于浮层内时拦截（Main 趟从焦点节点回到根，途经本节点）。</summary>
+    /// <summary>
+    /// Escape 关闭、焦点陷阱与默认按钮拦截。
+    /// 默认按钮 Enter 在 Initial 趟拦截（祖先先行，须先于焦点按钮的 Main 趟激活）；
+    /// Escape 与 Tab 循环仍在 Main 趟处理（焦点位于浮层内时途经本节点）。
+    /// </summary>
     private sealed class PopupKeyInputNode(PopupNode popup) : KeyInputModifierNode
     {
         public override bool OnKeyEvent(KeyEvent keyEvent, KeyEventPass pass)
         {
-            if (pass != KeyEventPass.Main ||
-                keyEvent.Type != KeyEventType.KeyDown ||
-                !popup.HasContent)
+            if (keyEvent.Type != KeyEventType.KeyDown || !popup.HasContent)
+                return false;
+
+            if (pass == KeyEventPass.Initial)
             {
+                // 默认按钮：陷阱开启时 Enter 优先触发默认按钮（须在焦点按钮 Main 趟激活前拦截）。
+                if (popup.FocusTrapping &&
+                    keyEvent.Key == Key.Enter &&
+                    popup.DefaultButton is { Enabled: true } defaultButton)
+                {
+                    defaultButton.Activate();
+                    return true;
+                }
+
                 return false;
             }
+
+            if (pass != KeyEventPass.Main)
+                return false;
 
             if (keyEvent.Key == Key.Escape)
             {

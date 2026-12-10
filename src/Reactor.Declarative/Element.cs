@@ -356,6 +356,9 @@ public sealed record ButtonElement : Element
     /// <summary>是否可操作（默认是）。</summary>
     public bool Enabled { get; init; } = true;
 
+    /// <summary>是否默认按钮（对话框语义；默认否）：双描边绘制，浮层陷阱开启时 Enter 优先触发本按钮。</summary>
+    public bool IsDefault { get; init; }
+
     /// <summary>按钮内容（通常单个文本）。</summary>
     public IReadOnlyList<Element> Children { get; init; } = Array.Empty<Element>();
 }
@@ -922,6 +925,12 @@ public sealed record PopupElement : Element
 
     /// <summary>焦点陷阱（对话框语义；默认关）：打开聚焦首项、Tab 内循环、关闭恢复原焦点。</summary>
     public bool FocusTrapping { get; init; }
+
+    /// <summary>
+    /// 默认按钮元素（对话框语义；可空）：须为 <see cref="Content"/> 子树内的 ButtonElement，
+    /// 焦点陷阱开启时 Enter 优先触发它，打开沿优先聚焦它。
+    /// </summary>
+    public ButtonElement? DefaultButton { get; init; }
 }
 
 /// <summary>

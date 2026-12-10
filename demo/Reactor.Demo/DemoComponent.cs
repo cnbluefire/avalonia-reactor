@@ -109,6 +109,14 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
             showPanel ? "隐藏面板" : "显示面板",
             () => setShowPanel(!showPanel));
 
+        // 对话框默认按钮：同一元素引用既是内容子节点，也挂到 PopupElement.DefaultButton。
+        var dialogConfirm = new ButtonElement
+        {
+            IsDefault = true,
+            OnClick = () => setShowDialog(false),
+            Children = new[] { Text("关闭", 14, Foreground) },
+        };
+
         var cardChildren = new List<Element>
         {
             Text($"点击：{clicks} 次", 15, Foreground),
@@ -375,6 +383,7 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
                                     IsOpen = showDialog,
                                     Placement = PopupPlacement.Center,
                                     FocusTrapping = true,
+                                    DefaultButton = dialogConfirm,
                                     OnDismissRequest = () => setShowDialog(false),
                                     Content = new ContainerElement
                                     {
@@ -383,8 +392,8 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
                                         Modifier = new SizeElement(240, 110).Then(Clip(8)).Then(Background(Button)).Then(Pad(14)),
                                         Children = new Element[]
                                         {
-                                            Text("这是对话框：外点或浮层内 Escape 关闭，Tab 循环在框内。", 13, Foreground),
-                                            ButtonElement("关闭", () => setShowDialog(false)),
+                                            Text("这是对话框：外点或浮层内 Escape 关闭，Tab 循环在框内，Enter 触发默认按钮。", 13, Foreground),
+                                            dialogConfirm,
                                         },
                                     },
                                 },

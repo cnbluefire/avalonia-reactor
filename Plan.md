@@ -714,6 +714,16 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M49 对话框真模态收尾（默认按钮）（2026-12-10 定）
+
+> 对齐 WinUI/Compose Dialog 的默认动作语义：`ButtonNode.IsDefault` 标记默认按钮（双描边绘制）；`PopupNode` 陷阱开启时，Enter 在浮层内优先触发默认按钮（未设默认按钮则走焦点按钮既有激活），Escape 仍关闭；打开沿优先聚焦默认按钮。菜单等非陷阱场景行为不变。
+
+- [x] `ButtonNode.IsDefault` + `PopupNode.DefaultButton` Enter 转发（Core）
+- [x] `ButtonElement.IsDefault` / `PopupElement.DefaultButton`（Declarative）
+- [x] 测试：Enter 触发默认按钮、禁用默认按钮不触发、Escape 优先、打开沿聚焦默认按钮；Demo 对话框补默认按钮；全量 613（Core 447 / Declarative 47 / Rendering 107 / Pixel 12）
+
+---
+
 #### M31 文本框密码模式（2026-12-10 定）
 
 > TextField.Password：显示掩码为 •（换行符保留，多行行数不变），光标/选区按真实偏移绘制（掩码后查询同源）；复制/剪切禁用（粘贴照常）；语义 Text/EditableText 只暴露掩码长度，SetText 动作仍写真实值，UIA Value 因而读到掩码。
@@ -808,3 +818,4 @@ dotnet test
 | 2026-12-10 | 日期选择器 DatePicker（M46） | `CalendarGridNode` 月历网格（7 列周一起、6 行 42 格、上下月补位灰显、今天圆点、‹ › 翻月钮）：每格为独立子节点持有焦点/语义（CollectionInfo(6,7) + SelectableGroup、每格 CollectionItemInfo + Selected + 日期文本）；方向键格间导航（←→±1、↑↓±7、Home/End 到月首尾），跨月时保存旧格 Owner 并延迟到摆放后借旧 Owner 请求新格、触发目标表重建；`DatePickerNode` 只占选择头尺寸、月历经 Popup 溢出展开并打开沿聚焦选中/今天格；声明层 `DatePickerElement` 合成选择头 + Popup 月历，协调器跳过月历自持格层；Demo 日期区；全量 602 个测试（Core 438 / Declarative 45 / Rendering 107 / Pixel 12） |
 | 2026-12-10 | 时间选择器 TimePicker（M47） | `TimePickerPanelNode` 时分两列步进面板：每列独立子节点持有焦点/语义（Role=Slider + 每列 ProgressBarRangeInfo/SetProgress，分钟列带 SmallStep 与步长同源），上下箭头与 ↑/↓ 按当前列步进（小时 0–23、分钟按 MinuteStep 对齐并向小时进位回绕）、←/→ 交焦点搜索在列间移动、Space/Enter 确认当前值；`TimePickerNode` 只占选择头尺寸、面板经 Popup 溢出展开并打开沿聚焦小时列；声明层 `TimePickerElement` 合成选择头（HH:mm 显示）+ Popup 面板，协调器跳过面板自持列层；Demo 时间区（步进即回写并关闭）；全量 608 个测试（Core 443 / Declarative 46 / Rendering 107 / Pixel 12） |
 | 2026-12-10 | 进程健康度检查（M48） | 新增共享 `ReactorHealth`（`demo/ReactorHealth.cs`，两 Demo 项目以链接复用）：`--health` 分支枚举同名进程、逐个报告 Responding/主窗口标题/启动时间，全部响应回 0、无响应回 2、未运行回 1；实测 Demo PID 10496 健康、AppDemo 检查进程健康，Release 构建被运行中进程锁定改走 Debug 验证；全量 608 个测试无回归 |
+| 2026-12-10 | 对话框真模态收尾（M49） | `ButtonNode.IsDefault` 默认按钮（双描边绘制、禁用灰显不激活）；`PopupNode.DefaultButton` 在陷阱开启时于 Initial 趟先行拦截 Enter 触发默认按钮（未设/禁用回退焦点按钮既有激活），Escape 仍优先关闭，打开沿优先聚焦默认按钮；声明层 `ButtonElement.IsDefault`/`PopupElement.DefaultButton` 透传，协调器在子树协调完成后按已同步 `IsDefault` 标记统一解析回填；Demo 对话框补默认按钮；全量 613 个测试（Core 447 / Declarative 47 / Rendering 107 / Pixel 12） |

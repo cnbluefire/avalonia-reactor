@@ -50,6 +50,105 @@ public sealed class PopupTests
         Assert.True(popup.FocusTrapping);
     }
 
+    [Fact]
+    public void Dialog_Enter_Triggers_Default_Button_Element()
+    {
+        Confirmed = false;
+        OtherClicked = false;
+        var scheduler = new ManualRecomposerScheduler();
+        var component = new DialogComponent();
+        using var engine = new ComponentEngine(
+            component, new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        root.Measure(Constraints.Loose(500, 500), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var popup = Find<PopupNode>(root);
+        Assert.NotNull(popup.DefaultButton);
+        Assert.True(popup.DefaultButton!.IsDefault);
+
+        var buttons = FindAll<ButtonNode>(root).ToArray();
+        Assert.Equal(2, buttons.Length);
+        var other = buttons.Single(b => !ReferenceEquals(b, popup.DefaultButton));
+
+        var owner = new FocusOwner(root);
+        Assert.True(owner.RequestFocus(other.Modifiers.Find<Focusable>()!));
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Enter, KeyEventType.KeyDown)));
+        scheduler.RunFrame();
+
+        Assert.True(Confirmed);
+        Assert.False(OtherClicked);
+        Assert.Empty(popup.Children);
+    }
+
+    static System.Collections.Generic.List<T> FindAll<T>(Node node) where T : Node
+    {
+        var result = new System.Collections.Generic.List<T>();
+        Collect(node);
+        return result;
+
+        void Collect(Node current)
+        {
+            if (current is T match)
+                result.Add(match);
+            foreach (var child in current.Children)
+                Collect(child);
+        }
+    }
+
+    private static bool Confirmed;
+    private static bool OtherClicked;
+
+    private sealed class DialogComponent : Component
+    {
+        public override Element Render()
+        {
+            var (open, setOpen) = UseState(true);
+
+            var confirm = new ButtonElement
+            {
+                IsDefault = true,
+                OnClick = () =>
+                {
+                    Confirmed = true;
+                    setOpen(false);
+                },
+                Children = new Element[] { new TextElement { Text = "确定" } },
+            };
+
+            return new ContainerElement
+            {
+                Layout = LayoutKind.Box,
+                Modifier = new SizeElement(300, 200),
+                Children = new Element[]
+                {
+                    new PopupElement
+                    {
+                        IsOpen = open,
+                        FocusTrapping = true,
+                        DefaultButton = confirm,
+                        OnDismissRequest = () => setOpen(false),
+                        Content = new ContainerElement
+                        {
+                            Layout = LayoutKind.Column,
+                            Children = new Element[]
+                            {
+                                new ButtonElement
+                                {
+                                    OnClick = () => OtherClicked = true,
+                                    Children = new Element[] { new TextElement { Text = "其他" } },
+                                },
+                                confirm,
+                            },
+                        },
+                    },
+                },
+            };
+        }
+    }
+
     private sealed class TrappingPopupComponent : Component
     {
         public override Element Render() =>

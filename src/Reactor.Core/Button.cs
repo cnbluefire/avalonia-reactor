@@ -36,6 +36,7 @@ public sealed class ButtonNode : Node
 
     private ButtonVariant _variant;
     private bool _enabled = true;
+    private bool _isDefault;
 
     public ButtonNode(ButtonVariant variant = ButtonVariant.Filled, Action? onClick = null, bool enabled = true)
         : base(NodeKind.Custom)
@@ -87,6 +88,25 @@ public sealed class ButtonNode : Node
             InvalidateDraw();
         }
     }
+
+    /// <summary>
+    /// 是否默认按钮（对话框语义）：绘制双描边；浮层陷阱开启时 Enter 优先触发本按钮。
+    /// 禁用时不激活、双描边灰显。
+    /// </summary>
+    public bool IsDefault
+    {
+        get => _isDefault;
+        set
+        {
+            if (_isDefault == value)
+                return;
+
+            _isDefault = value;
+            InvalidateDraw();
+        }
+    }
+
+    internal Focusable Focusable => _focusable;
 
     internal void Activate()
     {
@@ -174,6 +194,12 @@ public sealed class ButtonNode : Node
 
         if (_variant == ButtonVariant.Outlined)
             scope.Stroke(bounds, radius, Dim(Accent), 1);
+
+        if (_isDefault)
+        {
+            var inset = bounds.Deflate(new Thickness(2, 2, 2, 2));
+            scope.Stroke(inset, radius, Dim(Accent), 1);
+        }
 
         if (_focusable.IsFocused)
             scope.Stroke(bounds, CornerRadius.All(4), Accent, 2);

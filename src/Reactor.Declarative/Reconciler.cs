@@ -47,6 +47,7 @@ public sealed class Reconciler
         _factory.Update(root, element);
         root.Identity = identity;
         ReconcileChildren(root, element, identity, mutator);
+        RefreshPopupDefaultButton(root, element);
         return root;
     }
 
@@ -56,6 +57,7 @@ public sealed class Reconciler
         node.Identity = identity;
         _factory.Update(node, element);
         ReconcileChildren(node, element, identity, mutator);
+        RefreshPopupDefaultButton(node, element);
         return node;
     }
 
@@ -178,6 +180,7 @@ public sealed class Reconciler
             }
 
             ReconcileChildren(node, childElement, identity, mutator);
+            RefreshPopupDefaultButton(node, childElement);
             desired.Add(node);
         }
 
@@ -215,6 +218,16 @@ public sealed class Reconciler
 
             cursor++;
         }
+    }
+
+    /// <summary>
+    /// 子树协调完成后回填浮层默认按钮：Update 在协调子节点之前执行，此时子树尚未同步，
+    /// 按 IsDefault 查找必然落空；故在 ReconcileChildren 返回后统一按已同步标记解析。
+    /// </summary>
+    static void RefreshPopupDefaultButton(Node node, Element element)
+    {
+        if (node is PopupNode popup && element is PopupElement popupElement)
+            popup.DefaultButton = NodeFactory.ResolveDefaultButton(popup, popupElement.DefaultButton);
     }
 
     static IReadOnlyList<Element> ChildrenOf(Element element) => element switch
