@@ -19,8 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Reactor.Declarative\Reactor.Declarative.csproj" />
-    <ProjectReference Include="..\..\src\Reactor.Rendering.Avalonia\Reactor.Rendering.Avalonia.csproj" />
+    <ProjectReference Include="..\..\src\Reactor\Reactor.csproj" />
   </ItemGroup>
 
   <!-- 健康检查实现仅一份（demo/ReactorHealth.cs），此处链接复用 -->

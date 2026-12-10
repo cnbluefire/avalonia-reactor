@@ -80,7 +80,7 @@ internal sealed class ProgressState
     internal ContainerNode? ForegroundNode { get; set; }
 
     private bool _rotationStarted;
-    private ICompositionTarget? _rotationTarget;
+    private Avalonia.Rendering.Composition.CompositionVisual? _rotationVisual;
 
     // 线性不确定型 composition 指示器（工厂接线）：两指示器子节点各一份合成引用，
     // 绑定后服务端平移关键帧推进（UI 零通知）；未绑定走相位公式逐帧重录兜底（同公式同端点）。
@@ -93,8 +93,8 @@ internal sealed class ProgressState
     internal ContainerNode? Indicator2Node { get; set; }
 
     private bool _linearStarted;
-    private ICompositionTarget? _linearTarget1;
-    private ICompositionTarget? _linearTarget2;
+    private Avalonia.Rendering.Composition.CompositionVisual? _linearVisual1;
+    private Avalonia.Rendering.Composition.CompositionVisual? _linearVisual2;
     private double _linearWidth = -1;
 
     /// <summary>进度分数 0..1（null=不确定型；NaN 视为不确定型，越界值钳到 [0,1]）。</summary>
@@ -134,7 +134,7 @@ internal sealed class ProgressState
     }
 
     /// <summary>
-    /// 合成旋转同步（圆形不确定型）：引用已绑定时停相位循环、启动无限旋转（服务端推进、UI 零通知）；
+    /// 合成旋转同步（圆形不确定型）：前景引用已绑定时停相位循环、启动无限旋转（服务端推进、UI 零通知）；
     /// 转确定型时停播并复位角度。量测与绘制期都会调用（绑定发生在首次树同步后，绘制期兜底接入）。
     /// </summary>
     internal void SyncCompositionMode()
@@ -148,17 +148,17 @@ internal sealed class ProgressState
         }
 
         if (IsIndeterminate && ForegroundRef?.IsAttached == true &&
-            (!_rotationStarted || !ReferenceEquals(_rotationTarget, ForegroundRef.Target)))
+            (!_rotationStarted || !ReferenceEquals(_rotationVisual, ForegroundRef.BoundVisual)))
         {
             _rotationStarted = true;
-            _rotationTarget = ForegroundRef.Target;
+            _rotationVisual = ForegroundRef.BoundVisual;
             StopLoop();
             ForegroundRef.StartInfiniteRotation(CircularRotationDurationMs);
         }
         else if (!IsIndeterminate && _rotationStarted)
         {
             _rotationStarted = false;
-            _rotationTarget = null;
+            _rotationVisual = null;
             ForegroundRef?.StopAnimation("RotationAngle");
             ForegroundRef?.SetProperty("RotationAngle", 0f);
         }
@@ -180,13 +180,13 @@ internal sealed class ProgressState
         var attached = Indicator1Ref?.IsAttached == true && Indicator2Ref?.IsAttached == true;
         if (IsIndeterminate && attached && width > 0 &&
             (!_linearStarted ||
-             !ReferenceEquals(_linearTarget1, Indicator1Ref!.Target) ||
-             !ReferenceEquals(_linearTarget2, Indicator2Ref!.Target) ||
+             !ReferenceEquals(_linearVisual1, Indicator1Ref!.BoundVisual) ||
+             !ReferenceEquals(_linearVisual2, Indicator2Ref!.BoundVisual) ||
              !_linearWidth.Equals(width)))
         {
             _linearStarted = true;
-            _linearTarget1 = Indicator1Ref!.Target;
-            _linearTarget2 = Indicator2Ref!.Target;
+            _linearVisual1 = Indicator1Ref!.BoundVisual;
+            _linearVisual2 = Indicator2Ref!.BoundVisual;
             _linearWidth = width;
             StopLoop();
             StartLinearIndicators(width);
@@ -225,8 +225,8 @@ internal sealed class ProgressState
         Indicator1Ref?.StopAnimation("Translation");
         Indicator2Ref?.StopAnimation("Translation");
         _linearStarted = false;
-        _linearTarget1 = null;
-        _linearTarget2 = null;
+        _linearVisual1 = null;
+        _linearVisual2 = null;
         _linearWidth = -1;
         SyncIndicatorVisibility();
     }

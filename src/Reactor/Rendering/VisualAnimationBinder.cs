@@ -347,21 +347,15 @@ internal sealed class VisualAnimationBinder
 
     internal static bool TryResolve(AnimationSpec<float>? spec, out Resolved resolved)
     {
-        switch (spec)
+        // 解析逻辑与 Core 的 CompositionRef 共用一份实现（CompositionAnimationSpecs），此处仅转接类型。
+        if (!CompositionAnimationSpecs.TryResolve(spec, out var coreResolved))
         {
-            case TweenSpec<float> tween:
-                resolved = new Resolved(tween, 1, false, false);
-                return true;
-            case RepeatableSpec<float> repeatable when repeatable.Animation is TweenSpec<float> tween:
-                resolved = new Resolved(tween, repeatable.Iterations, false, repeatable.RepeatMode == RepeatMode.Reverse);
-                return true;
-            case InfiniteRepeatableSpec<float> infinite when infinite.Animation is TweenSpec<float> tween:
-                resolved = new Resolved(tween, 0, true, infinite.RepeatMode == RepeatMode.Reverse);
-                return true;
-            default:
-                resolved = default;
-                return false;
+            resolved = default;
+            return false;
         }
+
+        resolved = new Resolved(coreResolved.Tween, coreResolved.Iterations, coreResolved.Infinite, coreResolved.Reverse);
+        return true;
     }
 
     internal readonly record struct Resolved(
@@ -370,17 +364,10 @@ internal sealed class VisualAnimationBinder
         bool Infinite,
         bool Reverse);
 
-    internal static void Configure(KeyFrameAnimation animation, Resolved resolved)
-    {
-        // 关键帧动画最短 1ms；0 时长按瞬时处理（时长钳到下限，视觉上等价于立刻到达）。
-        animation.Duration = TimeSpan.FromMilliseconds(Math.Max(1, resolved.Tween.DurationMillis));
-        animation.DelayTime = TimeSpan.FromMilliseconds(resolved.Tween.DelayMillis);
-        animation.IterationBehavior = resolved.Infinite
-            ? AnimationIterationBehavior.Forever
-            : AnimationIterationBehavior.Count;
-        animation.IterationCount = resolved.Infinite ? 1 : Math.Max(1, resolved.Iterations);
-        animation.Direction = resolved.Reverse ? PlaybackDirection.Alternate : PlaybackDirection.Normal;
-    }
+    internal static void Configure(KeyFrameAnimation animation, Resolved resolved) =>
+        CompositionAnimationSpecs.Configure(
+            animation,
+            new CompositionAnimationSpecs.Resolved(resolved.Tween, resolved.Iterations, resolved.Infinite, resolved.Reverse));
 
     private static void Replace<T>(ref T? slot, T animation)
         where T : class
@@ -403,25 +390,6 @@ internal sealed class VisualAnimationBinder
     /// 把 Core 的静态缓动实例映射到 Avalonia 缓动对象。静态实例按引用识别；
     /// 识别不了（自定义委托曲线）时返回 null，绑定器据此走立即生效（不静默换近似曲线）。
     /// </summary>
-    internal static IEasing? MapEasing(CoreEasing easing)
-    {
-        if (ReferenceEquals(easing, EasingFunctions.Linear))
-            return new LinearEasing();
-        if (ReferenceEquals(easing, EasingFunctions.EaseInOut))
-            return new SplineEasing(0.42, 0, 0.58, 1);
-        if (ReferenceEquals(easing, EasingFunctions.EaseOut))
-            return new SplineEasing(0, 0, 0.58, 1);
-        if (ReferenceEquals(easing, EasingFunctions.EaseIn))
-            return new SplineEasing(0.42, 0, 1, 1);
-        if (ReferenceEquals(easing, EasingFunctions.FastOutSlowIn))
-            return new SplineEasing(0.4, 0, 0.2, 1);
-        if (ReferenceEquals(easing, EasingFunctions.LinearOutSlowIn))
-            return new SplineEasing(0, 0, 0.2, 1);
-        if (ReferenceEquals(easing, EasingFunctions.FastOutLinearIn))
-            return new SplineEasing(0.4, 0, 1, 1);
-        if (ReferenceEquals(easing, EasingFunctions.ProgressBarIndeterminate))
-            return new SplineEasing(0.4, 0, 0.6, 1);
-
-        return null;
-    }
+    internal static IEasing? MapEasing(CoreEasing easing) =>
+        CompositionAnimationSpecs.MapEasing(easing);
 }

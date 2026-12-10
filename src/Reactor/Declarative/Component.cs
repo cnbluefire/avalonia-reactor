@@ -230,16 +230,26 @@ public sealed class RenderContext
 
     /// <summary>
     /// 合成引用钩子：返回跨渲染稳定的 <see cref="CompositionRef"/>，经 .CompositionRef(ref) 挂到目标元素上后，
-    /// 渲染层把该元素节点的合成视觉对象绑进来；可用它启动无限循环旋转等合成动画，全程不通知 UI 更新。
+    /// 渲染层把该元素节点的 `CompositionVisual` 直接交给 mount 回调、解绑时交给 unmount 回调；
+    /// 回调里可用原始 CompositionVisual 启动合成动画（如转圈），全程不经过快照状态、不通知 UI 更新。
+    /// 每次渲染传入最新回调即可（令牌同一实例，回调随后更新）。
     /// </summary>
-    public CompositionRef UseCompositionRef()
+    public CompositionRef UseCompositionRef(
+        Action<global::Avalonia.Rendering.Composition.CompositionVisual>? mount = null,
+        Action<global::Avalonia.Rendering.Composition.CompositionVisual>? unmount = null)
     {
         var slot = NextSlot();
 
         if (!slot.HasValue)
         {
-            slot.Value = new CompositionRef();
+            slot.Value = new CompositionRef(mount, unmount);
             slot.HasValue = true;
+        }
+        else
+        {
+            var existing = (CompositionRef)slot.Value!;
+            existing.MountCallback = mount;
+            existing.UnmountCallback = unmount;
         }
 
         return (CompositionRef)slot.Value!;
@@ -324,8 +334,10 @@ public abstract class Component
         RequireContext().UseRef(initialValue);
 
     /// <summary>合成引用钩子，见 <see cref="RenderContext.UseCompositionRef"/>。</summary>
-    protected CompositionRef UseCompositionRef() =>
-        RequireContext().UseCompositionRef();
+    protected CompositionRef UseCompositionRef(
+        Action<global::Avalonia.Rendering.Composition.CompositionVisual>? mount = null,
+        Action<global::Avalonia.Rendering.Composition.CompositionVisual>? unmount = null) =>
+        RequireContext().UseCompositionRef(mount, unmount);
 
     private RenderContext RequireContext() =>
         Context ?? throw new InvalidOperationException(

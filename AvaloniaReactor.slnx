@@ -1,8 +1,6 @@
 <Solution>
   <Folder Name="/src/">
-    <Project Path="src/Reactor.Core/Reactor.Core.csproj" />
-    <Project Path="src/Reactor.Declarative/Reactor.Declarative.csproj" />
-    <Project Path="src/Reactor.Rendering.Avalonia/Reactor.Rendering.Avalonia.csproj" />
+    <Project Path="src/Reactor/Reactor.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Reactor.Core.Tests/Reactor.Core.Tests.csproj" />

@@ -19,8 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Reactor.Declarative\Reactor.Declarative.csproj" />
-    <ProjectReference Include="..\..\src\Reactor.Core\Reactor.Core.csproj" />
+    <ProjectReference Include="..\..\src\Reactor\Reactor.csproj" />
   </ItemGroup>
 
 </Project>

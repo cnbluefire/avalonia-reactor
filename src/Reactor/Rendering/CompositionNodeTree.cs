@@ -225,8 +225,8 @@ internal sealed class CompositionNodeTree
         {
             // 常规变换复位会清 CenterPoint；合成旋转存活时每次同步后恢复中心点，
             // 并按当前尺寸刷新，避免后续无关布局更新让旋转变成绕左上角公转。
-            if (desired?.Target is AvaloniaCompositionTarget target && target.IsRotationActive)
-                target.ReapplyRotationPivot();
+            if (desired is { IsRotationActive: true })
+                desired.ReapplyRotationPivot();
 
             return;
         }
@@ -234,7 +234,7 @@ internal sealed class CompositionNodeTree
         UnbindCompositionRef(node);
         if (desired is not null)
         {
-            desired.Target = new AvaloniaCompositionTarget(visual.Visual, _compositor);
+            desired.BindVisual(visual.Visual);
             _boundRefs[node] = desired;
         }
     }
@@ -243,8 +243,7 @@ internal sealed class CompositionNodeTree
     {
         if (_boundRefs.TryGetValue(node, out var bound))
         {
-            bound.Target?.StopAllAnimations();
-            bound.Target = null;
+            bound.UnbindVisual();
             _boundRefs.Remove(node);
         }
     }

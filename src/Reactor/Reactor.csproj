@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 单库合并（M60 后续）：原 Reactor.Core / Reactor.Declarative / Reactor.Rendering.Avalonia 三工程合为一库，
+       命名空间与文件夹保持.Core/.Declarative/.Rendering 分层不变，仅程序集边界取消。
+       约定：允许引用 Avalonia 包，但只使用 Avalonia.Base 的组合/动画/媒体原语
+       （CompositionVisual、Compositor、关键帧动画、Media 几何/文本类型），
+       禁止使用 Avalonia.Controls、Windowing、Input 等控件层程序集与类型。 -->
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.1" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

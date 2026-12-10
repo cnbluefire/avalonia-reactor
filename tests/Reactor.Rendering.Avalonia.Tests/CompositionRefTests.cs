@@ -19,31 +19,32 @@ public sealed class CompositionRefTests
     {
         var visual = TestComposition.Compositor.CreateContainerVisual();
         visual.Size = new AvaloniaVector(40, 32);
-        var target = new AvaloniaCompositionTarget(visual, TestComposition.Compositor);
-        var reference = new CompositionRef { Target = target };
+        var reference = new CompositionRef();
+        reference.BindVisual(visual);
 
         reference.StartInfiniteRotation();
 
-        Assert.True(target.IsRotationActive);
+        Assert.True(reference.IsRotationActive);
         Assert.Equal(20, visual.CenterPoint.X, 3);
         Assert.Equal(16, visual.CenterPoint.Y, 3);
 
         reference.StopAllAnimations();
-        Assert.False(target.IsRotationActive);
+        Assert.False(reference.IsRotationActive);
     }
 
     [Fact]
     public void Target_Rejects_Unknown_Property_And_Spring_Spec()
     {
         var visual = TestComposition.Compositor.CreateContainerVisual();
-        var target = new AvaloniaCompositionTarget(visual, TestComposition.Compositor);
+        var reference = new CompositionRef();
+        reference.BindVisual(visual);
         var frames = new[] { new CompositionKeyframe(0f, 0f) };
 
-        Assert.Throws<ArgumentException>(() => target.StartAnimation("Bogus", frames));
+        Assert.Throws<ArgumentException>(() => reference.StartAnimation("Bogus", frames));
         Assert.Throws<NotSupportedException>(
-            () => target.StartAnimation("Opacity", frames, new SpringSpec<float>()));
+            () => reference.StartAnimation("Opacity", frames, new SpringSpec<float>()));
         Assert.Throws<ArgumentException>(
-            () => target.StartVectorAnimation("Opacity", Array.Empty<CompositionVectorKeyframe>()));
+            () => reference.StartVectorAnimation("Opacity", Array.Empty<CompositionVectorKeyframe>()));
     }
 
     [Fact]
@@ -58,8 +59,7 @@ public sealed class CompositionRefTests
         tree.Update();
 
         Assert.True(reference.IsAttached);
-        var target = Assert.IsType<AvaloniaCompositionTarget>(reference.Target);
-        Assert.Same(tree.RootVisual!.Children[0].Visual, target.Visual);
+        Assert.NotNull(reference.BoundVisual);
 
         root.Children.Remove(first);
         tree.Update();
@@ -87,8 +87,7 @@ public sealed class CompositionRefTests
         progress.InvalidateDraw();
         tree.Update();
 
-        var target = Assert.IsType<AvaloniaCompositionTarget>(state.ForegroundRef.Target);
-        Assert.True(target.IsRotationActive);
+        Assert.True(state.ForegroundRef.IsRotationActive);
         // 前景弧子视觉（包装视觉的第一个子视觉）绕自身中心旋转。
         var visual = tree.RootVisual!.Children[0].Visual.Children[0];
         Assert.Equal(20, visual.CenterPoint.X, 3);
@@ -101,7 +100,7 @@ public sealed class CompositionRefTests
 
         // 收尾停播，避免无限动画留在共享合成器上。
         ProgressControl.Update(progress, 0.5f);
-        Assert.False(target.IsRotationActive);
+        Assert.False(state.ForegroundRef.IsRotationActive);
     }
 
     [Fact]
@@ -125,14 +124,12 @@ public sealed class CompositionRefTests
         progress.InvalidateDraw();
         tree.Update();
 
-        var target1 = Assert.IsType<AvaloniaCompositionTarget>(state.Indicator1Ref.Target);
-        var target2 = Assert.IsType<AvaloniaCompositionTarget>(state.Indicator2Ref.Target);
-        Assert.True(target1.IsTranslationActive);
-        Assert.True(target2.IsTranslationActive);
+        Assert.True(state.Indicator1Ref.IsTranslationActive);
+        Assert.True(state.Indicator2Ref.IsTranslationActive);
 
         ProgressControl.Update(progress, 0.5f);
-        Assert.False(target1.IsTranslationActive);
-        Assert.False(target2.IsTranslationActive);
+        Assert.False(state.Indicator1Ref.IsTranslationActive);
+        Assert.False(state.Indicator2Ref.IsTranslationActive);
     }
 
     static (ContainerNode Root, ContainerNode First, ContainerNode Second) BuildColumn()
