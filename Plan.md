@@ -769,6 +769,18 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M54 弹出层样式修复（2026-12-10 定，用户实测后延期）
+
+> 背景：M53 主题对齐后用户在 Demo 浅色主题实测，菜单/对话框/下拉/日期时间弹出层「半透明巨丑」（截图存档于会话记录）。根因：合成菜单面板（`Reconciler.DropdownChildren`）底色用 `CardBackgroundFillColorTertiary`、Demo 菜单/对话框容器用 `Button`（`ControlFillColorDefault`），均为 6%~8% 不透明度的平面填充色，直接套在浮层上导致背后页面文字透出重影；WinUI 的 Flyout/ContentDialog 底为不透明的 Layer/Acrylic 表面（有背景模糊与投影）。本期只记录，先修非弹出问题（Switch/进度条浅色、Scrollbar 箭头与收缩、CheckBox 对勾、NumericUpDown 浅色、实心按钮文本色、可编辑下拉文本色）。
+
+- [ ] 浮层表面色改为不透明：新增 Flyout/Dialog 表面语义色（如 `SolidBackgroundFillColorQuarternary` 或 `ControlSolidFillColorDefault` 近似 LayerFill），合成菜单面板、Demo 菜单面板与对话框容器统一引用；边框 `CardStrokeColorDefault` 保留，无投影原语期间以边框+不透明底近似 elevation
+- [ ] 下拉菜单（DropdownMenu / 只读 ExposedDropdown / 可编辑 EditableExposedDropdown）：条目内边距与最小高对齐 WinUI `MenuFlyoutItem`（padding 12、minHeight 32），选中/悬停底色 Subtle 三级，箭头/文本色随主题；可编辑形输入文本色问题已先行修复（字段样式传播），仅剩列表样式
+- [ ] 日期选择器浮层：月历面板不透明底 + 内边距，标题行/星期行/日格层次对齐 WinUI `CalendarView`（选中填充、今天标记、补位灰显已在 M53 走主题色，本期补面板级样式）
+- [ ] 时间选择器浮层：步进面板不透明底 + 列间距/箭头区底色对齐 WinUI `TimePicker` flyout
+- [ ] 对话框：对齐 WinUI `ContentDialog`——不透明 Layer 底、圆角 8、内边距 24、标题/正文/按钮区布局，默认按钮位置与双描边；Demo 对话框文案/按钮按此重排（默认按钮文本色已先行修复）
+
+---
+
 #### M31 文本框密码模式（2026-12-10 定）
 
 > TextField.Password：显示掩码为 •（换行符保留，多行行数不变），光标/选区按真实偏移绘制（掩码后查询同源）；复制/剪切禁用（粘贴照常）；语义 Text/EditableText 只暴露掩码长度，SetText 动作仍写真实值，UIA Value 因而读到掩码。
