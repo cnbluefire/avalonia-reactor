@@ -86,7 +86,7 @@ public sealed class ProgressTests
         var start = Assert.Single(target.ScalarStarts);
         Assert.Equal("RotationAngle", start.Property);
         var spec = Assert.IsType<InfiniteRepeatableSpec<float>>(start.Spec);
-        Assert.Equal(1600, Assert.IsType<TweenSpec<float>>(spec.Animation).DurationMillis);
+        Assert.Equal(3000, Assert.IsType<TweenSpec<float>>(spec.Animation).DurationMillis);
 
         // 绘制为固定 160° 扫掠（ModernWpf 默认）：视觉整体在服务端旋转，UI 线程不再读相位推进。
         var arcs = DrawOps(node).OfType<StrokeArcOp>().ToList();

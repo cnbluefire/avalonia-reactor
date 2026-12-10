@@ -15,8 +15,8 @@ internal enum ProgressKind
 /// 持有进度分数与不确定型相位动画；量测时按种类给期望尺寸（线性 200×3、圆形 40×40）并启动相位循环，
 /// 绘制时按种类画轨道/弧（执行由通用 CustomDraw 委托承载）。转回确定型立即停循环。
 /// 不确定型周期：线性 2000ms（ProgressBar 模板两指示器故事板总时长 2s，ProgressBar.xaml:100-110）；
-/// 圆形 1600ms、扫掠固定 160°（ModernWpf ProgressRing.xaml 故事板：起始角 305→665 一圈用 1.6s，
-/// ProgressRingIndicator.cs 默认 IndeterminateSweepAngle=160）。圆环几何同源：设计尺寸 32、椭圆半径 8、
+/// 圆形扫掠固定 160°（ModernWpf ProgressRingIndicator.cs 默认 IndeterminateSweepAngle=160；
+/// 故事板原为 1.6s 一圈，手感调整后放慢到 3s 一圈）。圆环几何同源：设计尺寸 32、椭圆半径 8、
 /// 描边 1.5、形状缩放 1.77（乘资源描边 4 的归一），非固定像素（见 DrawCircular）。
 /// 语义范围信息由 <see cref="ProgressControl"/> 同步到同链语义节点。
 /// </summary>
@@ -27,14 +27,14 @@ internal sealed class ProgressState
         RepeatMode.Restart);
 
     private static readonly InfiniteRepeatableSpec<float> CircularIndeterminateSpec = new(
-        new TweenSpec<float>(1600, easing: EasingFunctions.Linear),
+        new TweenSpec<float>(3000, easing: EasingFunctions.Linear),
         RepeatMode.Restart);
 
     /// <summary>不确定型扫掠角（ModernWpf ProgressRingIndicator 默认值）。</summary>
     private const double CircularIndeterminateSweepDegrees = 160;
 
-    /// <summary>合成旋转周期（毫秒）：与相位兜底的圆形规格同为 1.6s 一圈。</summary>
-    private const double CircularRotationDurationMs = 1600;
+    /// <summary>合成旋转周期（毫秒）：与相位兜底的圆形规格同为 3s 一圈（用户手感调整，慢于 ModernWpf 的 1.6s）。</summary>
+    private const double CircularRotationDurationMs = 3000;
 
     // 圆环几何（ModernWpf ProgressRingIndicator 的 Lottie 设计常量）：32 设计尺寸下椭圆半径 8、描边 1.5，
     // 整体缩放 1.77，资源描边 ProgressRingStrokeThickness=4 归一为 1。
