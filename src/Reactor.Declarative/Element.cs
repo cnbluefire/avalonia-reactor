@@ -25,6 +25,8 @@ public enum ElementKind
     MenuItem,
     ExposedDropdown,
     ExposedDropdownAnchor,
+    EditableExposedDropdown,
+    EditableExposedDropdownAnchor,
     Scroll,
     LazyList,
     Grid,
@@ -441,6 +443,80 @@ public sealed record ExposedDropdownElement : Element
     public required IReadOnlyList<string> Options { get; init; }
 
     /// <summary>选项选中回调（参数为所选字符串）。</summary>
+    public required Action<string> OnSelect { get; init; }
+
+    /// <summary>请求关闭回调（外点/Escape；通常置 Expanded 为 false）。</summary>
+    public Action? OnDismissRequest { get; init; }
+
+    /// <summary>期望宽度（默认 200）。</summary>
+    public double Width { get; init; } = 200;
+
+    /// <summary>是否可操作（默认是）。</summary>
+    public bool Enabled { get; init; } = true;
+
+    /// <summary>文本样式（默认 <see cref="TextStyle.Default"/>）。</summary>
+    public TextStyle Style { get; init; } = TextStyle.Default;
+}
+
+/// <summary>
+/// 可编辑下拉锚点元素（选择头内嵌文本框）：文本可直接编辑，点击箭头或按 ↓ 触发展开意图；
+/// 一般经 <see cref="EditableExposedDropdownElement"/> 使用。
+/// </summary>
+public sealed record EditableExposedDropdownAnchorElement : Element
+{
+    public override ElementKind Kind => ElementKind.EditableExposedDropdownAnchor;
+
+    /// <summary>当前文本（受控）。</summary>
+    public required string Value { get; init; }
+
+    /// <summary>文本变化回调（参数为新文本）。</summary>
+    public required Action<string> OnValueChange { get; init; }
+
+    /// <summary>是否展开（受控）。</summary>
+    public required bool Expanded { get; init; }
+
+    /// <summary>展开意图回调（可空）。</summary>
+    public Action? OnToggleExpand { get; init; }
+
+    /// <summary>是否可操作（默认是）。</summary>
+    public bool Enabled { get; init; } = true;
+
+    /// <summary>期望宽度（默认 200）。</summary>
+    public double Width { get; init; } = 200;
+
+    /// <summary>文本样式（默认 <see cref="TextStyle.Default"/>）。</summary>
+    public TextStyle Style { get; init; } = TextStyle.Default;
+
+    /// <summary>单行 Enter 提交回调（为空时 Enter 不消费）。</summary>
+    public Action? OnDone { get; init; }
+}
+
+/// <summary>
+/// 可编辑下拉选择器元素（对应 Compose Material3 <c>ExposedDropdownMenuBox</c> 可编辑形）：
+/// 协调器把它合成为可编辑锚点 + Popup 菜单；菜单选项按当前输入过滤（子串、忽略大小写）；
+/// 点击选项或 Enter 提交（有匹配时提交首项，否则提交当前原文），均经 <see cref="OnSelect"/>
+/// 回写；外点/Escape 经 <see cref="OnDismissRequest"/> 上报。
+/// </summary>
+public sealed record EditableExposedDropdownElement : Element
+{
+    public override ElementKind Kind => ElementKind.EditableExposedDropdown;
+
+    /// <summary>当前文本（受控）。</summary>
+    public required string Value { get; init; }
+
+    /// <summary>文本变化回调（参数为新文本，通常直接更新 Value 并展开菜单）。</summary>
+    public required Action<string> OnValueChange { get; init; }
+
+    /// <summary>是否展开（受控）。</summary>
+    public required bool Expanded { get; init; }
+
+    /// <summary>锚点展开意图回调（点击箭头/↓ 触发，通常翻转 Expanded）。</summary>
+    public required Action OnToggleExpand { get; init; }
+
+    /// <summary>选项列表（字符串全量；菜单按 <see cref="Value"/> 过滤显示，点击后原样经 OnSelect 返回）。</summary>
+    public required IReadOnlyList<string> Options { get; init; }
+
+    /// <summary>提交回调（参数为所提交字符串）。</summary>
     public required Action<string> OnSelect { get; init; }
 
     /// <summary>请求关闭回调（外点/Escape；通常置 Expanded 为 false）。</summary>

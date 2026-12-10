@@ -81,6 +81,10 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
         var (comboOpen, setComboOpen) = UseState(false);
         var (comboValue, setComboValue) = UseState("香蕉");
 
+        // 可编辑下拉选择器展开态与当前文本。
+        var (editComboOpen, setEditComboOpen) = UseState(false);
+        var (editComboValue, setEditComboValue) = UseState("");
+
         // 进度值离散写入：填充靠左轴心缩放，变化由组合层动画补间（见 Progress）。
         // 性能对比条：同一目标（点击奇偶切换 0/1）走布局宽度动画，量测其逐帧布局文本成本。
         var layoutProgress = AnimateValueAsState(
@@ -578,6 +582,26 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
                                 setComboOpen(false);
                             },
                             OnDismissRequest = () => setComboOpen(false),
+                            Style = TextStyle.Default with { FontSize = 13, Color = Foreground },
+                        },
+                        Text("可编辑下拉选择器（在框内打字过滤选项，点箭头/↓ 展开，Enter 提交首项或原文）：", 12, Dim),
+                        new EditableExposedDropdownElement
+                        {
+                            Value = editComboValue,
+                            OnValueChange = v =>
+                            {
+                                setEditComboValue(v);
+                                setEditComboOpen(true);
+                            },
+                            Expanded = editComboOpen,
+                            OnToggleExpand = () => setEditComboOpen(!editComboOpen),
+                            Options = new[] { "香蕉", "苹果", "樱桃" },
+                            OnSelect = v =>
+                            {
+                                setEditComboValue(v);
+                                setEditComboOpen(false);
+                            },
+                            OnDismissRequest = () => setEditComboOpen(false),
                             Style = TextStyle.Default with { FontSize = 13, Color = Foreground },
                         },
                         Text("TreeView（扁平化：父子共享一个滚动器，点根节点展开/收起）：", 12, Dim),

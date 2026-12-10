@@ -665,6 +665,16 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M44 可编辑下拉选择器 EditableExposedDropdown（2026-12-10 定）
+
+> 对齐 Compose Material3 ExposedDropdownMenuBox 的可编辑形（输入框内编辑、展开过滤列表、选定回写）：选择头为真实文本框 + 尾随展开箭头；输入变化即过滤展开中的选项（子串、忽略大小写）；点击选项/Enter 提交过滤首项（无匹配时提交原文）；↓/点击箭头展开；打开沿聚焦首项（复用 DropdownMenuNode）。只读形（M41）保留不动。
+
+- [x] `EditableDropdownAnchorNode`（Core）：内嵌 TextField 输入、箭头点击展开、输入/展开意图、语义 DropDownList + EditableText
+- [x] `EditableExposedDropdownElement`（Declarative）：合成锚点 + Popup 菜单（按输入过滤选项）
+- [x] 测试：输入过滤、点击选项回写、Enter 提交、箭头展开、禁用、UIA ExpandCollapse；Demo 可编辑选择器区；全量 588（Core 426 / Declarative 44 / Rendering 106 / Pixel 12）
+
+---
+
 #### M31 文本框密码模式（2026-12-10 定）
 
 > TextField.Password：显示掩码为 •（换行符保留，多行行数不变），光标/选区按真实偏移绘制（掩码后查询同源）；复制/剪切禁用（粘贴照常）；语义 Text/EditableText 只暴露掩码长度，SetText 动作仍写真实值，UIA Value 因而读到掩码。
@@ -754,3 +764,4 @@ dotnet test
 | 2026-12-10 | 只读下拉选择器 ExposedDropdown（M41） | `ExposedDropdownAnchorNode` 输入框样选择头（当前值 + ▴/▾ 箭头字形绘制、按下态底色），点击/Space/↓ 触发展开意图（↓ 展开时放行焦点搜索），语义 Role=DropDownList + Expanded + 方向化 OnExpand/OnCollapse；声明层 `ExposedDropdownElement` 经 ChildrenOf 与 DropdownMenu 共用合成（锚点 + Popup 菜单，选项由字符串列表合成 MenuItem 并回写 OnSelect）；UIA ComboBox + ExpandCollapse 已通；全量 571 个测试（Core 412 / Declarative 43 / Rendering 104 / Pixel 12） |
 | 2026-12-10 | 复选框三态（M42） | `ToggleNode` 抽出 `CurrentToggleState`/`ToggleAnimationTarget` 虚方法 + `RefreshToggleState`；`CheckboxNode.Indeterminate` 中间态语义 Indeterminate、动画停 0.5、accent 半透填充 + 白色横杠绘制，激活报告 true（同 Compose）、中间态期间 Checked 赋值不覆盖语义；`CheckboxElement.Indeterminate` 透传；Demo 父子全选三态行（父项状态由子项推导）；全量 573 个测试（Core 413 / Declarative 43 / Rendering 105 / Pixel 12） |
 | 2026-12-10 | 双端滑杆 RangeSlider（M43） | `SliderNode.ResolveValue` 抽为共用吸附（Slider 与 RangeSlider 同源）；`RangeSliderNode` 区间 (Start,End) 受控、不交叉钳制、Steps 吸附：按下按像素距离就近选拇指并跳到落点、拖动停在另一拇指处；每拇指独立可聚焦（各为内部子节点 + 独立键节点，焦点路径天然分流；同节点双语义配置曾致 Demo 启动崩溃，已拆分并加语义树构建回归测试），方向键/Page/Home/End 步进当前拇指且端点钳到对侧拇指；双拇指语义各自 RangeInfo/SetProgress（(Min..End)、(Start..Max)）；全量 581 个测试（Core 421 / Declarative 43 / Rendering 105 / Pixel 12） |
+| 2026-12-10 | 可编辑下拉选择器（M44） | `EditableDropdownAnchorNode` 选择头内嵌 `TextFieldNode`（受控回写、不自改值）：Initial 趟箭头区拦点击触发展开（释放须在左界..右界内）、↓ 收起时展开、Enter 经 OnDone 提交；语义 Role=DropDownList + EditableText/SetText + 方向化 OnExpand/OnCollapse（UIA ComboBox + ExpandCollapse/Value）；`EditableExposedDropdownElement` 经 ChildrenOf 合成为锚点 + Popup 菜单，选项按当前输入子串过滤（忽略大小写）、Enter 提交首项或原文；协调器跳过锚点自持子层防删（同虚拟列表）；全量 588 个测试（Core 426 / Declarative 44 / Rendering 106 / Pixel 12） |

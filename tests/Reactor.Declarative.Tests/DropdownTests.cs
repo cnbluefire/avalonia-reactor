@@ -74,6 +74,37 @@ public sealed class DropdownTests
         Assert.Equal("乙", Find<ExposedDropdownAnchorNode>(root).Text);
     }
 
+    [Fact]
+    public void Editable_Typing_Filters_Options_And_Enter_Submits_First_Match()
+    {
+        Choice = null;
+        var scheduler = new ManualRecomposerScheduler();
+        var component = new EditableComponent();
+        using var engine = new ComponentEngine(
+            component, new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        root.Measure(Constraints.Loose(500, 500), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var owner = new FocusOwner(root);
+        var field = Find<TextFieldNode>(root);
+        Assert.True(owner.RequestFocus(field.Modifiers.Find<Focusable>()!));
+
+        // 输入 "苹"：过滤后菜单只剩「苹果」；Enter 提交首项并关闭。
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Unknown, KeyEventType.KeyDown, text: "苹")));
+        scheduler.RunFrame();
+        root.Measure(Constraints.Loose(500, 500), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Enter, KeyEventType.KeyDown)));
+        scheduler.RunFrame();
+
+        Assert.Equal("苹果", Choice);
+        Assert.Empty(Find<PopupNode>(root).Children);
+    }
+
     static void Send(PointerInputEventProcessor processor, Node root, PointerEventType type, Point position) =>
         processor.Process(root, new PointerEvent(
             type,
@@ -102,6 +133,35 @@ public sealed class DropdownTests
         }
 
         throw new InvalidOperationException($"未找到 {typeof(T).Name}。");
+    }
+
+    private sealed class EditableComponent : Component
+    {
+        public override Element Render()
+        {
+            var (open, setOpen) = UseState(false);
+            var (value, setValue) = UseState("");
+
+            return new EditableExposedDropdownElement
+            {
+                Value = value,
+                OnValueChange = v =>
+                {
+                    setValue(v);
+                    setOpen(true);
+                },
+                Expanded = open,
+                OnToggleExpand = () => setOpen(!open),
+                Options = new[] { "香蕉", "苹果", "樱桃" },
+                OnSelect = option =>
+                {
+                    Choice = option;
+                    setValue(option);
+                    setOpen(false);
+                },
+                OnDismissRequest = () => setOpen(false),
+            };
+        }
     }
 
     private sealed class ExposedComponent : Component

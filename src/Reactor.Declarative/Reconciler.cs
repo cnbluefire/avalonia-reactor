@@ -73,6 +73,10 @@ public sealed class Reconciler
         if (element is LazyListElement or LazyGridElement or LazyStaggeredGridElement or PagerElement)
             return;
 
+        // 可编辑锚点的内嵌文本框是节点自持子节点（同上），协调器不得删改其子层。
+        if (element is EditableExposedDropdownAnchorElement)
+            return;
+
         var children = ChildrenOf(element);
         ReconcileChildList(parent, children, i => SegmentOf(children[i], i), parentIdentity, mutator);
     }
@@ -240,9 +244,51 @@ public sealed class Reconciler
             }).ToArray(),
             exposed.OnDismissRequest),
         ScrollElement scroll => scroll.Children,
+        EditableExposedDropdownElement editable => EditableDropdownChildren(editable),
         PopupElement popup => popup.IsOpen ? new[] { popup.Content } : Array.Empty<Element>(),
         _ => Array.Empty<Element>(),
     };
+
+    /// <summary>可编辑下拉的合成子元素：锚点 + 模态浮层菜单（选项按输入子串过滤、忽略大小写）。</summary>
+    static IReadOnlyList<Element> EditableDropdownChildren(EditableExposedDropdownElement editable)
+    {
+        var filter = editable.Value;
+        var matches = editable.Options
+            .Where(option => filter.Length == 0 ||
+                option.Contains(filter, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+        void Submit()
+        {
+            editable.OnSelect(matches.Length > 0 ? matches[0] : filter);
+        }
+
+        var items = matches.Select(option => (Element)new MenuItemElement
+        {
+            OnClick = () => editable.OnSelect(option),
+            Enabled = editable.Enabled,
+            Children = new Element[] { new TextElement { Text = option, Style = editable.Style } },
+        }).ToArray();
+
+        // Enter 提交须经锚点的 OnDone 转发：锚点元素在工厂更新时把 OnDone 接到工厂闭包，
+        // 这里把提交动作挂到更新路径里（EditableDropdownAnchor 元素的 OnDone 由工厂据此回填）。
+        return DropdownChildren(
+            new EditableExposedDropdownAnchorElement
+            {
+                Value = editable.Value,
+                OnValueChange = editable.OnValueChange,
+                Expanded = editable.Expanded,
+                OnToggleExpand = editable.OnToggleExpand,
+                Enabled = editable.Enabled,
+                Width = editable.Width,
+                Style = editable.Style,
+                // Enter 提交经元素 OnDone 透传（工厂在创建/更新 EditableDropdown 节点时注入）。
+                OnDone = Submit,
+            },
+            editable.Expanded,
+            items,
+            editable.OnDismissRequest);
+    }
 
     /// <summary>下拉类控件的合成子元素：锚点 + 模态浮层菜单（竖排面板），供 DropdownMenu 与 ExposedDropdown 共用。</summary>
     static IReadOnlyList<Element> DropdownChildren(
