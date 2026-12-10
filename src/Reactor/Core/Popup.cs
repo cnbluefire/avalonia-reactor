@@ -472,7 +472,9 @@ internal sealed class PopupNode : Node
     /// </summary>
     void SnapScrollToCenterItem(Node contentPanel)
     {
-        if (CenterItemIndex < 0)
+        // 离场期间绝不重滚：点选关闭时选中索引变化会触发本逻辑——那一刻内容必须保持用户点击时的
+        // 滚动位置原样收拢（瞬移一个居中偏移再收缩就是肉眼可见的“先跳再缩”）。
+        if (CenterItemIndex < 0 || Exiting)
             return;
 
         var scroll = FindScrollNode(contentPanel);

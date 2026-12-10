@@ -194,6 +194,44 @@ public sealed class ComboBoxTests
         return null;
     }
 
+    [Fact]
+    public async Task Click_After_Manual_Scroll_Does_Not_Resnap_Before_Close()
+    {
+        Selected = null;
+        var clock = new ManualFrameClock();
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new LongHost(), new FixedTextShaper(), scheduler: scheduler, frameClock: clock);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var processor = new PointerInputEventProcessor();
+
+        Click(processor, root, new Point(100, 116));
+        scheduler.RunFrame();
+        Layout(root);
+        Layout(root);
+
+        var scroll = Find<ScrollNode>(root);
+        Assert.Equal(162, scroll.State.Offset);
+
+        // 用户手动滚一点（面板位置冻结在面板顶 44）：偏移 50。
+        scroll.State.ScrollTo(50f);
+        Layout(root);
+
+        // 此时视口内第 4 项（index 4）中心在根 y = 44 + (4×36+18) − 50 = 156；点击选中它并关闭。
+        Click(processor, root, new Point(10, 156));
+        scheduler.RunFrame();
+
+        Assert.Equal(4, Selected);
+        // 关闭收拢期间不得因选中变化重滚到居中（会先瞬移再收缩）：偏移保持用户滚动的 50。
+        Assert.Equal(50, scroll.State.Offset);
+
+        await AdvancePastExit(clock, scheduler);
+        Assert.Empty(Find<PopupNode>(root).Children);
+    }
+
     static void Layout(Node root)
     {
         root.Measure(Constraints.Loose(500, 500), new MeasureContext());
