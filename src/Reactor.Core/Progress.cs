@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 namespace Reactor.Core;
 
 /// <summary>
-/// 进度指示器基类（对应 Compose Material3 <c>LinearProgressIndicator</c>/<c>CircularProgressIndicator</c>）：
+/// 进度指示器基类（对应 WinUI3 <c>ProgressBar</c>/<c>ProgressRing</c>）：
 /// <see cref="Progress"/> 为 null 表示不确定型（indeterminate），由帧时钟驱动相位循环；
 /// 非 null 为确定型（钳到 0..1），并在语义上暴露 <c>ProgressBarRangeInfo(值, 0, 1)</c>（只读）。
 /// 相位循环只在不确定且已量测、且注入了帧时钟时运行；转回确定型立即停止。
@@ -14,9 +14,6 @@ public abstract class ProgressIndicatorNode : Node
     private static readonly InfiniteRepeatableSpec<float> IndeterminateSpec = new(
         new TweenSpec<float>(1200, easing: EasingFunctions.Linear),
         RepeatMode.Restart);
-
-    protected static readonly Color Accent = Color.FromRgb(0x00, 0x78, 0xD4);
-    protected static readonly Color TrackColor = Color.FromRgb(0x3A, 0x3A, 0x40);
 
     private readonly MonotonicFrameClock? _clock;
     private readonly Semantics _semantics = new();
@@ -108,8 +105,10 @@ public abstract class ProgressIndicatorNode : Node
 }
 
 /// <summary>
-/// 线性进度条（对应 Compose Material3 <c>LinearProgressIndicator</c>）：水平轨道，
-/// 高 4（上限 8）、圆角随高；不确定型为一截滑块沿轨道往返滑过。
+/// 线性进度条（对应 WinUI3 <c>ProgressBar</c>）：最小高 3（`ProgressBarMinHeight`）、
+/// 轨道线高 1（`ProgressBarTrackHeight`）、指示条圆角 1.5（`ProgressBarCornerRadius`），
+/// 前景 AccentFillColorDefault、轨道 ControlStrongStrokeColorDefault；
+/// 不确定型为一截滑块沿轨道往返滑过。
 /// </summary>
 public sealed class LinearProgressNode : ProgressIndicatorNode
 {
@@ -123,18 +122,21 @@ public sealed class LinearProgressNode : ProgressIndicatorNode
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
         EnsureIndeterminateLoop();
-        var size = constraints.Constrain(new Size(200, 8));
+        var size = constraints.Constrain(new Size(200, 3));
         return scope.Layout(size.Width, size.Height, _ => { });
     }
 
     protected override void DrawCore(DrawScope scope)
     {
+        var theme = ThemeAmbient.Current;
         var bounds = scope.SpaceBounds;
-        var trackHeight = Math.Min(8, bounds.Height);
+        // WinUI 模板：轨道是居中 1px 线（ProgressBarTrackHeight），指示条占 MinHeight(3) 高、圆角 1.5。
+        var trackHeight = Math.Min(1.0, bounds.Height);
+        var activeHeight = Math.Min(3.0, bounds.Height);
         var trackTop = bounds.Y + (bounds.Height - trackHeight) / 2;
-        var radius = CornerRadius.All(trackHeight / 2);
+        var activeTop = bounds.Y + (bounds.Height - activeHeight) / 2;
         var track = new Rect(bounds.X, trackTop, bounds.Width, trackHeight);
-        scope.Fill(track, radius, TrackColor);
+        scope.Fill(track, CornerRadius.All(trackHeight / 2), theme.ControlStrongStrokeColorDefault);
 
         double activeLeft;
         double activeWidth;
@@ -155,16 +157,17 @@ public sealed class LinearProgressNode : ProgressIndicatorNode
         if (activeWidth > 0)
         {
             scope.Fill(
-                new Rect(activeLeft, trackTop, activeWidth, trackHeight),
-                radius,
-                Accent);
+                new Rect(activeLeft, activeTop, activeWidth, activeHeight),
+                CornerRadius.All(activeHeight / 2),
+                theme.AccentFillColorDefault);
         }
     }
 }
 
 /// <summary>
-/// 圆形进度（对应 Compose Material3 <c>CircularProgressIndicator</c>）：40×40、描边宽 4，
+/// 圆形进度（对应 WinUI3 <c>ProgressRing</c>，最小边长 16）：默认 40×40、描边宽 4，
 /// 确定型从顶部顺时针扫过；不确定型为一段弧沿逆时针方向旋转一周（扫掠角随相位呼吸）。
+/// 底圈轨道色保留绘制以利可见（WinUI 环本身无底圈），前景走 AccentFillColorDefault。
 /// </summary>
 public sealed class CircularProgressNode : ProgressIndicatorNode
 {
@@ -184,6 +187,7 @@ public sealed class CircularProgressNode : ProgressIndicatorNode
 
     protected override void DrawCore(DrawScope scope)
     {
+        var theme = ThemeAmbient.Current;
         var bounds = scope.SpaceBounds;
         var center = new Point(
             bounds.X + bounds.Width / 2,
@@ -192,12 +196,12 @@ public sealed class CircularProgressNode : ProgressIndicatorNode
         if (radius <= 0)
             return;
 
-        scope.StrokeArc(center, radius, 0, 360, StrokeWidth, TrackColor);
+        scope.StrokeArc(center, radius, 0, 360, StrokeWidth, theme.ControlStrongStrokeColorDefault);
 
         if (Progress is { } fraction)
         {
             if (fraction > 0)
-                scope.StrokeArc(center, radius, -90, fraction * 360, StrokeWidth, Accent);
+                scope.StrokeArc(center, radius, -90, fraction * 360, StrokeWidth, theme.AccentFillColorDefault);
         }
         else
         {
@@ -205,7 +209,7 @@ public sealed class CircularProgressNode : ProgressIndicatorNode
             var phase = PhaseValue;
             var sweep = 60 + 210 * Math.Sin(phase * Math.PI);
             var start = -90 + phase * 360;
-            scope.StrokeArc(center, radius, start, sweep, StrokeWidth, Accent);
+            scope.StrokeArc(center, radius, start, sweep, StrokeWidth, theme.AccentFillColorDefault);
         }
     }
 }

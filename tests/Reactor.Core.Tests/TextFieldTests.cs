@@ -126,9 +126,9 @@ public sealed class TextFieldTests
     {
         var (node, _, _) = Build();
 
-        // 占位 "PH" 两字符 × 8 + 两侧内边距 16；高 单行 16 + 上下 8。
+        // 占位 "PH" 两字符 × 8 + 两侧内边距 16；高 单行 16 + 上下 11 = 27，但 WinUI TextControl 最小高 32。
         Assert.Equal(32, node.MeasuredSize.Width);
-        Assert.Equal(24, node.MeasuredSize.Height);
+        Assert.Equal(32, node.MeasuredSize.Height);
     }
 
     [Fact]
@@ -158,8 +158,8 @@ public sealed class TextFieldTests
     {
         var (node, _, _) = BuildMultiline("0123456789ABCDEFGHIJ");
 
-        // 宽 56（内宽 40、每行 5 字）：20 字 = 4 行 × 16 + 上下内边距 8。
-        Assert.Equal(72, node.MeasuredSize.Height);
+        // 宽 56（内宽 40、每行 5 字）：20 字 = 4 行 × 16 + 上下内边距 11（WinUI 10,5,6,6）。
+        Assert.Equal(75, node.MeasuredSize.Height);
         Assert.Equal(56, node.MeasuredSize.Width);
     }
 
@@ -222,13 +222,13 @@ public sealed class TextFieldTests
         Assert.True(PressKey(owner, Key.Down));
         Assert.Equal(15, node.CaretOffset);
 
-        // 重新测量后内部纵滚把光标行（32..48）滚进 32 高视口：文本原点上移 16。
+        // 重新测量后内部纵滚把光标行（32..48）滚进高 29 的视口（40 − 上下内边距 11）：滚动 19，文本原点 Y = 上内边距 5 − 19 = −14。
         node.Measure(Constraints.Tight(56, 40), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
         var list = new DrawList();
         node.Draw(list, new DrawContext());
         var textOp = list.Ops.OfType<DrawTextOp>().Single();
-        Assert.Equal(-12, textOp.Origin.Y);
+        Assert.Equal(-14, textOp.Origin.Y);
     }
 
     [Fact]
@@ -237,7 +237,7 @@ public sealed class TextFieldTests
         var (node, _, _) = BuildMultiline("aaaaabbbbbccccc");
         var processor = new PointerInputEventProcessor();
 
-        // 第二行（y 20..36 区）点在第 2 字处：内边距 (8,4) + 行内 (16,8) → offset 5+2=7。
+        // 第二行点在第 2 字处：内边距 (10,5) + 行内 (16,8) → offset 5+2=7。
         processor.Process(node, new PointerEvent(
             PointerEventType.Press,
             new[]
@@ -462,9 +462,10 @@ public sealed class TextFieldTests
 
         var list = new DrawList();
         node.Draw(list, new DrawContext());
-        var stroke = list.Ops.OfType<StrokeRoundedRectOp>().Single();
-        // 组字段在 caret 5 处：x=8+40=48、宽 8（一个 X）。
-        Assert.Equal(48, stroke.Rect.X);
+        // 边框描边（高=节点高）与组字下划线（高 1）并存，按高 1 挑下划线那条。
+        var stroke = list.Ops.OfType<StrokeRoundedRectOp>().Single(s => s.Rect.Height == 1);
+        // 组字段在 caret 5 处：x=左内边距 10 + 40 = 50、宽 8（一个 X）。
+        Assert.Equal(50, stroke.Rect.X);
         Assert.Equal(8, stroke.Rect.Width);
         Assert.True(node.IsComposing);
     }

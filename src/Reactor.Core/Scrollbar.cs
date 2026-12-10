@@ -35,9 +35,8 @@ public sealed class ScrollbarNode : Node
     private const double MinThumbLength = 30;
     private const double ThumbInset = 2;
 
-    private static readonly Color DefaultThumbColor = Color.FromRgb(0x9E, 0x9E, 0x9E);
-    private static readonly Color HoverThumbColor = Color.FromRgb(0xC4, 0xC4, 0xC4);
-    private static readonly Color DefaultTrackColor = Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF);
+    // 未显式传色时走主题语义色（滑块 ControlStrongFillColorDefault、悬停 TextFillColorSecondary、
+    // 轨道 DividerStrokeColorDefault）；显式传色优先且不随主题变。
 
     private static readonly TweenSpec<float> PageTween = new(200, easing: EasingFunctions.EaseOut);
 
@@ -72,8 +71,8 @@ public sealed class ScrollbarNode : Node
             visibility == ScrollbarVisibility.Visible ? 1f : 0f, TwoWayConverters.Float);
         _opacityTarget = _opacity.Value;
         Thickness = thickness > 0 ? thickness : DefaultThickness;
-        ThumbColor = thumbColor ?? DefaultThumbColor;
-        TrackColor = trackColor ?? DefaultTrackColor;
+        _thumbColorOverride = thumbColor;
+        _trackColorOverride = trackColor;
 
         Modifiers.AddPinned(new ScrollbarDrawNode(this));
         Modifiers.AddPinned(new ScrollbarPointerNode(this));
@@ -93,9 +92,14 @@ public sealed class ScrollbarNode : Node
 
     internal double Thickness { get; private set; }
 
-    internal Color ThumbColor { get; private set; }
+    private Color? _thumbColorOverride;
+    private Color? _trackColorOverride;
 
-    internal Color TrackColor { get; private set; }
+    /// <summary>滑块色（显式传色优先，否则主题 ControlStrongFillColorDefault）。</summary>
+    internal Color ThumbColor => _thumbColorOverride ?? ThemeAmbient.Peek.ControlStrongFillColorDefault;
+
+    /// <summary>轨道色（显式传色优先，否则主题 DividerStrokeColorDefault）。</summary>
+    internal Color TrackColor => _trackColorOverride ?? ThemeAmbient.Peek.DividerStrokeColorDefault;
 
     internal bool Hovered { get; private set; }
 
@@ -130,8 +134,8 @@ public sealed class ScrollbarNode : Node
         Orientation = orientation;
         Visibility = visibility;
         Thickness = thickness > 0 ? thickness : DefaultThickness;
-        ThumbColor = thumbColor ?? DefaultThumbColor;
-        TrackColor = trackColor ?? DefaultTrackColor;
+        _thumbColorOverride = thumbColor;
+        _trackColorOverride = trackColor;
         if (changed)
         {
             _hideGeneration++;
@@ -327,7 +331,11 @@ public sealed class ScrollbarNode : Node
     static Color WithOpacity(Color color, float opacity) =>
         Color.FromArgb((byte)Math.Round(color.A * opacity), color.R, color.G, color.B);
 
-    internal Color EffectiveThumbColor => Hovered ? HoverThumbColor : ThumbColor;
+    internal Color EffectiveThumbColor(UiTheme theme) =>
+        _thumbColorOverride ?? (Hovered ? theme.TextFillColorSecondary : theme.ControlStrongFillColorDefault);
+
+    internal Color EffectiveTrackColor(UiTheme theme) =>
+        _trackColorOverride ?? theme.DividerStrokeColorDefault;
 
     /// <summary>滑块绘制（钉住的 DrawModifierNode）：先轨道后滑块，圆角取 WinUI 的 3；Auto 按当前不透明度绘制。</summary>
     private sealed class ScrollbarDrawNode(ScrollbarNode owner) : DrawModifierNode
@@ -348,19 +356,20 @@ public sealed class ScrollbarNode : Node
                 return;
             }
 
+            var theme = ThemeAmbient.Current;
             var bounds = scope.SpaceBounds;
             var vertical = owner.Orientation == ScrollOrientation.Vertical;
             var axisLength = vertical ? bounds.Height : bounds.Width;
             var (start, length) = owner.GetThumbGeometry(axisLength);
             var radius = CornerRadius.All(3);
 
-            scope.Fill(bounds, radius, WithOpacity(owner.TrackColor, opacity));
+            scope.Fill(bounds, radius, WithOpacity(owner.EffectiveTrackColor(theme), opacity));
 
             var thumbCross = Math.Max(0, (vertical ? bounds.Width : bounds.Height) - ThumbInset * 2);
             var thumbRect = vertical
                 ? new Rect(bounds.X + ThumbInset, bounds.Y + start, thumbCross, length)
                 : new Rect(bounds.X + start, bounds.Y + ThumbInset, length, thumbCross);
-            scope.Fill(thumbRect, radius, WithOpacity(owner.EffectiveThumbColor, opacity));
+            scope.Fill(thumbRect, radius, WithOpacity(owner.EffectiveThumbColor(theme), opacity));
 
             next(scope);
         }

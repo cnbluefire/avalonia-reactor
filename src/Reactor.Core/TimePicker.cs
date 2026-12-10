@@ -19,8 +19,6 @@ public sealed class TimePickerPanelNode : Node
     private const double ValueHeight = 36;
     private const double Padding = 12;
 
-    private static readonly Color Accent = Color.FromRgb(0x00, 0x78, 0xD4);
-
     private readonly TextMeasurer _measurer;
     private readonly TimeColumnNode _hourColumn;
     private readonly TimeColumnNode _minuteColumn;
@@ -187,9 +185,6 @@ public sealed class TimePickerPanelNode : Node
     /// <summary>单列步进子节点：上下箭头 + 当前值，下：悬停/按下反馈与聚焦描边。</summary>
     internal sealed class TimeColumnNode : Node
     {
-        private static readonly Color HoverWash = Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF);
-        private static readonly Color PressedWash = Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF);
-
         private readonly TimePickerPanelNode _owner;
         private readonly bool _isHour;
         private readonly Focusable _focusable = new();
@@ -233,9 +228,6 @@ public sealed class TimePickerPanelNode : Node
                 InvalidateDraw();
             }
         }
-
-        Color Dim(Color color) =>
-            _enabled ? color : Color.FromArgb((byte)(color.A * 0.45), color.R, color.G, color.B);
 
         /// <summary>按横/纵位置判定区域：0 上箭头、1 数值区、2 下箭头。</summary>
         static int PartAt(Point pos, Size size)
@@ -308,17 +300,22 @@ public sealed class TimePickerPanelNode : Node
 
         protected override void DrawCore(DrawScope scope)
         {
+            var theme = ThemeAmbient.Current;
             var bounds = scope.SpaceBounds;
 
-            DrawPart(scope, bounds, 0, _upLayout);
-            DrawPart(scope, bounds, 1, _valueLayout);
-            DrawPart(scope, bounds, 2, _downLayout);
+            DrawPart(scope, theme, bounds, 0, _upLayout);
+            DrawPart(scope, theme, bounds, 1, _valueLayout);
+            DrawPart(scope, theme, bounds, 2, _downLayout);
 
             if (_focusable.IsFocused)
-                scope.Stroke(bounds, CornerRadius.All(4), Dim(Accent), 2);
+            {
+                // WinUI 焦点视觉：外圈 FocusStrokeColorOuter + 内圈 FocusStrokeColorInner。
+                scope.Stroke(bounds.Inflate(Thickness.All(1)), CornerRadius.All(UiTheme.ControlCornerRadius + 1), theme.FocusStrokeColorOuter, 1);
+                scope.Stroke(bounds, CornerRadius.All(UiTheme.ControlCornerRadius), theme.FocusStrokeColorInner, 1);
+            }
         }
 
-        void DrawPart(DrawScope scope, Rect bounds, int part, ITextLayout? glyph)
+        void DrawPart(DrawScope scope, UiTheme theme, Rect bounds, int part, ITextLayout? glyph)
         {
             var top = part switch
             {
@@ -330,9 +327,9 @@ public sealed class TimePickerPanelNode : Node
             var rect = new Rect(bounds.X, top, bounds.Width, height);
 
             if (_enabled && _pressedPart == part)
-                scope.Fill(rect, CornerRadius.All(4), PressedWash);
+                scope.Fill(rect, CornerRadius.All(UiTheme.ControlCornerRadius), theme.SubtleFillColorTertiary);
             else if (_enabled && _hoverPart == part)
-                scope.Fill(rect, CornerRadius.All(4), HoverWash);
+                scope.Fill(rect, CornerRadius.All(UiTheme.ControlCornerRadius), theme.SubtleFillColorSecondary);
 
             if (glyph is null)
                 return;
@@ -340,7 +337,10 @@ public sealed class TimePickerPanelNode : Node
             var origin = new Point(
                 rect.X + (rect.Width - glyph.Size.Width) / 2,
                 rect.Y + (rect.Height - glyph.Size.Height) / 2);
-            scope.Text(glyph, origin, Dim(_owner.Style.Color));
+            scope.Text(
+                glyph,
+                origin,
+                _enabled ? theme.TextColorFor(_owner.Style) : theme.TextFillColorDisabled);
         }
 
         internal void SetHoverPart(int part)

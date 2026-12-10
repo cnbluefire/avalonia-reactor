@@ -153,13 +153,12 @@ public abstract class ToggleNode : Node
 }
 
 /// <summary>
-/// 开关节点（对应 Compose Material3 <c>Switch</c>）：52×32 轨道，滑块直径随选中态 16→24 并滑向另一端（弹簧）。
+/// 开关节点（对应 WinUI3 <c>ToggleSwitch</c>）：40×20 轨道（圆头），拇指恒定直径随选中态滑向另一端（弹簧）。
+/// 开启时轨道为强调填充、滑块白色；关闭轨道为强填充灰；禁用走 Disabled 语义色。
 /// </summary>
 public sealed class SwitchNode : ToggleNode
 {
-    private static readonly Color TrackOff = Color.FromRgb(0x71, 0x71, 0x79);
-    private static readonly Color TrackOn = Color.FromRgb(0x00, 0x78, 0xD4);
-    private static readonly Color ThumbColor = Color.FromRgb(0xFF, 0xFF, 0xFF);
+    private static readonly Color White = Color.FromRgb(0xFF, 0xFF, 0xFF);
 
     public SwitchNode(
         bool checkedValue = false,
@@ -171,18 +170,21 @@ public sealed class SwitchNode : ToggleNode
 
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
-        var size = constraints.Constrain(new Size(52, 32));
+        var size = constraints.Constrain(new Size(40, 20));
         return scope.Layout(size.Width, size.Height, _ => { });
     }
 
     protected override void DrawCore(DrawScope scope)
     {
+        var theme = ThemeAmbient.Current;
         var bounds = scope.SpaceBounds;
         var t = AnimValue;
         var trackRadius = CornerRadius.All(bounds.Height / 2);
-        scope.Fill(bounds, trackRadius, Dim(LerpColor(TrackOff, TrackOn, t)));
+        var trackOff = Enabled ? theme.ControlStrongFillColorDefault : theme.ControlStrongFillColorDisabled;
+        var trackOn = Enabled ? theme.AccentFillColorDefault : theme.AccentFillColorDisabled;
+        scope.Fill(bounds, trackRadius, LerpColor(trackOff, trackOn, t));
 
-        var thumbDiameter = bounds.Height * (0.5 + 0.25 * t);
+        var thumbDiameter = bounds.Height * 0.6;
         var centerFrom = bounds.X + bounds.Height * 0.5;
         var centerTo = bounds.Right - bounds.Height * 0.5;
         var centerX = centerFrom + (centerTo - centerFrom) * t;
@@ -192,17 +194,19 @@ public sealed class SwitchNode : ToggleNode
             centerY - thumbDiameter / 2,
             thumbDiameter,
             thumbDiameter);
-        scope.Fill(thumbRect, CornerRadius.All(thumbDiameter / 2), Dim(ThumbColor));
+        var thumbColor = !Enabled ? theme.TextFillColorDisabled
+            : t > 0.5f ? White
+            : theme.ControlStrongFillColorDefault;
+        scope.Fill(thumbRect, CornerRadius.All(thumbDiameter / 2), thumbColor);
     }
 }
 
 /// <summary>
-/// 复选框节点（对应 Compose Material3 <c>Checkbox</c>）：18dp 方框，选中时 accent 填充 + 对勾（动画值淡入）。
+/// 复选框节点（对应 WinUI3 <c>CheckBox</c>）：20×20 方框（圆角 4），选中时强调色填充 + 对勾（动画值淡入）；
+/// 未选中透明底强色描边；中间态语义见 <see cref="Indeterminate"/>。
 /// </summary>
 public sealed class CheckboxNode : ToggleNode
 {
-    private static readonly Color Accent = Color.FromRgb(0x00, 0x78, 0xD4);
-    private static readonly Color BorderOff = Color.FromRgb(0x71, 0x71, 0x79);
 
     private readonly TextMeasurer? _measurer;
     private ITextLayout? _checkLayout;
@@ -254,19 +258,24 @@ public sealed class CheckboxNode : ToggleNode
 
     protected override void DrawCore(DrawScope scope)
     {
+        var theme = ThemeAmbient.Current;
         var bounds = scope.SpaceBounds;
         var t = AnimValue;
-        var radius = CornerRadius.All(4);
+        var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
+        var accent = Enabled ? theme.AccentFillColorDefault : theme.AccentFillColorDisabled;
+        var borderOff = Enabled ? theme.ControlStrongFillColorDefault : theme.ControlStrongStrokeColorDisabled;
+        var glyphColor = Enabled ? theme.TextOnAccentFillColorPrimary : theme.TextOnAccentFillColorDisabled;
 
-        var fill = Dim(Color.FromArgb((byte)Math.Round(255 * t), Accent.R, Accent.G, Accent.B));
+        var fill = Color.FromArgb((byte)Math.Round(accent.A * t), accent.R, accent.G, accent.B);
         if (t > 0.01f)
             scope.Fill(bounds, radius, fill);
 
-        scope.Stroke(bounds, radius, Dim(LerpColor(BorderOff, Accent, t)), 1.5);
+        scope.Stroke(bounds, radius, LerpColor(borderOff, accent, t), 1);
 
         if (t > 0.01f && !_indeterminate && _checkLayout is not null)
         {
-            var color = Dim(Color.FromArgb((byte)Math.Round(255 * t), 255, 255, 255));
+            var color = Color.FromArgb(
+                (byte)Math.Round(glyphColor.A * t), glyphColor.R, glyphColor.G, glyphColor.B);
             var origin = new Point(
                 bounds.X + (bounds.Width - _checkLayout.Size.Width) / 2,
                 bounds.Y + (bounds.Height - _checkLayout.Size.Height) / 2);
@@ -277,7 +286,7 @@ public sealed class CheckboxNode : ToggleNode
         {
             var dashWidth = bounds.Width * 0.6;
             var dashHeight = 3.0;
-            var dashAlpha = (byte)Math.Round(255 * Math.Clamp(t * 2, 0, 1));
+            var dashAlpha = (byte)Math.Round(glyphColor.A * Math.Clamp(t * 2, 0, 1));
             scope.Fill(
                 new Rect(
                     bounds.X + (bounds.Width - dashWidth) / 2,
@@ -285,18 +294,16 @@ public sealed class CheckboxNode : ToggleNode
                     dashWidth,
                     dashHeight),
                 CornerRadius.All(dashHeight / 2),
-                Dim(Color.FromArgb(dashAlpha, 255, 255, 255)));
+                Color.FromArgb(dashAlpha, glyphColor.R, glyphColor.G, glyphColor.B));
         }
     }
 }
 
 /// <summary>
-/// 单选按钮节点（对应 Compose Material3 <c>RadioButton</c>）：圆环 + 随动画缩放的中心点。
+/// 单选按钮节点（对应 WinUI3 <c>RadioButton</c>）：20×20 圆环 + 随动画缩放的中心点。
 /// </summary>
 public sealed class RadioButtonNode : ToggleNode
 {
-    private static readonly Color Accent = Color.FromRgb(0x00, 0x78, 0xD4);
-    private static readonly Color BorderOff = Color.FromRgb(0x71, 0x71, 0x79);
 
     public RadioButtonNode(
         bool checkedValue = false,
@@ -314,11 +321,14 @@ public sealed class RadioButtonNode : ToggleNode
 
     protected override void DrawCore(DrawScope scope)
     {
+        var theme = ThemeAmbient.Current;
         var bounds = scope.SpaceBounds;
         var t = AnimValue;
         var radius = CornerRadius.All(bounds.Width / 2);
+        var accent = Enabled ? theme.AccentFillColorDefault : theme.AccentFillColorDisabled;
+        var borderOff = Enabled ? theme.ControlStrongFillColorDefault : theme.ControlStrongStrokeColorDisabled;
 
-        scope.Stroke(bounds, radius, Dim(LerpColor(BorderOff, Accent, t)), 2);
+        scope.Stroke(bounds, radius, LerpColor(borderOff, accent, t), 1);
 
         if (t > 0.01f)
         {
@@ -328,7 +338,7 @@ public sealed class RadioButtonNode : ToggleNode
                 bounds.Y + (bounds.Height - dot) / 2,
                 dot,
                 dot);
-            scope.Fill(dotRect, CornerRadius.All(dot / 2), Dim(Accent));
+            scope.Fill(dotRect, CornerRadius.All(dot / 2), accent);
         }
     }
 }

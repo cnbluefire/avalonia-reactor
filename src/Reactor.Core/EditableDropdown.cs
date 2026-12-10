@@ -3,7 +3,7 @@ using System;
 namespace Reactor.Core;
 
 /// <summary>
-/// 可编辑下拉选择头锚点（对应 Compose Material3 <c>ExposedDropdownMenuBox</c> 的可编辑形）：
+/// 可编辑下拉选择头锚点（对应 WinUI3 <c>ComboBox</c> 的可编辑形，样式按 TextControl 资源）：
 /// 选择头为带边框的内嵌文本框;<see cref="Value"/> 受控、编辑经 <see cref="OnValueChange"/>
 /// 回写（节点不自改文本）。尾随箭头点击或 ↓ 触发展开意图（<see cref="OnToggleExpand"/>，开闭由外部持有）；
 /// Enter 交给可选 <see cref="OnDone"/>（外部据此提交首个匹配项或原文）。语义角色 DropDownList +
@@ -13,10 +13,6 @@ public sealed class EditableDropdownAnchorNode : Node
 {
     private const double PaddingX = 12;
     private const double ChevronGap = 8;
-
-    private static readonly Color Background = Color.FromRgb(0x25, 0x25, 0x26);
-    private static readonly Color BorderColor = Color.FromRgb(0x3F, 0x3F, 0x46);
-    private static readonly Color Accent = Color.FromRgb(0x00, 0x78, 0xD4);
 
     private readonly TextMeasurer _measurer;
     private readonly TextFieldNode _field;
@@ -53,7 +49,11 @@ public sealed class EditableDropdownAnchorNode : Node
 
         _field = new TextFieldNode(
             shaper, _value, ForwardValueChange, style: Style, clock: clock,
-            enabled: enabled, singleLine: true, clipboardProvider: clipboardProvider);
+            enabled: enabled, singleLine: true, clipboardProvider: clipboardProvider)
+        {
+            // 边框/底色由选择头外壳统一绘制，内嵌字段不自带（防双层框）。
+            ShowChrome = false,
+        };
         Add(_field);
 
         _semantics.Role = SemanticsRole.DropDownList;
@@ -174,9 +174,6 @@ public sealed class EditableDropdownAnchorNode : Node
         return true;
     }
 
-    Color Dim(Color color) =>
-        _enabled ? color : Color.FromArgb((byte)(color.A * 0.45), color.R, color.G, color.B);
-
     /// <summary>箭头区横坐标起点（相对本节点空间左边缘）。</summary>
     double ChevronLeft(double spaceWidth, double spaceLeft) =>
         spaceLeft + spaceWidth - PaddingX - (_chevronLayout?.Size.Width ?? 0);
@@ -194,7 +191,7 @@ public sealed class EditableDropdownAnchorNode : Node
             ? double.PositiveInfinity
             : Math.Max(0, DesiredWidth - PaddingX - chevronWidth - ChevronGap);
 
-        // 字段自带左右内边距（PadX=8）：给它外加 PaddingX 的竖边距对齐选择头边框，
+        // 字段自带左右内边距合计 16（10+6）：给它外加 PaddingX 的竖边距对齐选择头边框，
         // 字段测量时用期望内宽减去自身内边距后的可用宽，避免文本推挤箭头。
         var fieldPlaceable = scope.Measure(
             _field,
@@ -215,20 +212,32 @@ public sealed class EditableDropdownAnchorNode : Node
 
     protected override void DrawCore(DrawScope scope)
     {
+        var theme = ThemeAmbient.Current;
         var bounds = scope.SpaceBounds;
-        var radius = CornerRadius.All(4);
+        var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
 
-        scope.Fill(bounds, radius, Dim(Background));
+        scope.Fill(
+            bounds,
+            radius,
+            _enabled ? theme.ControlFillColorInputActive : theme.ControlFillColorDisabled);
         scope.Stroke(
             bounds,
             radius,
-            _field.IsFocused ? Accent : Dim(BorderColor),
-            _field.IsFocused ? 2 : 1);
+            _enabled ? theme.ControlStrokeColorDefault : theme.ControlFillColorDisabled,
+            1);
+        if (_enabled && _field.IsFocused)
+        {
+            // 聚焦下边框加粗为 Accent（同 TextBox 的 TextControlBorderThemeThicknessFocused）。
+            scope.Fill(
+                new Rect(bounds.X + 1, bounds.Bottom - 3, Math.Max(0, bounds.Width - 2), 2),
+                CornerRadius.Zero,
+                theme.AccentFillColorDefault);
+        }
 
         if (_chevronLayout is null)
             return;
 
-        var textColor = _enabled ? Style.Color : Dim(Style.Color);
+        var textColor = _enabled ? theme.TextColorFor(Style) : theme.TextFillColorDisabled;
         var chevronOrigin = new Point(
             bounds.Right - PaddingX - _chevronLayout.Size.Width,
             bounds.Y + (bounds.Height - _chevronLayout.Size.Height) / 2);

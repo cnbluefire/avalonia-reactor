@@ -3,32 +3,32 @@ using System.Collections.Generic;
 
 namespace Reactor.Core;
 
-/// <summary>按钮变体（对应 Compose Material3 的 Filled/Outlined/Text Button）。</summary>
+/// <summary>按钮变体（对应 WinUI 的 AccentButtonStyle / 默认 Button / SubtleButton）。</summary>
 public enum ButtonVariant
 {
-    /// <summary>实心填充（accent 底）。</summary>
+    /// <summary>强调按钮（accent 底，对应 WinUI AccentButtonStyle）。</summary>
     Filled,
 
-    /// <summary>描边（透明底 + accent 边）。</summary>
+    /// <summary>标准按钮（描边 + 半透明底，对应 WinUI 默认 Button）。</summary>
     Outlined,
 
-    /// <summary>纯文本（无底无边，仅悬停/按下底色）。</summary>
+    /// <summary>微妙按钮（透明底 + 悬停/按下底色，对应 WinUI SubtleButton）。</summary>
     Text,
 }
 
 /// <summary>
-/// 按钮节点（对应 Compose Material3 <c>Button</c>）：内容子节点居中（内边距 24×8、最小 64×40），
-/// Clickable 按下/抬起激活 + 焦点后 Space/Enter；悬停/按下底色反馈由观察节点触发重绘，
-/// 聚焦描边，禁用灰显且不响应；语义角色 Button，OnClick 由 Clickable 自动抄入语义树。
+/// 按钮节点（源样式对齐 WinUI3 <c>Button</c>）：内容居中（内边距 11,5,11,6、最小高 32、圆角 4），
+/// Clickable 按下/抬起激活 + 焦点后 Space/Enter；悬停/按下/禁用色由主题语义色板决定，
+/// 焦点为 WinUI 双层描边（外 FocusStrokeColorOuter、内 FocusStrokeColorInner）；
+/// 语义角色 Button，OnClick 由 Clickable 自动抄入语义树。
 /// </summary>
 public sealed class ButtonNode : Node
 {
-    private const double PaddingX = 24;
-    private const double PaddingY = 8;
-
-    private static readonly Color Accent = Color.FromRgb(0x00, 0x78, 0xD4);
-    private static readonly Color White = Color.FromRgb(0xFF, 0xFF, 0xFF);
-    private static readonly Color Black = Color.FromRgb(0x00, 0x00, 0x00);
+    private const double PaddingLeft = 11;
+    private const double PaddingTop = 5;
+    private const double PaddingRight = 11;
+    private const double PaddingBottom = 6;
+    private const double MinHeight = 32;
 
     private readonly Clickable _clickable = new();
     private readonly Focusable _focusable = new();
@@ -116,45 +116,53 @@ public sealed class ButtonNode : Node
         OnClick?.Invoke();
     }
 
-    /// <summary>按动画比例在两色间线性插值（RGB）。</summary>
-    static Color Lerp(Color from, Color to, float t)
-    {
-        byte Ch(byte a, byte b) => (byte)Math.Round(a + (b - a) * t);
-        return Color.FromArgb(
-            Ch(from.A, to.A), Ch(from.R, to.R), Ch(from.G, to.G), Ch(from.B, to.B));
-    }
-
-    Color Dim(Color color) =>
-        _enabled ? color : Color.FromArgb((byte)(color.A * 0.45), color.R, color.G, color.B);
-
-    /// <summary>由变体与悬停/按下态决定的底色；无底返回 null。</summary>
-    Color? ResolveBackground()
+    /// <summary>由变体与启用/悬停/按下态决定的底色；无底返回 null（Subtle 常态透明）。</summary>
+    Color? ResolveBackground(UiTheme theme)
     {
         var hovered = _enabled && _clickable.Hovered;
         var pressed = _enabled && _clickable.Pressed;
+        if (!_enabled)
+        {
+            return _variant switch
+            {
+                ButtonVariant.Filled => theme.AccentFillColorDisabled,
+                ButtonVariant.Outlined => theme.ControlFillColorDisabled,
+                _ => null,
+            };
+        }
+
         return _variant switch
         {
-            ButtonVariant.Filled => pressed
-                ? Dim(Lerp(Accent, Black, 0.15f))
-                : hovered
-                    ? Dim(Lerp(Accent, White, 0.08f))
-                    : Dim(Accent),
-            ButtonVariant.Outlined => pressed
-                ? Dim(Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF))
-                : hovered
-                    ? Dim(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF))
-                    : null,
-            _ => pressed
-                ? Dim(Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF))
-                : hovered
-                    ? Dim(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF))
-                    : null,
+            // AccentButton：Default/Secondary(hover)/Tertiary(pressed)。
+            ButtonVariant.Filled => pressed ? theme.AccentFillColorTertiary
+                : hovered ? theme.AccentFillColorSecondary
+                : theme.AccentFillColorDefault,
+            // 标准 Button：ControlFill 三级。
+            ButtonVariant.Outlined => pressed ? theme.ControlFillColorTertiary
+                : hovered ? theme.ControlFillColorSecondary
+                : theme.ControlFillColorDefault,
+            // SubtleButton：透明 → Secondary → Tertiary。
+            _ => pressed ? theme.SubtleFillColorTertiary
+                : hovered ? theme.SubtleFillColorSecondary
+                : null,
+        };
+    }
+
+    /// <summary>由变体决定的边框色（ elevation 渐变近似为纯色描边）。</summary>
+    Color? ResolveBorder(UiTheme theme)
+    {
+        var pressed = _enabled && _clickable.Pressed;
+        return _variant switch
+        {
+            ButtonVariant.Filled => pressed || !_enabled ? null : theme.ControlStrokeColorOnAccentDefault,
+            ButtonVariant.Outlined => theme.ControlStrokeColorDefault,
+            _ => null,
         };
     }
 
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
-        var contentConstraints = constraints.Deflate(new Thickness(PaddingX, PaddingY, PaddingX, PaddingY));
+        var contentConstraints = constraints.Deflate(new Thickness(PaddingLeft, PaddingTop, PaddingRight, PaddingBottom));
         var placeables = new List<Placeable>(Children.Count);
         double maxWidth = 0;
         double maxHeight = 0;
@@ -167,8 +175,8 @@ public sealed class ButtonNode : Node
         }
 
         var desired = new Size(
-            Math.Max(64, maxWidth + PaddingX * 2),
-            Math.Max(40, maxHeight + PaddingY * 2));
+            maxWidth + PaddingLeft + PaddingRight,
+            Math.Max(MinHeight, maxHeight + PaddingTop + PaddingBottom));
         var size = constraints.Constrain(desired);
         return scope.Layout(size.Width, size.Height, s =>
         {
@@ -184,25 +192,29 @@ public sealed class ButtonNode : Node
 
     protected override void DrawCore(DrawScope scope)
     {
+        var theme = ThemeAmbient.Current;
         var bounds = scope.SpaceBounds;
-        var radius = _variant == ButtonVariant.Text
-            ? CornerRadius.All(4)
-            : CornerRadius.All(bounds.Height / 2);
+        var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
 
-        if (ResolveBackground() is { } background)
+        if (ResolveBackground(theme) is { } background)
             scope.Fill(bounds, radius, background);
 
-        if (_variant == ButtonVariant.Outlined)
-            scope.Stroke(bounds, radius, Dim(Accent), 1);
+        if (ResolveBorder(theme) is { } border)
+            scope.Stroke(bounds, radius, border, 1);
 
         if (_isDefault)
         {
             var inset = bounds.Deflate(new Thickness(2, 2, 2, 2));
-            scope.Stroke(inset, radius, Dim(Accent), 1);
+            scope.Stroke(inset, CornerRadius.All(Math.Max(0, UiTheme.ControlCornerRadius - 2)), theme.AccentFillColorDefault, 1);
         }
 
         if (_focusable.IsFocused)
-            scope.Stroke(bounds, CornerRadius.All(4), Accent, 2);
+        {
+            // WinUI 焦点视觉：外层 1px 外框 + 内层 1px 边框。
+            var outer = bounds.Inflate(Thickness.All(1));
+            scope.Stroke(outer, CornerRadius.All(UiTheme.ControlCornerRadius + 1), theme.FocusStrokeColorOuter, 1);
+            scope.Stroke(bounds, radius, theme.FocusStrokeColorInner, 1);
+        }
     }
 
     /// <summary>

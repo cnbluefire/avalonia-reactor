@@ -17,10 +17,7 @@ public sealed class CalendarGridNode : Node
     private const double HeaderHeight = 28;
     private const double NavButtonWidth = 32;
 
-    private static readonly Color Accent = Color.FromRgb(0x00, 0x78, 0xD4);
-    private static readonly Color Foreground = Color.FromRgb(0xE8, 0xE8, 0xE8);
-    private static readonly Color DimForeground = Color.FromRgb(0x6E, 0x6E, 0x6E);
-    private static readonly Color TodayDotColor = Color.FromRgb(0xE8, 0x6B, 0x6B);
+    // 配色全部走 ThemeAmbient 语义色（见 CalendarDayCellNode.DrawCore 与本类 DrawCore）。
 
     private static readonly string[] WeekdayNames = { "一", "二", "三", "四", "五", "六", "日" };
 
@@ -131,10 +128,6 @@ public sealed class CalendarGridNode : Node
 
     /// <summary>文本样式。</summary>
     public TextStyle Style { get; set; }
-
-    /// <summary>禁用时降低不透明度（交互控件灰显口径）。</summary>
-    Color Dim(Color color) =>
-        _enabled ? color : Color.FromArgb((byte)(color.A * 0.45), color.R, color.G, color.B);
 
     /// <summary>当前显示年。</summary>
     internal int DisplayYear => _displayYear;
@@ -291,10 +284,11 @@ public sealed class CalendarGridNode : Node
 
     protected override void DrawCore(DrawScope scope)
     {
+        var theme = ThemeAmbient.Current;
         var bounds = scope.SpaceBounds;
 
         // 标题行：左翻月钮 + 标题 + 右翻月钮。
-        var textColor = _enabled ? Style.Color : Dim(Style.Color);
+        var textColor = _enabled ? theme.TextColorFor(Style) : theme.TextFillColorDisabled;
         if (_titleLayout is not null)
         {
             var titleOrigin = new Point(
@@ -322,7 +316,7 @@ public sealed class CalendarGridNode : Node
                 scope.Text(
                     layout,
                     new Point(cellCenterX - layout.Size.Width / 2, weekdayOrigin.Y),
-                    Dim(Style.Color));
+                    _enabled ? theme.TextFillColorSecondary : theme.TextFillColorDisabled);
             }
         }
     }
@@ -332,11 +326,12 @@ public sealed class CalendarGridNode : Node
         if (glyph is null)
             return;
 
+        var theme = ThemeAmbient.Peek;
         var x = isPrev ? bounds.X : bounds.Right - NavButtonWidth;
         var origin = new Point(
             x + (NavButtonWidth - glyph.Size.Width) / 2,
             bounds.Y + (HeaderHeight - glyph.Size.Height) / 2);
-        scope.Text(glyph, origin, _enabled ? Style.Color : Dim(Style.Color));
+        scope.Text(glyph, origin, _enabled ? theme.TextColorFor(Style) : theme.TextFillColorDisabled);
     }
 
     /// <summary>翻月钮命中（标题行两端）。</summary>
@@ -458,9 +453,6 @@ public sealed class CalendarGridNode : Node
             _owner.SelectDate(Date);
         }
 
-        Color Dim(Color color) =>
-            _enabled ? color : Color.FromArgb((byte)(color.A * 0.45), color.R, color.G, color.B);
-
         protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
         {
             _dayLayout = _measurer.Measure(
@@ -474,32 +466,38 @@ public sealed class CalendarGridNode : Node
 
         protected override void DrawCore(DrawScope scope)
         {
+            var theme = ThemeAmbient.Current;
             var bounds = scope.SpaceBounds;
             var center = new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
+            var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
 
             if (_selected)
             {
-                scope.Fill(bounds, CornerRadius.All(4), Dim(Accent));
+                scope.Fill(
+                    bounds,
+                    radius,
+                    _enabled ? theme.AccentFillColorDefault : theme.AccentFillColorDisabled);
             }
             else if (Focusable.IsFocused)
             {
-                scope.Stroke(bounds, CornerRadius.All(4), Dim(Accent), 2);
+                // WinUI 焦点视觉：外圈 FocusStrokeColorOuter + 内圈 FocusStrokeColorInner。
+                scope.Stroke(bounds.Inflate(Thickness.All(1)), CornerRadius.All(UiTheme.ControlCornerRadius + 1), theme.FocusStrokeColorOuter, 1);
+                scope.Stroke(bounds, radius, theme.FocusStrokeColorInner, 1);
             }
 
             if (_dayLayout is not null)
             {
                 Color textColor;
                 if (_selected)
-                    textColor = Color.FromRgb(0xFF, 0xFF, 0xFF);
+                    textColor = _enabled ? theme.TextOnAccentFillColorPrimary : theme.TextOnAccentFillColorDisabled;
+                else if (!_enabled)
+                    textColor = theme.TextFillColorDisabled;
                 else if (!IsInMonth)
-                    textColor = Dim(DimForeground);
+                    textColor = theme.TextFillColorTertiary;
                 else if (IsToday)
-                    textColor = Dim(Accent);
+                    textColor = theme.AccentTextFillColorPrimary;
                 else
-                    textColor = Dim(_owner.Style.Color);
-
-                if (!_enabled)
-                    textColor = Color.FromArgb((byte)(textColor.A * 0.45), textColor.R, textColor.G, textColor.B);
+                    textColor = theme.TextColorFor(_owner.Style);
 
                 var origin = new Point(
                     center.X - _dayLayout.Size.Width / 2,
@@ -513,7 +511,7 @@ public sealed class CalendarGridNode : Node
                 scope.Fill(
                     new Rect(center.X - dotRadius, bounds.Bottom - 7, dotRadius * 2, dotRadius * 2),
                     CornerRadius.All(dotRadius),
-                    Dim(TodayDotColor));
+                    _enabled ? theme.AccentTextFillColorPrimary : theme.TextFillColorDisabled);
             }
         }
     }

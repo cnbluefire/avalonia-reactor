@@ -17,12 +17,6 @@ public sealed class NumericUpDownNode : Node
     private const double ButtonsWidth = 24;
     private const double ButtonGap = 2;
 
-    private static readonly Color Background = Color.FromRgb(0x25, 0x25, 0x26);
-    private static readonly Color BorderColor = Color.FromRgb(0x3F, 0x3F, 0x46);
-    private static readonly Color Accent = Color.FromRgb(0x00, 0x78, 0xD4);
-    private static readonly Color ButtonHover = Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF);
-    private static readonly Color ButtonPressed = Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF);
-
     private readonly TextMeasurer _measurer;
     private readonly TextFieldNode _field;
     private readonly Semantics _semantics = new();
@@ -75,7 +69,11 @@ public sealed class NumericUpDownNode : Node
         _field = new TextFieldNode(
             shaper, _editText, OnFieldTextChanged, style: Style, clock: clock,
             enabled: enabled, singleLine: true, clipboardProvider: clipboardProvider,
-            onDone: CommitFromField);
+            onDone: CommitFromField)
+        {
+            // 边框/底色由数值框外壳统一绘制，内嵌字段不自带（防双层框）。
+            ShowChrome = false,
+        };
         Add(_field);
 
         _semantics.Role = SemanticsRole.Slider;
@@ -269,9 +267,6 @@ public sealed class NumericUpDownNode : Node
         return ok && float.IsFinite(value);
     }
 
-    Color Dim(Color color) =>
-        _enabled ? color : Color.FromArgb((byte)(color.A * 0.45), color.R, color.G, color.B);
-
     /// <summary>双箭头区左界（相对本节点空间左边缘）。</summary>
     double ButtonsLeft(double spaceWidth, double spaceLeft) =>
         spaceLeft + spaceWidth - PaddingX - ButtonsWidth;
@@ -312,35 +307,45 @@ public sealed class NumericUpDownNode : Node
 
     protected override void DrawCore(DrawScope scope)
     {
+        var theme = ThemeAmbient.Current;
         var bounds = scope.SpaceBounds;
-        var radius = CornerRadius.All(4);
+        var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
 
-        scope.Fill(bounds, radius, Dim(Background));
+        scope.Fill(
+            bounds,
+            radius,
+            _enabled ? theme.ControlFillColorInputActive : theme.ControlFillColorDisabled);
         scope.Stroke(
             bounds, radius,
-            _field.IsFocused || _hoverButton >= 0 || _pressedButton >= 0 ? Accent : Dim(BorderColor),
-            _field.IsFocused ? 2 : 1);
+            _enabled ? theme.ControlStrokeColorDefault : theme.ControlFillColorDisabled,
+            1);
+        if (_enabled && _field.IsFocused)
+        {
+            // 聚焦下边框加粗为 Accent（同 TextBox 的 TextControlBorderThemeThicknessFocused）。
+            scope.Fill(
+                new Rect(bounds.X + 1, bounds.Bottom - 3, Math.Max(0, bounds.Width - 2), 2),
+                CornerRadius.Zero,
+                theme.AccentFillColorDefault);
+        }
 
         if (_upLayout is null || _downLayout is null)
             return;
 
         var buttonsLeft = bounds.Right - PaddingX - ButtonsWidth;
         var half = bounds.Height / 2;
-        DrawButton(scope, new Rect(buttonsLeft, bounds.Y, ButtonsWidth, half), _upLayout, 0);
-        DrawButton(scope, new Rect(buttonsLeft, bounds.Y + half, ButtonsWidth, bounds.Height - half), _downLayout, 1);
+        DrawButton(scope, theme, new Rect(buttonsLeft, bounds.Y, ButtonsWidth, half), _upLayout, 0);
+        DrawButton(scope, theme, new Rect(buttonsLeft, bounds.Y + half, ButtonsWidth, bounds.Height - half), _downLayout, 1);
     }
 
-    void DrawButton(DrawScope scope, Rect rect, ITextLayout glyph, int index)
+    void DrawButton(DrawScope scope, UiTheme theme, Rect rect, ITextLayout glyph, int index)
     {
         if (_enabled && _pressedButton == index)
-            scope.Fill(rect, CornerRadius.All(3), ButtonPressed);
+            scope.Fill(rect, CornerRadius.All(3), theme.SubtleFillColorTertiary);
         else if (_enabled && _hoverButton == index)
-            scope.Fill(rect, CornerRadius.All(3), ButtonHover);
+            scope.Fill(rect, CornerRadius.All(3), theme.SubtleFillColorSecondary);
 
         var canStep = _enabled && (index == 0 ? _value < _max : _value > _min);
-        var color = Dim(Style.Color);
-        if (!canStep && _enabled)
-            color = Color.FromArgb((byte)(color.A * 0.4), color.R, color.G, color.B);
+        var color = !canStep ? theme.TextFillColorDisabled : theme.TextColorFor(Style);
 
         var origin = new Point(
             rect.X + (rect.Width - glyph.Size.Width) / 2,

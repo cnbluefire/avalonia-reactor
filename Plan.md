@@ -757,6 +757,18 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M53 WinUI3 Fluent 主题对齐与主题切换（2026-12-10 定）
+
+> 对标 WinUI3 的 `ThemeDictionaries`（Light/Dark，随系统强调色派生）：新建 `UiTheme` 色板（值逐项转录自 `Common_themeresources_any.xaml` 的 Default=Dark 与 Light 段，`AccentFillColor*`/`AccentTextFillColor*` 由基色经明度派生，Windows 算法近似）+ `ThemeAmbient` 快照环境值（控件绘制时读取并登记阶段观察，切换主题自动失效重绘）+ `ReactorHost.Theme` 出入口。控件样式对齐 WinUI3：第一/标准/ subtle 三类按钮状态色、边框 1px、圆角 4（`ControlCornerRadius`）、按钮内边距 11,5,11,6、最小高 32；TextBox 内边距 10,5,6,6 与聚焦下边框 2px；Slider 轨道高 4/拇指 20、ToggleSwitch 轨道 40×20 拇指 12、CheckBox 盒 20×20 高 32、ProgressBar 轨道高/圆角按资源、ProgressRing 最小 16、Tab 项最小高 32。HighContrast 暂不实现（其资源为占位红，需系统色解析，单记待办）。
+
+- [x] Core：`UiTheme`（Light/Dark 色板 + 强调色派生）+ `ThemeAmbient` 快照环境值（值相等不通知；`ReactorHost.Theme` 出入口）
+- [x] 控件对齐第一批：Button、Toggle 家族（Switch/Checkbox/RadioButton）、Slider/RangeSlider、Progress、TextField、Tab（外加 Scrollbar 主题默认色与越界发光跟主题）
+- [x] 控件对齐第二批：Dropdown/ExposedDropdown/MenuItem、NumericUpDown、DatePicker/TimePicker（外加合成菜单面板底/边取主题 Card 色）
+- [x] Demo：Light/Dark 切换开关（页首，驱动 `ThemeAmbient` 并同步页面底色与各处文字色）
+- [x] 测试：主题切换失效、强调色派生、第一批控件的 WinUI 色板/尺寸断言迁移；全量 679（Core 493 / Declarative 49 / Rendering 113 / Pixel 24）
+
+---
+
 #### M31 文本框密码模式（2026-12-10 定）
 
 > TextField.Password：显示掩码为 •（换行符保留，多行行数不变），光标/选区按真实偏移绘制（掩码后查询同源）；复制/剪切禁用（粘贴照常）；语义 Text/EditableText 只暴露掩码长度，SetText 动作仍写真实值，UIA Value 因而读到掩码。
@@ -857,3 +869,4 @@ dotnet test
 | 2026-12-10 | 文本 Brush（M52） | 对标 Compose `TextStyle.brush`：`TextStyle` 新增可空 `Brush`（非空压过 Color，`EffectiveBrush` 解析，位于参数尾部保兼容），`DrawTextOp` 改携 `Brush`、`DrawScope.Text` 加 Brush 重载（Color 重载转纯色保留）；`ITextLayout.Draw` / `ITextDrawingContext.DrawTextLayout` 加 Brush 默认接口方法（纯色回退颜色路径，渐变须后端覆盖否则明确抛错）；TextNode/TextField 改用有效画刷（占位符/禁用态仍固定色）。后端：纯文本在绘制阶段以新鲜 `FormattedText` 挂解析后的渐变刷（bounds 取布局已测尺寸、单条缓存，绝不先测宽再画——避开已实测的已测量 FormattedText 桌面丢字坑；foreground 走 `SetForegroundBrush`），带 span/字距文本绘制阶段覆盖渐变明确抛 `NotSupportedException`。Demo 加渐变文本行（水平红→蓝粗体）；全量 661 个测试（Core 482 / Declarative 49 / Rendering 107 / Pixel 23） |
 | 2026-12-10 | 帧时间浮层与宿主撑满 | 渲染层帧统计浮层（`REACTOR_FRAME_STATS=1` 默认、`CompositionRoot/ReactorHost.FrameStatsOverlayEnabled` 动态开关，首次开启才建记录器与视觉）：不走 Reactor，浮层视觉直挂根视觉末子级（中间容器包覆方案实测整棵子树被渲染遍历跳过——纯容器边界不finalize，已验证废弃；直挂+每次同步后补挂为现行形态），合成线程每动画帧自注册重绘。安卓式形态：底部全宽条形热力图（帧间隔着色，16.7ms 阈值线，单条槽宽固定 3px、窗口越宽条数越多，环形记录器 1024 帧）+ 左上角 3×5 像素字体 FPS 数字（白字黑边、字形数据烤进代码）。宿主 `MeasureOverride` 改返回可用尺寸（无界退回内容尺寸）：窗口内默认撑满外部，不再只占内容宽。诊断计数（失效阶段/通知/写值）留在 `REACTOR_SCROLL_DIAG` 开关后；全量 673 个测试（Core 487 / Declarative 49 / Rendering 113 / Pixel 24） |
 | 2026-12-10 | 失效分流与卡顿修复 | 诊断（`REACTOR_SCROLL_DIAG` 新增分段计时：重组/根量测/排列三段/节点树重绘类型/帧率）定位：不定态进度相位每帧写快照触发绘制失效，宿主却一律走全量布局（含语义重建 1-4ms/帧），空闲 CPU 约 157%。对标 Compose 三阶段观察（量测→requestRemeasure、布局→requestRelayout、绘制→只失效图层）：`Node.Invalidated` 事件携带 `InvalidationPhase`，宿主分流——Measure→InvalidateMeasure、Arrange→InvalidateArrange、Draw→合并同步节点树（同轮只刷一次、防重入），排列回归事件触发。修复后空闲 6 秒 CPU 增量约 0，帧率仍由进度动画驱动（33/s）。Demo 窗口高 900→720→500；全量 664 个测试无回归 |
+| 2026-12-10 | WinUI3 Fluent 主题对齐与切换（M53） | 新建 `UiTheme`/`ThemeAmbient`（Light/Dark 语义色逐项转录 `Common_themeresources_any.xaml`，强调色由基色明度派生并按变体+基色值相等判定、切换经快照观察自动失效重绘）与 `ReactorHost.Theme` 出入口。控件样式对齐 WinUI 资源：Button 三变体状态色/1px 边/圆角 4/内边距 11,5,11,6/最小高 32 与双层焦点框；ToggleSwitch 40×20、CheckBox/Radio 20×20；Slider/RangeSlider 轨道高 4/拇指 20（ControlSolidFill）与焦点双描边；ProgressBar 轨道线 1px/指示条高 3/圆角 1.5、ProgressRing 最小 16；TextBox 内边距 10,5,6,6/最小高 32/底色与边框/聚焦底部 2px Accent（内嵌字段经 ShowChrome 关自带边框防双层）；ComboBox 系选择头（只读/可编辑/数值框）同 TextControl 口径；MenuFlyoutItem 与 SelectorBar 项 Subtle 悬停/按下底色、Tab 最小高 32；月历选中/今天/补位与时分面板、Scrollbar 默认色、越界发光、合成菜单面板均走语义色，默认样式文本色经 TextColorFor/TextBrushFor 跟主题。Demo 页首加深色开关（Render 读 ThemeAmbient.Current 订阅重组合、整页色经主题属性现算、窗口底色同步），第二窗口同主题；Core 程序集改串行防全局主题污染颜色断言测试；全量 679 个测试（Core 493 / Declarative 49 / Rendering 113 / Pixel 24） |

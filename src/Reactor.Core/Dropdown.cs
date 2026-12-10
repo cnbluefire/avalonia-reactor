@@ -4,16 +4,14 @@ using System.Collections.Generic;
 namespace Reactor.Core;
 
 /// <summary>
-/// 菜单项节点（对应 Compose Material3 <c>DropdownMenuItem</c>）：内容横排左对齐
+/// 菜单项节点（对应 WinUI3 <c>MenuFlyoutItem</c>）：内容横排左对齐
 ///（内边距 12×8、最小高 36），Clickable 按下/抬起激活 + 焦点后 Space/Enter，
-/// 悬停/按下底色与聚焦描边，禁用灰显；语义角色 Button。
+/// 悬停/聚焦 SubtleFillColorSecondary、按下 Tertiary 底色，禁用不响应；语义角色 Button。
 /// </summary>
 public sealed class MenuItemNode : Node
 {
     private const double PaddingX = 12;
     private const double PaddingY = 8;
-
-    private static readonly Color Accent = Color.FromRgb(0x00, 0x78, 0xD4);
 
     private readonly Clickable _clickable = new();
     private readonly Focusable _focusable = new();
@@ -67,9 +65,6 @@ public sealed class MenuItemNode : Node
         OnClick?.Invoke();
     }
 
-    Color Dim(Color color) =>
-        _enabled ? color : Color.FromArgb((byte)(color.A * 0.45), color.R, color.G, color.B);
-
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
         var contentConstraints = constraints.Deflate(new Thickness(PaddingX, PaddingY, PaddingX, PaddingY));
@@ -104,17 +99,15 @@ public sealed class MenuItemNode : Node
 
     protected override void DrawCore(DrawScope scope)
     {
+        var theme = ThemeAmbient.Current;
         var bounds = scope.SpaceBounds;
         Color? wash = null;
         if (_enabled && _clickable.Pressed)
-            wash = Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF);
-        else if (_enabled && _clickable.Hovered)
-            wash = Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF);
+            wash = theme.SubtleFillColorTertiary;
+        else if (_enabled && (_clickable.Hovered || _focusable.IsFocused))
+            wash = theme.SubtleFillColorSecondary;
         if (wash is { } color)
-            scope.Fill(bounds, CornerRadius.All(4), color);
-
-        if (_focusable.IsFocused)
-            scope.Stroke(bounds, CornerRadius.All(4), Dim(Accent), 2);
+            scope.Fill(bounds, CornerRadius.All(UiTheme.ControlCornerRadius), color);
     }
 
     /// <summary>悬停/按下状态变化时让节点重绘（不消费事件，同 Button 观察节点）。</summary>
@@ -154,7 +147,7 @@ public sealed class MenuItemNode : Node
 }
 
 /// <summary>
-/// 下拉菜单节点（对应 Compose Material3 <c>DropdownMenu</c>）：子节点约定为
+/// 下拉菜单节点（对应 WinUI3 <c>MenuFlyout</c>）：子节点约定为
 /// [锚点, 可选 PopupNode 菜单]；本体只占锚点尺寸，菜单浮层从锚点下方溢出展开
 ///（溢出子节点仍参与绘制与命中）；打开沿（关闭→打开）自动聚焦第一项。
 /// 外点/Escape 关闭由 PopupNode 既有机制负责并经其 OnDismissRequest 上报。

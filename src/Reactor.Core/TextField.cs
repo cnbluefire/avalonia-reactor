@@ -7,21 +7,23 @@ using System.Threading.Tasks;
 namespace Reactor.Core;
 
 /// <summary>
-/// 单行文本输入节点（对应 Compose 的 <c>BasicTextField</c> 受控模型）：文本由外部持有
-/// （<see cref="Value"/> + <see cref="OnValueChange"/> 回写），节点内握光标与选区——
+/// 文本输入节点（对应 WinUI3 <c>TextBox</c> 的受控模型，样式按 WinUI 资源）：
+/// 内边距 10,5,6,6（`TextControlThemePadding`）、最小高 32（`TextControlThemeMinHeight`）、
+/// 圆角 4，底色 ControlFillColorInputActive、边框 1px ControlStrokeColorDefault，
+/// 聚焦时底部 2px Accent 下边（`TextControlBorderThemeThicknessFocused` 1,1,1,2 的近似）；
+/// 文本由外部持有（<see cref="Value"/> + <see cref="OnValueChange"/> 回写），节点内握光标与选区——
 /// 指针点选/拖选、键盘输入与删除/方向/Home/End/Ctrl+A（Shift 扩展选区）、焦点闪烁光标、占位符、禁用态。
-/// 超出宽度的文本本期不做横向滚动（由紧约束裁剪）；多行、IME 组字过程、剪贴板菜单不在本期
-///（文本经平台 TextInput 提交事件直达，见 CompositionRoot）。
+/// 内嵌于其它选择头（EditableDropdown/NumericUpDown）的字段经 <see cref="ShowChrome"/> 关掉自带边框底色，
+/// 由外层统一绘制，避免双层框。
 /// </summary>
 public sealed class TextFieldNode : Node
 {
-    private const double PadX = 8;
-    private const double PadY = 4;
+    private const double PadLeft = 10;
+    private const double PadTop = 5;
+    private const double PadRight = 6;
+    private const double PadBottom = 6;
+    private const double MinHeight = 32;
     private const long BlinkIntervalNanos = 530_000_000L;
-
-    private static readonly Color PlaceholderColor = Color.FromRgb(0x9E, 0x9E, 0x9E);
-    private static readonly Color DisabledColor = Color.FromRgb(0x6E, 0x6E, 0x6E);
-    private static readonly Color SelectionColor = Color.FromArgb(0x66, 0x00, 0x78, 0xD4);
 
     private readonly TextMeasurer _measurer;
     private readonly MonotonicFrameClock? _clock;
@@ -196,6 +198,21 @@ public sealed class TextFieldNode : Node
         }
     }
 
+    private bool _showChrome = true;
+
+    /// <summary>是否绘制 WinUI TextBox 边框/底色（独立使用时为 true；内嵌选择头时由宿主关掉）。</summary>
+    internal bool ShowChrome
+    {
+        get => _showChrome;
+        set
+        {
+            if (_showChrome == value)
+                return;
+            _showChrome = value;
+            InvalidateDraw();
+        }
+    }
+
     string MaskedText(string real) =>
         _password ? new string(real.Select(ch => ch == '\n' ? '\n' : '•').ToArray()) : real;
 
@@ -260,8 +277,8 @@ public sealed class TextFieldNode : Node
 
         var rect = _query.GetCursorRect(EffectiveCaret);
         return new Rect(
-            Position.X + PadX + rect.X,
-            Position.Y + PadY + rect.Y - (_singleLine ? 0 : _scrollOffsetY),
+            Position.X + PadLeft + rect.X,
+            Position.Y + PadTop + rect.Y - (_singleLine ? 0 : _scrollOffsetY),
             Math.Max(1.5, rect.Width),
             rect.Height);
     }
@@ -371,7 +388,7 @@ public sealed class TextFieldNode : Node
             ? double.PositiveInfinity
             : double.IsInfinity(constraints.MaxWidth)
                 ? double.PositiveInfinity
-                : Math.Max(0, constraints.MaxWidth - PadX * 2);
+                : Math.Max(0, constraints.MaxWidth - PadLeft - PadRight);
         var result = _measurer.Measure(
             new AnnotatedString(displayText), _style, shapeMaxWidth, scope.LayoutDirection);
         _layout = result.Layout;
@@ -380,13 +397,13 @@ public sealed class TextFieldNode : Node
             ?? new FallbackMonoQuery(displayText, _layout.Size, _style.FontSize);
 
         var size = constraints.Constrain(new Size(
-            _layout.Size.Width + PadX * 2,
-            _layout.Size.Height + PadY * 2));
+            _layout.Size.Width + PadLeft + PadRight,
+            Math.Max(MinHeight, _layout.Size.Height + PadTop + PadBottom)));
 
         // 多行内部纵滚：保证光标行在视口内（测量时按当前查询结果修正偏移并钳制）。
         if (!_singleLine && _query is not null)
         {
-            var viewportHeight = Math.Max(0, size.Height - PadY * 2);
+            var viewportHeight = Math.Max(0, size.Height - PadTop - PadBottom);
             var caretRect = _query.GetCursorRect(Math.Clamp(EffectiveCaret, 0, displayText.Length));
             if (caretRect.Y < _scrollOffsetY)
                 _scrollOffsetY = (float)caretRect.Y;
@@ -405,19 +422,44 @@ public sealed class TextFieldNode : Node
             size.Width,
             size.Height,
             _ => { },
-            new Dictionary<AlignmentLine, double> { [TextNode.Baseline] = PadY + result.FirstBaseline });
+            new Dictionary<AlignmentLine, double> { [TextNode.Baseline] = PadTop + result.FirstBaseline });
     }
 
     protected override void DrawCore(DrawScope scope)
     {
+        var theme = ThemeAmbient.Current;
         if (_layout is null || _query is null)
             return;
 
+        if (_showChrome)
+        {
+            var bounds = scope.SpaceBounds;
+            var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
+            scope.Fill(
+                bounds,
+                radius,
+                _enabled ? theme.ControlFillColorInputActive : theme.ControlFillColorDisabled);
+            scope.Stroke(
+                bounds,
+                radius,
+                _enabled ? theme.ControlStrokeColorDefault : theme.ControlFillColorDisabled,
+                1);
+            if (_focused && _enabled)
+            {
+                // 聚焦下边框加粗为 Accent（`TextControlBorderThemeThicknessFocused` 底边 2px 的近似）。
+                scope.Fill(
+                    new Rect(bounds.X + 1, bounds.Bottom - 3, Math.Max(0, bounds.Width - 2), 2),
+                    CornerRadius.Zero,
+                    theme.AccentFillColorDefault);
+            }
+        }
+
         var origin = new Point(
-            scope.SpaceOrigin.X + PadX,
-            scope.SpaceOrigin.Y + PadY - (_singleLine ? 0 : _scrollOffsetY));
+            scope.SpaceOrigin.X + PadLeft,
+            scope.SpaceOrigin.Y + PadTop - (_singleLine ? 0 : _scrollOffsetY));
         var showingPlaceholder = _value.Length == 0 && _layoutText.Length > 0;
         var lineHeight = _query.GetLineBottom(0) - _query.GetLineTop(0);
+        var selectionColor = theme.AccentFillColorDefault.WithAlpha(0x66);
 
         // 选区高亮（仅真实文本；组字时改画下划线）；有范围查询时按段绘制（多行正确），否则单行近似矩形。
         if (!showingPlaceholder && SelectionStart < SelectionEnd && _preeditText is null)
@@ -429,7 +471,7 @@ public sealed class TextFieldNode : Node
                     scope.Fill(
                         new Rect(origin.X + rect.X, origin.Y + rect.Y, rect.Width, rect.Height),
                         CornerRadius.Zero,
-                        SelectionColor);
+                        selectionColor);
                 }
             }
             else
@@ -439,13 +481,13 @@ public sealed class TextFieldNode : Node
                 scope.Fill(
                     new Rect(origin.X + x1, origin.Y, x2 - x1, lineHeight),
                     CornerRadius.Zero,
-                    SelectionColor);
+                    selectionColor);
             }
         }
 
         var textBrush = !_enabled || showingPlaceholder
-            ? Brush.Solid(!_enabled ? DisabledColor : PlaceholderColor)
-            : _style.EffectiveBrush;
+            ? Brush.Solid(!_enabled ? theme.TextFillColorDisabled : theme.TextFillColorTertiary)
+            : theme.TextBrushFor(_style);
         scope.Text(_layout, origin, textBrush);
 
         // 组字下划线：选区起点到组字末尾的单行线段（多行组字按查询行定位）。
@@ -458,7 +500,7 @@ public sealed class TextFieldNode : Node
             scope.Stroke(
                 new Rect(origin.X + x1, y, Math.Max(1, x2 - x1), 1),
                 CornerRadius.Zero,
-                _style.Color,
+                theme.TextColorFor(_style),
                 1);
         }
 
@@ -468,7 +510,7 @@ public sealed class TextFieldNode : Node
             scope.Fill(
                 new Rect(origin.X + rect.X, origin.Y + rect.Y, 1.5, Math.Max(1, rect.Height)),
                 CornerRadius.Zero,
-                _style.Color);
+                theme.TextColorFor(_style));
         }
     }
 
@@ -565,8 +607,8 @@ public sealed class TextFieldNode : Node
 
         return Math.Clamp(
             _query.GetOffsetForPosition(new Point(
-                localPosition.X - PadX,
-                localPosition.Y - PadY + (_singleLine ? 0 : _scrollOffsetY))),
+                localPosition.X - PadLeft,
+                localPosition.Y - PadTop + (_singleLine ? 0 : _scrollOffsetY))),
             0, _value.Length);
     }
 

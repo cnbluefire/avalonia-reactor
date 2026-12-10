@@ -13,19 +13,22 @@ public sealed class DemoComponent(
     Action? openSecondWindow = null,
     IImage? demoImage = null,
     bool frameStatsInitiallyEnabled = false,
-    Action<bool>? onFrameStatsToggle = null) : Component
+    Action<bool>? onFrameStatsToggle = null,
+    Action<bool>? onThemeToggle = null) : Component
 {
     private readonly Action? _openSecondWindow = openSecondWindow;
     private readonly IImage? _demoImage = demoImage;
 
-    private static readonly Color Page = Color.Hex(0x1E1E1E);
-    private static readonly Color Card = Color.Hex(0x252526);
-    private static readonly Color CardBorder = Color.Hex(0x3F3F46);
-    private static readonly Color Foreground = Color.Hex(0xE8E8E8);
-    private static readonly Color Dim = Color.Hex(0x9A9A9A);
-    private static readonly Color Accent = Color.Hex(0x0078D4);
-    private static readonly Color Button = Color.Hex(0x2D2D30);
-    private static readonly Color Track = Color.Hex(0x3A3A3D);
+    // 整页语义色全部经当前主题现算（Peek 不登记观察；重订阅靠 Render 首行读 ThemeAmbient.Current）：
+    // 页首深色开关切换时 Render 重跑一轮，这里取到的就是新主题的值。
+    private static Color Page => ThemeAmbient.Peek.SolidBackgroundFillColorBase;
+    private static Color Card => ThemeAmbient.Peek.CardBackgroundFillColorDefault;
+    private static Color CardBorder => ThemeAmbient.Peek.DividerStrokeColorDefault;
+    private static Color Foreground => ThemeAmbient.Peek.TextFillColorPrimary;
+    private static Color Dim => ThemeAmbient.Peek.TextFillColorSecondary;
+    private static Color Accent => ThemeAmbient.Peek.AccentFillColorDefault;
+    private static Color Button => ThemeAmbient.Peek.ControlFillColorDefault;
+    private static Color Track => ThemeAmbient.Peek.ControlStrongStrokeColorDefault;
 
     // 矢量图标（SVG 路径数据，静态共享一次构建）：填充/描边/镂空/组裁剪各一例。
     private static readonly VectorImage HeartIcon = new VectorImageBuilder("heart")
@@ -84,6 +87,10 @@ public sealed class DemoComponent(
 
     public override Element Render()
     {
+        // 主题订阅：读 ThemeAmbient.Current 在组合期登记观察，主题切换即请求重组合（整页换色）；
+        // Core 控件各自在绘制期读主题、由快照机制单独失效，两条路径互不依赖。
+        _ = ThemeAmbient.Current;
+
         var (clicks, setClicks) = UseState(0);
 
         // 过渡面板是否显示（条件元素：消失走离场保留，期间播淡出+下滑，播完才真正移除）。
@@ -106,6 +113,7 @@ public sealed class DemoComponent(
         // 开关控件状态。
         var (switchOn, setSwitchOn) = UseState(true);
         var (frameStats, setFrameStats) = UseState(frameStatsInitiallyEnabled);
+        var (isDarkTheme, setIsDarkTheme) = UseState(true);
         var (checkOn, setCheckOn) = UseState(false);
         var (radioSel, setRadioSel) = UseState(0);
 
@@ -260,6 +268,24 @@ public sealed class DemoComponent(
                                     },
                                 },
                                 Text("帧统计浮层（底部热力图 + 左上角 FPS；关掉更跟手）", 12, Dim),
+                            },
+                        },
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Row,
+                            Spacing = 10,
+                            Children = new Element[]
+                            {
+                                new SwitchElement
+                                {
+                                    Checked = isDarkTheme,
+                                    OnCheckedChange = value =>
+                                    {
+                                        setIsDarkTheme(value);
+                                        onThemeToggle?.Invoke(value);
+                                    },
+                                },
+                                Text("深色主题（关闭切浅色：页面底色与全部控件语义色同步切换）", 12, Dim),
                             },
                         },
                         new ContainerElement

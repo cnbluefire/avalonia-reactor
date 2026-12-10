@@ -3,7 +3,7 @@ using System;
 namespace Reactor.Core;
 
 /// <summary>
-/// 滑杆节点（对应 Compose Material3 <c>Slider</c> 的受控模型）：
+/// 滑杆节点（对应 WinUI3 <c>Slider</c> 的受控模型，样式按 WinUI 资源：轨道高 4、拇指直径 20）：
 /// <see cref="Value"/> 由外部持有（<see cref="OnValueChange"/> 回写，节点不自改值）；
 /// 轨道按下即跳到该位置并开始拖动（松手触发 <see cref="OnValueChangeFinished"/>），
 /// <see cref="Steps"/> 大于 0 时值吸附到等分档位；焦点后方向键小步、PageUp/PageDown
@@ -14,11 +14,6 @@ public sealed class SliderNode : Node
 {
     private const double ThumbDiameter = 20;
     private const double TrackHeight = 4;
-
-    private static readonly Color Accent = Color.FromRgb(0x00, 0x78, 0xD4);
-    private static readonly Color TrackOff = Color.FromRgb(0x71, 0x71, 0x79);
-    private static readonly Color ThumbColor = Color.FromRgb(0xFF, 0xFF, 0xFF);
-    private static readonly Color TickColor = Color.FromRgb(0x2B, 0x2B, 0x2B);
 
     private readonly Focusable _focusable = new();
     private readonly Semantics _semantics = new();
@@ -215,9 +210,6 @@ public sealed class SliderNode : Node
     void RefreshRangeInfo() =>
         _semantics.ProgressBarRangeInfo = new ProgressBarRangeInfo(_value, _min, _max, _steps);
 
-    Color Dim(Color color) =>
-        _enabled ? color : Color.FromArgb((byte)(color.A * 0.45), color.R, color.G, color.B);
-
     /// <summary>把指针横坐标换算成期望值（轨道两端内缩半个滑块直径，已含首尾钳制）。</summary>
     internal float ValueFromPosition(double x, double spaceLeft, double spaceWidth)
     {
@@ -235,6 +227,7 @@ public sealed class SliderNode : Node
 
     protected override void DrawCore(DrawScope scope)
     {
+        var theme = ThemeAmbient.Current;
         var bounds = scope.SpaceBounds;
         var fraction = Range > 0 ? (_value - _min) / Range : 0f;
         var centerY = bounds.Y + bounds.Height / 2;
@@ -243,10 +236,12 @@ public sealed class SliderNode : Node
         var trackTop = centerY - TrackHeight / 2;
         var trackRadius = CornerRadius.All(TrackHeight / 2);
 
+        var trackOff = _enabled ? theme.ControlStrongFillColorDefault : theme.ControlStrongFillColorDisabled;
+        var trackOn = _enabled ? theme.AccentFillColorDefault : theme.AccentFillColorDisabled;
         scope.Fill(
             new Rect(trackLeft, trackTop, Math.Max(0, trackRight - trackLeft), TrackHeight),
             trackRadius,
-            Dim(TrackOff));
+            trackOff);
 
         var thumbCenterX = trackLeft + (trackRight - trackLeft) * fraction;
         if (thumbCenterX > trackLeft)
@@ -254,7 +249,7 @@ public sealed class SliderNode : Node
             scope.Fill(
                 new Rect(trackLeft, trackTop, thumbCenterX - trackLeft, TrackHeight),
                 trackRadius,
-                Dim(Accent));
+                trackOn);
         }
 
         if (_steps > 0)
@@ -266,7 +261,7 @@ public sealed class SliderNode : Node
                 scope.Fill(
                     new Rect(tickX - 2, centerY - 2, 4, 4),
                     CornerRadius.All(2),
-                    Dim(TickColor));
+                    theme.TextFillColorSecondary);
             }
         }
 
@@ -276,8 +271,21 @@ public sealed class SliderNode : Node
             ThumbDiameter,
             ThumbDiameter);
         var thumbRadius = CornerRadius.All(ThumbDiameter / 2);
-        scope.Fill(thumbRect, thumbRadius, Dim(ThumbColor));
-        scope.Stroke(thumbRect, thumbRadius, Dim(Accent), _focusable.IsFocused ? 3 : 2);
+        scope.Fill(thumbRect, thumbRadius, _enabled ? theme.ControlSolidFillColorDefault : theme.TextFillColorDisabled);
+        if (_focusable.IsFocused)
+        {
+            // WinUI 焦点视觉：外圈 FocusStrokeColorOuter + 内圈 FocusStrokeColorInner。
+            scope.Stroke(
+                thumbRect.Inflate(Thickness.All(1)),
+                CornerRadius.All(ThumbDiameter / 2 + 1),
+                theme.FocusStrokeColorOuter,
+                1);
+            scope.Stroke(thumbRect, thumbRadius, theme.FocusStrokeColorInner, 1);
+        }
+        else
+        {
+            scope.Stroke(thumbRect, thumbRadius, theme.ControlStrokeColorDefault, 1);
+        }
     }
 
     /// <summary>指针节点：按下跳到该位置并开始拖动，移动更新，松手触发完成回调。</summary>

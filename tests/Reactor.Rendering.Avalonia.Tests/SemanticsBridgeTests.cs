@@ -938,8 +938,9 @@ public sealed class SemanticsBridgeTests
         Assert.Equal(3, node.SelectionEnd);
 
         var caret = client.CursorRectangle;
-        Assert.Equal(32, caret.X);
-        Assert.Equal(4, caret.Y);
+        // 光标在偏移 3：左内边距 10（WinUI TextControlThemePadding 左边）+ 3 字 × 8 = 34；Y = 上内边距 5。
+        Assert.Equal(34, caret.X);
+        Assert.Equal(5, caret.Y);
 
         client.SetPreeditText("X", 1);
         Assert.True(node.IsComposing);

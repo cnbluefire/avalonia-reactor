@@ -4,17 +4,17 @@ using System.Collections.Generic;
 namespace Reactor.Core;
 
 /// <summary>
-/// 标签页节点（对应 Compose Material3 <c>Tab</c>）：受控 <see cref="Selected"/>（由行状态持有）、
-/// 点击或焦点后 Space/Enter 触发 <see cref="OnClick"/>；内容子节点居中（内边距 16×12），
-/// 选中时底部 accent 指示条，聚焦时描边；语义角色 Tab + Selected，经 SelectableGroup 组成选择组。
+/// 标签页节点（对应 WinUI3 <c>SelectorBarItem</c>/<c>TabViewItem</c>）：受控 <see cref="Selected"/>（由行状态持有）、
+/// 点击或焦点后 Space/Enter 触发 <see cref="OnClick"/>；内容子节点居中（内边距 16×12、最小高 32），
+/// 悬停/按下 Subtle 底色，选中时底部 AccentFill 指示条（高 3），聚焦时 WinUI 双层描边；
+/// 语义角色 Tab + Selected，经 SelectableGroup 组成选择组。
 /// </summary>
 public sealed class TabNode : Node
 {
     private const double PaddingX = 16;
     private const double PaddingY = 12;
     private const double IndicatorHeight = 3;
-
-    private static readonly Color Accent = Color.FromRgb(0x00, 0x78, 0xD4);
+    private const double MinHeight = 32;
 
     private readonly Clickable _clickable = new();
     private readonly Focusable _focusable = new();
@@ -38,6 +38,7 @@ public sealed class TabNode : Node
 
         Modifiers.AddPinned(_clickable);
         Modifiers.AddPinned(_focusable);
+        Modifiers.AddPinned(new TabObserveNode(this));
         Modifiers.AddPinned(new TabKeyNode(this));
         Modifiers.AddPinned(_semantics);
     }
@@ -97,7 +98,7 @@ public sealed class TabNode : Node
             maxHeight = Math.Max(maxHeight, placeable.Height);
         }
 
-        var size = constraints.Constrain(new Size(maxWidth + PaddingX * 2, maxHeight + PaddingY * 2));
+        var size = constraints.Constrain(new Size(maxWidth + PaddingX * 2, Math.Max(MinHeight, maxHeight + PaddingY * 2)));
         return scope.Layout(size.Width, size.Height, s =>
         {
             foreach (var placeable in placeables)
@@ -112,13 +113,18 @@ public sealed class TabNode : Node
 
     protected override void DrawCore(DrawScope scope)
     {
+        var theme = ThemeAmbient.Current;
         var bounds = scope.SpaceBounds;
+        var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
+
+        if (_enabled && _clickable.Pressed)
+            scope.Fill(bounds, radius, theme.SubtleFillColorTertiary);
+        else if (_enabled && _clickable.Hovered)
+            scope.Fill(bounds, radius, theme.SubtleFillColorSecondary);
 
         if (_selected)
         {
-            var color = _enabled
-                ? Accent
-                : Color.FromArgb((byte)(Accent.A * 0.45), Accent.R, Accent.G, Accent.B);
+            var color = _enabled ? theme.AccentFillColorDefault : theme.AccentFillColorDisabled;
             scope.Fill(
                 new Rect(bounds.X, bounds.Bottom - IndicatorHeight, bounds.Width, IndicatorHeight),
                 CornerRadius.All(IndicatorHeight / 2),
@@ -127,7 +133,26 @@ public sealed class TabNode : Node
 
         if (_focusable.IsFocused)
         {
-            scope.Stroke(bounds, CornerRadius.All(4), Accent, 2);
+            // WinUI 焦点视觉：外层 1px 外框 + 内层 1px 边框。
+            scope.Stroke(bounds.Inflate(Thickness.All(1)), CornerRadius.All(UiTheme.ControlCornerRadius + 1), theme.FocusStrokeColorOuter, 1);
+            scope.Stroke(bounds, radius, theme.FocusStrokeColorInner, 1);
+        }
+    }
+
+    /// <summary>悬停/按下状态变化时让节点重绘（不消费事件，同 Button 观察节点）。</summary>
+    private sealed class TabObserveNode(TabNode owner) : PointerInputModifierNode
+    {
+        public override void OnPointerEvent(PointerEvent pointerEvent, PointerEventPass pass, Size size)
+        {
+            if (pass != PointerEventPass.Main)
+                return;
+
+            if (pointerEvent.Type is
+                PointerEventType.Enter or PointerEventType.Exit or
+                PointerEventType.Press or PointerEventType.Release or PointerEventType.Move)
+            {
+                owner.InvalidateDraw();
+            }
         }
     }
 
@@ -151,7 +176,7 @@ public sealed class TabNode : Node
 }
 
 /// <summary>
-/// 标签行节点（对应 Compose Material3 <c>TabRow</c>）：行排标签并标记 SelectableGroup，
+/// 标签行节点（对应 WinUI3 <c>SelectorBar</c>）：行排标签并标记 SelectableGroup，
 /// 使子标签在语义/UIA 上组成单选组；指示条由各 Tab 自绘（无行级滑动指示动画）。
 /// </summary>
 public sealed class TabRowNode : Node

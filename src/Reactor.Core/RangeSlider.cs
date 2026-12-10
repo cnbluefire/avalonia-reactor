@@ -3,7 +3,7 @@ using System;
 namespace Reactor.Core;
 
 /// <summary>
-/// 双端滑杆节点（对应 Compose Material3 <c>RangeSlider</c>）：区间两端
+/// 双端滑杆节点（对应 WinUI3 <c>Slider</c> 的双拇指形，样式按 WinUI 资源：轨道高 4、拇指直径 20）：区间两端
 ///（<see cref="StartValue"/> ≤ <see cref="EndValue"/>）由外部持有，变化经
 /// <see cref="OnValueChange"/> 回写（(start, end) 元组）；按下即按落点就近选中拇指并拖动，
 /// 拖拽不得越过另一拇指（停在其处），<see cref="Steps"/> 大于 0 时吸附等分档位，
@@ -16,11 +16,6 @@ public sealed class RangeSliderNode : Node
 {
     private const double ThumbDiameter = 20;
     private const double TrackHeight = 4;
-
-    private static readonly Color Accent = Color.FromRgb(0x00, 0x78, 0xD4);
-    private static readonly Color TrackOff = Color.FromRgb(0x71, 0x71, 0x79);
-    private static readonly Color ThumbColor = Color.FromRgb(0xFF, 0xFF, 0xFF);
-    private static readonly Color TickColor = Color.FromRgb(0x2B, 0x2B, 0x2B);
 
     private readonly RangeThumbNode _startThumb;
     private readonly RangeThumbNode _endThumb;
@@ -250,9 +245,6 @@ public sealed class RangeSliderNode : Node
         return trackLeft + trackLength * fraction;
     }
 
-    Color Dim(Color color) =>
-        _enabled ? color : Color.FromArgb((byte)(color.A * 0.45), color.R, color.G, color.B);
-
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
         var childConstraints = Constraints.Tight(ThumbDiameter, ThumbDiameter);
@@ -270,6 +262,7 @@ public sealed class RangeSliderNode : Node
 
     protected override void DrawCore(DrawScope scope)
     {
+        var theme = ThemeAmbient.Current;
         var bounds = scope.SpaceBounds;
         var centerY = bounds.Y + bounds.Height / 2;
         var trackLeft = bounds.X + ThumbDiameter / 2;
@@ -277,10 +270,12 @@ public sealed class RangeSliderNode : Node
         var trackTop = centerY - TrackHeight / 2;
         var trackRadius = CornerRadius.All(TrackHeight / 2);
 
+        var trackOff = _enabled ? theme.ControlStrongFillColorDefault : theme.ControlStrongFillColorDisabled;
+        var trackOn = _enabled ? theme.AccentFillColorDefault : theme.AccentFillColorDisabled;
         scope.Fill(
             new Rect(trackLeft, trackTop, Math.Max(0, trackRight - trackLeft), TrackHeight),
             trackRadius,
-            Dim(TrackOff));
+            trackOff);
 
         var startX = ThumbCenterX(_start, bounds.X, bounds.Width);
         var endX = ThumbCenterX(_end, bounds.X, bounds.Width);
@@ -289,7 +284,7 @@ public sealed class RangeSliderNode : Node
             scope.Fill(
                 new Rect(startX, trackTop, endX - startX, TrackHeight),
                 trackRadius,
-                Dim(Accent));
+                trackOn);
         }
 
         if (_steps > 0)
@@ -301,15 +296,15 @@ public sealed class RangeSliderNode : Node
                 scope.Fill(
                     new Rect(tickX - 2, centerY - 2, 4, 4),
                     CornerRadius.All(2),
-                    Dim(TickColor));
+                    theme.TextFillColorSecondary);
             }
         }
 
-        DrawThumb(scope, startX, centerY, _startThumb.Focusable.IsFocused);
-        DrawThumb(scope, endX, centerY, _endThumb.Focusable.IsFocused);
+        DrawThumb(scope, theme, startX, centerY, _startThumb.Focusable.IsFocused);
+        DrawThumb(scope, theme, endX, centerY, _endThumb.Focusable.IsFocused);
     }
 
-    void DrawThumb(DrawScope scope, double centerX, double centerY, bool focused)
+    void DrawThumb(DrawScope scope, UiTheme theme, double centerX, double centerY, bool focused)
     {
         var thumbRect = new Rect(
             centerX - ThumbDiameter / 2,
@@ -317,8 +312,21 @@ public sealed class RangeSliderNode : Node
             ThumbDiameter,
             ThumbDiameter);
         var radius = CornerRadius.All(ThumbDiameter / 2);
-        scope.Fill(thumbRect, radius, Dim(ThumbColor));
-        scope.Stroke(thumbRect, radius, Dim(Accent), focused ? 3 : 2);
+        scope.Fill(thumbRect, radius, _enabled ? theme.ControlSolidFillColorDefault : theme.TextFillColorDisabled);
+        if (focused)
+        {
+            // WinUI 焦点视觉：外圈 FocusStrokeColorOuter + 内圈 FocusStrokeColorInner。
+            scope.Stroke(
+                thumbRect.Inflate(Thickness.All(1)),
+                CornerRadius.All(ThumbDiameter / 2 + 1),
+                theme.FocusStrokeColorOuter,
+                1);
+            scope.Stroke(thumbRect, radius, theme.FocusStrokeColorInner, 1);
+        }
+        else
+        {
+            scope.Stroke(thumbRect, radius, theme.ControlStrokeColorDefault, 1);
+        }
     }
 
     /// <summary>指针节点：按下按像素距离就近选拇指并跳到该值，移动拖动该拇指，松手触发完成回调。</summary>

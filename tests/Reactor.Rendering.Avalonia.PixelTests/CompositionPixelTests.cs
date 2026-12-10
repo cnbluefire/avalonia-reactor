@@ -389,10 +389,11 @@ public sealed class CompositionPixelTests
                 using var frame = HeadlessComposition.Render(window);
 
                 // 圆心 (20,20)、半径 18、描边 4：确定型 0.25 从顶部顺时针扫到 3 点钟（端点正中像素在端帽外，避开断言）。
-                AssertPixel(PixelReader.Read(frame, 20, 2), 0x00, 0x78, 0xD4, tolerance: 24);
-                AssertPixel(PixelReader.Read(frame, 33, 7), 0x00, 0x78, 0xD4, tolerance: 24);
-                // 下半是轨道灰（0x3A3A40）。
-                AssertPixel(PixelReader.Read(frame, 20, 38), 0x3A, 0x3A, 0x40, tolerance: 24);
+                // 前景色为 Dark 主题 AccentFillColorDefault（基色 #0078D4 提亮派生 = #2EA4FF）。
+                AssertPixel(PixelReader.Read(frame, 20, 2), 0x2E, 0xA4, 0xFF, tolerance: 24);
+                AssertPixel(PixelReader.Read(frame, 33, 7), 0x2E, 0xA4, 0xFF, tolerance: 24);
+                // 下半是轨道色 ControlStrongStrokeColorDefault（Dark=#8BFFFFFF，透在黑底上约 0x8B 灰）。
+                AssertPixel(PixelReader.Read(frame, 20, 38), 0x8B, 0x8B, 0x8B, tolerance: 24);
             }
             finally
             {
@@ -419,9 +420,9 @@ public sealed class CompositionPixelTests
             {
                 using var frame = HeadlessComposition.Render(window);
 
-                AssertPixel(PixelReader.Read(frame, 20, 38), 0x00, 0x78, 0xD4, tolerance: 24);
-                AssertPixel(PixelReader.Read(frame, 7, 7), 0x3A, 0x3A, 0x40, tolerance: 24);
-                AssertPixel(PixelReader.Read(frame, 2, 20), 0x00, 0x78, 0xD4, tolerance: 24);
+                AssertPixel(PixelReader.Read(frame, 20, 38), 0x2E, 0xA4, 0xFF, tolerance: 24);
+                AssertPixel(PixelReader.Read(frame, 7, 7), 0x8B, 0x8B, 0x8B, tolerance: 24);
+                AssertPixel(PixelReader.Read(frame, 2, 20), 0x2E, 0xA4, 0xFF, tolerance: 24);
             }
             finally
             {

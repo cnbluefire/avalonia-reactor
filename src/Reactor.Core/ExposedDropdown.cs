@@ -3,7 +3,7 @@ using System;
 namespace Reactor.Core;
 
 /// <summary>
-/// 下拉选择器锚点节点（对应 Compose Material3 <c>ExposedDropdownMenuBox</c> 的只读选择头）：
+/// 下拉选择器锚点节点（对应 WinUI3 <c>ComboBox</c> 的只读选择头，样式按 TextControl 资源）：
 /// 输入框样边框内显示当前值文本与展开箭头（▴/▾），点击或焦点后 Space/Enter/↓ 触发展开意图
 ///（<see cref="OnToggleExpand"/>，开闭由外部持有）；语义角色 DropDownList + Expanded，
 /// OnExpand/OnCollapse 分别在收起/展开时报告展开意图（UIA ExpandCollapse）。
@@ -13,10 +13,6 @@ public sealed class ExposedDropdownAnchorNode : Node
     private const double PaddingX = 12;
     private const double PaddingY = 8;
     private const double ChevronGap = 8;
-
-    private static readonly Color Background = Color.FromRgb(0x25, 0x25, 0x26);
-    private static readonly Color BorderColor = Color.FromRgb(0x3F, 0x3F, 0x46);
-    private static readonly Color Accent = Color.FromRgb(0x00, 0x78, 0xD4);
 
     private readonly TextMeasurer _measurer;
     private readonly Focusable _focusable = new();
@@ -138,9 +134,6 @@ public sealed class ExposedDropdownAnchorNode : Node
         OnToggleExpand?.Invoke();
     }
 
-    Color Dim(Color color) =>
-        _enabled ? color : Color.FromArgb((byte)(color.A * 0.45), color.R, color.G, color.B);
-
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
         _textLayout = _measurer.Measure(
@@ -157,30 +150,41 @@ public sealed class ExposedDropdownAnchorNode : Node
         var contentWidth = _textLayout.Size.Width + ChevronGap + _chevronLayout.Size.Width;
         var desired = new Size(
             Math.Max(DesiredWidth, contentWidth + PaddingX * 2),
-            Math.Max(_textLayout.Size.Height, _chevronLayout.Size.Height) + PaddingY * 2);
+            Math.Max(32, Math.Max(_textLayout.Size.Height, _chevronLayout.Size.Height) + PaddingY * 2));
         var size = constraints.Constrain(desired);
         return scope.Layout(size.Width, size.Height, _ => { });
     }
 
     protected override void DrawCore(DrawScope scope)
     {
+        var theme = ThemeAmbient.Current;
         var bounds = scope.SpaceBounds;
-        var radius = CornerRadius.All(4);
+        var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
 
-        var fill = Dim(Background);
-        if (_clickable.Pressed)
-            fill = Color.FromArgb(0x33, fill.R, fill.G, fill.B);
-        scope.Fill(bounds, radius, fill);
+        scope.Fill(
+            bounds,
+            radius,
+            _enabled ? theme.ControlFillColorInputActive : theme.ControlFillColorDisabled);
+        if (_enabled && _clickable.Pressed)
+            scope.Fill(bounds, radius, theme.SubtleFillColorSecondary);
         scope.Stroke(
             bounds,
             radius,
-            _focusable.IsFocused ? Accent : Dim(BorderColor),
-            _focusable.IsFocused ? 2 : 1);
+            _enabled ? theme.ControlStrokeColorDefault : theme.ControlFillColorDisabled,
+            1);
+        if (_enabled && _focusable.IsFocused)
+        {
+            // 聚焦下边框加粗为 Accent（同 TextBox 的 TextControlBorderThemeThicknessFocused）。
+            scope.Fill(
+                new Rect(bounds.X + 1, bounds.Bottom - 3, Math.Max(0, bounds.Width - 2), 2),
+                CornerRadius.Zero,
+                theme.AccentFillColorDefault);
+        }
 
         if (_textLayout is null || _chevronLayout is null)
             return;
 
-        var textColor = _enabled ? Style.Color : Dim(Style.Color);
+        var textColor = _enabled ? theme.TextColorFor(Style) : theme.TextFillColorDisabled;
         var textOrigin = new Point(
             bounds.X + PaddingX,
             bounds.Y + (bounds.Height - _textLayout.Size.Height) / 2);

@@ -58,18 +58,25 @@ public sealed class ButtonTests
     [Fact]
     public void Variants_Draw_Differently()
     {
+        // WinUI 资源口径（默认 Dark 主题）：Filled=AccentFill 三级 + OnAccent 描边，
+        // Outlined=ControlFill 三级 + ControlStroke 描边，Text=Subtle 常态透明无边。
+        var theme = UiTheme.Dark();
+
         var filled = MakeButton(variant: ButtonVariant.Filled);
         Layout(filled, 120, 40);
         var filledFill = Assert.Single(DrawOps(filled).OfType<FillRoundedRectOp>());
-        Assert.Equal(Color.FromRgb(0x00, 0x78, 0xD4), SolidOf(filledFill.Fill));
-        Assert.DoesNotContain(DrawOps(filled).OfType<StrokeRoundedRectOp>(), s => s.Width == 1);
+        Assert.Equal(theme.AccentFillColorDefault, SolidOf(filledFill.Fill));
+        var filledStroke = Assert.Single(DrawOps(filled).OfType<StrokeRoundedRectOp>());
+        Assert.Equal(1, filledStroke.Width);
+        Assert.Equal(theme.ControlStrokeColorOnAccentDefault, SolidOf(filledStroke.Stroke));
 
         var outlined = MakeButton(variant: ButtonVariant.Outlined);
         Layout(outlined, 120, 40);
-        Assert.DoesNotContain(DrawOps(outlined).OfType<FillRoundedRectOp>(), f => SolidOf(f.Fill) is { A: 255, R: 0 });
+        var outlinedFill = Assert.Single(DrawOps(outlined).OfType<FillRoundedRectOp>());
+        Assert.Equal(theme.ControlFillColorDefault, SolidOf(outlinedFill.Fill));
         var stroke = Assert.Single(DrawOps(outlined).OfType<StrokeRoundedRectOp>());
         Assert.Equal(1, stroke.Width);
-        Assert.Equal(Color.FromRgb(0x00, 0x78, 0xD4), SolidOf(stroke.Stroke));
+        Assert.Equal(theme.ControlStrokeColorDefault, SolidOf(stroke.Stroke));
 
         var text = MakeButton(variant: ButtonVariant.Text);
         Layout(text, 120, 40);
@@ -78,7 +85,7 @@ public sealed class ButtonTests
     }
 
     [Fact]
-    public void Pressed_Filled_Button_Darkens_Background()
+    public void Pressed_Filled_Button_Uses_Tertiary_Background()
     {
         var node = MakeButton(variant: ButtonVariant.Filled);
         Layout(node, 120, 40);
@@ -87,9 +94,9 @@ public sealed class ButtonTests
         Send(processor, node, PointerEventType.Press, new Point(60, 20));
 
         var fill = Assert.Single(DrawOps(node).OfType<FillRoundedRectOp>());
-        // accent 向黑色插值 15%：B = 212 * 0.85 ≈ 180。
-        Assert.Equal(180, SolidOf(fill.Fill).B);
-        Assert.NotEqual(Color.FromRgb(0x00, 0x78, 0xD4), SolidOf(fill.Fill));
+        // WinUI AccentButton 按下态 = AccentFillColorTertiary（Default 的 80% 不透明度）。
+        Assert.Equal(UiTheme.Dark().AccentFillColorTertiary, SolidOf(fill.Fill));
+        Assert.NotEqual(UiTheme.Dark().AccentFillColorDefault, SolidOf(fill.Fill));
     }
 
     [Fact]

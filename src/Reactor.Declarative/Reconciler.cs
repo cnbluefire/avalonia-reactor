@@ -361,10 +361,16 @@ public sealed class Reconciler
             editable.OnDismissRequest);
     }
 
-    /// <summary>下拉类控件的合成子元素：锚点 + 模态浮层菜单（竖排面板），供 DropdownMenu 与 ExposedDropdown 共用。</summary>
+    /// <summary>
+    /// 下拉类控件的合成子元素：锚点 + 模态浮层菜单（竖排面板），供 DropdownMenu 与 ExposedDropdown 共用。
+    /// 面板底/边取当前主题语义色（CardBackgroundFillColorTertiary / CardStrokeColorDefault，Peek 读：
+    /// 合成发生在协调期、无组合跟踪帧，主题切换经上层重组合重新合成即更新）。
+    /// </summary>
     static IReadOnlyList<Element> DropdownChildren(
-        Element anchor, bool expanded, IReadOnlyList<Element> items, Action? onDismissRequest) =>
-        new Element[]
+        Element anchor, bool expanded, IReadOnlyList<Element> items, Action? onDismissRequest)
+    {
+        var theme = ThemeAmbient.Peek;
+        return new Element[]
         {
             anchor,
             new PopupElement
@@ -375,11 +381,12 @@ public sealed class Reconciler
                 Content = new ContainerElement
                 {
                     Layout = LayoutKind.Column,
-                    Modifier = new ClipElement(radius: CornerRadius.All(4))
-                        .Then(new BackgroundElement(Color.FromRgb(0x2D, 0x2D, 0x30)))
-                        .Then(new BorderElement(Color.FromRgb(0x3F, 0x3F, 0x46), 1)),
+                    Modifier = new ClipElement(radius: CornerRadius.All(UiTheme.ControlCornerRadius))
+                        .Then(new BackgroundElement(theme.CardBackgroundFillColorTertiary))
+                        .Then(new BorderElement(theme.CardStrokeColorDefault, 1)),
                     Children = items,
                 },
             },
         };
+    }
 }

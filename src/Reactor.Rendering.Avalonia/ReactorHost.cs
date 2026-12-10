@@ -38,6 +38,16 @@ public sealed class ReactorHost : IDisposable
     public Control View => _surface;
 
     /// <summary>
+    /// 当前主题（切换即经快照观察让全部控件重绘）：默认 Dark，可换
+    /// <see cref="UiTheme.Light"/> / <see cref="UiTheme.Dark"/> 并指定基色强调色。
+    /// </summary>
+    public UiTheme Theme
+    {
+        get => ThemeAmbient.Peek;
+        set => ThemeAmbient.Set(value);
+    }
+
+    /// <summary>
     /// 帧时间浮层开关（底部全宽热力条 + 左上角 FPS 数字，合成线程绘制、不占 UI 线程）：
     /// 默认跟随环境变量 <c>REACTOR_FRAME_STATS=1</c>，可动态开关；首次开启才加载浮层资源。
     /// </summary>

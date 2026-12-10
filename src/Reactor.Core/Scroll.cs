@@ -1029,8 +1029,10 @@ internal sealed class OverscrollGlowDrawNode(ScrollBehavior behavior) : DrawModi
         if (alpha == 0)
             return;
 
-        var glow = Color.FromArgb(alpha, 255, 255, 255);
-        var transparent = Color.FromArgb(0, 255, 255, 255);
+        // 发光色跟主题主文本色（Dark 白 / Light 黑）：浅色下白光看不见，黑光等效为边缘阴影。
+        var glowRgb = ThemeAmbient.Current.TextFillColorPrimary;
+        var glow = Color.FromArgb(alpha, glowRgb.R, glowRgb.G, glowRgb.B);
+        var transparent = Color.FromArgb(0, glowRgb.R, glowRgb.G, glowRgb.B);
         var radius = CornerRadius.Zero;
 
         if (vertical)
