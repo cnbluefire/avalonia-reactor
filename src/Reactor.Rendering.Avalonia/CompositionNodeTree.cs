@@ -21,16 +21,18 @@ public sealed class CompositionNodeTree
 {
     private readonly Compositor _compositor;
     private readonly DrawContext _drawContext;
+    private readonly IPopupPresenter? _popupPresenter;
     private readonly Dictionary<Node, CompositionNodeVisual> _visuals = new();
     private readonly HashSet<Node> _visited = new();
 
     private Node? _root;
     private CompositionNodeVisual? _rootVisual;
 
-    public CompositionNodeTree(Compositor compositor, DrawContext? drawContext = null)
+    public CompositionNodeTree(Compositor compositor, DrawContext? drawContext = null, IPopupPresenter? popupPresenter = null)
     {
         _compositor = compositor ?? throw new ArgumentNullException(nameof(compositor));
         _drawContext = drawContext ?? new DrawContext();
+        _popupPresenter = popupPresenter;
     }
 
     public CompositionNodeVisual? RootVisual => _rootVisual;
@@ -95,6 +97,16 @@ public sealed class CompositionNodeTree
             visual.SetContent(content, overlay, node.Position, node.Size);
         }
 
+        if (node is PopupNode popup && _popupPresenter is not null && !popup.IsPopupRoot)
+        {
+            // 浮层拦截：内容改由独立弹窗树承载，宿主树只保留空视觉占位并同步呈现状态。
+            // IsPopupRoot 时本节点正是弹窗树的根（嵌套宿主内渲染），不再拦截、正常建视觉。
+            popup.Presenter ??= _popupPresenter;
+            _popupPresenter.SyncPopup(popup);
+            visual.SyncChildren(new List<CompositionNodeVisual>());
+            return;
+        }
+
         var desired = new List<CompositionNodeVisual>(node.Children.Count);
         foreach (var child in node.ZSortedChildren)
         {
@@ -139,6 +151,10 @@ public sealed class CompositionNodeTree
             return;
 
         foreach (var node in dead)
+        {
             _visuals.Remove(node);
+            if (node is PopupNode popup && _popupPresenter is not null)
+                _popupPresenter.ClosePopup(popup);
+        }
     }
 }

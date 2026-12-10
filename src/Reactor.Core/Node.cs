@@ -127,8 +127,15 @@ public abstract class Node : Placeable, Measurable, IStateObserver
     /// <summary>本节点第一个 <see cref="GraphicsLayer"/>。和合成后端保持同一取法。</summary>
     public GraphicsLayer? Layer => Modifiers.Find<GraphicsLayer>();
 
+    /// <summary>
+    /// 本节点是否为所在渲染树的根（由宿主在 SetRoot 时标记）：为根时坐标链到此为止，
+    /// 不再向上累加逻辑父级。弹窗场景下同一节点实例同时挂在宿主逻辑树（协调器父级）与
+    /// 弹窗渲染树（树根）中，靠此标记让 Position/坐标系只算弹窗树内的相对位置。
+    /// </summary>
+    internal bool IsTreeRoot { get; set; }
+
     /// <summary>绝对位置（根坐标系）。绘制和兼容代码使用它；布局内部用 RelativePosition。</summary>
-    public Point Position => Parent == null
+    public Point Position => Parent == null || IsTreeRoot
         ? _relativePosition
         : new Point(Parent.Position.X + _relativePosition.X, Parent.Position.Y + _relativePosition.Y);
 

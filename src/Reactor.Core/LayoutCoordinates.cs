@@ -30,7 +30,7 @@ public sealed class LayoutCoordinates
     public Node Node => _node;
 
     /// <summary>父节点的坐标系；根节点没有父坐标系。</summary>
-    public LayoutCoordinates? ParentCoordinates => _node.Parent?.Coordinates;
+    public LayoutCoordinates? ParentCoordinates => _node.IsTreeRoot ? null : _node.Parent?.Coordinates;
 
     /// <summary>节点和它的全部祖先都已 placed 时才算 attached。这里没有窗口，所以不涉及宿主。</summary>
     public bool IsAttached
@@ -41,6 +41,9 @@ public sealed class LayoutCoordinates
             {
                 if (!node.IsPlaced)
                     return false;
+
+                if (node.IsTreeRoot)
+                    break;
             }
 
             return true;
@@ -84,6 +87,9 @@ public sealed class LayoutCoordinates
                 matrix *= Matrix3x2.CreateTranslation(
                     (float)node.RelativePosition.X,
                     (float)node.RelativePosition.Y);
+
+                if (node.IsTreeRoot)
+                    break;
             }
 
             return matrix;
@@ -200,7 +206,7 @@ public sealed class LayoutCoordinates
     private static Node RootOf(Node node)
     {
         var root = node;
-        while (root.Parent != null)
+        while (root.Parent != null && !root.IsTreeRoot)
             root = root.Parent;
         return root;
     }

@@ -190,7 +190,13 @@ public sealed class DropdownMenuNode : Node
 
             var open = menu.HasContent;
             if (open && !_wasOpen)
-                FocusFirstMenuItem(menu);
+            {
+                // 弹窗树模式下焦点域在呈现层，先登记回调待弹窗树首次量测后执行；旧形态当场聚焦。
+                if (menu.Presenter is not null)
+                    menu.OnFirstPopupMeasure = () => FocusFirstMenuItem(menu);
+                else
+                    FocusFirstMenuItem(menu);
+            }
 
             _wasOpen = open;
         }

@@ -31,6 +31,7 @@ namespace Reactor.Rendering.Avalonia;
 public sealed class CompositionRoot : Control
 {
     private readonly MeasureContext _measureContext;
+    private readonly ITextShaper _textShaper;
     private readonly PlacementContext _placementContext = new();
     private readonly DrawContext _drawContext = new();
     private readonly InputTranslator _inputTranslator;
@@ -43,6 +44,16 @@ public sealed class CompositionRoot : Control
     private SemanticsOwner? _semanticsOwner;
     private IFrameScheduler? _frameScheduler;
     private AvaloniaFrameClock? _frameClock;
+    private IPopupPresenter? _popupPresenter;
+
+    /// <summary>浮层呈现器接缝（默认惰性创建 Avalonia 实现；测试可注入 mock 替换真实弹窗窗）。</summary>
+    internal IPopupPresenter? PopupPresenterOverride { get; set; }
+
+    private IPopupPresenter PopupPresenter =>
+        _popupPresenter ??= PopupPresenterOverride ?? new AvaloniaPopupPresenter(this, _textShaper);
+
+    /// <summary>是否有模态浮层（焦点陷阱型）经本宿主打开：打开期间宿主输入被拦截（弹窗窗/叠层之外的点击不落到下层控件）。</summary>
+    private bool IsModalPopupOpen => (_popupPresenter as AvaloniaPopupPresenter)?.HasModalPopup == true;
     private TextFieldTextInputMethodClient? _imeClient;
 
     // 失效阶段计数（诊断）：每 5 秒汇总一次各阶段次数与布局趟数，随后清零。
@@ -102,6 +113,7 @@ public sealed class CompositionRoot : Control
 
     public CompositionRoot(ITextShaper textShaper)
     {
+        _textShaper = textShaper ?? throw new ArgumentNullException(nameof(textShaper));
         _measureContext = new MeasureContext { TextShaper = textShaper };
         _inputTranslator = new InputTranslator(this);
         _semanticsBridge = new AvaloniaSemanticsBridge(this);
@@ -120,6 +132,11 @@ public sealed class CompositionRoot : Control
 
     /// <summary>帧时间记录器（浮层启用时非空）：供测试喂合成帧数据。</summary>
     internal FrameTimeRecorder? FrameRecorder => _frameRecorder;
+
+    /// <summary>
+    /// 是否按内容尺寸定尺寸（弹窗内嵌宿主用）：为 true 时量测返回内容尺寸而非撑满可用区域。
+    /// </summary>
+    internal bool SizeToContent { get; set; }
 
     /// <summary>当前根节点对应的焦点树；没有根时为 null。</summary>
     public FocusOwner? FocusOwner => _focusOwner;
@@ -157,7 +174,12 @@ public sealed class CompositionRoot : Control
                 _focusOwner.FocusChanged -= OnFocusChanged;
 
             if (_root is not null)
+            {
                 _root.Invalidated -= OnRootInvalidated;
+                _root.IsTreeRoot = false;
+            }
+
+            root.IsTreeRoot = true;
 
             _semanticsOwner?.RemoveBridge(_semanticsBridge);
 
@@ -207,6 +229,12 @@ public sealed class CompositionRoot : Control
                 $"[root-measure] {watch.Elapsed.TotalMilliseconds:F2}ms");
         }
 
+        if (SizeToContent)
+        {
+            // 弹窗内嵌宿主：尺寸取内容尺寸（量测已按约束钳制），不撑满可用区域。
+            return new global::Avalonia.Size(_root.Size.Width, _root.Size.Height);
+        }
+
         // 宿主默认撑满外部（可用区域有限时）：量测仍按可用约束量根，返回尺寸取可用值，
         // 否则宿主只占内容宽度、右侧不接收输入。无界时退回根尺寸。
         var width = double.IsInfinity(availableSize.Width) ? _root.Size.Width : availableSize.Width;
@@ -252,6 +280,12 @@ public sealed class CompositionRoot : Control
     {
         base.OnPointerPressed(e);
 
+        if (IsModalPopupOpen)
+        {
+            e.Handled = true;
+            return;
+        }
+
         // 点中输入表面后，后续键盘事件才会送到这个 Control。
         Focus();
 
@@ -268,6 +302,12 @@ public sealed class CompositionRoot : Control
     {
         base.OnPointerMoved(e);
 
+        if (IsModalPopupOpen)
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (Dispatch(_inputTranslator.TranslateMove(e)))
             e.Handled = true;
     }
@@ -275,6 +315,13 @@ public sealed class CompositionRoot : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+
+        if (IsModalPopupOpen)
+        {
+            _inputTranslator.Reset(e.Pointer.Id);
+            e.Handled = true;
+            return;
+        }
 
         var handled = Dispatch(_inputTranslator.TranslateUp(e));
         _inputTranslator.Reset(e.Pointer.Id);
@@ -286,6 +333,12 @@ public sealed class CompositionRoot : Control
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
+
+        if (IsModalPopupOpen)
+        {
+            e.Handled = true;
+            return;
+        }
 
         var translated = _inputTranslator.TranslateWheel(e);
         if (ScrollDiagnostics.Enabled)
@@ -462,6 +515,12 @@ public sealed class CompositionRoot : Control
     {
         base.OnKeyDown(e);
 
+        if (IsModalPopupOpen)
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (DispatchKey(_inputTranslator.TranslateKey(e, KeyEventType.KeyDown)))
             e.Handled = true;
     }
@@ -469,6 +528,12 @@ public sealed class CompositionRoot : Control
     protected override void OnKeyUp(KeyEventArgs e)
     {
         base.OnKeyUp(e);
+
+        if (IsModalPopupOpen)
+        {
+            e.Handled = true;
+            return;
+        }
 
         if (DispatchKey(_inputTranslator.TranslateKey(e, KeyEventType.KeyUp)))
             e.Handled = true;
@@ -478,6 +543,12 @@ public sealed class CompositionRoot : Control
     protected override void OnTextInput(TextInputEventArgs e)
     {
         base.OnTextInput(e);
+
+        if (IsModalPopupOpen)
+        {
+            e.Handled = true;
+            return;
+        }
 
         if (DispatchKey(new KeyEvent(
                 Reactor.Core.Key.Unknown, KeyEventType.KeyDown, KeyboardModifiers.None, e.Text)))
@@ -494,7 +565,7 @@ public sealed class CompositionRoot : Control
         if (elementVisual is null)
             return;
 
-        _tree = new CompositionNodeTree(elementVisual.Compositor, _drawContext);
+        _tree = new CompositionNodeTree(elementVisual.Compositor, _drawContext, PopupPresenter);
         _tree.SetRoot(_root);
         AttachRootVisual();
         UpdateTree();

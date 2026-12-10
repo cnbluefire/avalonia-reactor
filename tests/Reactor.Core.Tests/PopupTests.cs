@@ -120,6 +120,65 @@ public sealed class PopupTests
         return (root, popup, content, underLog);
     }
 
+    [Fact]
+    public void Presenter_Mode_HostTree_ZeroSize_And_Content_NotMeasured()
+    {
+        var presenter = new FakePresenter();
+        var (root, popup, content, _) = Build(onDismiss: () => { });
+        popup.Presenter = presenter;
+        Layout(root);
+
+        Assert.Equal(new Size(0, 0), popup.MeasuredSize);
+        Assert.Equal(new Size(0, 0), content.Size);
+    }
+
+    [Fact]
+    public void Presenter_Mode_PopupRoot_Measures_Content_At_Origin_And_Fires_FirstMeasure()
+    {
+        var popup = new PopupNode();
+        var content = new FixedNode(new Size(80, 40));
+        popup.Add(content);
+        popup.IsPopupRoot = true;
+        var fired = 0;
+        popup.OnFirstPopupMeasure = () => fired++;
+
+        popup.Measure(Constraints.Loose(200, 200), new MeasureContext());
+        popup.Place(Point.Zero, new PlacementContext());
+
+        Assert.Equal(new Size(80, 40), popup.MeasuredSize);
+        Assert.Equal(new Point(0, 0), content.Position);
+        Assert.Equal(1, fired);
+
+        popup.Measure(Constraints.Loose(200, 200), new MeasureContext());
+        Assert.Equal(1, fired);
+    }
+
+    [Fact]
+    public void AnchorBounds_Uses_Dropdown_Anchor_Or_Root()
+    {
+        var anchor = new FixedNode(new Size(50, 20));
+        var popup = new PopupNode();
+        popup.Add(new FixedNode(new Size(80, 40)));
+        var dropdown = new DropdownMenuNode();
+        dropdown.Add(anchor, popup);
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(dropdown);
+        Layout(root);
+        Assert.Equal(new Rect(0, 0, 50, 20), popup.AnchorBounds);
+
+        var (root2, standalone, _, _) = Build(onDismiss: () => { });
+        Layout(root2);
+        Assert.Equal(new Rect(0, 0, 200, 200), standalone.AnchorBounds);
+    }
+
+    private sealed class FakePresenter : IPopupPresenter
+    {
+        public List<PopupNode> Synced { get; } = new();
+        public List<PopupNode> Closed { get; } = new();
+        public void SyncPopup(PopupNode popup) => Synced.Add(popup);
+        public void ClosePopup(PopupNode popup) => Closed.Add(popup);
+    }
+
     static void Layout(Node root)
     {
         root.Measure(Constraints.Tight(200, 200), new MeasureContext());

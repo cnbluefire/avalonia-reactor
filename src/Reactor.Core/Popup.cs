@@ -23,6 +23,20 @@ public enum PopupPlacement
 }
 
 /// <summary>
+/// 浮层呈现接缝：把 <see cref="PopupNode"/> 的内容放到独立顶层呈现（桌面平台为单独弹窗窗，
+/// 单窗口平台回退为窗口内叠层），由渲染层实现，Core 只通过此接口同步开闭。
+/// 未接入呈现器时浮层按旧形态在宿主内占满测量（见 <see cref="PopupNode"/> 类说明）。
+/// </summary>
+public interface IPopupPresenter
+{
+    /// <summary>同步浮层到呈现层：有内容时确保显示并刷新锚点位置，无内容时隐藏。</summary>
+    void SyncPopup(PopupNode popup);
+
+    /// <summary>浮层节点离开树时调用：隐藏并释放对应呈现对象。</summary>
+    void ClosePopup(PopupNode popup);
+}
+
+/// <summary>
 /// 窗口内浮层节点（对应 Compose 的 <c>Popup</c> 在本框架的适配形态）：占满宿主范围测量、
 /// 内容按 <see cref="Placement"/> 与偏移摆放并钳进宿主，自身不向父布局贡献流尺寸（须置于
 /// Box 一类叠层宿主的末子节点以获得最高绘制/命中层级；置于普通 Column/Row 会以宿主大小占位）。
@@ -31,6 +45,9 @@ public enum PopupPlacement
 /// 打开期间模态：本节点占满宿主且不与兄弟共享命中，下层内容收不到指针（与 Compose 桌面端
 /// Popup 独立顶层层的效果一致）；外点关闭在 Initial 趟拦截并消费（下层不会同时响应这次点击）。
 /// 焦点在浮层内容内时 Escape 关闭。浮层须位于未裁剪的祖先之下——被 Clip 祖先包住时内容会被裁（同 Compose 语义）。
+/// 接入呈现器（<see cref="IPopupPresenter"/>，渲染层默认接入）后本节点在宿主树只占零尺寸、不再量测摆放内容，
+/// 内容改由独立弹窗树承载（桌面为单独弹窗窗、单窗口平台为窗口内叠层），摆放角与偏移由呈现层定位参数等价实现；
+/// 未接入呈现器时按上述旧形态在宿主内工作。
 /// <see cref="FocusTrapping"/> 开启时（对话框语义）：打开沿记住此前焦点并聚焦首个可聚焦后代，
 /// Tab/Shift+Tab 只在浮层内循环，关闭沿恢复此前焦点。
 /// </summary>
@@ -74,6 +91,27 @@ public sealed class PopupNode : Node
     /// 声明层经 PopupElement.DefaultButton 元素引用传入，协调更新时同步。
     /// </summary>
     public ButtonNode? DefaultButton { get; set; }
+
+    /// <summary>
+    /// 呈现器（渲染层接入后非空）：非空时本节点在宿主树中只占零尺寸，内容改由独立弹窗树承载；
+    /// 为空时按旧形态在宿主内占满测量（无渲染层或单元测试场景）。
+    /// </summary>
+    internal IPopupPresenter? Presenter { get; set; }
+
+    /// <summary>本节点当前是否为弹窗树的根（渲染层打开弹窗时置位，关闭时清除）。</summary>
+    internal bool IsPopupRoot { get; set; }
+
+    /// <summary>
+    /// 弹窗树首次量测完成后的回调（下拉菜单打开沿聚焦首项用，量测时焦点域尚未重建、须延后）；
+    /// 内容在弹窗树中量测后触发一次并清除。
+    /// </summary>
+    internal Action? OnFirstPopupMeasure { get; set; }
+
+    /// <summary>
+    /// 锚点在宿主根坐标下的矩形：父节点即锚点宿主（下拉菜单下父为锚点节点、独立浮层下父为用户摆放的容器，
+    /// 两者内部坐标原点正是旧形态的摆放原点）；无父时以自身为准。
+    /// </summary>
+    internal Rect AnchorBounds => (Parent ?? this).Bounds;
 
     /// <summary>当前是否有内容（打开态）。</summary>
     internal bool HasContent => Children.Count > 0;
@@ -212,6 +250,28 @@ public sealed class PopupNode : Node
         {
             throw new InvalidOperationException(
                 $"PopupNode 需要至多一个子节点（当前 {Children.Count} 个）。");
+        }
+
+        if (IsPopupRoot)
+        {
+            // 弹窗树模式：尺寸取内容尺寸、内容置于原点（弹窗在屏幕上的位置由呈现层定位）。
+            var popupPlaceable = scope.Measure(
+                Children[0],
+                Constraints.Loose(constraints.MaxWidth, constraints.MaxHeight));
+            var popupSize = constraints.Constrain(popupPlaceable.MeasuredSize);
+            _contentBounds = new Rect(0, 0, popupSize.Width, popupSize.Height);
+            var firstMeasure = OnFirstPopupMeasure;
+            OnFirstPopupMeasure = null;
+            var popupResult = scope.Layout(popupSize.Width, popupSize.Height, s => s.Place(popupPlaceable, 0, 0));
+            firstMeasure?.Invoke();
+            return popupResult;
+        }
+
+        if (Presenter is not null)
+        {
+            // 宿主树模式：仅占位零尺寸；内容不参与宿主测量/摆放/命中（由弹窗树承载）。
+            var occupied = constraints.Constrain(Size.Zero);
+            return scope.Layout(occupied.Width, occupied.Height, _ => { });
         }
 
         var placeable = scope.Measure(
