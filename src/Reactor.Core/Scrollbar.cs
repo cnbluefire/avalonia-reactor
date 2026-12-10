@@ -27,9 +27,9 @@ public enum ScrollbarVisibility
 /// 与滚动容器并排放置、共享同一份 <see cref="ScrollState"/>（适配器模式同 Compose 的 ScrollbarAdapter），
 /// 布局约定：滚动条的轴向长度等于容器视口长度（同高/同宽），滑块几何据此换算：
 /// 总量 = 有效轴长 + MaxValue，滑块长 = max(30, 有效轴长²/总量)，滑块起点 = 偏移/总量×有效轴长，
-/// 有效轴长 = 轴长 − 展开态两端箭头按钮各 12（收缩态无按钮，占满轴长）。
+/// 有效轴长 = 轴长 − 两端按钮行各 12（收缩态按钮不可见但行位仍让出，滑块不顶头尾）− 展开时的滑块端部间隙各 2。
 /// 两种形态（对齐 WinUI ConsciousStates）：展开态有轨道（圆角 6）+ 两端箭头按钮（RepeatButton 式：按住 400ms
-/// 后每 50ms 步进 48px；箭头为 SegoeIcons 字形轮廓）+ 满幅滑块（宽 = ScrollBarSize 12）；收缩态无轨道无按钮，
+/// 后每 50ms 步进 48px；箭头为 SegoeIcons 字形轮廓）+ 圆头滑块（宽 = 轴宽 − 两侧内缩 2，半径 = 宽/2）；收缩态无轨道无按钮，
 /// 滑块缩为距外侧边 2 的 2px 细线（TouchIndicator 的 PanningThumb）；
 /// 展开/收缩以 167ms 补间（`ScrollBarExpandDuration`/`ContractDuration`）。Auto 空闲 2 秒后收缩
 /// （`ScrollBarContractDelay`），不直接消失。占位宽度恒为 Thickness（12），收缩不引发布局跳动
@@ -43,6 +43,8 @@ public sealed class ScrollbarNode : Node
     private const double DefaultThickness = 12;
     private const double MinThumbLength = 30;
     private const double ThumbInset = 2;
+    // 展开态滑块轴向两端与箭头按钮之间的间隙（模板按钮行之外再让 2px）。
+    private const double ThumbAxisGap = 2;
     // 收缩态细线滑块宽 2（WinUI 空闲指示的细线形态，距外侧边 2px、不贴边）。
     private const double ContractedThumbWidth = 2;
     private const double LineStep = 48;
@@ -128,32 +130,35 @@ public sealed class ScrollbarNode : Node
 
     internal bool Hovered { get; private set; }
 
-    /// <summary>有效轴长（扣除展开态两端箭头按钮所占长度；展开度动画期间按比例插值）。</summary>
+    /// <summary>
+    /// 有效轴长：两端恒让出按钮行（模板网格中按钮行恒占位，收缩态按钮不可见但行高仍在），
+    /// 展开态再多让出滑块与按钮之间的间隙；展开度动画期间按比例插值。
+    /// </summary>
     internal double EffectiveAxisLength(double axisLength) =>
-        Math.Max(0, axisLength - 2 * ButtonSize * _expandAnim.Value);
+        Math.Max(0, axisLength - (2 * ButtonSize) - (2 * ThumbAxisGap * _expandAnim.Value));
 
     /// <summary>
-    /// 滑块几何（沿滚动轴的起点与长度，含展开态起始按钮偏移）。
-    /// 无可滚量时滑块铺满有效轴长（展开态在两按钮之间）。
+    /// 滑块几何（沿滚动轴的起点与长度，含端部按钮行与展开间隙偏移）。
+    /// 无可滚量时滑块铺满有效轴长（两按钮之间）。
     /// </summary>
     internal (double Start, double Length) GetThumbGeometry(double axisLength)
     {
         if (axisLength <= 0)
             return (0, 0);
 
-        var buttonOffset = ButtonSize * _expandAnim.Value;
+        var travelStart = ButtonSize + (ThumbAxisGap * _expandAnim.Value);
         var effective = EffectiveAxisLength(axisLength);
         if (effective <= 0)
-            return (buttonOffset, 0);
+            return (travelStart, 0);
 
         var max = State.MaxValue;
         if (max <= 0f)
-            return (buttonOffset, effective);
+            return (travelStart, effective);
 
         var total = effective + max;
         var length = Math.Min(effective, Math.Max(MinThumbLength, effective * effective / total));
         var start = Math.Clamp(effective * (State.Offset / total), 0, effective - length);
-        return (start + buttonOffset, length);
+        return (start + travelStart, length);
     }
 
     /// <summary>按轴坐标判定箭头按钮（仅展开态）：-1 无、0 起始端（上/左）、1 末端（下/右）。</summary>
@@ -477,7 +482,7 @@ public sealed class ScrollbarNode : Node
 
     /// <summary>
     /// 滚动条绘制（钉住的 DrawModifierNode）：轨道（随展开度淡入）→ 两端箭头按钮 → 滑块。
-    /// 收缩态只画 2px 细线滑块（距外侧边 2）；展开态滑块满幅宽 12、轨道圆角 6、滑块圆角 3。
+    /// 收缩态只画 2px 细线滑块（距外侧边 2、行程两端让出按钮行）；展开态滑块宽 8（两侧内缩 2）、两头圆头、轨道圆角 6。
     /// </summary>
     private sealed class ScrollbarDrawNode(ScrollbarNode owner) : DrawModifierNode
     {
@@ -595,17 +600,19 @@ public sealed class ScrollbarNode : Node
             {
                 var crossSize = vertical ? bounds.Width : bounds.Height;
                 // 收缩（TouchIndicator 的 PanningThumb）：宽 2、距外侧边 2（Margin 2,0,2,0），不贴边；
-                // 展开（ConsciousStates Expanded）：宽 ScrollBarSize=轴宽满幅、偏移 0（模板字面值）。
+                // 展开：宽 = 轴宽 − 两侧内缩 2（12 时为 8），两头圆头（半径 = 宽/2 的圆头胶囊形）。
                 var contractedCross = Math.Min(ContractedThumbWidth, crossSize);
-                var thumbCross = contractedCross + (crossSize - contractedCross) * fraction;
+                var expandedCross = Math.Max(0, crossSize - (2 * ThumbInset));
+                var thumbCross = contractedCross + ((expandedCross - contractedCross) * fraction);
                 var contractedPos = crossSize - 2 - contractedCross;
-                var crossPos = contractedPos * (1 - fraction);
+                var expandedPos = (crossSize - expandedCross) / 2;
+                var crossPos = contractedPos + ((expandedPos - contractedPos) * fraction);
                 var thumbRect = vertical
                     ? new Rect(bounds.X + crossPos, bounds.Y + start, thumbCross, length)
                     : new Rect(bounds.X + start, bounds.Y + crossPos, length, thumbCross);
                 scope.Fill(
                     thumbRect,
-                    CornerRadius.All(Math.Min(3.0, thumbCross / 2)),
+                    CornerRadius.All(thumbCross / 2),
                     owner.EffectiveThumbColor(theme));
             }
 

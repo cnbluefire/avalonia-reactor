@@ -17,15 +17,15 @@ public sealed class ScrollbarTests
         var state = new ScrollState { MaxValue = 900 };
         var node = new ScrollbarNode(state);
 
-        // Visible 恒展开：有效轴长 76（100−24）、总量 976：长度 max(30, 76²/976≈5.9)=30；
-        // 偏移 0 → 起点 12（起始按钮后）；450 → 76*450/976+12 ≈ 47.04；到底 900 → 钳到 12+(76−30)=58。
-        Near((12d, 30d), node.GetThumbGeometry(100));
+        // Visible 恒展开：有效轴长 72（100−24 按钮行−4 端部间隙）、总量 972：长度 max(30, 72²/972≈5.3)=30；
+        // 偏移 0 → 起点 14（按钮 12+间隙 2）；450 → 72*450/972+14 ≈ 47.33；到底 900 → 钳到 14+(72−30)=56。
+        Near((14d, 30d), node.GetThumbGeometry(100));
 
         state.ScrollTo(450);
-        Near((47.04d, 30d), node.GetThumbGeometry(100));
+        Near((47.33d, 30d), node.GetThumbGeometry(100));
 
         state.ScrollTo(900);
-        Near((58d, 30d), node.GetThumbGeometry(100));
+        Near((56d, 30d), node.GetThumbGeometry(100));
     }
 
     [Fact]
@@ -34,8 +34,8 @@ public sealed class ScrollbarTests
         var state = new ScrollState();
         var node = new ScrollbarNode(state);
 
-        // 展开态：铺满两按钮之间的有效轴长 (12, 76)。
-        Near((12d, 76d), node.GetThumbGeometry(100));
+        // 展开态：铺满两按钮之间扣除端部间隙后的有效轴长 (14, 72)。
+        Near((14d, 72d), node.GetThumbGeometry(100));
     }
 
     [Fact]
@@ -57,10 +57,11 @@ public sealed class ScrollbarTests
         Assert.IsType<FillPathOp>(list.Ops[2]);
         var thumb = Assert.IsType<FillRoundedRectOp>(list.Ops[3]);
         Assert.Equal(new Rect(0, 0, 12, 100), track.Rect);
-        Assert.Equal(0, thumb.Rect.X);
-        Assert.Equal(12, thumb.Rect.Width);
+        // 展开滑块两侧内缩 2（宽 8）、两头圆头，轴向起点含按钮行 12+间隙 2。
+        Assert.Equal(2, thumb.Rect.X);
+        Assert.Equal(8, thumb.Rect.Width);
         Assert.Equal(30, thumb.Rect.Height);
-        Assert.True(Math.Abs(thumb.Rect.Y - 47.04) < 0.1, $"thumb.Y={thumb.Rect.Y}");
+        Assert.True(Math.Abs(thumb.Rect.Y - 47.33) < 0.1, $"thumb.Y={thumb.Rect.Y}");
     }
 
     [Fact]
@@ -72,11 +73,11 @@ public sealed class ScrollbarTests
         Layout(node);
         var processor = new PointerInputEventProcessor();
 
-        // 滑块在 ≈47..77，按住中心 62 下拖 10px：比例 总量/有效轴长=976/76≈12.84 → 偏移 +128.4。
+        // 滑块在 ≈47.3..77.3，按住中心 62 下拖 10px：比例 总量/有效轴长=972/72=13.5 → 偏移 +135。
         Send(processor, node, PointerEventType.Press, new Point(6, 62), pressed: true, previousPressed: false);
         Send(processor, node, PointerEventType.Move, new Point(6, 72), pressed: true, previousPressed: true);
 
-        Assert.True(Math.Abs(state.Offset - 578.42) < 0.5, $"offset={state.Offset}");
+        Assert.True(Math.Abs(state.Offset - 585) < 0.5, $"offset={state.Offset}");
     }
 
     [Fact]
@@ -89,7 +90,7 @@ public sealed class ScrollbarTests
         Layout(node);
         var processor = new PointerInputEventProcessor();
 
-        // 点滑块下方轨道（82：滑块尾 77 与下箭头 88 之间）：朝下翻一页（+100 → 550，200ms 补间）。
+        // 点滑块下方轨道（82：滑块尾 ≈77.3 与下箭头 88 之间）：朝下翻一页（+100 → 550，200ms 补间）。
         Send(processor, node, PointerEventType.Press, new Point(6, 82), pressed: true, previousPressed: false);
 
         for (var i = 0; i < 40 && state.IsScrollInProgress; i++)
@@ -100,7 +101,7 @@ public sealed class ScrollbarTests
 
         Assert.Equal(550, state.Offset);
 
-        // 再点滑块上方轨道（20：上箭头 12 与滑块起点 ≈54.8 之间）：朝上翻一页回 450。
+        // 再点滑块上方轨道（20：上箭头 12 与滑块起点 ≈47.3 之间）：朝上翻一页回 450。
         Send(processor, node, PointerEventType.Press, new Point(6, 20), pressed: true, previousPressed: false);
 
         for (var i = 0; i < 40 && state.IsScrollInProgress; i++)
@@ -126,10 +127,10 @@ public sealed class ScrollbarTests
 
         Assert.Equal(4, list.Ops.Count);
         var thumb = Assert.IsType<FillRoundedRectOp>(list.Ops[3]);
-        Assert.Equal(0, thumb.Rect.Y);
-        Assert.Equal(12, thumb.Rect.Height);
+        Assert.Equal(2, thumb.Rect.Y);
+        Assert.Equal(8, thumb.Rect.Height);
         Assert.Equal(30, thumb.Rect.Width);
-        Assert.True(Math.Abs(thumb.Rect.X - 47.04) < 0.1, $"thumb.X={thumb.Rect.X}");
+        Assert.True(Math.Abs(thumb.Rect.X - 47.33) < 0.1, $"thumb.X={thumb.Rect.X}");
     }
 
     [Fact]
@@ -167,12 +168,13 @@ public sealed class ScrollbarTests
         var node = new ScrollbarNode(state, clock: clock, visibility: ScrollbarVisibility.Auto);
         Layout(node);
 
-        // 空闲收缩态（TouchIndicator 的 PanningThumb）：2px 细线、距右边缘 2（x=12−2−2=8），无轨道无箭头。
+        // 空闲收缩态（TouchIndicator 的 PanningThumb）：2px 细线、距右边缘 2（x=12−2−2=8），
+        // 轴向行程两端让出按钮行各 12（y 从 12 起、不顶头尾），无轨道无箭头。
         var idle = new DrawList();
         node.Draw(idle, new DrawContext());
         Assert.Equal(0f, node.ExpandFraction);
         var idleThumb = Assert.Single(idle.Ops.OfType<FillRoundedRectOp>());
-        Assert.Equal(new Rect(8, 0, 2, 30), idleThumb.Rect);
+        Assert.Equal(new Rect(8, 12, 2, 30), idleThumb.Rect);
         Assert.DoesNotContain(idle.Ops, op => op is StrokePathOp);
 
         // 滚动本身不展开（WinUI 行为：内容滚动时只有细线滑块移动，展开仅由悬停触发）。
