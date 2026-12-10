@@ -76,7 +76,7 @@ internal sealed class Reconciler
             return;
 
         // 可编辑锚点、数值框、月历网格与时间面板的内嵌子节点是节点自持子层（同上），协调器不得删改其子层。
-        if (element is EditableExposedDropdownAnchorElement or NumericUpDownElement or CalendarGridElement or TimePickerPanelElement)
+        if (element is EditableExposedDropdownAnchorElement or NumericUpDownElement or CalendarGridElement or TimePickerPanelElement or LinearProgressElement)
             return;
 
         var children = ChildrenOf(element);

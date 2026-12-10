@@ -112,6 +112,69 @@ public sealed class ProgressTests
     }
 
     [Fact]
+    public async Task Linear_Indeterminate_Uses_Composition_Translation_When_Bound()
+    {
+        var clock = new ManualFrameClock();
+        var node = ProgressControl.Create(ProgressKind.Linear, null, clock);
+        var state = DrawOf(node);
+        var target1 = new RecordingCompositionTarget();
+        var target2 = new RecordingCompositionTarget();
+        state.Indicator1Ref!.Target = target1;
+        state.Indicator2Ref!.Target = target2;
+
+        Layout(node, 200, 3);
+        _ = DrawOps(node);
+
+        var start1 = Assert.Single(target1.VectorStarts);
+        Assert.Equal("Translation", start1.Property);
+        Assert.Equal(3, start1.Keyframes.Count);
+        Assert.Equal(-80f, start1.Keyframes[0].Value.X, 2);
+        Assert.Equal(240f, start1.Keyframes[1].Value.X, 2);
+        Assert.Equal(240f, start1.Keyframes[2].Value.X, 2);
+        var spec1 = Assert.IsType<InfiniteRepeatableSpec<float>>(start1.Spec);
+        Assert.Equal(2000, Assert.IsType<TweenSpec<float>>(spec1.Animation).DurationMillis);
+
+        var start2 = Assert.Single(target2.VectorStarts);
+        Assert.Equal("Translation", start2.Property);
+        Assert.Equal(-180f, start2.Keyframes[0].Value.X, 2);
+        Assert.Equal(-180f, start2.Keyframes[1].Value.X, 2);
+        Assert.Equal(199.2f, start2.Keyframes[2].Value.X, 2);
+
+        // 已走 composition：相位循环被停掉，推进时钟相位不再前进。
+        clock.Advance(500_000_000);
+        await Task.Delay(2);
+        Assert.Equal(0f, state.PhaseValue);
+
+        // 转确定型：停播两指示器。
+        ProgressControl.Update(node, 0.5f);
+        Assert.Contains("Translation", target1.Stopped);
+        Assert.Contains("Translation", target2.Stopped);
+    }
+
+    [Fact]
+    public async Task Linear_Indeterminate_Fallback_Draws_Two_Indicators_Clipped_To_Bounds()
+    {
+        var clock = new ManualFrameClock();
+        var node = ProgressControl.Create(ProgressKind.Linear, null, clock);
+        Layout(node, 200, 3);
+
+        for (var i = 0; i < 600 && DrawOf(node).PhaseValue < 0.45f; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(2);
+        }
+
+        // 未绑定时走兜底：双指示器按模板端点绘制，越界段钳到条内，轨道不绘制。
+        var fills = DrawOps(node).OfType<FillRoundedRectOp>().ToList();
+        Assert.NotEmpty(fills);
+        foreach (var fill in fills)
+        {
+            Assert.True(fill.Rect.X >= 0 && fill.Rect.Right <= 200, $"fill={fill.Rect}");
+            Assert.Equal(3, fill.Rect.Height);
+        }
+    }
+
+    [Fact]
     public void Semantics_RangeInfo_Only_When_Determinate()
     {
         var node = ProgressControl.Create(ProgressKind.Linear, 0.4f, null);

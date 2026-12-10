@@ -43,7 +43,16 @@ internal sealed class ProgressState
     private const double LottieEllipseRadius = 8.0;
     private const double LottieStrokeThickness = 1.5;
 
-    private const double LinearSegmentFraction = 0.3;
+    // 线性不确定型（WinUI ProgressBar.xaml:94-112 故事板 + ProgressBar.cpp:223-230 端点公式）：
+    // 指示器1 宽 40%、由 -100% 平移到 300%（以自身宽为单位）、1.5s 到位后停留至 2s 周期 end；
+    // 指示器2 宽 60%、0.75s 前停在 -150%、2s 平移到 166%。两段共用 KeySpline (0.4,0,0.6,1)。
+    internal const double LinearIndicator1WidthFraction = 0.4;
+    internal const double LinearIndicator2WidthFraction = 0.6;
+    private const double LinearIndeterminateDurationMs = 2000;
+
+    private static readonly InfiniteRepeatableSpec<float> LinearCompositionSpec = new(
+        new TweenSpec<float>(2000, easing: EasingFunctions.ProgressBarIndeterminate),
+        RepeatMode.Restart);
 
     private readonly Animatable<float, AnimationVector1D> _phase;
     private float? _progress;
@@ -69,6 +78,21 @@ internal sealed class ProgressState
 
     private bool _rotationStarted;
     private ICompositionTarget? _rotationTarget;
+
+    // 线性不确定型 composition 指示器（工厂接线）：两指示器子节点各一份合成引用，
+    // 绑定后服务端平移关键帧推进（UI 零通知）；未绑定走相位公式逐帧重录兜底（同公式同端点）。
+    internal CompositionRef? Indicator1Ref { get; set; }
+
+    internal CompositionRef? Indicator2Ref { get; set; }
+
+    internal ContainerNode? Indicator1Node { get; set; }
+
+    internal ContainerNode? Indicator2Node { get; set; }
+
+    private bool _linearStarted;
+    private ICompositionTarget? _linearTarget1;
+    private ICompositionTarget? _linearTarget2;
+    private double _linearWidth = -1;
 
     /// <summary>进度分数 0..1（null=不确定型；NaN 视为不确定型，越界值钳到 [0,1]）。</summary>
     internal float? Progress
@@ -99,7 +123,7 @@ internal sealed class ProgressState
     internal void EnsureIndeterminateLoop()
     {
         SyncCompositionMode();
-        if (!IsIndeterminate || _rotationStarted || _phase.BoundClock is null || _loopRunning)
+        if (!IsIndeterminate || _rotationStarted || _linearStarted || _phase.BoundClock is null || _loopRunning)
             return;
 
         _loopRunning = true;
@@ -112,8 +136,13 @@ internal sealed class ProgressState
     /// </summary>
     internal void SyncCompositionMode()
     {
-        if (Kind != ProgressKind.Circular)
+        if (Kind == ProgressKind.Linear)
+        {
+            if (!IsIndeterminate && _linearStarted)
+                StopLinearIndicators();
+
             return;
+        }
 
         if (IsIndeterminate && CompositionRef?.IsAttached == true &&
             (!_rotationStarted || !ReferenceEquals(_rotationTarget, CompositionRef.Target)))
@@ -130,6 +159,79 @@ internal sealed class ProgressState
             CompositionRef?.StopAnimation("RotationAngle");
             CompositionRef?.SetProperty("RotationAngle", 0f);
         }
+    }
+
+    /// <summary>
+    /// 线性不确定型 composition 同步（绘制期调用，宽度取自当前边界）：
+    /// 两指示器引用都已绑定且（未启动/目标换绑/宽度变化）时按模板端点启动服务端平移关键帧；
+    /// 转确定型由 SyncCompositionMode 停播。相位循环在启动时停掉，未绑定期间由绘制兜底。
+    /// </summary>
+    internal void SyncLinearIndeterminate(double width)
+    {
+        if (Kind != ProgressKind.Linear)
+            return;
+
+        var attached = Indicator1Ref?.IsAttached == true && Indicator2Ref?.IsAttached == true;
+        if (IsIndeterminate && attached && width > 0 &&
+            (!_linearStarted ||
+             !ReferenceEquals(_linearTarget1, Indicator1Ref!.Target) ||
+             !ReferenceEquals(_linearTarget2, Indicator2Ref!.Target) ||
+             !_linearWidth.Equals(width)))
+        {
+            _linearStarted = true;
+            _linearTarget1 = Indicator1Ref!.Target;
+            _linearTarget2 = Indicator2Ref!.Target;
+            _linearWidth = width;
+            StopLoop();
+            StartLinearIndicators(width);
+        }
+
+        SyncIndicatorVisibility();
+    }
+
+    private void StartLinearIndicators(double width)
+    {
+        var w = (float)width;
+        var width1 = w * (float)LinearIndicator1WidthFraction;
+        var width2 = w * (float)LinearIndicator2WidthFraction;
+        Indicator1Ref!.StartVectorAnimation(
+            "Translation",
+            new[]
+            {
+                new CompositionVectorKeyframe(0f, new AnimationVector3D(-width1, 0, 0)),
+                new CompositionVectorKeyframe(0.75f, new AnimationVector3D(width1 * 3f, 0, 0)),
+                new CompositionVectorKeyframe(1f, new AnimationVector3D(width1 * 3f, 0, 0)),
+            },
+            LinearCompositionSpec);
+        Indicator2Ref!.StartVectorAnimation(
+            "Translation",
+            new[]
+            {
+                new CompositionVectorKeyframe(0f, new AnimationVector3D(width2 * -1.5f, 0, 0)),
+                new CompositionVectorKeyframe(0.375f, new AnimationVector3D(width2 * -1.5f, 0, 0)),
+                new CompositionVectorKeyframe(1f, new AnimationVector3D(width2 * 1.66f, 0, 0)),
+            },
+            LinearCompositionSpec);
+    }
+
+    private void StopLinearIndicators()
+    {
+        Indicator1Ref?.StopAnimation("Translation");
+        Indicator2Ref?.StopAnimation("Translation");
+        _linearStarted = false;
+        _linearTarget1 = null;
+        _linearTarget2 = null;
+        _linearWidth = -1;
+        SyncIndicatorVisibility();
+    }
+
+    private void SyncIndicatorVisibility()
+    {
+        if (Indicator1Node is not null)
+            Indicator1Node.IsVisible = _linearStarted;
+
+        if (Indicator2Node is not null)
+            Indicator2Node.IsVisible = _linearStarted;
     }
 
     async Task RunLoopAsync()
@@ -162,7 +264,11 @@ internal sealed class ProgressState
         EnsureIndeterminateLoop();
         var placeable = content.Measure(constraints);
         var size = constraints.Constrain(DesiredSize);
-        return scope.Layout(size.Width, size.Height, s => s.Place(placeable, 0, 0));
+        // 线性指示器子层（高 3）在高条内垂直居中，与快照轨道/指示条的居中口径一致。
+        var offsetY = Kind == ProgressKind.Linear
+            ? Math.Max(0, (size.Height - placeable.Height) / 2)
+            : 0;
+        return scope.Layout(size.Width, size.Height, s => s.Place(placeable, 0, offsetY));
     }
 
     internal void Draw(DrawScope scope)
@@ -177,6 +283,19 @@ internal sealed class ProgressState
     {
         var theme = ThemeAmbient.Current;
         var bounds = scope.SpaceBounds;
+
+        if (_progress is not { } fraction)
+        {
+            SyncLinearIndeterminate(bounds.Width);
+            if (!_linearStarted)
+                DrawLinearIndeterminateFallback(scope, theme, bounds);
+
+            // 已绑定时本节点快照什么都不画：模板不确定态轨道 opacity=0，
+            // 两指示器由子节点经服务端平移动画呈现（上方 Sync 已启停并同步可见性）。
+            return;
+        }
+
+        SyncCompositionMode();
         // WinUI 模板：轨道是居中 1px 线（ProgressBarTrackHeight），指示条占 MinHeight(3) 高、圆角 1.5。
         var trackHeight = Math.Min(1.0, bounds.Height);
         var activeHeight = Math.Min(3.0, bounds.Height);
@@ -185,29 +304,50 @@ internal sealed class ProgressState
         var track = new Rect(bounds.X, trackTop, bounds.Width, trackHeight);
         scope.Fill(track, CornerRadius.All(trackHeight / 2), theme.ControlStrongStrokeColorDefault);
 
-        double activeLeft;
-        double activeWidth;
-        if (_progress is { } fraction)
-        {
-            activeLeft = bounds.X;
-            activeWidth = bounds.Width * fraction;
-        }
-        else
-        {
-            var startFraction = PhaseValue * (1 + LinearSegmentFraction) - LinearSegmentFraction;
-            var start = bounds.X + bounds.Width * startFraction;
-            var end = start + bounds.Width * LinearSegmentFraction;
-            activeLeft = Math.Max(start, bounds.X);
-            activeWidth = Math.Min(end, bounds.Right) - activeLeft;
-        }
-
+        var activeWidth = bounds.Width * fraction;
         if (activeWidth > 0)
         {
             scope.Fill(
-                new Rect(activeLeft, activeTop, activeWidth, activeHeight),
+                new Rect(bounds.X, activeTop, activeWidth, activeHeight),
                 CornerRadius.All(activeHeight / 2),
                 theme.AccentFillColorDefault);
         }
+    }
+
+    /// <summary>
+    /// 相位兜底（未绑定 composition 时）：按模板端点公式逐帧画双指示器，轨道隐藏（模板不确定态口径）。
+    /// 指示器1 全程平移、指示器2 前 37.5% 停在起点；越界段手动钳到条内（快照无裁剪）。
+    /// </summary>
+    void DrawLinearIndeterminateFallback(DrawScope scope, UiTheme theme, Rect bounds)
+    {
+        var w = bounds.Width;
+        if (w <= 0)
+            return;
+
+        var p = PhaseValue;
+        var ease = EasingFunctions.ProgressBarIndeterminate;
+        var width1 = w * LinearIndicator1WidthFraction;
+        var width2 = w * LinearIndicator2WidthFraction;
+        var x1 = -width1 + (width1 * 3 + width1) * ease(Math.Min(p / 0.75f, 1f));
+        var t2 = p <= 0.375f ? 0f : Math.Min((p - 0.375f) / 0.625f, 1f);
+        var x2 = width2 * -1.5 + (width2 * 1.66 + width2 * 1.5) * ease(t2);
+        FillLinearSegment(scope, theme, bounds, x1, width1);
+        FillLinearSegment(scope, theme, bounds, x2, width2);
+    }
+
+    static void FillLinearSegment(DrawScope scope, UiTheme theme, Rect bounds, double relativeX, double segmentWidth)
+    {
+        var left = Math.Max(bounds.X + relativeX, bounds.X);
+        var right = Math.Min(bounds.X + relativeX + segmentWidth, bounds.Right);
+        if (right <= left)
+            return;
+
+        var height = Math.Min(3.0, bounds.Height);
+        var top = bounds.Y + (bounds.Height - height) / 2;
+        scope.Fill(
+            new Rect(left, top, right - left, height),
+            CornerRadius.All(height / 2),
+            theme.AccentFillColorDefault);
     }
 
     void DrawCircular(DrawScope scope)
@@ -258,6 +398,28 @@ internal sealed class ProgressState
 }
 
 /// <summary>
+/// 线性不确定型指示器子节点的量测策略：宽取父可用宽的固定比例，高封顶 MinHeight(3)。
+/// （模板口径：指示器宽分别为条宽 40%/60%，高占 MinHeight。）
+/// </summary>
+internal sealed class LinearIndicatorMeasurePolicy(double widthFraction) : MeasurePolicy
+{
+    public override MeasureResult Measure(
+        MeasureScope scope,
+        IReadOnlyList<Measurable> measurables,
+        Constraints constraints)
+    {
+        var width = double.IsFinite(constraints.MaxWidth)
+            ? constraints.MaxWidth * widthFraction
+            : 200 * widthFraction;
+        var height = double.IsFinite(constraints.MaxHeight)
+            ? Math.Min(3.0, constraints.MaxHeight)
+            : 3.0;
+        var size = constraints.Constrain(new Size(width, height));
+        return scope.Layout(size.Width, size.Height, _ => { });
+    }
+}
+
+/// <summary>
 /// 组合式进度指示器组装工厂（供声明层工厂与测试共用同一套接线）：
 /// 通用容器节点（叶子量测，种类 Progress）+ 钉住的语义节点与通用绘制节点（量测/绘制委托）。
 /// 确定型暴露 <c>ProgressBarRangeInfo(值, 0, 1)</c>（只读，无 SetProgress），
@@ -267,7 +429,10 @@ internal static class ProgressControl
 {
     internal static ContainerNode Create(ProgressKind kind, float? progress, MonotonicFrameClock? clock)
     {
-        var container = new ContainerNode(null, NodeKind.Progress);
+        // 线性种类带两指示器子层，走 Box 通道量测子节点；圆形仍是叶子量测。
+        var container = new ContainerNode(
+            kind == ProgressKind.Linear ? new BoxLayout() : null,
+            NodeKind.Progress);
         var semantics = new Semantics();
         var state = new ProgressState(kind, progress, clock);
         RefreshSemantics(semantics, state.Progress);
@@ -285,7 +450,46 @@ internal static class ProgressControl
         container.Modifiers.AddPinned(semantics);
         container.Modifiers.AddPinned(custom);
         container.Modifiers.AddPinned(new CompositionRefModifierNode(compositionRef));
+
+        if (kind == ProgressKind.Linear)
+        {
+            state.Indicator1Ref = new CompositionRef();
+            state.Indicator2Ref = new CompositionRef();
+            var indicator1 = CreateLinearIndicator(state, ProgressState.LinearIndicator1WidthFraction, state.Indicator1Ref);
+            var indicator2 = CreateLinearIndicator(state, ProgressState.LinearIndicator2WidthFraction, state.Indicator2Ref);
+            state.Indicator1Node = indicator1;
+            state.Indicator2Node = indicator2;
+            container.Add(indicator1, indicator2);
+            // 模板以 ClipRect 裁剪滑出条外的指示器段：钉全幅裁剪使子层在条界内呈现。
+            container.Modifiers.AddPinned(new Clip());
+        }
+
         return container;
+    }
+
+    /// <summary>线性指示器子节点：量测定比例宽/3 高，绘制整段圆角填充（主题色在绘制期读，主题切换自动重绘）。</summary>
+    private static ContainerNode CreateLinearIndicator(
+        ProgressState state,
+        double widthFraction,
+        CompositionRef compositionRef)
+    {
+        var node = new ContainerNode(new LinearIndicatorMeasurePolicy(widthFraction), NodeKind.Progress);
+        var custom = new CustomDrawModifierNode
+        {
+            Holder = state,
+            DrawAction = scope =>
+            {
+                var bounds = scope.SpaceBounds;
+                scope.Fill(
+                    bounds,
+                    CornerRadius.All(bounds.Height / 2),
+                    ThemeAmbient.Current.AccentFillColorDefault);
+            },
+        };
+        node.Modifiers.AddPinned(custom);
+        node.Modifiers.AddPinned(new CompositionRefModifierNode(compositionRef));
+        node.IsVisible = false;
+        return node;
     }
 
     /// <summary>声明层更新路径：同步进度分数与语义范围信息（转回确定型由状态对象停相位循环）。</summary>

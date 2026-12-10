@@ -31,6 +31,8 @@ internal sealed class AvaloniaCompositionTarget : ICompositionTarget
 
     internal bool IsRotationActive => _activeProperties.Contains("RotationAngle");
 
+    internal bool IsTranslationActive => _activeProperties.Contains("Translation");
+
     public void StartAnimation(string property, IReadOnlyList<CompositionKeyframe> keyframes, AnimationSpec<float>? spec = null)
     {
         ArgumentNullException.ThrowIfNull(property);

@@ -28,6 +28,9 @@ public static class EasingFunctions
 
     public static readonly Easing EaseInOut = CubicBezier(0.42f, 0f, 0.58f, 1f);
 
+    /// <summary>WinUI ProgressBar 不确定型故事板的 KeySpline（0.4, 0.0, 0.6, 1.0，ProgressBar.xaml:103）。</summary>
+    public static readonly Easing ProgressBarIndeterminate = CubicBezier(0.4f, 0f, 0.6f, 1f);
+
     /// <summary>
     /// 三次贝塞尔曲线。两个端点是 (0,0) 和 (1,1)，参数是中间两个控制点。
     /// 对 x 求参数 t，再用同一个 t 求 y；x 上往返使用牛顿迭代，失败时退化为二分。

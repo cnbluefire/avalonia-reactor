@@ -103,6 +103,37 @@ public sealed class CompositionRefTests
         Assert.False(target.IsRotationActive);
     }
 
+    [Fact]
+    public void Tree_LinearProgress_Indicators_Use_Composition_Translation()
+    {
+        var progress = ProgressControl.Create(ProgressKind.Linear, null, null);
+        var root = new ContainerNode(new ColumnLayout());
+        root.Add(progress);
+        root.Measure(Constraints.Tight(200, 50), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var tree = new CompositionNodeTree(TestComposition.Compositor);
+        tree.SetRoot(root);
+        tree.Update();
+
+        var state = ProgressControl.StateOf(progress);
+        Assert.True(state.Indicator1Ref!.IsAttached);
+        Assert.True(state.Indicator2Ref!.IsAttached);
+
+        // 首轮 Update 时引用在绘制后才绑定，失效一帧让绘制期接入服务端平移。
+        progress.InvalidateDraw();
+        tree.Update();
+
+        var target1 = Assert.IsType<AvaloniaCompositionTarget>(state.Indicator1Ref.Target);
+        var target2 = Assert.IsType<AvaloniaCompositionTarget>(state.Indicator2Ref.Target);
+        Assert.True(target1.IsTranslationActive);
+        Assert.True(target2.IsTranslationActive);
+
+        ProgressControl.Update(progress, 0.5f);
+        Assert.False(target1.IsTranslationActive);
+        Assert.False(target2.IsTranslationActive);
+    }
+
     static (ContainerNode Root, ContainerNode First, ContainerNode Second) BuildColumn()
     {
         var first = new ContainerNode(new FixedSize(20, 10));

@@ -419,6 +419,8 @@ internal sealed class VisualAnimationBinder
             return new SplineEasing(0, 0, 0.2, 1);
         if (ReferenceEquals(easing, EasingFunctions.FastOutLinearIn))
             return new SplineEasing(0.4, 0, 1, 1);
+        if (ReferenceEquals(easing, EasingFunctions.ProgressBarIndeterminate))
+            return new SplineEasing(0.4, 0, 0.6, 1);
 
         return null;
     }
