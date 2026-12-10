@@ -103,20 +103,22 @@ public sealed class PopupTests
 
     private sealed class DialogComponent : Component
     {
+        private readonly ButtonComponent _confirmButton = new();
+        private readonly ButtonComponent _otherButton = new();
+
         public override Element Render()
         {
             var (open, setOpen) = UseState(true);
 
-            var confirm = new ButtonElement
-            {
-                IsDefault = true,
-                OnClick = () =>
+            var confirm = new ComponentElement<ButtonProps>(_confirmButton, new ButtonProps(
+                ButtonVariant.Filled,
+                () =>
                 {
                     Confirmed = true;
                     setOpen(false);
                 },
-                Children = new Element[] { new TextElement { Text = "确定" } },
-            };
+                true, true,
+                new Element[] { new TextElement { Text = "确定" } }));
 
             return new ContainerElement
             {
@@ -135,11 +137,9 @@ public sealed class PopupTests
                             Layout = LayoutKind.Column,
                             Children = new Element[]
                             {
-                                new ButtonElement
-                                {
-                                    OnClick = () => OtherClicked = true,
-                                    Children = new Element[] { new TextElement { Text = "其他" } },
-                                },
+                                new ComponentElement<ButtonProps>(_otherButton, new ButtonProps(
+                                    ButtonVariant.Filled, () => OtherClicked = true, true, false,
+                                    new Element[] { new TextElement { Text = "其他" } })),
                                 confirm,
                             },
                         },

@@ -100,6 +100,8 @@ public sealed class DemoWindow : Window
 
     private sealed class SecondComponent(Action onClose) : Component
     {
+        private readonly ButtonComponent _closeButton = new();
+
         public override Element Render()
         {
             // 与主窗口共用全局主题（Render 读 Current 建立重组合订阅，切换即换色）。
@@ -112,15 +114,12 @@ public sealed class DemoWindow : Window
                 Children = new Element[]
                 {
                     new TextElement { Text = "独立第二窗口（独立引擎/帧时钟）", Style = textStyle },
-                    new ButtonElement
-                    {
-                        Variant = ButtonVariant.Outlined,
-                        OnClick = onClose,
-                        Children = new Element[]
+                    new ComponentElement<ButtonProps>(_closeButton, new ButtonProps(
+                        ButtonVariant.Outlined, onClose, true, false,
+                        new Element[]
                         {
                             new TextElement { Text = "关闭此窗口", Style = textStyle },
-                        },
-                    },
+                        })),
                 },
             }.Background(theme.SolidBackgroundFillColorBase).Padding(16);
         }

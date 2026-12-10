@@ -21,6 +21,8 @@ public sealed class AppComponent : Component
         Enumerable.Range(0, 200).Select(i => $"条目 {i + 1:D3}").ToArray();
 
     private readonly LazyListState _listState = new();
+    private readonly ButtonComponent _loginButton = new();
+    private readonly ButtonComponent _logoutButton = new();
 
     public override Element Render()
     {
@@ -85,16 +87,12 @@ public sealed class AppComponent : Component
                 error.Length > 0
                     ? Text(error, 13, Danger)
                     : new ContainerElement(),
-                new ButtonElement
-                {
-                    Variant = ButtonVariant.Filled,
-                    Enabled = canSubmit,
-                    OnClick = tryLogin,
-                    Children = new Element[]
+                new ComponentElement<ButtonProps>(_loginButton, new ButtonProps(
+                    ButtonVariant.Filled, tryLogin, canSubmit, false,
+                    new Element[]
                     {
                         Text("登录", 14, ThemeAmbient.Peek.TextOnAccentFillColorPrimary),
-                    },
-                },
+                    })),
             },
         }.Padding(24);
     }
@@ -122,12 +120,9 @@ public sealed class AppComponent : Component
                     Children = new Element[]
                     {
                         Text($"欢迎，{user}", 16, Foreground),
-                        new ButtonElement
-                        {
-                            Variant = ButtonVariant.Outlined,
-                            OnClick = logout,
-                            Children = new Element[] { Text("登出", 13, Foreground) },
-                        },
+                        new ComponentElement<ButtonProps>(_logoutButton, new ButtonProps(
+                            ButtonVariant.Outlined, logout, true, false,
+                            new Element[] { Text("登出", 13, Foreground) })),
                     },
                 },
                 new TextFieldElement

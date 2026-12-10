@@ -21,6 +21,10 @@ internal sealed class Reconciler
     private readonly Action<Node, long>? _onNodeExiting;
     private readonly Action<Node>? _onNodeExitCancelled;
 
+    // 合成菜单项的组件实例按索引缓存：组件实例是无状态的（状态在组装节点里），
+    // 按索引复用同一实例避免每次合成新建记录（索引错位时实例无状态、props 仍以当次为准）。
+    private readonly Dictionary<int, MenuItemComponent> _synthesizedMenuItems = new();
+
     public Reconciler(
         NodeFactory factory,
         INodeMutator? mutator = null,
@@ -240,15 +244,22 @@ internal sealed class Reconciler
     internal void ReconcileComponentSubtree(Node wrapper, Element componentElement, INodeMutator mutator) =>
         ReconcileChildren(wrapper, componentElement, wrapper.Identity ?? new NodeIdentity(null, 0), mutator);
 
+    Element SynthesizedMenuItem(int index, MenuItemProps props)
+    {
+        if (!_synthesizedMenuItems.TryGetValue(index, out var component))
+        {
+            component = new MenuItemComponent();
+            _synthesizedMenuItems[index] = component;
+        }
+
+        return new ComponentElement<MenuItemProps>(component, props);
+    }
+
     IReadOnlyList<Element> ChildrenOf(Element element) => element switch
     {
         IComponentElementAccess component => new[] { _factory.Components.RenderedOf(component.ComponentCore) },
         AssembledControlElement assembled => assembled.Children,
         ContainerElement container => container.Children,
-        TabElement tab => tab.Children,
-        TabRowElement tabRow => tabRow.Children,
-        ButtonElement button => button.Children,
-        MenuItemElement item => item.Children,
         DropdownMenuElement dropdown => DropdownChildren(dropdown.Anchor, dropdown.Expanded, dropdown.Items, dropdown.OnDismissRequest),
         ExposedDropdownElement exposed => DropdownChildren(
             new ExposedDropdownAnchorElement
@@ -261,12 +272,9 @@ internal sealed class Reconciler
                 Style = exposed.Style,
             },
             exposed.Expanded,
-            exposed.Options.Select(option => (Element)new MenuItemElement
-            {
-                OnClick = () => exposed.OnSelect(option),
-                Enabled = exposed.Enabled,
-                Children = new Element[] { new TextElement { Text = option, Style = exposed.Style } },
-            }).ToArray(),
+            exposed.Options.Select((option, index) => SynthesizedMenuItem(index, new MenuItemProps(
+                () => exposed.OnSelect(option), exposed.Enabled,
+                new Element[] { new TextElement { Text = option, Style = exposed.Style } }))).ToArray(),
             exposed.OnDismissRequest),
         ScrollElement scroll => scroll.Children,
         EditableExposedDropdownElement editable => EditableDropdownChildren(editable),
@@ -333,7 +341,7 @@ internal sealed class Reconciler
     }
 
     /// <summary>可编辑下拉的合成子元素：锚点 + 模态浮层菜单（选项按输入子串过滤、忽略大小写）。</summary>
-    static IReadOnlyList<Element> EditableDropdownChildren(EditableExposedDropdownElement editable)
+    IReadOnlyList<Element> EditableDropdownChildren(EditableExposedDropdownElement editable)
     {
         var filter = editable.Value;
         var matches = editable.Options
@@ -346,12 +354,9 @@ internal sealed class Reconciler
             editable.OnSelect(matches.Length > 0 ? matches[0] : filter);
         }
 
-        var items = matches.Select(option => (Element)new MenuItemElement
-        {
-            OnClick = () => editable.OnSelect(option),
-            Enabled = editable.Enabled,
-            Children = new Element[] { new TextElement { Text = option, Style = editable.Style } },
-        }).ToArray();
+        var items = matches.Select((option, index) => SynthesizedMenuItem(index, new MenuItemProps(
+            () => editable.OnSelect(option), editable.Enabled,
+            new Element[] { new TextElement { Text = option, Style = editable.Style } }))).ToArray();
 
         // Enter 提交须经锚点的 OnDone 转发：锚点元素在工厂更新时把 OnDone 接到工厂闭包，
         // 这里把提交动作挂到更新路径里（EditableDropdownAnchor 元素的 OnDone 由工厂据此回填）。

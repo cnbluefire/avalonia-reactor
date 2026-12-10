@@ -27,7 +27,13 @@ public sealed class DropdownTests
         var popup = Find<PopupNode>(root);
         Assert.Single(popup.Children);
         var panel = Assert.IsType<ContainerNode>(popup.Children[0]);
-        Assert.Equal(2, panel.Children.Count(c => c.Modifiers.Find<KeyActivateModifierNode>()?.Holder is MenuItemState));
+
+        // 菜单项是组件元素：面板直接子层是组件包装节点，组装根在其下——按子树数菜单项状态持有者。
+        static int CountMenuItems(Node node) =>
+            (node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is MenuItemState ? 1 : 0) +
+            node.Children.Sum(CountMenuItems);
+
+        Assert.Equal(2, CountMenuItems(panel));
 
         // 锚点高 32，菜单居其下方；第一项中心约 (30, 32+18)。
         var processor = new PointerInputEventProcessor();
@@ -317,6 +323,9 @@ public sealed class DropdownTests
 
     private sealed class DropdownComponent : Component
     {
+        private readonly MenuItemComponent _item1 = new();
+        private readonly MenuItemComponent _item2 = new();
+
         public static string? Choice;
 
         public override Element Render()
@@ -341,16 +350,12 @@ public sealed class DropdownTests
                 },
                 Items = new Element[]
                 {
-                    new MenuItemElement
-                    {
-                        OnClick = () => Pick("甲"),
-                        Children = new Element[] { new TextElement { Text = "甲" } },
-                    },
-                    new MenuItemElement
-                    {
-                        OnClick = () => Pick("乙"),
-                        Children = new Element[] { new TextElement { Text = "乙" } },
-                    },
+                    new ComponentElement<MenuItemProps>(_item1, new MenuItemProps(
+                        () => Pick("甲"), true,
+                        new Element[] { new TextElement { Text = "甲" } })),
+                    new ComponentElement<MenuItemProps>(_item2, new MenuItemProps(
+                        () => Pick("乙"), true,
+                        new Element[] { new TextElement { Text = "乙" } })),
                 },
             };
         }

@@ -38,6 +38,35 @@ public sealed class DemoComponent(
     private readonly SliderComponent _steppedSlider = new();
     private readonly RangeSliderComponent _rangeSlider = new();
 
+    // 按钮/标签/菜单项组件实例（同样须稳定持有，各 site 一份）：
+    private readonly ButtonComponent _clickButton = new();
+    private readonly ButtonComponent _resetButton = new();
+    private readonly ButtonComponent _togglePanelButton = new();
+    private readonly ButtonComponent _bringIntoViewButton = new();
+    private readonly ButtonComponent _scrollTo500Button = new();
+    private readonly ButtonComponent _animateTo800Button = new();
+    private readonly ButtonComponent _backToTopButton = new();
+    private readonly ButtonComponent _blockLazyButton = new();
+    private readonly ButtonComponent _menuButton = new();
+    private readonly ButtonComponent _openDialogButton = new();
+    private readonly ButtonComponent _openSecondWindowButton = new();
+    private readonly ButtonComponent _popupItemButton1 = new();
+    private readonly ButtonComponent _popupItemButton2 = new();
+    private readonly ButtonComponent _popupItemButton3 = new();
+    private readonly ButtonComponent _dialogConfirmButton = new();
+    private readonly ButtonComponent _filledButton = new();
+    private readonly ButtonComponent _outlinedButton = new();
+    private readonly ButtonComponent _textButton = new();
+    private readonly ButtonComponent _disabledButton = new();
+    private readonly ButtonComponent _dropdownAnchorButton = new();
+    private readonly MenuItemComponent _menuChoice1 = new();
+    private readonly MenuItemComponent _menuChoice2 = new();
+    private readonly MenuItemComponent _menuChoice3 = new();
+    private readonly TabRowComponent _tabRow = new();
+    private readonly TabComponent _tab0 = new();
+    private readonly TabComponent _tab1 = new();
+    private readonly TabComponent _tab2 = new();
+
     // 整页语义色全部经当前主题现算（Peek 不登记观察；重订阅靠 Render 首行读 ThemeAmbient.Current）：
     // 页首深色开关切换时 Render 重跑一轮，这里取到的就是新主题的值。
     private static Color Page => ThemeAmbient.Peek.SolidBackgroundFillColorBase;
@@ -187,19 +216,16 @@ public sealed class DemoComponent(
             new TweenSpec<float>(durationMillis: 600, easing: EasingFunctions.Linear),
             TwoWayConverters.Float);
 
-        var click = ButtonElement("点我 +1", () => setClicks(clicks + 1));
-        var reset = ButtonElement("重置", () => setClicks(0));
-        var togglePanel = ButtonElement(
+        var click = OutlinedButton(_clickButton, "点我 +1", () => setClicks(clicks + 1));
+        var reset = OutlinedButton(_resetButton, "重置", () => setClicks(0));
+        var togglePanel = OutlinedButton(_togglePanelButton,
             showPanel ? "隐藏面板" : "显示面板",
             () => setShowPanel(!showPanel));
 
         // 对话框默认按钮：同一元素引用既是内容子节点，也挂到 PopupElement.DefaultButton。
-        var dialogConfirm = new ButtonElement
-        {
-            IsDefault = true,
-            OnClick = () => setShowDialog(false),
-            Children = new[] { Text("关闭", 14, AccentForeground) },
-        };
+        var dialogConfirm = new ComponentElement<ButtonProps>(_dialogConfirmButton, new ButtonProps(
+            ButtonVariant.Filled, () => setShowDialog(false), true, true,
+            new[] { Text("关闭", 14, AccentForeground) }));
 
         var cardChildren = new List<Element>
         {
@@ -358,7 +384,7 @@ public sealed class DemoComponent(
                             Placeholder = "输入密码…",
                             Password = true,
                         }.Size(320, 32).Clip(6).Background(Button),
-                        ButtonElement("滚到标记行（BringIntoView）", () => _markerRequester.BringIntoView()),
+                        OutlinedButton(_bringIntoViewButton, "滚到标记行（BringIntoView）", () => _markerRequester.BringIntoView()),
                         Text("图片 Stretch（同一 96×96 位图）：", 12, Dim),
                         new ContainerElement
                         {
@@ -379,10 +405,10 @@ public sealed class DemoComponent(
                             Spacing = 8,
                             Children = new Element[]
                             {
-                                ButtonElement("跳到第 500 项", () => _lazyState.ScrollToItem(499)),
-                                ButtonElement("动画跳到第 800 项", () => _ = _lazyState.AnimateScrollToItem(799)),
-                                ButtonElement("回到顶部", () => _lazyState.ScrollToItem(0)),
-                                ButtonElement($"拦截拖动: {(blockLazy ? "开" : "关")}", () => setBlockLazy(!blockLazy)),
+                                OutlinedButton(_scrollTo500Button, "跳到第 500 项", () => _lazyState.ScrollToItem(499)),
+                                OutlinedButton(_animateTo800Button, "动画跳到第 800 项", () => _ = _lazyState.AnimateScrollToItem(799)),
+                                OutlinedButton(_backToTopButton, "回到顶部", () => _lazyState.ScrollToItem(0)),
+                                OutlinedButton(_blockLazyButton, $"拦截拖动: {(blockLazy ? "开" : "关")}", () => setBlockLazy(!blockLazy)),
                             },
                         },
                         new ContainerElement
@@ -480,9 +506,9 @@ public sealed class DemoComponent(
                                     Spacing = 8,
                                     Children = new Element[]
                                     {
-                                        ButtonElement("菜单", () => setShowMenu(!showMenu)),
-                                        ButtonElement("打开对话框", () => setShowDialog(true)),
-                                        ButtonElement("打开第二窗口", () => _openSecondWindow?.Invoke()),
+                                        OutlinedButton(_menuButton, "菜单", () => setShowMenu(!showMenu)),
+                                        OutlinedButton(_openDialogButton, "打开对话框", () => setShowDialog(true)),
+                                        OutlinedButton(_openSecondWindowButton, "打开第二窗口", () => _openSecondWindow?.Invoke()),
                                     },
                                 },
                                 new PopupElement
@@ -496,9 +522,9 @@ public sealed class DemoComponent(
                                         Spacing = 4,
                                         Children = new Element[]
                                         {
-                                            ButtonElement("条目一", () => setShowMenu(false)),
-                                            ButtonElement("条目二", () => setShowMenu(false)),
-                                            ButtonElement("条目三", () => setShowMenu(false)),
+                                            OutlinedButton(_popupItemButton1, "条目一", () => setShowMenu(false)),
+                                            OutlinedButton(_popupItemButton2, "条目二", () => setShowMenu(false)),
+                                            OutlinedButton(_popupItemButton3, "条目三", () => setShowMenu(false)),
                                         },
                                     }.Size(150, 140).Clip(6).Background(Button).Padding(6),
                                 },
@@ -693,15 +719,15 @@ public sealed class DemoComponent(
                             },
                         },
                         Text("标签页（点选或聚焦后 Space/方向键切换焦点）：", 12, Dim),
-                        new TabRowElement
+                        new ComponentElement<TabRowProps>(_tabRow, new TabRowProps(0, new Element[]
                         {
-                            Children = new Element[]
-                            {
-                                new TabElement { Selected = tabSel == 0, OnClick = () => setTabSel(0), Children = new[] { Text("甲页", 13, Foreground) } },
-                                new TabElement { Selected = tabSel == 1, OnClick = () => setTabSel(1), Children = new[] { Text("乙页", 13, Foreground) } },
-                                new TabElement { Selected = tabSel == 2, OnClick = () => setTabSel(2), Children = new[] { Text("丙页", 13, Foreground) } },
-                            },
-                        },
+                            new ComponentElement<TabProps>(_tab0,
+                                new TabProps(tabSel == 0, () => setTabSel(0), true, new[] { Text("甲页", 13, Foreground) })),
+                            new ComponentElement<TabProps>(_tab1,
+                                new TabProps(tabSel == 1, () => setTabSel(1), true, new[] { Text("乙页", 13, Foreground) })),
+                            new ComponentElement<TabProps>(_tab2,
+                                new TabProps(tabSel == 2, () => setTabSel(2), true, new[] { Text("丙页", 13, Foreground) })),
+                        })),
                         Text($"面板内容：{new[] { "甲", "乙", "丙" }[tabSel]} 页正文", 13, Dim),
                         Text("按钮三变体（悬停/按下变色，禁用不响应；聚焦后 Space 触发）：", 12, Dim),
                         new ContainerElement
@@ -710,10 +736,18 @@ public sealed class DemoComponent(
                             Spacing = 10,
                             Children = new Element[]
                             {
-                                new ButtonElement { Variant = ButtonVariant.Filled, OnClick = () => setButtonClicks(buttonClicks + 1), Children = new[] { Text("实心", 13, AccentForeground) } },
-                                new ButtonElement { Variant = ButtonVariant.Outlined, OnClick = () => setButtonClicks(buttonClicks + 1), Children = new[] { Text("描边", 13, Foreground) } },
-                                new ButtonElement { Variant = ButtonVariant.Text, OnClick = () => setButtonClicks(buttonClicks + 1), Children = new[] { Text("纯文本", 13, Foreground) } },
-                                new ButtonElement { Variant = ButtonVariant.Filled, Enabled = false, Children = new[] { Text("禁用", 13, ThemeAmbient.Peek.TextOnAccentFillColorDisabled) } },
+                                new ComponentElement<ButtonProps>(_filledButton, new ButtonProps(
+                                    ButtonVariant.Filled, () => setButtonClicks(buttonClicks + 1), true, false,
+                                    new[] { Text("实心", 13, AccentForeground) })),
+                                new ComponentElement<ButtonProps>(_outlinedButton, new ButtonProps(
+                                    ButtonVariant.Outlined, () => setButtonClicks(buttonClicks + 1), true, false,
+                                    new[] { Text("描边", 13, Foreground) })),
+                                new ComponentElement<ButtonProps>(_textButton, new ButtonProps(
+                                    ButtonVariant.Text, () => setButtonClicks(buttonClicks + 1), true, false,
+                                    new[] { Text("纯文本", 13, Foreground) })),
+                                new ComponentElement<ButtonProps>(_disabledButton, new ButtonProps(
+                                    ButtonVariant.Filled, null, false, false,
+                                    new[] { Text("禁用", 13, ThemeAmbient.Peek.TextOnAccentFillColorDisabled) })),
                                 Text($"已点 {buttonClicks} 次", 13, Dim),
                             },
                         },
@@ -722,17 +756,20 @@ public sealed class DemoComponent(
                         {
                             Expanded = menuOpen,
                             OnDismissRequest = () => setMenuOpen(false),
-                            Anchor = new ButtonElement
-                            {
-                                Variant = ButtonVariant.Outlined,
-                                OnClick = () => setMenuOpen(!menuOpen),
-                                Children = new[] { Text(menuChoice, 13, Foreground) },
-                            },
+                            Anchor = new ComponentElement<ButtonProps>(_dropdownAnchorButton, new ButtonProps(
+                                ButtonVariant.Outlined, () => setMenuOpen(!menuOpen), true, false,
+                                new[] { Text(menuChoice, 13, Foreground) })),
                             Items = new Element[]
                             {
-                                new MenuItemElement { OnClick = () => { setMenuChoice("选项甲"); setMenuOpen(false); }, Children = new[] { Text("选项甲", 13, Foreground) } },
-                                new MenuItemElement { OnClick = () => { setMenuChoice("选项乙"); setMenuOpen(false); }, Children = new[] { Text("选项乙", 13, Foreground) } },
-                                new MenuItemElement { OnClick = () => { setMenuChoice("选项丙"); setMenuOpen(false); }, Children = new[] { Text("选项丙", 13, Foreground) } },
+                                new ComponentElement<MenuItemProps>(_menuChoice1, new MenuItemProps(
+                                    () => { setMenuChoice("选项甲"); setMenuOpen(false); }, true,
+                                    new[] { Text("选项甲", 13, Foreground) })),
+                                new ComponentElement<MenuItemProps>(_menuChoice2, new MenuItemProps(
+                                    () => { setMenuChoice("选项乙"); setMenuOpen(false); }, true,
+                                    new[] { Text("选项乙", 13, Foreground) })),
+                                new ComponentElement<MenuItemProps>(_menuChoice3, new MenuItemProps(
+                                    () => { setMenuChoice("选项丙"); setMenuOpen(false); }, true,
+                                    new[] { Text("选项丙", 13, Foreground) })),
                             },
                         },
                         Text("只读下拉选择器（点选择头或聚焦后 Space/↓ 展开，点选项回写）：", 12, Dim),
@@ -934,14 +971,11 @@ public sealed class DemoComponent(
             },
         };
 
-    // 标准按钮一律走真 ButtonElement（标准变体），不再用容器手拼。
-    private static Element ButtonElement(string label, Action onClick) =>
-        new ButtonElement
-        {
-            Variant = ButtonVariant.Outlined,
-            OnClick = onClick,
-            Children = new Element[] { Text(label, 14, Foreground) },
-        };
+    // 标准按钮一律走真按钮组件（描边变体），不再用容器手拼；实例由调用点以字段传入保持稳定。
+    private Element OutlinedButton(ButtonComponent button, string label, Action onClick) =>
+        new ComponentElement<ButtonProps>(button, new ButtonProps(
+            ButtonVariant.Outlined, onClick, true, false,
+            new Element[] { Text(label, 14, Foreground) }));
 
     // 进度填充动画规格：共享同一实例（描述符相等性按引用）。
     private static readonly TweenSpec<float> ProgressTween = new(300, easing: EasingFunctions.Linear);

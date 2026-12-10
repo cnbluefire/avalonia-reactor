@@ -12,11 +12,7 @@ public enum ElementKind
     TextField,
     Image,
     VectorImage,
-    Tab,
-    TabRow,
-    Button,
     DropdownMenu,
-    MenuItem,
     ExposedDropdown,
     ExposedDropdownAnchor,
     EditableExposedDropdown,
@@ -187,82 +183,6 @@ public sealed record VectorImageElement : Element
 }
 
 /// <summary>
-/// 标签元素（对应 Compose Material3 <c>Tab</c>）：受控选中态 + 点击激活回调，
-/// Children 为标签内容（通常单个文本）。
-/// </summary>
-public sealed record TabElement : Element
-{
-    public override ElementKind Kind => ElementKind.Tab;
-
-    /// <summary>是否被选中（受控）。</summary>
-    public required bool Selected { get; init; }
-
-    /// <summary>激活回调（点击或聚焦后 Space/Enter 触发；可空）。</summary>
-    public Action? OnClick { get; init; }
-
-    /// <summary>是否可操作（默认是）。</summary>
-    public bool Enabled { get; init; } = true;
-
-    /// <summary>标签内容。</summary>
-    public IReadOnlyList<Element> Children { get; init; } = Array.Empty<Element>();
-}
-
-/// <summary>
-/// 标签行元素（对应 Compose Material3 <c>TabRow</c>）：行排 Tab 并组成选择组，
-/// Children 应为 Tab 元素；选中状态由应用持有并分发给各 Tab。
-/// </summary>
-public sealed record TabRowElement : Element
-{
-    public override ElementKind Kind => ElementKind.TabRow;
-
-    /// <summary>标签间距。</summary>
-    public double Spacing { get; init; }
-
-    /// <summary>行内标签。</summary>
-    public IReadOnlyList<Element> Children { get; init; } = Array.Empty<Element>();
-}
-
-/// <summary>
-/// 按钮元素（对应 Compose Material3 <c>Button</c>）：变体 + 点击回调 + 内容子节点。
-/// </summary>
-public sealed record ButtonElement : Element
-{
-    public override ElementKind Kind => ElementKind.Button;
-
-    /// <summary>按钮变体（默认 Filled）。</summary>
-    public ButtonVariant Variant { get; init; } = ButtonVariant.Filled;
-
-    /// <summary>激活回调（可空）。</summary>
-    public Action? OnClick { get; init; }
-
-    /// <summary>是否可操作（默认是）。</summary>
-    public bool Enabled { get; init; } = true;
-
-    /// <summary>是否默认按钮（对话框语义；默认否）：双描边绘制，浮层陷阱开启时 Enter 优先触发本按钮。</summary>
-    public bool IsDefault { get; init; }
-
-    /// <summary>按钮内容（通常单个文本）。</summary>
-    public IReadOnlyList<Element> Children { get; init; } = Array.Empty<Element>();
-}
-
-/// <summary>
-/// 菜单项元素（对应 Compose Material3 <c>DropdownMenuItem</c>）：点击激活回调 + 内容。
-/// </summary>
-public sealed record MenuItemElement : Element
-{
-    public override ElementKind Kind => ElementKind.MenuItem;
-
-    /// <summary>激活回调（可空；通常选值并关闭菜单）。</summary>
-    public Action? OnClick { get; init; }
-
-    /// <summary>是否可操作（默认是）。</summary>
-    public bool Enabled { get; init; } = true;
-
-    /// <summary>项内容（通常单个文本）。</summary>
-    public IReadOnlyList<Element> Children { get; init; } = Array.Empty<Element>();
-}
-
-/// <summary>
 /// 下拉菜单元素（对应 Compose Material3 <c>DropdownMenu</c>）：锚点元素 + 展开状态 +
 /// 菜单项列表；协调器把它合成为锚点 + PopupElement（菜单容器为竖排面板），
 /// 外点/Escape 经 <see cref="OnDismissRequest"/> 上报，展开由 <see cref="Expanded"/> 驱动。
@@ -277,7 +197,7 @@ public sealed record DropdownMenuElement : Element
     /// <summary>是否展开（受控）。</summary>
     public required bool Expanded { get; init; }
 
-    /// <summary>菜单项（MenuItemElement 列表）。</summary>
+    /// <summary>菜单项元素列表（通常为菜单项组件元素）。</summary>
     public IReadOnlyList<Element> Items { get; init; } = Array.Empty<Element>();
 
     /// <summary>请求关闭回调（外点/Escape；通常置 Expanded 为 false）。</summary>
@@ -809,10 +729,10 @@ public sealed record PopupElement : Element
     public bool FocusTrapping { get; init; }
 
     /// <summary>
-    /// 默认按钮元素（对话框语义；可空）：须为 <see cref="Content"/> 子树内的 ButtonElement，
+    /// 默认按钮元素（对话框语义；可空）：须为 <see cref="Content"/> 子树内的按钮组件元素，
     /// 焦点陷阱开启时 Enter 优先触发它，打开沿优先聚焦它。
     /// </summary>
-    public ButtonElement? DefaultButton { get; init; }
+    public Element? DefaultButton { get; init; }
 }
 
 /// <summary>

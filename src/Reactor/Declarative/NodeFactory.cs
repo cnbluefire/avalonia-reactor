@@ -47,10 +47,6 @@ internal sealed class NodeFactory
                 TintColor = vector.TintColor,
                 DesiredSize = vector.DesiredSize,
             },
-            TabElement tab => TabControl.Create(tab.Selected, tab.OnClick, tab.Enabled),
-            TabRowElement tabRow => TabRowControl.Create(tabRow.Spacing),
-            ButtonElement button => ButtonControl.Create(button.Variant, button.OnClick, button.Enabled, button.IsDefault),
-            MenuItemElement item => MenuItemControl.Create(item.OnClick, item.Enabled),
             ExposedDropdownAnchorElement anchor => new ExposedDropdownAnchorNode(_textShaper, anchor.Text, anchor.Expanded, anchor.OnClick, anchor.Enabled, anchor.Width, anchor.Style),
             EditableExposedDropdownAnchorElement editableAnchor => new EditableDropdownAnchorNode(_textShaper, editableAnchor.Value, editableAnchor.OnValueChange, editableAnchor.Expanded, editableAnchor.OnToggleExpand, editableAnchor.Enabled, editableAnchor.Width, editableAnchor.Style, _frameClock) { OnDone = editableAnchor.OnDone },
             EditableExposedDropdownElement editable => new DropdownMenuNode(),
@@ -175,7 +171,7 @@ internal sealed class NodeFactory
     /// 找不到返回 null（调用方未标默认或误配时退化为无默认）。
     /// 不按元素引用比较：每帧 Render 都会新建元素实例，引用在更新路径不可靠。
     /// </summary>
-    internal static ButtonHandle? ResolveDefaultButton(Node root, ButtonElement? element)
+    internal static ButtonHandle? ResolveDefaultButton(Node root, Element? element)
     {
         if (element is null)
             return null;
@@ -212,11 +208,7 @@ internal sealed class NodeFactory
         ElementKind.TextField => NodeKind.Custom,
         ElementKind.Image => NodeKind.Image,
         ElementKind.VectorImage => NodeKind.Image,
-        ElementKind.Tab => NodeKind.Tab,
-        ElementKind.TabRow => NodeKind.TabRow,
-        ElementKind.Button => NodeKind.Button,
         ElementKind.DropdownMenu => NodeKind.Custom,
-        ElementKind.MenuItem => NodeKind.MenuItem,
         ElementKind.ExposedDropdown => NodeKind.Custom,
         ElementKind.ExposedDropdownAnchor => NodeKind.Custom,
         ElementKind.EditableExposedDropdown => NodeKind.Custom,
@@ -277,26 +269,6 @@ internal sealed class NodeFactory
                 vectorNode.TintColor = vector.TintColor;
                 vectorNode.DesiredSize = vector.DesiredSize;
                 vectorNode.SetContentDescription(vector.ContentDescription);
-                break;
-
-            case TabElement tab when node is ContainerNode tabContainer &&
-                tabContainer.Modifiers.Find<KeyActivateModifierNode>()?.Holder is TabState:
-                TabControl.Update(tabContainer, tab.Selected, tab.OnClick, tab.Enabled);
-                break;
-
-            case TabRowElement tabRow when node is ContainerNode tabRowContainer &&
-                tabRowContainer.Modifiers.Find<Semantics>() is { SelectableGroup: true }:
-                TabRowControl.Update(tabRowContainer, tabRow.Spacing);
-                break;
-
-            case ButtonElement button when node is ContainerNode buttonContainer &&
-                buttonContainer.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ButtonHandle:
-                ButtonControl.Update(buttonContainer, button.Variant, button.OnClick, button.Enabled, button.IsDefault);
-                break;
-
-            case MenuItemElement item when node is ContainerNode itemContainer &&
-                itemContainer.Modifiers.Find<KeyActivateModifierNode>()?.Holder is MenuItemState:
-                MenuItemControl.Update(itemContainer, item.OnClick, item.Enabled);
                 break;
 
             case DropdownMenuElement:
