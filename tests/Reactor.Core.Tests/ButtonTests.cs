@@ -1,6 +1,8 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Reactor.Core;
+using Reactor.Declarative;
 using Xunit;
 
 namespace Reactor.Core.Tests;
@@ -12,7 +14,8 @@ public sealed class ButtonTests
     public void Pointer_Click_Activates_And_Release_Outside_Does_Not()
     {
         var clicks = 0;
-        var node = MakeButton(onClick: () => clicks++);
+        var (engine, node) = MakeButton(onClick: () => clicks++);
+        using var _ = engine;
         Layout(node, 120, 40);
         var processor = new PointerInputEventProcessor();
 
@@ -29,10 +32,11 @@ public sealed class ButtonTests
     public void Keyboard_Space_Activates_When_Focused()
     {
         var clicks = 0;
-        var node = MakeButton(onClick: () => clicks++);
-        Layout(node, 120, 40);
+        var (engine, node) = MakeButton(onClick: () => clicks++);
+        using var _ = engine;
+        Layout(engine.Root!, 120, 40);
 
-        var owner = new FocusOwner(node);
+        var owner = new FocusOwner(engine.Root!);
         Assert.True(owner.RequestFocus(node.Modifiers.Find<Focusable>()!));
         Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Space, KeyEventType.KeyDown)));
         Assert.Equal(1, clicks);
@@ -42,15 +46,16 @@ public sealed class ButtonTests
     public void Disabled_Ignores_Pointer_And_Keyboard()
     {
         var clicks = 0;
-        var node = MakeButton(onClick: () => clicks++, enabled: false);
-        Layout(node, 120, 40);
+        var (engine, node) = MakeButton(onClick: () => clicks++, enabled: false);
+        using var _ = engine;
+        Layout(engine.Root!, 120, 40);
         var processor = new PointerInputEventProcessor();
 
         Send(processor, node, PointerEventType.Press, new Point(60, 20));
         Send(processor, node, PointerEventType.Release, new Point(60, 20));
         Assert.Equal(0, clicks);
 
-        var owner = new FocusOwner(node);
+        var owner = new FocusOwner(engine.Root!);
         Assert.True(owner.RequestFocus(node.Modifiers.Find<Focusable>()!));
         Assert.False(owner.DispatchKeyEvent(new KeyEvent(Key.Enter, KeyEventType.KeyDown)));
     }
@@ -62,7 +67,8 @@ public sealed class ButtonTests
         // Outlined=ControlFill 三级 + ControlStroke 描边，Text=Subtle 常态透明无边。
         var theme = UiTheme.Dark();
 
-        var filled = MakeButton(variant: ButtonVariant.Filled);
+        var (e1, filled) = MakeButton(variant: ButtonVariant.Filled);
+        using var _1 = e1;
         Layout(filled, 120, 40);
         var filledFill = Assert.Single(DrawOps(filled).OfType<FillRoundedRectOp>());
         Assert.Equal(theme.AccentFillColorDefault, SolidOf(filledFill.Fill));
@@ -70,7 +76,8 @@ public sealed class ButtonTests
         Assert.Equal(1, filledStroke.Width);
         Assert.Equal(theme.ControlStrokeColorOnAccentDefault, SolidOf(filledStroke.Stroke));
 
-        var outlined = MakeButton(variant: ButtonVariant.Outlined);
+        var (e2, outlined) = MakeButton(variant: ButtonVariant.Outlined);
+        using var _2 = e2;
         Layout(outlined, 120, 40);
         var outlinedFill = Assert.Single(DrawOps(outlined).OfType<FillRoundedRectOp>());
         Assert.Equal(theme.ControlFillColorDefault, SolidOf(outlinedFill.Fill));
@@ -78,7 +85,8 @@ public sealed class ButtonTests
         Assert.Equal(1, stroke.Width);
         Assert.Equal(theme.ControlStrokeColorDefault, SolidOf(stroke.Stroke));
 
-        var text = MakeButton(variant: ButtonVariant.Text);
+        var (e3, text) = MakeButton(variant: ButtonVariant.Text);
+        using var _3 = e3;
         Layout(text, 120, 40);
         Assert.Empty(DrawOps(text).OfType<FillRoundedRectOp>());
         Assert.Empty(DrawOps(text).OfType<StrokeRoundedRectOp>());
@@ -87,7 +95,8 @@ public sealed class ButtonTests
     [Fact]
     public void Pressed_Filled_Button_Uses_Tertiary_Background()
     {
-        var node = MakeButton(variant: ButtonVariant.Filled);
+        var (engine, node) = MakeButton(variant: ButtonVariant.Filled);
+        using var _ = engine;
         Layout(node, 120, 40);
         var processor = new PointerInputEventProcessor();
 
@@ -102,19 +111,43 @@ public sealed class ButtonTests
     [Fact]
     public void Semantics_Role_Is_Button()
     {
-        var node = MakeButton();
+        var (engine, node) = MakeButton();
+        using var _ = engine;
         var semantics = node.Modifiers.Find<Semantics>()!;
         Assert.Equal(SemanticsRole.Button, semantics.Role);
     }
 
-    static ContainerNode MakeButton(
+    static (ComponentEngine Engine, ContainerNode Node) MakeButton(
         ButtonVariant variant = ButtonVariant.Filled,
-        System.Action? onClick = null,
+        Action? onClick = null,
         bool enabled = true)
     {
-        var button = ButtonControl.Create(variant, onClick, enabled, isDefault: false);
-        button.Add(new ContainerNode(new FixedSize(40, 16)));
-        return button;
+        var engine = new ComponentEngine(
+            new ButtonHost(variant, onClick, enabled), new FixedTextShaper(),
+            scheduler: new ManualRecomposerScheduler());
+        engine.Mount();
+        return (engine, FindButton(engine.Root!));
+    }
+
+    static ContainerNode FindButton(Node root)
+    {
+        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ButtonHandle)
+            return (ContainerNode)root;
+
+        foreach (var child in root.Children)
+        {
+            try { return FindButton(child); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException("按钮组装根未找到。");
+    }
+
+    private sealed class ButtonHost(ButtonVariant variant, Action? onClick, bool enabled) : Component
+    {
+        public override Element Render() =>
+            Button(variant, onClick, enabled, false,
+                new ContainerElement { Modifier = new SizeElement(40, 16) });
     }
 
     static Color SolidOf(Brush brush) => Assert.IsType<SolidColor>(brush).Color;

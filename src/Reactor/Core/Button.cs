@@ -49,76 +49,8 @@ internal sealed class ButtonHandle
 internal static class ButtonControl
 {
     // WinUI Button 模板：Padding 11,5,11,6、MinHeight 32、CornerRadius 4。
-    private static readonly Thickness ButtonPadding = new(11, 5, 11, 6);
-    private const double ButtonMinHeight = 32;
-
-    internal static ContainerNode Create(
-        ButtonVariant variant, Action? onClick, bool enabled, bool isDefault)
-    {
-        var container = new ContainerNode(
-            new BoxLayout
-            {
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            },
-            NodeKind.Button);
-
-        var source = new InteractionSource();
-        var focusable = new Focusable { InteractionSource = source };
-        var handle = new ButtonHandle(focusable)
-        {
-            Variant = variant,
-            Enabled = enabled,
-            IsDefault = isDefault,
-            OnClick = onClick,
-        };
-
-        var clickable = new Clickable
-        {
-            Enabled = enabled,
-            InteractionSource = source,
-            OnClick = handle.Activate,
-        };
-        var semantics = new Semantics { Role = SemanticsRole.Button };
-        var key = new KeyActivateModifierNode
-        {
-            Enabled = enabled,
-            Callback = handle.Activate,
-            Holder = handle,
-        };
-
-        container.Modifiers.AddPinned(CreateBackground(handle, source, enabled));
-        container.Modifiers.AddPinned(CreateBorder(handle, source, enabled, inset: 0));
-        container.Modifiers.AddPinned(CreateDefaultBorder(handle, source, enabled));
-        container.Modifiers.AddPinned(new FocusRingModifierNode { Source = source });
-        container.Modifiers.AddPinned(clickable);
-        container.Modifiers.AddPinned(focusable);
-        container.Modifiers.AddPinned(semantics);
-        container.Modifiers.AddPinned(key);
-        container.Modifiers.AddPinned(new MinSizeModifierNode(null, ButtonMinHeight));
-        container.Modifiers.AddPinned(new PaddingModifierNode(ButtonPadding));
-        return container;
-    }
-
-    /// <summary>声明层更新路径：新参数写入句柄与各节点属性（解析委托读句柄、天然跟随）。</summary>
-    internal static void Update(
-        ContainerNode container, ButtonVariant variant, Action? onClick, bool enabled, bool isDefault)
-    {
-        var handle = HandleOf(container);
-        handle.Variant = variant;
-        handle.OnClick = onClick;
-        handle.Enabled = enabled;
-        handle.IsDefault = isDefault;
-
-        container.Modifiers.Find<Clickable>()!.Enabled = enabled;
-        var key = container.Modifiers.Find<KeyActivateModifierNode>()!;
-        key.Enabled = enabled;
-
-        foreach (var background in container.Modifiers.FindAll<StatefulBackgroundModifierNode>())
-            background.Enabled = enabled;
-        foreach (var border in container.Modifiers.FindAll<StatefulBorderModifierNode>())
-            border.Enabled = enabled;
-    }
+    internal static readonly Thickness ButtonPadding = new(11, 5, 11, 6);
+    internal const double ButtonMinHeight = 32;
 
     internal static ButtonHandle HandleOf(ContainerNode container) =>
         (ButtonHandle)container.Modifiers.Find<KeyActivateModifierNode>()!.Holder!;
@@ -154,7 +86,7 @@ internal static class ButtonControl
         };
 
     /// <summary>由变体与启用/悬停/按下态决定的底色；无底返回 null（Subtle 常态透明）。</summary>
-    static Color? ResolveBackground(ButtonHandle handle, VisualState state)
+    internal static Color? ResolveBackground(ButtonHandle handle, VisualState state)
     {
         var theme = state.Theme;
         var hovered = state.Enabled && state.Hovered;
@@ -187,7 +119,7 @@ internal static class ButtonControl
     }
 
     /// <summary>由变体决定的边框色（ elevation 渐变近似为纯色描边）。</summary>
-    static Color? ResolveBorder(ButtonHandle handle, VisualState state)
+    internal static Color? ResolveBorder(ButtonHandle handle, VisualState state)
     {
         var theme = state.Theme;
         var pressed = state.Enabled && state.Pressed;

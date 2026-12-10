@@ -28,64 +28,9 @@ internal sealed class MenuItemState
 internal static class MenuItemControl
 {
     // WinUI MenuFlyoutItem：Padding 12,8、MinHeight 36、项间间距 8。
-    private static readonly Thickness ItemPadding = new(12, 8, 12, 8);
-    private const double ItemMinHeight = 36;
+    internal static readonly Thickness ItemPadding = new(12, 8, 12, 8);
+    internal const double ItemMinHeight = 36;
     private const double ItemSpacing = 8;
-
-    internal static ContainerNode Create(Action? onClick, bool enabled)
-    {
-        var container = new ContainerNode(
-            new RowLayout(ItemSpacing) { VerticalAlignment = VerticalAlignment.Center },
-            NodeKind.MenuItem);
-
-        var source = new InteractionSource();
-        var focusable = new Focusable { InteractionSource = source };
-        var state = new MenuItemState { Enabled = enabled, OnClick = onClick };
-
-        var clickable = new Clickable
-        {
-            Enabled = enabled,
-            InteractionSource = source,
-            OnClick = state.Activate,
-        };
-        var semantics = new Semantics { Role = SemanticsRole.Button };
-        var key = new KeyActivateModifierNode
-        {
-            Enabled = enabled,
-            Callback = state.Activate,
-            Holder = state,
-        };
-
-        container.Modifiers.AddPinned(new StatefulBackgroundModifierNode
-        {
-            Source = source,
-            Enabled = enabled,
-            Radius = CornerRadius.All(UiTheme.ControlCornerRadius),
-            ColorResolver = s => !s.Enabled ? null
-                : s.Pressed ? s.Theme.SubtleFillColorTertiary
-                : s.Hovered || s.Focused ? s.Theme.SubtleFillColorSecondary
-                : null,
-        });
-        container.Modifiers.AddPinned(clickable);
-        container.Modifiers.AddPinned(focusable);
-        container.Modifiers.AddPinned(semantics);
-        container.Modifiers.AddPinned(key);
-        container.Modifiers.AddPinned(new MinSizeModifierNode(null, ItemMinHeight));
-        container.Modifiers.AddPinned(new PaddingModifierNode(ItemPadding));
-        return container;
-    }
-
-    /// <summary>声明层更新路径：新参数写入状态对象与节点属性。</summary>
-    internal static void Update(ContainerNode container, Action? onClick, bool enabled)
-    {
-        var state = StateOf(container);
-        state.OnClick = onClick;
-        state.Enabled = enabled;
-
-        container.Modifiers.Find<Clickable>()!.Enabled = enabled;
-        container.Modifiers.Find<KeyActivateModifierNode>()!.Enabled = enabled;
-        container.Modifiers.Find<StatefulBackgroundModifierNode>()!.Enabled = enabled;
-    }
 
     internal static MenuItemState StateOf(ContainerNode container) =>
         (MenuItemState)container.Modifiers.Find<KeyActivateModifierNode>()!.Holder!;

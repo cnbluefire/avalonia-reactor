@@ -739,12 +739,11 @@ public sealed class SemanticsBridgeTests
     public void Tab_Selection_Provider_Reflects_Selected_And_Select_Activates()
     {
         var clicks = 0;
-        var row = TabRowControl.Create(0);
-        row.Add(
-            TabControl.Create(true, () => clicks++, true),
-            TabControl.Create(false, () => clicks++, true));
-        var root = new ContainerNode(new BoxLayout());
-        root.Add(row);
+        using var engine = new ComponentEngine(
+            new TabRowHost(() => clicks++), new FixedTextShaper(),
+            scheduler: new ManualRecomposerScheduler());
+        engine.Mount();
+        var root = engine.Root!;
 
         var control = Arrange(root, 300, 100);
         var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
@@ -772,10 +771,11 @@ public sealed class SemanticsBridgeTests
     public void Button_Invoke_Provider_Fires_OnClick()
     {
         var clicks = 0;
-        var button = ButtonControl.Create(ButtonVariant.Filled, () => clicks++, true, false);
-        button.Add(new ContainerNode(new FixedSize(60, 20)));
-        var root = new ContainerNode(new BoxLayout());
-        root.Add(button);
+        using var engine = new ComponentEngine(
+            new ButtonHost(() => clicks++), new FixedTextShaper(),
+            scheduler: new ManualRecomposerScheduler());
+        engine.Mount();
+        var root = engine.Root!;
 
         var control = Arrange(root, 200, 100);
         var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
@@ -790,10 +790,11 @@ public sealed class SemanticsBridgeTests
     public void Menu_Item_Invoke_Provider_Fires_OnClick()
     {
         var clicks = 0;
-        var item = MenuItemControl.Create(() => clicks++, true);
-        item.Add(new ContainerNode(new FixedSize(60, 20)));
-        var root = new ContainerNode(new BoxLayout());
-        root.Add(item);
+        using var engine = new ComponentEngine(
+            new MenuItemHost(() => clicks++), new FixedTextShaper(),
+            scheduler: new ManualRecomposerScheduler());
+        engine.Mount();
+        var root = engine.Root!;
 
         var control = Arrange(root, 200, 100);
         var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
@@ -1099,6 +1100,27 @@ public sealed class SemanticsBridgeTests
         }
 
         throw new InvalidOperationException("开关组装根未找到。");
+    }
+
+    private sealed class TabRowHost(Action onClick) : Component
+    {
+        public override Element Render() =>
+            TabRow(
+                Tab(true, onClick, content: new ContainerElement { Modifier = new SizeElement(60, 20) }),
+                Tab(false, onClick, content: new ContainerElement { Modifier = new SizeElement(60, 20) }));
+    }
+
+    private sealed class ButtonHost(Action onClick) : Component
+    {
+        public override Element Render() =>
+            Button(ButtonVariant.Filled, onClick, true, false,
+                new ContainerElement { Modifier = new SizeElement(60, 20) });
+    }
+
+    private sealed class MenuItemHost(Action onClick) : Component
+    {
+        public override Element Render() =>
+            MenuItem(onClick, content: new ContainerElement { Modifier = new SizeElement(60, 20) });
     }
 
     private sealed class ToggleHost(Action<bool> onChange) : Component

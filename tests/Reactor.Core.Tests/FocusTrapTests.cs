@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using Reactor.Core;
+using Reactor.Declarative;
 using Xunit;
 
 namespace Reactor.Core.Tests;
@@ -149,7 +151,7 @@ public sealed class FocusTrapTests
         Assert.False(FocusOf(buttonA).IsFocused);
     }
 
-    static (ContainerNode Root, PopupNode Popup, ContainerNode A, ContainerNode B, ContainerNode C) Build(bool trapping, bool open)
+    (ContainerNode Root, PopupNode Popup, ContainerNode A, ContainerNode B, ContainerNode C) Build(bool trapping, bool open)
     {
         var buttonA = MakeButton();
         var buttonB = MakeButton();
@@ -171,11 +173,38 @@ public sealed class FocusTrapTests
         return content;
     }
 
-    static ContainerNode MakeButton()
+    private readonly List<ComponentEngine> _engines = new();
+
+    ContainerNode MakeButton()
     {
-        var button = ButtonControl.Create(ButtonVariant.Filled, null, true, false);
-        button.Add(new ContainerNode(new FixedSize(60, 20)));
+        var engine = new ComponentEngine(
+            new ButtonHost(), new FixedTextShaper(), scheduler: new ManualRecomposerScheduler());
+        engine.Mount();
+        _engines.Add(engine);
+        var button = FindButton(engine.Root!);
+        button.Parent?.Children.Remove(button);
         return button;
+    }
+
+    static ContainerNode FindButton(Node root)
+    {
+        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ButtonHandle)
+            return (ContainerNode)root;
+
+        foreach (var child in root.Children)
+        {
+            try { return FindButton(child); }
+            catch (System.InvalidOperationException) { }
+        }
+
+        throw new System.InvalidOperationException("按钮组装根未找到。");
+    }
+
+    private sealed class ButtonHost : Component
+    {
+        public override Element Render() =>
+            Button(ButtonVariant.Filled, null, true, false,
+                new ContainerElement { Modifier = new SizeElement(60, 20) });
     }
 
     static ButtonHandle DrawOf(Node node) => ButtonControl.HandleOf((ContainerNode)node);

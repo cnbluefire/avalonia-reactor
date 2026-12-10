@@ -86,8 +86,8 @@ public sealed class ThemeTests
         ThemeAmbient.Set(UiTheme.Dark());
         try
         {
-            var button = ButtonControl.Create(ButtonVariant.Filled, null, true, false);
-            button.Add(new ContainerNode(new FixedSize(40, 16)));
+            var (buttonEngine, button) = MountButton();
+            using var _ = buttonEngine;
             Layout(button, 120, 40);
 
             var darkFill = Assert.Single(DrawOps(button).OfType<FillRoundedRectOp>());
@@ -152,8 +152,8 @@ public sealed class ThemeTests
         Assert.Equal(20, sw.Size.Height);
 
         // Button：内边距 11,5,11,6 + 最小高 32（内容 40×16 → 62×32）。
-        var button = ButtonControl.Create(ButtonVariant.Filled, null, true, false);
-        button.Add(new ContainerNode(new FixedSize(40, 16)));
+        var (buttonEngine, button) = MountButton();
+        using var _2 = buttonEngine;
         button.Measure(Constraints.Loose(200, 100), new MeasureContext());
         Assert.Equal(62, button.Size.Width);
         Assert.Equal(32, button.Size.Height);
@@ -201,5 +201,34 @@ public sealed class ThemeTests
     private sealed class SwitchHost : Component
     {
         public override Element Render() => Switch(false, null);
+    }
+
+    static (ComponentEngine Engine, ContainerNode Node) MountButton()
+    {
+        var engine = new ComponentEngine(
+            new ButtonHost(), new FixedTextShaper(), scheduler: new ManualRecomposerScheduler());
+        engine.Mount();
+        return (engine, FindButton(engine.Root!));
+    }
+
+    static ContainerNode FindButton(Node root)
+    {
+        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ButtonHandle)
+            return (ContainerNode)root;
+
+        foreach (var child in root.Children)
+        {
+            try { return FindButton(child); }
+            catch (System.InvalidOperationException) { }
+        }
+
+        throw new System.InvalidOperationException("按钮组装根未找到。");
+    }
+
+    private sealed class ButtonHost : Component
+    {
+        public override Element Render() =>
+            Button(ButtonVariant.Filled, null, true, false,
+                new ContainerElement { Modifier = new SizeElement(40, 16) });
     }
 }

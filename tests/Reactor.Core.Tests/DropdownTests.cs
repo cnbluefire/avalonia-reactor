@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Reactor.Core;
+using Reactor.Declarative;
 using Xunit;
 
 namespace Reactor.Core.Tests;
@@ -13,21 +14,23 @@ public sealed class DropdownTests
     public void MenuItem_Click_And_Space_Activate_Disabled_Ignores()
     {
         var clicks = 0;
-        var item = MakeItem(() => clicks++);
-        Layout(item, 120, 36);
+        var (engine1, item) = MakeItem(() => clicks++);
+        using var _1 = engine1;
+        Layout(engine1.Root!, 120, 36);
         var processor = new PointerInputEventProcessor();
 
         Send(processor, item, PointerEventType.Press, new Point(60, 18));
         Send(processor, item, PointerEventType.Release, new Point(60, 18));
         Assert.Equal(1, clicks);
 
-        var owner = new FocusOwner(item);
+        var owner = new FocusOwner(engine1.Root!);
         Assert.True(owner.RequestFocus(item.Modifiers.Find<Focusable>()!));
         Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Enter, KeyEventType.KeyDown)));
         Assert.Equal(2, clicks);
 
         var disabledClicks = 0;
-        var disabled = MakeItem(() => disabledClicks++, enabled: false);
+        var (engine2, disabled) = MakeItem(() => disabledClicks++, enabled: false);
+        using var _2 = engine2;
         Layout(disabled, 120, 36);
         Send(processor, disabled, PointerEventType.Press, new Point(60, 18));
         Send(processor, disabled, PointerEventType.Release, new Point(60, 18));
@@ -63,11 +66,34 @@ public sealed class DropdownTests
         Assert.Equal(24, dropdown.Size.Height);
     }
 
-    static ContainerNode MakeItem(Action onClick, bool enabled = true)
+    static (ComponentEngine Engine, ContainerNode Node) MakeItem(Action onClick, bool enabled = true)
     {
-        var item = MenuItemControl.Create(onClick, enabled);
-        item.Add(new ContainerNode(new FixedSize(40, 16)));
-        return item;
+        var engine = new ComponentEngine(
+            new MenuItemHost(onClick, enabled), new FixedTextShaper(),
+            scheduler: new ManualRecomposerScheduler());
+        engine.Mount();
+        return (engine, FindMenuItem(engine.Root!));
+    }
+
+    static ContainerNode FindMenuItem(Node root)
+    {
+        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is MenuItemState)
+            return (ContainerNode)root;
+
+        foreach (var child in root.Children)
+        {
+            try { return FindMenuItem(child); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException("菜单项组装根未找到。");
+    }
+
+    private sealed class MenuItemHost(Action onClick, bool enabled) : Component
+    {
+        public override Element Render() =>
+            MenuItem(onClick, enabled,
+                new ContainerElement { Modifier = new SizeElement(40, 16) });
     }
 
     static void Layout(Node node, double width, double height)

@@ -30,112 +30,11 @@ internal sealed class TabState
 internal static class TabControl
 {
     // WinUI SelectorBarItem：Padding 16,12、MinHeight 32、指示条高 3。
-    private static readonly Thickness TabPadding = new(16, 12, 16, 12);
-    private const double TabMinHeight = 32;
-    private const double IndicatorHeight = 3;
-
-    internal static ContainerNode Create(bool selected, Action? onClick, bool enabled)
-    {
-        var container = new ContainerNode(
-            new BoxLayout
-            {
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            },
-            NodeKind.Tab);
-
-        var source = new InteractionSource();
-        var focusable = new Focusable { InteractionSource = source };
-        var state = new TabState
-        {
-            Selected = selected,
-            Enabled = enabled,
-            OnClick = onClick,
-        };
-
-        var clickable = new Clickable
-        {
-            Enabled = enabled,
-            InteractionSource = source,
-            OnClick = state.Activate,
-        };
-        var semantics = new Semantics { Role = SemanticsRole.Tab };
-        semantics.Configuration.Set(SemanticsProperties.Selected, selected);
-        var key = new KeyActivateModifierNode
-        {
-            Enabled = enabled,
-            Callback = state.Activate,
-            Holder = state,
-        };
-
-        container.Modifiers.AddPinned(new StatefulBackgroundModifierNode
-        {
-            Source = source,
-            Enabled = enabled,
-            Radius = CornerRadius.All(UiTheme.ControlCornerRadius),
-            ColorResolver = s => !s.Enabled ? null
-                : s.Pressed ? s.Theme.SubtleFillColorTertiary
-                : s.Hovered ? s.Theme.SubtleFillColorSecondary
-                : null,
-        });
-        container.Modifiers.AddPinned(new StatefulBackgroundModifierNode
-        {
-            Source = source,
-            Enabled = enabled,
-            Radius = CornerRadius.All(IndicatorHeight / 2),
-            BoundsSelector = bounds => new Rect(bounds.X, bounds.Bottom - IndicatorHeight, bounds.Width, IndicatorHeight),
-            ColorResolver = s => !state.Selected ? null
-                : s.Enabled ? s.Theme.AccentFillColorDefault
-                : s.Theme.AccentFillColorDisabled,
-        });
-        container.Modifiers.AddPinned(new FocusRingModifierNode { Source = source });
-        container.Modifiers.AddPinned(clickable);
-        container.Modifiers.AddPinned(focusable);
-        container.Modifiers.AddPinned(semantics);
-        container.Modifiers.AddPinned(key);
-        container.Modifiers.AddPinned(new MinSizeModifierNode(null, TabMinHeight));
-        container.Modifiers.AddPinned(new PaddingModifierNode(TabPadding));
-        return container;
-    }
-
-    /// <summary>声明层更新路径：新参数写入状态对象与节点属性（选中态同步语义配置）。</summary>
-    internal static void Update(ContainerNode container, bool selected, Action? onClick, bool enabled)
-    {
-        var state = StateOf(container);
-        state.Selected = selected;
-        state.OnClick = onClick;
-        state.Enabled = enabled;
-
-        container.Modifiers.Find<Clickable>()!.Enabled = enabled;
-        container.Modifiers.Find<KeyActivateModifierNode>()!.Enabled = enabled;
-        foreach (var background in container.Modifiers.FindAll<StatefulBackgroundModifierNode>())
-            background.Enabled = enabled;
-
-        var semantics = container.Modifiers.Find<Semantics>()!;
-        semantics.Configuration.Set(SemanticsProperties.Selected, selected);
-    }
+    internal static readonly Thickness TabPadding = new(16, 12, 16, 12);
+    internal const double TabMinHeight = 32;
+    internal const double IndicatorHeight = 3;
 
     internal static TabState StateOf(ContainerNode container) =>
         (TabState)container.Modifiers.Find<KeyActivateModifierNode>()!.Holder!;
 }
 
-/// <summary>
-/// 组合式标签行组装工厂（对应 WinUI3 <c>SelectorBar</c>）：通用容器（RowLayout 行排，种类 TabRow），
-/// 仅钉一个 SelectableGroup 语义节点；指示条由各标签的背景件自绘（无行级滑动指示动画）。
-/// </summary>
-internal static class TabRowControl
-{
-    internal static ContainerNode Create(double spacing)
-    {
-        var container = new ContainerNode(new RowLayout(spacing), NodeKind.TabRow);
-        container.Modifiers.AddPinned(new Semantics { SelectableGroup = true });
-        return container;
-    }
-
-    /// <summary>声明层更新路径：更换行排策略并失效量测。</summary>
-    internal static void Update(ContainerNode container, double spacing)
-    {
-        container.MeasurePolicy = new RowLayout(spacing);
-        container.InvalidateMeasure();
-    }
-}
