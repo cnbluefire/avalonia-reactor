@@ -478,7 +478,7 @@ public sealed class DemoComponent(
                                 new PopupElement
                                 {
                                     IsOpen = showDialog,
-                                    Placement = PopupPlacement.Center,
+                                    PlacementMode = FlyoutPlacementMode.Center,
                                     FocusTrapping = true,
                                     DefaultButton = dialogConfirm,
                                     OnDismissRequest = () => setShowDialog(false),

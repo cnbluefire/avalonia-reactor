@@ -706,8 +706,14 @@ public sealed record PopupElement : Element
     /// <summary>浮层内容（打开时才进入节点树）。</summary>
     public required Element Content { get; init; }
 
-    /// <summary>内容摆放角（默认左上）。</summary>
-    public PopupPlacement Placement { get; init; } = PopupPlacement.TopLeft;
+    /// <summary>放置模式（默认 Top：目标下方、左边缘对齐）。</summary>
+    public FlyoutPlacementMode PlacementMode { get; init; } = FlyoutPlacementMode.Top;
+
+    /// <summary>居中项索引（ComboBox 非编辑原地展开对齐用；-1 关闭）。</summary>
+    public int CenterItemIndex { get; init; } = -1;
+
+    /// <summary>内容最大高度（像素；无上限为正无穷）。</summary>
+    public double MaxPopupHeight { get; init; } = double.PositiveInfinity;
 
     /// <summary>摆放偏移（像素）。</summary>
     public double OffsetX { get; init; }

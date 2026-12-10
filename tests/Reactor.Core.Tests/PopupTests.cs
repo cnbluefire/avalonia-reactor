@@ -9,15 +9,17 @@ namespace Reactor.Core.Tests;
 public sealed class PopupTests
 {
     [Fact]
-    public void Placement_BottomRight_Positions_Content_At_Host_Corner()
+    public void Placement_BottomEdgeAlignedRight_Positions_Content_At_Host_Corner()
     {
         var dismissed = 0;
-        var (root, popup, content, _) = Build(placement: PopupPlacement.BottomRight, onDismiss: () => dismissed++);
+        var (root, popup, content, _) = Build(
+            placement: FlyoutPlacementMode.BottomEdgeAlignedRight, anchorFullHost: true, onDismiss: () => dismissed++);
         Layout(root);
 
         Assert.Equal(new Size(200, 200), popup.MeasuredSize);
         Assert.Equal(120, content.Position.X);
-        Assert.Equal(160, content.Position.Y);
+        // 上下两侧都放不下（锚占满宿主）：不翻面、保持偏好侧并钳到顶部。
+        Assert.Equal(0, content.Position.Y);
     }
 
     [Fact]
@@ -95,9 +97,10 @@ public sealed class PopupTests
     static (ContainerNode Root, PopupNode Popup, FixedNode Content, List<(PointerEventPass Pass, PointerEventType Type)> UnderLog)
         Build(
             Action onDismiss,
-            PopupPlacement placement = PopupPlacement.TopLeft,
+            FlyoutPlacementMode placement = FlyoutPlacementMode.Top,
             bool dismissOnOutsideClick = true,
-            bool withContent = true)
+            bool withContent = true,
+            bool anchorFullHost = false)
     {
         var underLog = new List<(PointerEventPass, PointerEventType)>();
         var under = new FixedNode(new Size(200, 200));
@@ -106,7 +109,7 @@ public sealed class PopupTests
         var content = new FixedNode(new Size(80, 40));
         var popup = new PopupNode
         {
-            Placement = placement,
+            PlacementMode = placement,
             OffsetX = 10,
             OffsetY = 10,
             DismissOnOutsideClick = dismissOnOutsideClick,
@@ -115,8 +118,12 @@ public sealed class PopupTests
         if (withContent)
             popup.Add(content);
 
+        // 锚点兄弟节点：默认零尺寸点锚（左上角），全宿主锚时占满根（对齐旧 BottomRight 角落用例）。
+        var anchor = new FixedNode(anchorFullHost ? new Size(200, 200) : new Size(0, 0));
+        popup.AnchorNodeOverride = anchor;
+
         var root = new ContainerNode(new BoxLayout());
-        root.Add(under, popup);
+        root.Add(under, anchor, popup);
         return (root, popup, content, underLog);
     }
 
@@ -168,7 +175,47 @@ public sealed class PopupTests
 
         var (root2, standalone, _, _) = Build(onDismiss: () => { });
         Layout(root2);
-        Assert.Equal(new Rect(0, 0, 200, 200), standalone.AnchorBounds);
+        // 独立浮层：显式锚点（零尺寸点锚）优先于父节点。
+        Assert.Equal(new Rect(0, 0, 0, 0), standalone.AnchorBounds);
+    }
+
+    [Fact]
+    public void ComputePlacement_Top_Flips_Above_When_Below_Does_Not_Fit()
+    {
+        var popup = new PopupNode { PlacementMode = FlyoutPlacementMode.Top };
+        var rect = popup.ComputePlacement(
+            new Rect(10, 150, 100, 20), new Size(200, 200), new Size(80, 40), null);
+
+        Assert.Equal(10, rect.X);
+        Assert.Equal(110, rect.Y);
+    }
+
+    [Fact]
+    public void ComputePlacement_NoFlip_When_Neither_Side_Fits()
+    {
+        var popup = new PopupNode { PlacementMode = FlyoutPlacementMode.Bottom };
+        var rect = popup.ComputePlacement(
+            new Rect(0, 0, 200, 200), new Size(200, 200), new Size(80, 40), null);
+
+        // 上下都放不下：保持偏好侧（上），末尾钳到顶部。
+        Assert.Equal(0, rect.Y);
+    }
+
+    [Fact]
+    public void ComputePlacement_CenterItem_Aligns_Selected_Center_On_Anchor_Center()
+    {
+        var popup = new PopupNode
+        {
+            PlacementMode = FlyoutPlacementMode.Top,
+            CenterItemIndex = 1,
+        };
+        var rect = popup.ComputePlacement(
+            new Rect(10, 100, 100, 32), new Size(400, 400), new Size(80, 90),
+            new double[] { 30, 30, 30 });
+
+        Assert.Equal(10, rect.X);
+        // 锚中心 116 − 中项上方 30 − 中项半高 15 = 71。
+        Assert.Equal(71, rect.Y);
     }
 
     private sealed class FakePresenter : IPopupPresenter

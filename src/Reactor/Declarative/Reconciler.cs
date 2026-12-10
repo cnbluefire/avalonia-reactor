@@ -176,6 +176,11 @@ internal sealed class Reconciler
 
             _factory.Update(node, childElement);
 
+            // 下拉合成的浮层：锚点是同父的第一个子节点（锚点元素），显式接好锚点覆盖
+            // （浮层节点的父是下拉容器、Bounds 不等于锚头矩形）。
+            if (node is PopupNode popupNode && parent is DropdownMenuNode && parent.Children.Count > 0)
+                popupNode.AnchorNodeOverride = parent.Children[0];
+
             // 元素在离场保留期间重新出现：取消离场，回到正常参与。
             if (node.Exiting)
             {

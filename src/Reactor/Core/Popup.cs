@@ -3,22 +3,37 @@ using System.Linq;
 
 namespace Reactor.Core;
 
-/// <summary>浮层内容在宿主内的摆放角（对应 Compose Popup 的对齐方式）：内容对应角落在宿主对应角 + 偏移处，再钳进宿主范围。</summary>
-public enum PopupPlacement
+/// <summary>
+/// 浮层放置模式（对应 WinUI 的 <c>FlyoutPlacementMode</c>）：主轴决定浮层在目标的哪一侧，
+/// 次轴对齐按变体；主侧放不下且对侧放得下时翻面，最后钳进宿主范围。
+/// </summary>
+public enum FlyoutPlacementMode
 {
-    /// <summary>左上角。</summary>
-    TopLeft,
+    /// <summary>目标下方，左边缘与目标左边缘对齐（WinUI Top）。</summary>
+    Top,
 
-    /// <summary>右上角。</summary>
-    TopRight,
+    /// <summary>目标上方，左边缘与目标左边缘对齐（WinUI Bottom）。</summary>
+    Bottom,
 
-    /// <summary>左下角。</summary>
-    BottomLeft,
+    /// <summary>目标右侧，上边缘与目标上边缘对齐（WinUI Left）。</summary>
+    Left,
 
-    /// <summary>右下角。</summary>
-    BottomRight,
+    /// <summary>目标左侧，上边缘与目标上边缘对齐（WinUI Right）。</summary>
+    Right,
 
-    /// <summary>宿主中心。</summary>
+    /// <summary>目标下方，右边缘与目标右边缘对齐。</summary>
+    TopEdgeAlignedRight,
+
+    /// <summary>目标上方，右边缘与目标右边缘对齐。</summary>
+    BottomEdgeAlignedRight,
+
+    /// <summary>目标右侧，下边缘与目标下边缘对齐。</summary>
+    LeftEdgeAlignedBottom,
+
+    /// <summary>目标左侧，下边缘与目标下边缘对齐。</summary>
+    RightEdgeAlignedBottom,
+
+    /// <summary>宿主中心（对话框）。</summary>
     Center,
 }
 
@@ -131,14 +146,23 @@ internal sealed class PopupNode : Node
         return false;
     }
 
-    /// <summary>内容摆放角（默认左上）。</summary>
-    public PopupPlacement Placement { get; set; } = PopupPlacement.TopLeft;
+    /// <summary>放置模式（默认 Top：目标下方、左边缘对齐）。</summary>
+    public FlyoutPlacementMode PlacementMode { get; set; } = FlyoutPlacementMode.Top;
 
-    /// <summary>摆放偏移（像素，在对应角基础上附加）。</summary>
+    /// <summary>摆放偏移（像素，附加在模式计算位置上）。</summary>
     public double OffsetX { get; set; }
 
     /// <summary>摆放偏移（像素）。</summary>
     public double OffsetY { get; set; }
+
+    /// <summary>
+    /// 居中项索引（ComboBox 非编辑形态的原地展开对齐）：>=0 时内容移动到该项中心压住锚点中心，
+    /// 项高由 <see cref="ComputePlacement"/> 的入参提供；-1 关闭（普通下落）。
+    /// </summary>
+    public int CenterItemIndex { get; set; } = -1;
+
+    /// <summary>内容最大高度（像素；无上限为正无穷）。仅影响摆放计算（高度钳制与翻面判断）。</summary>
+    public double MaxPopupHeight { get; set; } = double.PositiveInfinity;
 
     /// <summary>点击内容外是否请求关闭（默认是）；为 false 时外点只被拦截、不关闭。</summary>
     public bool DismissOnOutsideClick { get; set; } = true;
@@ -174,11 +198,13 @@ internal sealed class PopupNode : Node
     /// </summary>
     internal Action? OnFirstPopupMeasure { get; set; }
 
+    /// <summary>显式锚点节点（协调器合成下拉时指向锚点兄弟节点）；为空回落父节点。</summary>
+    internal Node? AnchorNodeOverride { get; set; }
+
     /// <summary>
-    /// 锚点在宿主根坐标下的矩形：父节点即锚点宿主（下拉菜单下父为锚点节点、独立浮层下父为用户摆放的容器，
-    /// 两者内部坐标原点正是旧形态的摆放原点）；无父时以自身为准。
+    /// 锚点在宿主根坐标下的矩形：优先显式锚点节点，其次父节点（下拉菜单下父即锚点宿主），无父时以自身为准。
     /// </summary>
-    internal Rect AnchorBounds => (Parent ?? this).Bounds;
+    internal Rect AnchorBounds => (AnchorNodeOverride ?? Parent ?? this).Bounds;
 
     /// <summary>当前是否有内容（打开态）。</summary>
     internal bool HasContent => Children.Count > 0;
@@ -303,6 +329,111 @@ internal sealed class PopupNode : Node
             CollectFocusables(child, result);
     }
 
+    /// <summary>
+    /// 统一放置计算（宿主内嵌路径与呈现器路径共用）：按 <see cref="PlacementMode"/> 算内容左上角，
+    /// 主侧放不下且对侧放得下时翻面，居中项对齐优先于模式纵向位置，最后钳进宿主范围（宿主尺寸无界时不钳）。
+    /// 返回矩形高已按 <see cref="MaxPopupHeight"/> 钳制（内容本身的裁剪/滚动由内容层负责）。
+    /// </summary>
+    internal Rect ComputePlacement(Rect anchor, Size hostSize, Size contentSize, IReadOnlyList<double>? itemHeights)
+    {
+        var w = contentSize.Width;
+        var h = double.IsFinite(MaxPopupHeight)
+            ? Math.Min(contentSize.Height, MaxPopupHeight)
+            : contentSize.Height;
+
+        double x, y;
+        switch (PlacementMode)
+        {
+            case FlyoutPlacementMode.Bottom:
+                y = anchor.Y - h;
+                x = anchor.X;
+                break;
+            case FlyoutPlacementMode.BottomEdgeAlignedRight:
+                y = anchor.Y - h;
+                x = anchor.Right - w;
+                break;
+            case FlyoutPlacementMode.Left:
+                x = anchor.Right;
+                y = anchor.Y;
+                break;
+            case FlyoutPlacementMode.LeftEdgeAlignedBottom:
+                x = anchor.Right;
+                y = anchor.Bottom - h;
+                break;
+            case FlyoutPlacementMode.Right:
+                x = anchor.Left - w;
+                y = anchor.Y;
+                break;
+            case FlyoutPlacementMode.RightEdgeAlignedBottom:
+                x = anchor.Left - w;
+                y = anchor.Bottom - h;
+                break;
+            case FlyoutPlacementMode.Center:
+                x = (hostSize.Width - w) / 2;
+                y = (hostSize.Height - h) / 2;
+                break;
+            default: // Top / TopEdgeAlignedRight：目标下方
+                y = anchor.Bottom;
+                x = PlacementMode == FlyoutPlacementMode.TopEdgeAlignedRight ? anchor.Right - w : anchor.X;
+                break;
+        }
+
+        x += OffsetX;
+        y += OffsetY;
+
+        // 主轴翻面：偏好侧放不下且对侧放得下才翻（放不下又翻不了则保持偏好侧、靠末尾钳位）。
+        var boundedW = double.IsFinite(hostSize.Width);
+        var boundedH = double.IsFinite(hostSize.Height);
+        if (PlacementMode is FlyoutPlacementMode.Top or FlyoutPlacementMode.TopEdgeAlignedRight
+            && boundedH && y + h > hostSize.Height && anchor.Y - h + OffsetY >= 0)
+        {
+            y = anchor.Y - h + OffsetY;
+        }
+        else if (PlacementMode is FlyoutPlacementMode.Bottom or FlyoutPlacementMode.BottomEdgeAlignedRight
+            && boundedH && y < 0 && anchor.Bottom + h <= hostSize.Height)
+        {
+            y = anchor.Bottom + OffsetY;
+        }
+        else if (PlacementMode is FlyoutPlacementMode.Left or FlyoutPlacementMode.LeftEdgeAlignedBottom
+            && boundedW && x + w > hostSize.Width && anchor.X - w + OffsetX >= 0)
+        {
+            x = anchor.X - w + OffsetX;
+        }
+        else if (PlacementMode is FlyoutPlacementMode.Right or FlyoutPlacementMode.RightEdgeAlignedBottom
+            && boundedW && x < 0 && anchor.Right + w <= hostSize.Width)
+        {
+            x = anchor.Right + OffsetX;
+        }
+
+        // 居中项对齐（非编辑 ComboBox 原地展开）：该项中心压住锚点中心，纵向优先于模式结果。
+        if (CenterItemIndex >= 0 && itemHeights is not null && CenterItemIndex < itemHeights.Count)
+        {
+            var above = 0.0;
+            for (var i = 0; i < CenterItemIndex; i++)
+                above += itemHeights[i];
+
+            y = anchor.Y + anchor.Height / 2 - (above + itemHeights[CenterItemIndex] / 2) + OffsetY;
+        }
+
+        if (boundedW)
+            x = Math.Clamp(x, 0, Math.Max(0, hostSize.Width - w));
+
+        if (boundedH)
+            y = Math.Clamp(y, 0, Math.Max(0, hostSize.Height - h));
+
+        return new Rect(x, y, w, h);
+    }
+
+    /// <summary>内容面板的逐项高度（居中项对齐用；量测完成后子节点尺寸已定）。</summary>
+    static List<double> ItemHeightsOf(Node contentPanel)
+    {
+        var heights = new List<double>(contentPanel.Children.Count);
+        foreach (var child in contentPanel.Children)
+            heights.Add(child.MeasuredSize.Height);
+
+        return heights;
+    }
+
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
         UpdateFocusTrapEdges();
@@ -352,26 +483,23 @@ internal sealed class PopupNode : Node
         var hostW = hasBoundedWidth ? constraints.MaxWidth : contentW;
         var hostH = hasBoundedHeight ? constraints.MaxHeight : contentH;
 
-        var x = Placement switch
-        {
-            PopupPlacement.TopRight or PopupPlacement.BottomRight => hostW - contentW + OffsetX,
-            PopupPlacement.Center => (hostW - contentW) / 2 + OffsetX,
-            _ => OffsetX,
-        };
-        var y = Placement switch
-        {
-            PopupPlacement.BottomLeft or PopupPlacement.BottomRight => hostH - contentH + OffsetY,
-            PopupPlacement.Center => (hostH - contentH) / 2 + OffsetY,
-            _ => OffsetY,
-        };
+        // 锚点在本地坐标：根坐标矩形平移到本节点原点（宿主无界时宿主尺寸取内容尺寸，钳位自然失效）。
+        var anchorLocal = new Rect(
+            AnchorBounds.X - Position.X,
+            AnchorBounds.Y - Position.Y,
+            AnchorBounds.Width,
+            AnchorBounds.Height);
+        var itemHeights = CenterItemIndex >= 0 ? ItemHeightsOf(Children[0]) : null;
+        var rect = ComputePlacement(
+            anchorLocal,
+            new Size(
+                hasBoundedWidth ? hostW : double.PositiveInfinity,
+                hasBoundedHeight ? hostH : double.PositiveInfinity),
+            new Size(contentW, contentH), itemHeights);
+        var x = rect.X;
+        var y = rect.Y;
 
-        // 钳进宿主（宿主无界时没有可钳范围，按偏移原样落位）。
-        if (hasBoundedWidth)
-            x = Math.Clamp(x, 0, Math.Max(0, hostW - contentW));
-        if (hasBoundedHeight)
-            y = Math.Clamp(y, 0, Math.Max(0, hostH - contentH));
-
-        _contentBounds = new Rect(x, y, contentW, contentH);
+        _contentBounds = rect;
 
         var size = constraints.Constrain(new Size(hostW, hostH));
         return scope.Layout(size.Width, size.Height, s => s.Place(placeable, x, y));

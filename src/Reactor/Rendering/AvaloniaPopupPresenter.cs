@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Primitives.PopupPositioning;
@@ -19,6 +20,9 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
     private sealed class PopupState
     {
         public required Popup Popup { get; init; }
+
+        /// <summary>弹窗内容根（量测完成后可读其根节点尺寸，供摆放计算）。</summary>
+        public required CompositionRoot ContentRoot { get; init; }
 
         /// <summary>已排队待打开（延后到布局帧后执行，避免在排列中同步开窗重入）。</summary>
         public bool OpenQueued { get; set; }
@@ -67,10 +71,16 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         popup.PlacementTarget = _hostRoot;
         popup.Placement = PlacementMode.AnchorAndGravity;
         var anchor = node.AnchorBounds;
-        popup.PlacementRect = new global::Avalonia.Rect(anchor.X, anchor.Y, anchor.Width, anchor.Height);
-        (popup.PlacementAnchor, popup.PlacementGravity) = MapPlacement(node.Placement);
-        popup.HorizontalOffset = node.OffsetX;
-        popup.VerticalOffset = node.OffsetY;
+        var (contentSize, itemHeights) = EstimateContent(state, node, anchor);
+        var rect = node.ComputePlacement(
+            anchor, new Size(_hostRoot.Bounds.Width, _hostRoot.Bounds.Height), contentSize, itemHeights);
+        // 摆放已在 Core 算好（含翻面/钳位/居中对齐）：以左上角点锚定、内容向右下展开，
+        // Avalonia 自身只剩窗口边缘的最终兜底，不再让它重算模式。
+        popup.PlacementRect = new global::Avalonia.Rect(rect.X, rect.Y, 1, 1);
+        popup.PlacementAnchor = PopupAnchor.TopLeft;
+        popup.PlacementGravity = PopupGravity.BottomRight;
+        popup.HorizontalOffset = 0;
+        popup.VerticalOffset = 0;
         popup.IsLightDismissEnabled = node.DismissOnOutsideClick;
         popup.TakesFocusFromNativeControl = node.FocusTrapping;
         if (!popup.IsOpen && !state.OpenQueued)
@@ -173,19 +183,34 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         // 挂到宿主根的逻辑树：PopupRoot 的样式父链经本 Popup 回到宿主窗口，主题（透明背景等）才能生效；
         // 脱离树创建的 Popup 拿不到主题、PopupRoot 背景为默认白色，内容白字白底不可见。
         ((global::Avalonia.Controls.ISetLogicalParent)popup).SetParent(_hostRoot);
-        var state = new PopupState { Popup = popup };
+        var state = new PopupState { Popup = popup, ContentRoot = contentRoot };
         _states[node] = state;
         return state;
     }
 
-    // 内容角对齐（Placement 枚举）到 Avalonia 锚点/弹向：
-    // Anchor 取锚点矩形的对应角，Gravity 取内容从该点展开的方向（Gravitate 按此偏移）。
-    private static (PopupAnchor Anchor, PopupGravity Gravity) MapPlacement(PopupPlacement placement) => placement switch
+    /// <summary>
+    /// 摆放计算的内容尺寸/逐项高估算：弹窗树量测完成后读根节点真实尺寸与每项高；
+    /// 首开未量测时回落锚点尺寸、居中项高按菜单项最小高 36 估算（后续同步会自动修正）。
+    /// </summary>
+    static (Size ContentSize, double[]? ItemHeights) EstimateContent(
+        PopupState state, PopupNode node, Rect anchor)
     {
-        PopupPlacement.TopRight => (PopupAnchor.TopRight, PopupGravity.BottomLeft),
-        PopupPlacement.BottomLeft => (PopupAnchor.BottomLeft, PopupGravity.TopRight),
-        PopupPlacement.BottomRight => (PopupAnchor.BottomRight, PopupGravity.TopLeft),
-        PopupPlacement.Center => (PopupAnchor.None, PopupGravity.None),
-        _ => (PopupAnchor.TopLeft, PopupGravity.BottomRight),
-    };
+        var root = state.ContentRoot.Root;
+        if (root is null || (root.Size.Width <= 0 && root.Size.Height <= 0))
+        {
+            var estimated = node.CenterItemIndex >= 0
+                ? Enumerable.Repeat(36.0, node.CenterItemIndex + 1).ToArray()
+                : null;
+            return (new Size(anchor.Width, anchor.Height), estimated);
+        }
+
+        double[]? heights = null;
+        if (node.CenterItemIndex >= 0 && root.Children.Count > 0)
+        {
+            var panel = root.Children[0];
+            heights = panel.Children.Select(c => c.MeasuredSize.Height).ToArray();
+        }
+
+        return (root.Size, heights);
+    }
 }

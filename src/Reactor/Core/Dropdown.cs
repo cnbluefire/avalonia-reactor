@@ -37,10 +37,12 @@ internal sealed class DropdownMenuNode : Node
         var menu = MenuPopup;
         if (menu is not null)
         {
-            // 菜单落在锚点正下方：TopLeft 角 + 纵偏移为锚点高度（PopupNode 再钳进可用范围）。
-            menu.Placement = PopupPlacement.TopLeft;
+            // 菜单落在锚点正下方（Top 模式，PopupNode 再翻面/钳进可用范围）。
+            // 锚点显式指向锚头子节点：量测阶段父级尺寸未定，靠它取到刚量好的锚头矩形。
+            menu.AnchorNodeOverride = Children[0];
+            menu.PlacementMode = FlyoutPlacementMode.Top;
             menu.OffsetX = 0;
-            menu.OffsetY = anchor.MeasuredSize.Height;
+            menu.OffsetY = 0;
             popup = scope.Measure(
                 menu,
                 constraints with { MinWidth = 0, MinHeight = 0 });

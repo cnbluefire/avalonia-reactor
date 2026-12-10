@@ -140,7 +140,9 @@ internal sealed class NodeFactory
     {
         var node = new PopupNode
         {
-            Placement = popup.Placement,
+            PlacementMode = popup.PlacementMode,
+            CenterItemIndex = popup.CenterItemIndex,
+            MaxPopupHeight = popup.MaxPopupHeight,
             OffsetX = popup.OffsetX,
             OffsetY = popup.OffsetY,
             DismissOnOutsideClick = popup.DismissOnOutsideClick,
@@ -406,7 +408,9 @@ internal sealed class NodeFactory
                 break;
 
             case PopupElement popup when node is PopupNode popupNode:
-                popupNode.Placement = popup.Placement;
+                popupNode.PlacementMode = popup.PlacementMode;
+                popupNode.CenterItemIndex = popup.CenterItemIndex;
+                popupNode.MaxPopupHeight = popup.MaxPopupHeight;
                 popupNode.OffsetX = popup.OffsetX;
                 popupNode.OffsetY = popup.OffsetY;
                 popupNode.DismissOnOutsideClick = popup.DismissOnOutsideClick;
