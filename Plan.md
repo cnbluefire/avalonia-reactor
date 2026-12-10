@@ -850,6 +850,27 @@ Reactor.Rendering.Avalonia
 > - [ ] Core：spinner 激活时快照只画轨道；相位兜底改 WinUI morph 公式（无渲染层/测试一致）
 > - [ ] 测试：公式端点连续性单测 + 像素测试（可控时钟钩子）+ 全量绿 + Demo 目视手感
 
+#### M60 增量遍历：小节点更新不触发整棵树重算（2026-12-10 定，用户批准按序实施）
+
+> 目标：单点更新只沿脏路径工作。现状三处整树重算：
+> 1. 绘制同步：任一绘制失效冒泡到根后 `UpdateTree` 全树遍历，每节点执行 `UpdateVisual`（含多次 Find/列表分配），
+>    仅重录一步有新旧跳过（基线诊断：空闲 Demo 每 flush 仅 5 节点重录、全树到访）。
+> 2. 摆放：`ArrangeOverride` 无条件全树 Place；`PlaceAt` 位置未变也执行摆放闭包（`Node.cs:330-336`）。
+>    量测已准增量（缓存命中跳过），不动。
+> 3. 重组：任一 `UseState` 写入触发根组件整树 Render + 全树协调（`ComponentEngine.cs:87-98`）；
+>    框架目前只有根组件形态（无组件元素，嵌套的唯一入口是方法返回 Element），作用域化需成对引入
+>    组件元素 + 每组件 RenderContext + 脏组件调度 + 子树协调入口。
+>
+> 步骤（逐项提交、逐项验证）：
+> - [ ] 第一步 绘制同步剪枝：Node 增子树视觉脏标记（失效冒泡时置位、摆放位置变化时置位），
+>   `CompositionNodeTree.Update` 干净子树整棵剪掉（Popup 节点不剪，保证 SyncPopup 每趟）
+> - [ ] 第二步 摆放剪枝：`PlaceAt` 在位置未变且子树摆放合法时跳过闭包下钻
+> - [ ] 第三步 重组作用域：引入组件元素与每组件时钟/状态槽，状态写只重渲染所属组件子树
+> - [ ] 诊断对比：同场景 [rates]/[nodetree] 遍历计数与帧率前后对照，记入进度日志
+>
+> 已有可复用骨架：三阶段失效冒泡（InvalidationPhase）、量测约束缓存、语义指纹跳过、draw flush 合并、
+> 纯视觉下沉 composition（M58/M59）。
+
 #### M57 Clock 归位与测试注入收敛（2026-12-10 定，按 Compose Choreographer 模式）
 
 > 决策（用户定）：时钟是宿主运行时服务（Recomposer/Choreographer），可替换它做测试即可，
