@@ -813,8 +813,8 @@ Reactor.Rendering.Avalonia
 > - [x] 通用功能件：KeyActivate（Space/Enter 激活，Enabled+回调属性）、PointerHandler（指针事件委托转发）
 > - [x] Button/Tab/MenuItem 拆解为通用件拼装，PopupNode.DefaultButton 改走句柄
 > - [ ] Toggle/Slider/RangeSlider/Scrollbar/Progress 改通用 CustomDraw + 状态对象，参数化通用拖动功能节点
-> - [ ] 保留型复杂节点（TextField/Calendar/Time/Numeric/Dropdown 头/Popup）内的观察节点自跟踪改走 InteractionSource 或保留并说明
-> - [ ] 删除全部 *DrawModifierNode 与对应 *Observe/*Key 兄弟类，测试迁移，全量绿 + Demo 目视
+> - [x] 保留型复杂节点（TextField/Calendar/Time/Numeric/Dropdown 头/Popup）内的观察节点自跟踪改走 InteractionSource 或保留并说明
+> - [x] 删除全部 *DrawModifierNode 与对应 *Observe/*Key 兄弟类，测试迁移，全量绿 + Demo 目视
 
 #### M31 文本框密码模式（2026-12-10 定）
 
@@ -948,3 +948,4 @@ dotnet test
 | 2026-12-10 | M56 Tier2-Scrollbar：状态对象 + 通用件 | 删除 `ScrollbarDrawModifierNode`/`ScrollbarPointerNode`：展开/不透明动画、收缩倒计时、箭头连发、拖动翻页进纯状态对象 `ScrollbarState`，量测（含松约束紧测修复）与绘制走通用 `CustomDraw` 委托、指针走通用处理器；全量绿 |
 | 2026-12-10 | M56 Tier2-Progress：状态对象 + 通用件 | 删除 `ProgressDrawModifierNode`：进度/相位循环/绘制进纯状态对象 `ProgressState`，量测与绘制走通用 `CustomDraw` 委托，语义同步仍在工厂；全量绿 |
 | 2026-12-10 | M56 Scroll 内件：统一针脚 | `ScrollPointerInputNode`/`ScrollKeyInputNode`/`OverscrollGlowDrawNode` 删除：拖动逻辑进纯对象 `ScrollDragTracker`（宿主由针脚闭包捕获、父行为解析不变）、键盘逻辑进 `ScrollBehavior.OnKey`、发光进 `CustomDraw` 内容后委托；五容器（Scroll/Lazy 三件套/Pager）统一经 `ScrollPins.Attach` 接线；全量绿 |
+| 2026-12-10 | M56 Tier3：保留型节点内部件通用化 | TextField 指针/键盘、日历格键/翻月指针（格观察节点本就无视觉效果、直接删除）、时间列指针/键、Numeric 步进指针/键、只读选择头观察节点（改走 InteractionSource 订阅、绘制读快照自动重绘）与键、编辑选择头箭头指针/键、Popup 外点/键——内部专用类全部删除，逻辑搬回宿主方法经通用 PointerHandler/KeyHandler 转发；全库 `*DrawModifierNode` 专用类清零（仅剩基类与通用 CustomDraw）；全量绿 |

@@ -51,6 +51,13 @@ internal sealed class TextFieldNode : Node
     private bool _caretVisible = true;
     private CancellationTokenSource? _blinkStop;
 
+    // 指针拖选跟踪状态（原 TextFieldPointerNode 的字段，逻辑搬回宿主、经通用指针处理器转发）。
+    private bool _dragging;
+    private long _trackedId;
+    private long _lastPressTimestamp;
+    private Point _lastPressPosition;
+    private int _clickChain;
+
     private ITextLayout? _layout;
     private ITextLayoutQuery? _query;
     private string _layoutText = string.Empty;
@@ -88,8 +95,15 @@ internal sealed class TextFieldNode : Node
         _focusable.FocusStateChanged += OnFocusStateChanged;
 
         Modifiers.AddPinned(_focusable);
-        Modifiers.AddPinned(new TextFieldPointerNode(this));
-        Modifiers.AddPinned(new TextFieldKeyNode(this));
+        Modifiers.AddPinned(new PointerHandlerModifierNode
+        {
+            Handler = OnPointer,
+            Cancelled = OnPointerCancelled,
+        });
+        Modifiers.AddPinned(new KeyHandlerModifierNode
+        {
+            Handler = (keyEvent, pass) => pass == KeyEventPass.Main && OnKey(keyEvent),
+        });
         Modifiers.AddPinned(_semantics);
     }
 
@@ -513,6 +527,54 @@ internal sealed class TextFieldNode : Node
                 theme.TextColorFor(_style));
         }
     }
+
+    private const long DoubleClickTimeNanos = 500_000_000L;
+    private const double DoubleClickDistancePx = 16;
+
+    /// <summary>指针点选/拖选（含双击/三击点击链识别；通用指针处理器转发至此）。</summary>
+    internal void OnPointer(PointerEvent pointerEvent, PointerEventPass pass, Size size)
+    {
+        if (pass != PointerEventPass.Main || pointerEvent.Changes.Count == 0)
+            return;
+
+        var change = pointerEvent.Changes[0];
+        switch (pointerEvent.Type)
+        {
+            case PointerEventType.Press:
+                if (!_enabled)
+                    return;
+
+                var chained = change.TimestampNanos > 0 &&
+                    _lastPressTimestamp > 0 &&
+                    change.TimestampNanos - _lastPressTimestamp <= DoubleClickTimeNanos &&
+                    Math.Abs(change.Position.X - _lastPressPosition.X) <= DoubleClickDistancePx &&
+                    Math.Abs(change.Position.Y - _lastPressPosition.Y) <= DoubleClickDistancePx;
+                _clickChain = chained ? Math.Min(_clickChain + 1, 3) : 1;
+                _lastPressTimestamp = change.TimestampNanos;
+                _lastPressPosition = change.Position;
+                OnPointerPress(change.Position, _clickChain >= 2, _clickChain >= 3);
+                _dragging = true;
+                _trackedId = change.Id;
+                change.Consume();
+                break;
+
+            case PointerEventType.Move:
+                if (_dragging && change.Id == _trackedId)
+                {
+                    OnPointerDrag(change.Position);
+                    change.Consume();
+                }
+
+                break;
+
+            case PointerEventType.Release:
+            case PointerEventType.Cancel:
+                _dragging = false;
+                break;
+        }
+    }
+
+    internal void OnPointerCancelled() => _dragging = false;
 
     /// <summary>指针按下：聚焦并按点击链定选区（单击定光标、双击选词、三击选行段）。</summary>
     internal void OnPointerPress(Point localPosition, bool doubleClick = false, bool tripleClick = false)
@@ -940,69 +1002,5 @@ internal sealed class TextFieldNode : Node
 
         public Rect GetCursorRect(int offset) =>
             new(GetHorizontalPosition(offset), 0, 0, _size.Height);
-    }
-
-    /// <summary>指针点选/拖选节点（含双击/三击点击链识别）。</summary>
-    private sealed class TextFieldPointerNode(TextFieldNode owner) : PointerInputModifierNode
-    {
-        private const long DoubleClickTimeNanos = 500_000_000L;
-        private const double DoubleClickDistancePx = 16;
-
-        private bool _dragging;
-        private long _trackedId;
-        private long _lastPressTimestamp;
-        private Point _lastPressPosition;
-        private int _clickChain;
-
-        public override void OnPointerEvent(PointerEvent pointerEvent, PointerEventPass pass, Size size)
-        {
-            if (pass != PointerEventPass.Main || pointerEvent.Changes.Count == 0)
-                return;
-
-            var change = pointerEvent.Changes[0];
-            switch (pointerEvent.Type)
-            {
-                case PointerEventType.Press:
-                    if (!owner.Enabled)
-                        return;
-
-                    var chained = change.TimestampNanos > 0 &&
-                        _lastPressTimestamp > 0 &&
-                        change.TimestampNanos - _lastPressTimestamp <= DoubleClickTimeNanos &&
-                        Math.Abs(change.Position.X - _lastPressPosition.X) <= DoubleClickDistancePx &&
-                        Math.Abs(change.Position.Y - _lastPressPosition.Y) <= DoubleClickDistancePx;
-                    _clickChain = chained ? Math.Min(_clickChain + 1, 3) : 1;
-                    _lastPressTimestamp = change.TimestampNanos;
-                    _lastPressPosition = change.Position;
-                    owner.OnPointerPress(change.Position, _clickChain >= 2, _clickChain >= 3);
-                    _dragging = true;
-                    _trackedId = change.Id;
-                    change.Consume();
-                    break;
-
-                case PointerEventType.Move:
-                    if (_dragging && change.Id == _trackedId)
-                    {
-                        owner.OnPointerDrag(change.Position);
-                        change.Consume();
-                    }
-
-                    break;
-
-                case PointerEventType.Release:
-                case PointerEventType.Cancel:
-                    _dragging = false;
-                    break;
-            }
-        }
-
-        public override void OnCancelPointerInput() => _dragging = false;
-    }
-
-    /// <summary>键盘编辑节点（仅焦点路径 Main 趟）。</summary>
-    private sealed class TextFieldKeyNode(TextFieldNode owner) : KeyInputModifierNode
-    {
-        public override bool OnKeyEvent(KeyEvent keyEvent, KeyEventPass pass) =>
-            pass == KeyEventPass.Main && owner.OnKey(keyEvent);
     }
 }

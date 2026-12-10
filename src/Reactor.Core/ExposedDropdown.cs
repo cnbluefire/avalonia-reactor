@@ -17,6 +17,7 @@ internal sealed class ExposedDropdownAnchorNode : Node
     private readonly TextMeasurer _measurer;
     private readonly Focusable _focusable = new();
     private readonly Semantics _semantics = new();
+    private readonly InteractionSource _source = new();
 
     private string _text = string.Empty;
     private bool _expanded;
@@ -58,14 +59,14 @@ internal sealed class ExposedDropdownAnchorNode : Node
         }));
         _semantics.Configuration.Set(SemanticsProperties.Text, _text);
 
-        var clickable = new Clickable { Enabled = enabled, OnClick = Activate };
+        var clickable = new Clickable { Enabled = enabled, OnClick = Activate, InteractionSource = _source };
         _clickable = clickable;
+        _focusable.InteractionSource = _source;
         _focusable.FocusStateChanged += _ => InvalidateDraw();
 
         Modifiers.AddPinned(_clickable);
         Modifiers.AddPinned(_focusable);
-        Modifiers.AddPinned(new AnchorKeyNode(this));
-        Modifiers.AddPinned(new AnchorObserveNode(this));
+        Modifiers.AddPinned(new KeyHandlerModifierNode { Handler = OnKey });
         Modifiers.AddPinned(_semantics);
     }
 
@@ -134,6 +135,30 @@ internal sealed class ExposedDropdownAnchorNode : Node
         OnToggleExpand?.Invoke();
     }
 
+    /// <summary>键盘处理：Space/Enter 切换展开；↓ 在收起时展开（展开时放行给焦点搜索移到菜单项）。</summary>
+    internal bool OnKey(KeyEvent keyEvent, KeyEventPass pass)
+    {
+        if (pass != KeyEventPass.Main ||
+            keyEvent.Type != KeyEventType.KeyDown ||
+            !_enabled)
+        {
+            return false;
+        }
+
+        switch (keyEvent.Key)
+        {
+            case Key.Space:
+            case Key.Enter:
+                Activate();
+                return true;
+            case Key.Down when !_expanded:
+                Activate();
+                return true;
+            default:
+                return false;
+        }
+    }
+
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
         _textLayout = _measurer.Measure(
@@ -159,7 +184,7 @@ internal sealed class ExposedDropdownAnchorNode : Node
             bounds,
             radius,
             _enabled ? theme.ControlFillColorInputActive : theme.ControlFillColorDisabled);
-        if (_enabled && _clickable.Pressed)
+        if (_enabled && _source.IsPressed)
             scope.Fill(bounds, radius, theme.SubtleFillColorSecondary);
         scope.Stroke(
             bounds,
@@ -189,48 +214,5 @@ internal sealed class ExposedDropdownAnchorNode : Node
             _expanded ? IconGlyphs.ChevronUp12 : IconGlyphs.ChevronDown12,
             new Point(bounds.Right - 14 - ChevronWidth / 2, bounds.Y + bounds.Height / 2),
             _enabled ? theme.TextFillColorSecondary : theme.TextFillColorDisabled);
-    }
-
-    /// <summary>按下态底色变化时让节点重绘（不消费事件）。</summary>
-    private sealed class AnchorObserveNode(ExposedDropdownAnchorNode owner) : PointerInputModifierNode
-    {
-        public override void OnPointerEvent(PointerEvent pointerEvent, PointerEventPass pass, Size size)
-        {
-            if (pass != PointerEventPass.Main)
-                return;
-
-            if (pointerEvent.Type is
-                PointerEventType.Press or PointerEventType.Release or PointerEventType.Cancel)
-            {
-                owner.InvalidateDraw();
-            }
-        }
-    }
-
-    /// <summary>键盘节点：Space/Enter 切换展开；↓ 在收起时展开（展开时放行给焦点搜索移到菜单项）。</summary>
-    private sealed class AnchorKeyNode(ExposedDropdownAnchorNode owner) : KeyInputModifierNode
-    {
-        public override bool OnKeyEvent(KeyEvent keyEvent, KeyEventPass pass)
-        {
-            if (pass != KeyEventPass.Main ||
-                keyEvent.Type != KeyEventType.KeyDown ||
-                !owner.Enabled)
-            {
-                return false;
-            }
-
-            switch (keyEvent.Key)
-            {
-                case Key.Space:
-                case Key.Enter:
-                    owner.Activate();
-                    return true;
-                case Key.Down when !owner.Expanded:
-                    owner.Activate();
-                    return true;
-                default:
-                    return false;
-            }
-        }
     }
 }

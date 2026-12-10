@@ -34,6 +34,11 @@ internal sealed class NumericUpDownNode : Node
     private int _hoverButton; // -1 无、0 上、1 下
     private int _pressedButton = -1;
 
+    // 双箭头拦截跟踪状态（原 SpinnerPointerNode 字段，逻辑搬回宿主、经通用指针处理器转发）。
+    private int _spinnerPressed = -1;
+    private long _spinnerTrackedId;
+    private bool _spinnerFired;
+
     public NumericUpDownNode(
         ITextShaper shaper,
         float value = 0f,
@@ -79,8 +84,12 @@ internal sealed class NumericUpDownNode : Node
         _semantics.SetProgress = enabled ? SetProgressFromSemantics : null;
         RefreshSemanticsText();
 
-        Modifiers.AddPinned(new NumericKeyNode(this));
-        Modifiers.AddPinned(new SpinnerPointerNode(this));
+        Modifiers.AddPinned(new KeyHandlerModifierNode { Handler = OnNumericKey });
+        Modifiers.AddPinned(new PointerHandlerModifierNode
+        {
+            Handler = OnSpinnerPointer,
+            Cancelled = OnSpinnerCancelled,
+        });
         Modifiers.AddPinned(_semantics);
     }
 
@@ -383,114 +392,105 @@ internal sealed class NumericUpDownNode : Node
         InvalidateDraw();
     }
 
-    /// <summary>双箭头拦截：Initial 趟按下即消费，抬起（仍在同一按钮内）步进一次。</summary>
-    private sealed class SpinnerPointerNode(NumericUpDownNode owner) : PointerInputModifierNode
+    /// <summary>双箭头拦截（通用指针处理器转发至此）：Initial 趟按下即消费，抬起（仍在同一按钮内）步进一次。</summary>
+    internal void OnSpinnerPointer(PointerEvent pointerEvent, PointerEventPass pass, Size size)
     {
-        private int _pressed = -1;
-        private long _trackedId;
-        private bool _fired;
+        if (!_enabled || pass != PointerEventPass.Initial || pointerEvent.Changes.Count == 0)
+            return;
 
-        public override void OnPointerEvent(PointerEvent pointerEvent, PointerEventPass pass, Size size)
+        var change = pointerEvent.Changes[0];
+        var buttonsLeft = ButtonsLeft(size.Width, 0);
+        var button = ButtonAt(change.Position, size, buttonsLeft);
+
+        switch (pointerEvent.Type)
         {
-            if (!owner.Enabled || pass != PointerEventPass.Initial || pointerEvent.Changes.Count == 0)
-                return;
-
-            var change = pointerEvent.Changes[0];
-            var buttonsLeft = owner.ButtonsLeft(size.Width, 0);
-            var button = ButtonAt(change.Position, size, buttonsLeft);
-
-            switch (pointerEvent.Type)
-            {
-                case PointerEventType.Enter:
-                case PointerEventType.Move:
-                    owner.SetHoverButton(button >= 0 ? button : -1);
-                    if (button >= 0)
-                        change.Consume();
-                    break;
-
-                case PointerEventType.Exit:
-                    owner.SetHoverButton(-1);
-                    break;
-
-                case PointerEventType.Press:
-                    if (button < 0 || change.IsConsumed)
-                        break;
-
-                    _pressed = button;
-                    _trackedId = change.Id;
-                    _fired = false;
-                    owner.SetPressedButton(button);
+            case PointerEventType.Enter:
+            case PointerEventType.Move:
+                SetHoverButton(button >= 0 ? button : -1);
+                if (button >= 0)
                     change.Consume();
+                break;
+
+            case PointerEventType.Exit:
+                SetHoverButton(-1);
+                break;
+
+            case PointerEventType.Press:
+                if (button < 0 || change.IsConsumed)
                     break;
 
-                case PointerEventType.Release:
-                    if (_pressed < 0 || change.Id != _trackedId || _fired)
-                        break;
+                _spinnerPressed = button;
+                _spinnerTrackedId = change.Id;
+                _spinnerFired = false;
+                SetPressedButton(button);
+                change.Consume();
+                break;
 
-                    _fired = true;
-                    owner.SetPressedButton(-1);
-                    if (button == _pressed)
-                        owner.StepBy(_pressed == 0 ? owner.Step : -owner.Step);
-
-                    _pressed = -1;
+            case PointerEventType.Release:
+                if (_spinnerPressed < 0 || change.Id != _spinnerTrackedId || _spinnerFired)
                     break;
 
-                case PointerEventType.Cancel:
-                    _pressed = -1;
-                    owner.SetPressedButton(-1);
-                    break;
-            }
+                _spinnerFired = true;
+                SetPressedButton(-1);
+                if (button == _spinnerPressed)
+                    StepBy(_spinnerPressed == 0 ? Step : -Step);
+
+                _spinnerPressed = -1;
+                break;
+
+            case PointerEventType.Cancel:
+                _spinnerPressed = -1;
+                SetPressedButton(-1);
+                break;
         }
+    }
 
-        public override void OnCancelPointerInput()
-        {
-            _pressed = -1;
-            owner.SetPressedButton(-1);
-        }
+    internal void OnSpinnerCancelled()
+    {
+        _spinnerPressed = -1;
+        SetPressedButton(-1);
     }
 
     /// <summary>
-    /// 键盘节点（Initial 趟，先于字段编辑键）：↑/↓ 小步、PageUp/PageDown 大步（10×Step）、
+    /// 键盘处理（Initial 趟，先于字段编辑键）：↑/↓ 小步、PageUp/PageDown 大步（10×Step）、
     /// Home/End 到端点；其余放行给字段编辑。
     /// </summary>
-    private sealed class NumericKeyNode(NumericUpDownNode owner) : KeyInputModifierNode
+    internal bool OnNumericKey(KeyEvent keyEvent, KeyEventPass pass)
     {
-        public override bool OnKeyEvent(KeyEvent keyEvent, KeyEventPass pass)
+        if (!_enabled ||
+            keyEvent.Type != KeyEventType.KeyDown ||
+            pass != KeyEventPass.Initial)
         {
-            if (!owner.Enabled ||
-                keyEvent.Type != KeyEventType.KeyDown ||
-                pass != KeyEventPass.Initial)
-            {
-                return false;
-            }
-
-            float target;
-            switch (keyEvent.Key)
-            {
-                case Key.Up:
-                    target = owner._value + owner.Step;
-                    break;
-                case Key.Down:
-                    target = owner._value - owner.Step;
-                    break;
-                case Key.PageUp:
-                    target = owner._value + owner.Step * 10;
-                    break;
-                case Key.PageDown:
-                    target = owner._value - owner.Step * 10;
-                    break;
-                case Key.Home:
-                    target = owner._min;
-                    break;
-                case Key.End:
-                    target = owner._max;
-                    break;
-                default:
-                    return false;
-            }
-
-            owner.ReportValue(target);
-            return true;
+            return false;
         }
+
+        float target;
+        switch (keyEvent.Key)
+        {
+            case Key.Up:
+                target = _value + Step;
+                break;
+            case Key.Down:
+                target = _value - Step;
+                break;
+            case Key.PageUp:
+                target = _value + Step * 10;
+                break;
+            case Key.PageDown:
+                target = _value - Step * 10;
+                break;
+            case Key.Home:
+                target = _min;
+                break;
+            case Key.End:
+                target = _max;
+                break;
+            default:
+                return false;
+        }
+
+        ReportValue(target);
+        return true;
     }
+
 }

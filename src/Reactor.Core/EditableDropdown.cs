@@ -21,6 +21,11 @@ internal sealed class EditableDropdownAnchorNode : Node
     private bool _expanded;
     private bool _enabled = true;
 
+    // 箭头区拦截的跟踪状态（原 ChevronPointerNode 字段，逻辑搬回宿主、经通用指针处理器转发）。
+    private bool _chevronPressed;
+    private long _chevronTrackedId;
+    private bool _chevronToggleFired;
+
 
     public EditableDropdownAnchorNode(
         ITextShaper shaper,
@@ -69,8 +74,12 @@ internal sealed class EditableDropdownAnchorNode : Node
         _semantics.EditableText = _value;
         _semantics.SetText = enabled ? SetTextFromSemantics : null;
 
-        Modifiers.AddPinned(new EditableAnchorKeyNode(this));
-        Modifiers.AddPinned(new ChevronPointerNode(this));
+        Modifiers.AddPinned(new KeyHandlerModifierNode { Handler = OnAnchorKey });
+        Modifiers.AddPinned(new PointerHandlerModifierNode
+        {
+            Handler = OnChevronPointer,
+            Cancelled = OnChevronCancelled,
+        });
         Modifiers.AddPinned(_semantics);
     }
 
@@ -247,79 +256,70 @@ internal sealed class EditableDropdownAnchorNode : Node
             textColor);
     }
 
-    /// <summary>箭头区拦截：Initial 趟按下即消费，避免内嵌字段抢去点击；抬起触发展开意图。</summary>
-    private sealed class ChevronPointerNode(EditableDropdownAnchorNode owner) : PointerInputModifierNode
+    /// <summary>箭头区拦截（通用指针处理器转发至此）：Initial 趟按下即消费，避免内嵌字段抢去点击；抬起触发展开意图。</summary>
+    internal void OnChevronPointer(PointerEvent pointerEvent, PointerEventPass pass, Size size)
     {
-        private bool _pressed;
-        private long _trackedId;
-        private bool _toggleFired;
+        if (!_enabled || pass != PointerEventPass.Initial || pointerEvent.Changes.Count == 0)
+            return;
 
-        public override void OnPointerEvent(PointerEvent pointerEvent, PointerEventPass pass, Size size)
+        var change = pointerEvent.Changes[0];
+        var chevronLeft = ChevronLeft(size.Width, 0);
+        var inChevron = change.Position.X >= chevronLeft;
+
+        switch (pointerEvent.Type)
         {
-            if (!owner.Enabled || pass != PointerEventPass.Initial || pointerEvent.Changes.Count == 0)
-                return;
-
-            var change = pointerEvent.Changes[0];
-            var chevronLeft = owner.ChevronLeft(size.Width, 0);
-            var inChevron = change.Position.X >= chevronLeft;
-
-            switch (pointerEvent.Type)
-            {
-                case PointerEventType.Press:
-                    if (!inChevron || change.IsConsumed)
-                        break;
-
-                    _pressed = true;
-                    _toggleFired = false;
-                    _trackedId = change.Id;
-                    change.Consume();
+            case PointerEventType.Press:
+                if (!inChevron || change.IsConsumed)
                     break;
 
-                case PointerEventType.Release:
-                    if (!_pressed || change.Id != _trackedId || _toggleFired)
-                        break;
+                _chevronPressed = true;
+                _chevronToggleFired = false;
+                _chevronTrackedId = change.Id;
+                change.Consume();
+                break;
 
-                    _toggleFired = true;
-                    // 仅当释放点仍在箭头区（左界..右界）内才触发：界外释放不展开。
-                    if (change.Position.X >= chevronLeft && change.Position.X <= size.Width)
-                        owner.Activate();
-
+            case PointerEventType.Release:
+                if (!_chevronPressed || change.Id != _chevronTrackedId || _chevronToggleFired)
                     break;
 
-                case PointerEventType.Cancel:
-                    _pressed = false;
-                    break;
-            }
+                _chevronToggleFired = true;
+                // 仅当释放点仍在箭头区（左界..右界）内才触发：界外释放不展开。
+                if (change.Position.X >= chevronLeft && change.Position.X <= size.Width)
+                    Activate();
+
+                break;
+
+            case PointerEventType.Cancel:
+                _chevronPressed = false;
+                break;
         }
-
-        public override void OnCancelPointerInput() => _pressed = false;
     }
+
+    internal void OnChevronCancelled() => _chevronPressed = false;
 
     /// <summary>
-    /// 键盘节点（Initial 趟，先于字段的编辑键处理）：
+    /// 键盘处理（Initial 趟，先于字段的编辑键处理）：
     /// ↓ 收起时展开；Enter 转发提交（未设 OnDone 则不消费，放行字段默认行为）。
     /// </summary>
-    private sealed class EditableAnchorKeyNode(EditableDropdownAnchorNode owner) : KeyInputModifierNode
+    internal bool OnAnchorKey(KeyEvent keyEvent, KeyEventPass pass)
     {
-        public override bool OnKeyEvent(KeyEvent keyEvent, KeyEventPass pass)
+        if (!_enabled ||
+            keyEvent.Type != KeyEventType.KeyDown ||
+            pass != KeyEventPass.Initial)
         {
-            if (!owner.Enabled ||
-                keyEvent.Type != KeyEventType.KeyDown ||
-                pass != KeyEventPass.Initial)
-            {
-                return false;
-            }
+            return false;
+        }
 
-            switch (keyEvent.Key)
-            {
-                case Key.Down when !owner.Expanded:
-                    owner.Activate();
-                    return true;
-                case Key.Enter:
-                    return owner.Submit();
-                default:
-                    return false;
-            }
+        switch (keyEvent.Key)
+        {
+            case Key.Down when !_expanded:
+                Activate();
+                return true;
+            case Key.Enter:
+                return Submit();
+            default:
+                return false;
         }
     }
+
 }
