@@ -231,14 +231,22 @@ public sealed class FocusRingElement : ModifierNodeElement<FocusRingModifierNode
 
     public InteractionSource? Source { get; init; }
 
-    protected override FocusRingModifierNode Create() => new() { Source = Source };
+    /// <summary>焦点探针（多焦点目标场景）；非空时优先于 Source 与同链 Focusable。</summary>
+    public Func<bool>? FocusedProbe { get; init; }
 
-    protected override void Update(FocusRingModifierNode node) => node.Source = Source;
+    protected override FocusRingModifierNode Create() => new() { Source = Source, FocusedProbe = FocusedProbe };
+
+    protected override void Update(FocusRingModifierNode node)
+    {
+        node.Source = Source;
+        node.FocusedProbe = FocusedProbe;
+    }
 
     public override bool Equals(object? obj) =>
-        obj is FocusRingElement other && ReferenceEquals(other.Source, Source);
+        obj is FocusRingElement other && ReferenceEquals(other.Source, Source)
+        && Equals(other.FocusedProbe, FocusedProbe);
 
-    public override int GetHashCode() => Source?.GetHashCode() ?? 0;
+    public override int GetHashCode() => HashCode.Combine(Source, FocusedProbe);
 }
 
 /// <summary>

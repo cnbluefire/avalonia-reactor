@@ -1091,14 +1091,21 @@ public sealed class Focusable : FocusModifierNode
     }
 }
 
-/// <summary><see cref="Focusable"/> 的不可变描述符，对应 Compose 的 <c>Modifier.focusable</c>。</summary>
+/// <summary>
+/// <see cref="Focusable"/> 的不可变描述符，对应 Compose 的 <c>Modifier.focusable</c>。
+/// 预置节点模式（existingNode 非空）：复用调用方已创建的节点实例（状态对象已持有它并订阅其事件），
+/// Update 只同步声明字段、不新建。
+/// </summary>
 public sealed class FocusableElement : ModifierNodeElement<Focusable>
 {
-    public FocusableElement(InteractionSource? interactionSource = null, bool canFocus = true, int tabIndex = 0)
+    public FocusableElement(
+        InteractionSource? interactionSource = null, bool canFocus = true, int tabIndex = 0,
+        Focusable? existingNode = null)
     {
         InteractionSource = interactionSource;
         CanFocus = canFocus;
         TabIndex = tabIndex;
+        ExistingNode = existingNode;
     }
 
     public InteractionSource? InteractionSource { get; }
@@ -1107,14 +1114,19 @@ public sealed class FocusableElement : ModifierNodeElement<Focusable>
 
     public int TabIndex { get; }
 
-    protected override Focusable Create() => new()
-    {
-        InteractionSource = InteractionSource,
-        CanFocus = CanFocus,
-        TabIndex = TabIndex,
-    };
+    /// <summary>预置节点（状态对象已持有的那一实例）；为空则由描述符新建。</summary>
+    public Focusable? ExistingNode { get; }
 
-    protected override void Update(Focusable node)
+    protected override Focusable Create()
+    {
+        var node = ExistingNode ?? new Focusable();
+        Apply(node);
+        return node;
+    }
+
+    protected override void Update(Focusable node) => Apply(node);
+
+    void Apply(Focusable node)
     {
         node.InteractionSource = InteractionSource;
         node.CanFocus = CanFocus;
@@ -1123,11 +1135,12 @@ public sealed class FocusableElement : ModifierNodeElement<Focusable>
 
     public override bool Equals(object? obj) =>
         obj is FocusableElement other &&
+        ReferenceEquals(other.ExistingNode, ExistingNode) &&
         ReferenceEquals(other.InteractionSource, InteractionSource) &&
         other.CanFocus == CanFocus &&
         other.TabIndex == TabIndex;
 
-    public override int GetHashCode() => HashCode.Combine(InteractionSource, CanFocus, TabIndex);
+    public override int GetHashCode() => HashCode.Combine(ExistingNode, InteractionSource, CanFocus, TabIndex);
 }
 
 /// <summary>
@@ -1584,30 +1597,46 @@ public sealed class Semantics : SemanticsModifierNode
 
 /// <summary>
 /// <see cref="Semantics"/> 的不可变描述符，对应 Compose 的 <c>Modifier.semantics { }</c>。
-/// 描述符持有配置快照（按值相等判复用），同步时把内容整体拷贝进既有节点的配置。
+/// 常规模式：描述符持有配置快照（按值相等判复用），同步时把内容整体拷贝进既有节点的配置。
+/// 预置节点模式（existingNode 非空）：复用调用方已创建的节点实例，配置由持有它的状态对象直接维护，
+/// 描述符的 Configuration 不再写入（仅保留相等键语义：按引用相等判复用）。
 /// </summary>
 public sealed class SemanticsElement : ModifierNodeElement<Semantics>
 {
-    public SemanticsElement(SemanticsConfiguration configuration)
+    public SemanticsElement(SemanticsConfiguration configuration, Semantics? existingNode = null)
     {
         Configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
+        ExistingNode = existingNode;
     }
 
     public SemanticsConfiguration Configuration { get; }
 
+    /// <summary>预置节点（状态对象已持有的那一实例）；为空则由描述符新建。</summary>
+    public Semantics? ExistingNode { get; }
+
     protected override Semantics Create()
     {
-        var node = new Semantics();
-        node.Configuration.CopyFrom(Configuration);
+        var node = ExistingNode ?? new Semantics();
+        if (ExistingNode is null)
+            node.Configuration.CopyFrom(Configuration);
+
         return node;
     }
 
-    protected override void Update(Semantics node) => node.Configuration.CopyFrom(Configuration);
+    protected override void Update(Semantics node)
+    {
+        if (ExistingNode is null)
+            node.Configuration.CopyFrom(Configuration);
+    }
 
     public override bool Equals(object? obj) =>
-        obj is SemanticsElement other && Configuration.Equals(other.Configuration);
+        obj is SemanticsElement other &&
+        (ExistingNode is not null || other.ExistingNode is not null
+            ? ReferenceEquals(other.ExistingNode, ExistingNode)
+            : Configuration.Equals(other.Configuration));
 
-    public override int GetHashCode() => Configuration.GetHashCode();
+    public override int GetHashCode() =>
+        ExistingNode is not null ? HashCode.Combine(ExistingNode) : Configuration.GetHashCode();
 }
 
 /// <summary>

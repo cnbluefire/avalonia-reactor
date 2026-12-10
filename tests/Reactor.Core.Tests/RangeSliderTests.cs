@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Reactor.Core;
+using Reactor.Declarative;
 using Xunit;
 
 namespace Reactor.Core.Tests;
@@ -15,13 +16,14 @@ public sealed class RangeSliderTests
     {
         var reported = new List<(float Start, float End)>();
         var finished = 0;
-        ContainerNode node = null!;
-        node = RangeSliderControl.Create(20f, 80f, (s, e) =>
+        RangeSliderState state = null!;
+        var host = new RangeSliderHost(20f, 80f, (s, e) =>
         {
             reported.Add((s, e));
-            DrawOf(node).StartValue = s;
-            DrawOf(node).EndValue = e;
+            state.StartValue = s;
+            state.EndValue = e;
         }, min: 0f, max: 100f, onValueChangeFinished: () => finished++);
+        using var engine = MountRangeSlider(host, null, out var node, out state);
         Layout(node, 200, 24);
         var processor = new PointerInputEventProcessor();
 
@@ -42,13 +44,14 @@ public sealed class RangeSliderTests
     public void Start_Thumb_Cannot_Cross_End_Thumb()
     {
         (float Start, float End)? captured = null;
-        ContainerNode node = null!;
-        node = RangeSliderControl.Create(30f, 60f, (s, e) =>
+        RangeSliderState state = null!;
+        var host = new RangeSliderHost(30f, 60f, (s, e) =>
         {
             captured = (s, e);
-            DrawOf(node).StartValue = s;
-            DrawOf(node).EndValue = e;
+            state.StartValue = s;
+            state.EndValue = e;
         }, min: 0f, max: 100f);
+        using var engine = MountRangeSlider(host, null, out var node, out state);
         Layout(node, 200, 24);
         var processor = new PointerInputEventProcessor();
 
@@ -65,34 +68,35 @@ public sealed class RangeSliderTests
     public void Keyboard_Moves_Focused_Thumb_To_Bounds()
     {
         var finished = 0;
-        ContainerNode node = null!;
-        node = RangeSliderControl.Create(20f, 80f, (s, e) =>
+        RangeSliderState state = null!;
+        var host = new RangeSliderHost(20f, 80f, (s, e) =>
         {
-            DrawOf(node).StartValue = s;
-            DrawOf(node).EndValue = e;
+            state.StartValue = s;
+            state.EndValue = e;
         }, min: 0f, max: 100f, onValueChangeFinished: () => finished++);
-        Layout(node, 200, 24);
+        using var engine = MountRangeSlider(host, null, out var node, out state);
+        Layout(engine.Root!, 200, 24);
 
-        var owner = new FocusOwner(node);
+        var owner = new FocusOwner(engine.Root!);
         var focusables = node.Children.Select(c => c.Modifiers.Find<Focusable>()!).ToList();
         Assert.Equal(2, focusables.Count);
         Assert.True(owner.RequestFocus(focusables[0]));
 
         Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Home, KeyEventType.KeyDown)));
-        Assert.Equal(0f, DrawOf(node).StartValue);
+        Assert.Equal(0f, state.StartValue);
 
         Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.End, KeyEventType.KeyDown)));
-        Assert.Equal(80f, DrawOf(node).StartValue);
+        Assert.Equal(80f, state.StartValue);
         Assert.Equal(2, finished);
 
         Assert.True(owner.RequestFocus(focusables[1]));
         // 结束拇指当前 80、起始拇指已顶到 80：PageDown 被钳在起始拇指处（不交叉），值不变但事件仍被消费。
         Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.PageDown, KeyEventType.KeyDown)));
-        Assert.Equal(80f, DrawOf(node).EndValue);
+        Assert.Equal(80f, state.EndValue);
         Assert.Equal(2, finished);
 
         Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Right, KeyEventType.KeyDown)));
-        Assert.Equal(81f, DrawOf(node).EndValue);
+        Assert.Equal(81f, state.EndValue);
         Assert.Equal(3, finished);
     }
 
@@ -100,13 +104,14 @@ public sealed class RangeSliderTests
     public void Steps_Snaps_Both_Thumbs()
     {
         (float Start, float End)? captured = null;
-        ContainerNode node = null!;
-        node = RangeSliderControl.Create(0f, 100f, (s, e) =>
+        RangeSliderState state = null!;
+        var host = new RangeSliderHost(0f, 100f, (s, e) =>
         {
             captured = (s, e);
-            DrawOf(node).StartValue = s;
-            DrawOf(node).EndValue = e;
+            state.StartValue = s;
+            state.EndValue = e;
         }, min: 0f, max: 100f, steps: 3);
+        using var engine = MountRangeSlider(host, null, out var node, out state);
         Layout(node, 200, 24);
         var processor = new PointerInputEventProcessor();
 
@@ -123,12 +128,13 @@ public sealed class RangeSliderTests
     [Fact]
     public void Semantics_Each_Thumb_Has_Its_Own_Range_And_SetProgress()
     {
-        ContainerNode node = null!;
-        node = RangeSliderControl.Create(20f, 80f, (s, e) =>
+        RangeSliderState state = null!;
+        var host = new RangeSliderHost(20f, 80f, (s, e) =>
         {
-            DrawOf(node).StartValue = s;
-            DrawOf(node).EndValue = e;
+            state.StartValue = s;
+            state.EndValue = e;
         }, min: 0f, max: 100f);
+        using var engine = MountRangeSlider(host, null, out var node, out state);
 
         // 两拇指为内部子节点，各自一份语义（同节点两份配置会在语义树构建时键冲突）。
         Assert.Equal(2, node.Children.Count);
@@ -139,12 +145,12 @@ public sealed class RangeSliderTests
         Assert.Equal(new ProgressBarRangeInfo(80f, 20f, 100f), endSemantics.ProgressBarRangeInfo);
 
         Assert.True(startSemantics.SetProgress!(50f));
-        Assert.Equal(50f, DrawOf(node).StartValue);
+        Assert.Equal(50f, state.StartValue);
 
         // 结束拇指不得被设到起始拇指之下（钳到起始拇指值 50，与当前结束值 80 不同 -> 无变化上报为 false）。
         // 注：此处先把结束拇指设到 50，再重复设 50 应返回 false。
         Assert.True(endSemantics.SetProgress!(50f));
-        Assert.Equal(50f, DrawOf(node).EndValue);
+        Assert.Equal(50f, state.EndValue);
         Assert.False(endSemantics.SetProgress!(50f));
     }
 
@@ -152,15 +158,16 @@ public sealed class RangeSliderTests
     public void Disabled_Ignores_Pointer_Keys_And_Semantics()
     {
         var changes = 0;
-        var node = RangeSliderControl.Create(20f, 80f, (_, _) => changes++, min: 0f, max: 100f, enabled: false);
-        Layout(node, 200, 24);
+        var host = new RangeSliderHost(20f, 80f, (_, _) => changes++, min: 0f, max: 100f, enabled: false);
+        using var engine = MountRangeSlider(host, null, out var node, out _);
+        Layout(engine.Root!, 200, 24);
         var processor = new PointerInputEventProcessor();
 
         Send(processor, node, PointerEventType.Press, new Point(100, 12));
         Send(processor, node, PointerEventType.Release, new Point(100, 12));
         Assert.Equal(0, changes);
 
-        var owner = new FocusOwner(node);
+        var owner = new FocusOwner(engine.Root!);
         var focusable = node.Children[0].Modifiers.Find<Focusable>()!;
         Assert.True(owner.RequestFocus(focusable));
         Assert.False(owner.DispatchKeyEvent(new KeyEvent(Key.Right, KeyEventType.KeyDown)));
@@ -172,21 +179,22 @@ public sealed class RangeSliderTests
     [Fact]
     public void Value_Setters_Clamp_Against_Other_Thumb()
     {
-        var node = RangeSliderControl.Create(30f, 60f, (_, _) => { }, min: 0f, max: 100f);
+        var host = new RangeSliderHost(30f, 60f, (_, _) => { }, min: 0f, max: 100f);
+        using var engine = MountRangeSlider(host, null, out var node, out var state);
 
-        DrawOf(node).StartValue = 90f;
-        Assert.Equal(60f, DrawOf(node).StartValue);
+        state.StartValue = 90f;
+        Assert.Equal(60f, state.StartValue);
 
-        DrawOf(node).EndValue = 10f;
-        Assert.Equal(60f, DrawOf(node).EndValue);
+        state.EndValue = 10f;
+        Assert.Equal(60f, state.EndValue);
     }
 
     [Fact]
     public void Semantics_Tree_Builds_With_Two_Thumb_Nodes()
     {
-        var node = RangeSliderControl.Create(20f, 80f, (_, _) => { }, min: 0f, max: 100f);
-        var root = new ContainerNode(new BoxLayout());
-        root.Add(node);
+        var host = new RangeSliderHost(20f, 80f, (_, _) => { }, min: 0f, max: 100f);
+        using var engine = MountRangeSlider(host, null, out var node, out _);
+        var root = engine.Root!;
         root.Measure(Constraints.Tight(200, 24), new MeasureContext());
         root.Place(Point.Zero, new PlacementContext());
 
@@ -202,7 +210,8 @@ public sealed class RangeSliderTests
     public async Task Hover_Enlarges_Only_Thumb_Under_Pointer()
     {
         var clock = new ManualFrameClock();
-        var node = RangeSliderControl.Create(20f, 80f, (_, _) => { }, min: 0f, max: 100f, clock: clock);
+        var host = new RangeSliderHost(20f, 80f, (_, _) => { }, min: 0f, max: 100f);
+        using var engine = MountRangeSlider(host, clock, out var node, out var state);
         Layout(node, 200, 24);
         var processor = new PointerInputEventProcessor();
 
@@ -214,22 +223,79 @@ public sealed class RangeSliderTests
             await Task.Delay(2);
         }
 
-        Assert.Equal(12 * 0.86f, DrawOf(node).StartInnerAnimValue);
-        Assert.Equal(12 * 0.86f, DrawOf(node).EndInnerAnimValue);
+        Assert.Equal(12 * 0.86f, state.StartInnerAnimValue);
+        Assert.Equal(12 * 0.86f, state.EndInnerAnimValue);
 
         // 移动到结束拇指（中心 x≈153）：只放大结束拇指。
         Send(processor, node, PointerEventType.Move, new Point(153, 12));
-        for (var i = 0; i < 40 && DrawOf(node).EndInnerAnimValue < 14f; i++)
+        for (var i = 0; i < 40 && state.EndInnerAnimValue < 14f; i++)
         {
             clock.Advance(50_000_000);
             await Task.Delay(2);
         }
 
-        Assert.Equal(14f, DrawOf(node).EndInnerAnimValue);
-        Assert.Equal(12 * 0.86f, DrawOf(node).StartInnerAnimValue);
+        Assert.Equal(14f, state.EndInnerAnimValue);
+        Assert.Equal(12 * 0.86f, state.StartInnerAnimValue);
     }
 
-    static RangeSliderState DrawOf(Node node) => RangeSliderControl.StateOf((ContainerNode)node);
+    static ComponentEngine MountRangeSlider(
+        RangeSliderHost host, ManualFrameClock? clock,
+        out ContainerNode node, out RangeSliderState state)
+    {
+        var engine = new ComponentEngine(
+            host, new FixedTextShaper(), scheduler: new ManualRecomposerScheduler(), frameClock: clock);
+        engine.Mount();
+        node = FindRangeSlider(engine.Root!);
+        state = RangeSliderControl.StateOf(node);
+        return engine;
+    }
+
+    static ContainerNode FindRangeSlider(Node root)
+    {
+        if (root.Modifiers.Find<CustomDrawModifierNode>()?.Holder is RangeSliderState)
+            return (ContainerNode)root;
+
+        foreach (var child in root.Children)
+        {
+            try { return FindRangeSlider(child); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException("双端滑杆组装根未找到。");
+    }
+
+    private sealed class RangeSliderHost : Component
+    {
+        private readonly RangeSliderComponent _rangeSlider = new();
+
+        public RangeSliderHost(
+            float startValue, float endValue, Action<float, float>? onValueChange,
+            float min = 0f, float max = 1f, int steps = 0,
+            Action? onValueChangeFinished = null, bool enabled = true)
+        {
+            StartValue = startValue;
+            EndValue = endValue;
+            OnValueChange = onValueChange;
+            Min = min;
+            Max = max;
+            Steps = steps;
+            OnValueChangeFinished = onValueChangeFinished;
+            Enabled = enabled;
+        }
+
+        public float StartValue;
+        public float EndValue;
+        public Action<float, float>? OnValueChange;
+        public float Min;
+        public float Max;
+        public int Steps;
+        public Action? OnValueChangeFinished;
+        public bool Enabled;
+
+        public override Element Render() =>
+            new ComponentElement<RangeSliderProps>(_rangeSlider,
+                new RangeSliderProps(StartValue, EndValue, OnValueChange, Min, Max, Steps, OnValueChangeFinished, Enabled));
+    }
 
     static void Layout(Node node, double width, double height)
     {

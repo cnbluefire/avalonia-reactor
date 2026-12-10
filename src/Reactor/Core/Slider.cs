@@ -487,68 +487,10 @@ internal sealed class SliderState
     }
 }
 
-/// <summary>
-/// 组合式滑杆组装工厂（供声明层工厂与测试共用同一套接线）：
-/// 通用容器节点（种类 Slider）+ 通用绘制/指针/键盘处理器 + Focusable/Semantics + 固定期望尺寸布局节点（200×24）。
-/// </summary>
+
+/// <summary>滑杆状态回找（测试与语义桥按组装根取状态对象）。</summary>
 internal static class SliderControl
 {
-    internal static ContainerNode Create(
-        float value = 0f,
-        Action<float>? onValueChange = null,
-        float min = 0f,
-        float max = 1f,
-        int steps = 0,
-        Action? onValueChangeFinished = null,
-        bool enabled = true,
-        MonotonicFrameClock? clock = null)
-    {
-        var container = new ContainerNode(null, NodeKind.Slider);
-        var focusable = new Focusable();
-        var semantics = new Semantics();
-        var state = new SliderState(
-            value, onValueChange, min, max, steps, onValueChangeFinished, enabled, clock, focusable, semantics);
-        var custom = new CustomDrawModifierNode
-        {
-            Holder = state,
-            DrawAction = state.Draw,
-        };
-        state.InvalidateDraw = () => custom.Host?.InvalidateDraw();
-
-        container.Modifiers.AddPinned(custom);
-        container.Modifiers.AddPinned(focusable);
-        container.Modifiers.AddPinned(new PointerHandlerModifierNode
-        {
-            Handler = state.OnPointer,
-            Cancelled = state.OnPointerCancelled,
-        });
-        container.Modifiers.AddPinned(new KeyHandlerModifierNode { Handler = state.OnKey });
-        container.Modifiers.AddPinned(semantics);
-        container.Modifiers.AddPinned(new SizeModifierNode(200, 24));
-        return container;
-    }
-
-    /// <summary>声明层更新路径：依次写入范围/档位/回调/启用/值（次序同旧更新路径）。</summary>
-    internal static void Update(
-        ContainerNode container,
-        float value,
-        Action<float>? onValueChange,
-        float min,
-        float max,
-        int steps,
-        Action? onValueChangeFinished,
-        bool enabled)
-    {
-        var state = StateOf(container);
-        state.Min = min;
-        state.Max = max;
-        state.Steps = steps;
-        state.OnValueChange = onValueChange;
-        state.OnValueChangeFinished = onValueChangeFinished;
-        state.Enabled = enabled;
-        state.Value = value;
-    }
-
     internal static SliderState StateOf(ContainerNode container) =>
         (SliderState)container.Modifiers.Find<CustomDrawModifierNode>()!.Holder!;
 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Reactor.Core;
+using Reactor.Declarative;
 using Xunit;
 
 namespace Reactor.Core.Tests;
@@ -14,12 +15,13 @@ public sealed class SliderTests
     {
         var reported = new List<float>();
         var finished = 0;
-        ContainerNode node = null!;
-        node = SliderControl.Create(0f, v =>
+        SliderState state = null!;
+        var host = new SliderHost(0f, v =>
         {
             reported.Add(v);
-            DrawOf(node).Value = v;
+            state.Value = v;
         }, onValueChangeFinished: () => finished++);
+        using var engine = MountSlider(host, null, out var node, out state);
         Layout(node, 200, 24);
         var processor = new PointerInputEventProcessor();
 
@@ -29,7 +31,7 @@ public sealed class SliderTests
         Send(processor, node, PointerEventType.Release, new Point(190, 12));
 
         Assert.Equal(new[] { 0.5f, 1f }, reported);
-        Assert.Equal(1f, DrawOf(node).Value);
+        Assert.Equal(1f, state.Value);
         Assert.Equal(1, finished);
     }
 
@@ -37,12 +39,13 @@ public sealed class SliderTests
     public void Steps_Snaps_Pointer_Value_To_Grid()
     {
         float? captured = null;
-        ContainerNode node = null!;
-        node = SliderControl.Create(0f, v =>
+        SliderState state = null!;
+        var host = new SliderHost(0f, v =>
         {
             captured = v;
-            DrawOf(node).Value = v;
+            state.Value = v;
         }, steps: 3);
+        using var engine = MountSlider(host, null, out var node, out state);
         Layout(node, 200, 24);
         var processor = new PointerInputEventProcessor();
 
@@ -50,32 +53,33 @@ public sealed class SliderTests
         Send(processor, node, PointerEventType.Press, new Point(64, 12));
 
         Assert.Equal(0.25f, captured);
-        Assert.Equal(0.25f, DrawOf(node).Value);
+        Assert.Equal(0.25f, state.Value);
     }
 
     [Fact]
     public void Keyboard_Arrows_Page_Home_End_Step_And_Finish_Each_Change()
     {
         var finished = 0;
-        ContainerNode node = null!;
-        node = SliderControl.Create(40f, v => DrawOf(node).Value = v, min: 0f, max: 100f,
+        SliderState state = null!;
+        var host = new SliderHost(40f, v => state.Value = v, min: 0f, max: 100f,
             onValueChangeFinished: () => finished++);
-        Layout(node, 200, 24);
+        using var engine = MountSlider(host, null, out var node, out state);
+        Layout(engine.Root!, 200, 24);
 
-        var owner = new FocusOwner(node);
+        var owner = new FocusOwner(engine.Root!);
         Assert.True(owner.RequestFocus(node.Modifiers.Find<Focusable>()!));
 
         Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Right, KeyEventType.KeyDown)));
-        Assert.Equal(41f, DrawOf(node).Value);
+        Assert.Equal(41f, state.Value);
 
         Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.PageDown, KeyEventType.KeyDown)));
-        Assert.Equal(31f, DrawOf(node).Value);
+        Assert.Equal(31f, state.Value);
 
         Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.End, KeyEventType.KeyDown)));
-        Assert.Equal(100f, DrawOf(node).Value);
+        Assert.Equal(100f, state.Value);
 
         Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Home, KeyEventType.KeyDown)));
-        Assert.Equal(0f, DrawOf(node).Value);
+        Assert.Equal(0f, state.Value);
 
         Assert.Equal(4, finished);
     }
@@ -84,10 +88,11 @@ public sealed class SliderTests
     public void Keyboard_At_Bound_Is_Consumed_Without_Callbacks()
     {
         var changes = 0;
-        var node = SliderControl.Create(100f, _ => changes++, min: 0f, max: 100f);
-        Layout(node, 200, 24);
+        var host = new SliderHost(100f, _ => changes++, min: 0f, max: 100f);
+        using var engine = MountSlider(host, null, out var node, out _);
+        Layout(engine.Root!, 200, 24);
 
-        var owner = new FocusOwner(node);
+        var owner = new FocusOwner(engine.Root!);
         Assert.True(owner.RequestFocus(node.Modifiers.Find<Focusable>()!));
         Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Right, KeyEventType.KeyDown)));
         Assert.Equal(0, changes);
@@ -97,7 +102,8 @@ public sealed class SliderTests
     public void Disabled_Ignores_Pointer_Keyboard_And_Semantics_SetProgress()
     {
         float? captured = null;
-        var node = SliderControl.Create(0.5f, v => captured = v, enabled: false);
+        var host = new SliderHost(0.5f, v => captured = v, enabled: false);
+        using var engine = MountSlider(host, null, out var node, out _);
         Layout(node, 200, 24);
         var processor = new PointerInputEventProcessor();
 
@@ -105,7 +111,7 @@ public sealed class SliderTests
         Send(processor, node, PointerEventType.Release, new Point(100, 12));
         Assert.Null(captured);
 
-        var owner = new FocusOwner(node);
+        var owner = new FocusOwner(engine.Root!);
         Assert.True(owner.RequestFocus(node.Modifiers.Find<Focusable>()!));
         Assert.False(owner.DispatchKeyEvent(new KeyEvent(Key.Right, KeyEventType.KeyDown)));
 
@@ -120,14 +126,15 @@ public sealed class SliderTests
     public void Semantics_SetProgress_Reports_Change_And_Finishes()
     {
         var finished = 0;
-        ContainerNode node = null!;
-        node = SliderControl.Create(0f, v => DrawOf(node).Value = v, onValueChangeFinished: () => finished++);
+        SliderState state = null!;
+        var host = new SliderHost(0f, v => state.Value = v, onValueChangeFinished: () => finished++);
+        using var engine = MountSlider(host, null, out var node, out state);
         var semantics = node.Modifiers.Find<Semantics>()!;
         var setProgress = semantics.SetProgress!;
         Assert.NotNull(setProgress);
 
         Assert.True(setProgress(0.7f));
-        Assert.Equal(0.7f, DrawOf(node).Value);
+        Assert.Equal(0.7f, state.Value);
         Assert.Equal(1, finished);
         Assert.Equal(0.7f, semantics.ProgressBarRangeInfo!.Value);
 
@@ -139,25 +146,27 @@ public sealed class SliderTests
     [Fact]
     public void Value_Setter_Clamps_And_Snaps()
     {
-        var node = SliderControl.Create(0f, _ => { }, min: 0f, max: 10f, steps: 4);
+        var host = new SliderHost(0f, _ => { }, min: 0f, max: 10f, steps: 4);
+        using var engine = MountSlider(host, null, out var node, out var state);
 
-        DrawOf(node).Value = 99f;
-        Assert.Equal(10f, DrawOf(node).Value);
+        state.Value = 99f;
+        Assert.Equal(10f, state.Value);
 
-        DrawOf(node).Value = 3.2f;
-        Assert.Equal(4f, DrawOf(node).Value);
+        state.Value = 3.2f;
+        Assert.Equal(4f, state.Value);
     }
 
     [Fact]
     public async Task Hover_Enlarges_Inner_Only_Over_Thumb_Not_Track()
     {
         var clock = new ManualFrameClock();
-        var node = SliderControl.Create(0.5f, _ => { }, clock: clock);
+        var host = new SliderHost(0.5f, _ => { });
+        using var engine = MountSlider(host, clock, out var node, out var state);
         Layout(node, 200, 24);
         var processor = new PointerInputEventProcessor();
 
         // 拇指在值 0.5 处（中心 x=100）；内点常态直径 12*0.86。
-        Assert.Equal(12 * 0.86f, DrawOf(node).InnerAnimValue);
+        Assert.Equal(12 * 0.86f, state.InnerAnimValue);
 
         // 移动到轨道上（远离拇指）：不放大（模板根状态只变色、不缩放）。
         Send(processor, node, PointerEventType.Move, new Point(30, 12));
@@ -167,30 +176,85 @@ public sealed class SliderTests
             await Task.Delay(2);
         }
 
-        Assert.Equal(12 * 0.86f, DrawOf(node).InnerAnimValue);
+        Assert.Equal(12 * 0.86f, state.InnerAnimValue);
 
         // 移动到拇指上：放大到 14。
         Send(processor, node, PointerEventType.Move, new Point(100, 12));
-        for (var i = 0; i < 40 && DrawOf(node).InnerAnimValue < 14f; i++)
+        for (var i = 0; i < 40 && state.InnerAnimValue < 14f; i++)
         {
             clock.Advance(50_000_000);
             await Task.Delay(2);
         }
 
-        Assert.Equal(14f, DrawOf(node).InnerAnimValue);
+        Assert.Equal(14f, state.InnerAnimValue);
 
         // 移回轨道：缩回常态。
         Send(processor, node, PointerEventType.Move, new Point(30, 12));
-        for (var i = 0; i < 40 && DrawOf(node).InnerAnimValue > 12 * 0.86f; i++)
+        for (var i = 0; i < 40 && state.InnerAnimValue > 12 * 0.86f; i++)
         {
             clock.Advance(50_000_000);
             await Task.Delay(2);
         }
 
-        Assert.Equal(12 * 0.86f, DrawOf(node).InnerAnimValue);
+        Assert.Equal(12 * 0.86f, state.InnerAnimValue);
     }
 
-    static SliderState DrawOf(Node node) => SliderControl.StateOf((ContainerNode)node);
+    static ComponentEngine MountSlider(
+        SliderHost host, ManualFrameClock? clock,
+        out ContainerNode node, out SliderState state)
+    {
+        var engine = new ComponentEngine(
+            host, new FixedTextShaper(), scheduler: new ManualRecomposerScheduler(), frameClock: clock);
+        engine.Mount();
+        node = FindSlider(engine.Root!);
+        state = SliderControl.StateOf(node);
+        return engine;
+    }
+
+    static ContainerNode FindSlider(Node root)
+    {
+        if (root.Modifiers.Find<CustomDrawModifierNode>()?.Holder is SliderState)
+            return (ContainerNode)root;
+
+        foreach (var child in root.Children)
+        {
+            try { return FindSlider(child); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException("滑杆组装根未找到。");
+    }
+
+    private sealed class SliderHost : Component
+    {
+        private readonly SliderComponent _slider = new();
+
+        public SliderHost(
+            float value, Action<float>? onValueChange,
+            float min = 0f, float max = 1f, int steps = 0,
+            Action? onValueChangeFinished = null, bool enabled = true)
+        {
+            Value = value;
+            OnValueChange = onValueChange;
+            Min = min;
+            Max = max;
+            Steps = steps;
+            OnValueChangeFinished = onValueChangeFinished;
+            Enabled = enabled;
+        }
+
+        public float Value;
+        public Action<float>? OnValueChange;
+        public float Min;
+        public float Max;
+        public int Steps;
+        public Action? OnValueChangeFinished;
+        public bool Enabled;
+
+        public override Element Render() =>
+            new ComponentElement<SliderProps>(_slider,
+                new SliderProps(Value, OnValueChange, Min, Max, Steps, OnValueChangeFinished, Enabled));
+    }
 
     static void Layout(Node node, double width, double height)
     {

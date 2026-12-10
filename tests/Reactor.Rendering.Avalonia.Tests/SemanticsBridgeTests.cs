@@ -643,10 +643,14 @@ public sealed class SemanticsBridgeTests
     [Fact]
     public void RangeValue_Provider_On_Slider_Reads_And_Writes()
     {
-        ContainerNode node = null!;
-        node = SliderControl.Create(25f, v => SliderControl.StateOf(node).Value = v, min: 0f, max: 100f, steps: 3);
-        var root = new ContainerNode(new BoxLayout());
-        root.Add(node);
+        SliderState state = null!;
+        var host = new SliderHost(25f, v => state.Value = v, min: 0f, max: 100f, steps: 3);
+        using var engine = new ComponentEngine(
+            host, new FixedTextShaper(), scheduler: new ManualRecomposerScheduler());
+        engine.Mount();
+        var root = engine.Root!;
+        var node = FindSlider(root);
+        state = SliderControl.StateOf(node);
 
         var control = Arrange(root, 200, 100);
         var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
@@ -673,9 +677,12 @@ public sealed class SemanticsBridgeTests
     [Fact]
     public void RangeValue_Provider_On_Disabled_Slider_Is_ReadOnly()
     {
-        var node = SliderControl.Create(0.4f, _ => { }, enabled: false);
-        var root = new ContainerNode(new BoxLayout());
-        root.Add(node);
+        var host = new SliderHost(0.4f, _ => { }, enabled: false);
+        using var engine = new ComponentEngine(
+            host, new FixedTextShaper(), scheduler: new ManualRecomposerScheduler());
+        engine.Mount();
+        var root = engine.Root!;
+        var node = FindSlider(root);
 
         var control = Arrange(root, 200, 100);
         var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
@@ -1017,6 +1024,45 @@ public sealed class SemanticsBridgeTests
         Assert.Same(SelectionPatternIdentifiers.CanSelectMultipleProperty, change.Property);
         Assert.Equal(false, change.OldValue);
         Assert.Equal(true, change.NewValue);
+    }
+
+    private static ContainerNode FindSlider(Node root)
+    {
+        if (root.Modifiers.Find<CustomDrawModifierNode>()?.Holder is SliderState)
+            return (ContainerNode)root;
+
+        foreach (var child in root.Children)
+        {
+            try { return FindSlider(child); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException("滑杆组装根未找到。");
+    }
+
+    private sealed class SliderHost : Component
+    {
+        public SliderHost(
+            float value, Action<float>? onValueChange,
+            float min = 0f, float max = 1f, int steps = 0, bool enabled = true)
+        {
+            Value = value;
+            OnValueChange = onValueChange;
+            Min = min;
+            Max = max;
+            Steps = steps;
+            Enabled = enabled;
+        }
+
+        public float Value;
+        public Action<float>? OnValueChange;
+        public float Min;
+        public float Max;
+        public int Steps;
+        public bool Enabled;
+
+        public override Element Render() =>
+            Slider(Value, OnValueChange, min: Min, max: Max, steps: Steps, enabled: Enabled);
     }
 
     private static ContainerNode FindProgress(Node root)
