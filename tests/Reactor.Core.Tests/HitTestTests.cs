@@ -356,6 +356,49 @@ public sealed class HitTestTests
         Assert.Single(tester.HitTest(node, new Point(10, 10)).Paths);
         Assert.Empty(tester.HitTest(node, new Point(100, 100)).Paths);
     }
+
+    [Fact]
+    public void Dispatch_Tolerates_Reentrant_AddHitPath_From_Handler()
+    {
+        // 回归：派发回调中重入指针处理（如开/关窗口）调用 AddHitPath 修改跟踪树时，
+        // 活动枚举会抛“集合已修改”；派发须按快照路径走完。
+        var input = new RecordingPointerInput();
+        var node = WithPointerInput(new FixedNode(new Size(50, 50)), input);
+        Layout(node, 50, 50);
+
+        var tester = new HitTester();
+        var path = tester.HitTest(node, new Point(10, 10)).Paths.Single();
+        var tracker = new HitPathTracker();
+        tracker.AddHitPath(path, new[] { 7L });
+
+        // 重入时登记的是另一棵命中路径（新根节点加入 _roots），足以让无快照枚举抛错。
+        var otherNode = WithPointerInput(new FixedNode(new Size(50, 50)), new RecordingPointerInput());
+        Layout(otherNode, 50, 50);
+        var otherPath = tester.HitTest(otherNode, new Point(10, 10)).Paths.Single();
+
+        var dispatched = false;
+        input.OnEvent = (pointerEvent, pass, size) =>
+        {
+            if (pass == PointerEventPass.Main && !dispatched)
+            {
+                dispatched = true;
+                tracker.AddHitPath(otherPath, new[] { 8L });
+            }
+        };
+
+        var release = new PointerEvent(
+            PointerEventType.Release,
+            new[]
+            {
+                new PointerInputChange(
+                    7, new Point(10, 10), new Point(10, 10),
+                    pressed: false, previousPressed: true),
+            });
+
+        Assert.True(tracker.Dispatch(release, node));
+        Assert.True(dispatched);
+        Assert.Equal(2, tracker.NodeCount);
+    }
 }
 
 internal sealed class RecordingPointerInput : PointerInputModifierNode

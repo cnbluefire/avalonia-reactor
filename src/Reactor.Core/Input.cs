@@ -397,7 +397,7 @@ public sealed class HitPathTracker
         get
         {
             var count = 0;
-            foreach (var root in _roots)
+            foreach (var root in _roots.ToArray())
                 count += CountNodes(root);
             return count;
         }
@@ -442,7 +442,7 @@ public sealed class HitPathTracker
     internal bool HasDeeperScrollViewport(PointerInputModifierNode node)
     {
         var stack = new Stack<HitTrackerNode>();
-        foreach (var root in _roots)
+        foreach (var root in _roots.ToArray())
             stack.Push(root);
 
         while (stack.Count > 0)
@@ -452,7 +452,7 @@ public sealed class HitPathTracker
             {
                 // 找到了自身：看子树里还有没有滚动视口。
                 var inner = new Stack<HitTrackerNode>();
-                foreach (var child in current.Children)
+                foreach (var child in current.Children.ToArray())
                     inner.Push(child);
 
                 while (inner.Count > 0)
@@ -461,14 +461,14 @@ public sealed class HitPathTracker
                     if (descendant.Entry.Node is IScrollViewport)
                         return true;
 
-                    foreach (var child in descendant.Children)
+                    foreach (var child in descendant.Children.ToArray())
                         inner.Push(child);
                 }
 
                 return false;
             }
 
-            foreach (var child in current.Children)
+            foreach (var child in current.Children.ToArray())
                 stack.Push(child);
         }
 
@@ -487,13 +487,16 @@ public sealed class HitPathTracker
         {
             var dispatched = false;
 
-            foreach (var node in _roots)
+            // 快照迭代：派发回调可能重入指针处理（开/关窗口触发新一轮命中登记），
+            // 直接枚举活动列表会抛“集合已修改”。快照语义 = 本轮派发按按下时捕获的路径走完。
+            var roots = _roots.ToArray();
+            foreach (var node in roots)
                 dispatched |= DispatchNode(node, pointerEvent, root, PointerEventPass.Initial);
 
-            foreach (var node in _roots)
+            foreach (var node in roots)
                 dispatched |= DispatchNode(node, pointerEvent, root, PointerEventPass.Main);
 
-            foreach (var node in _roots)
+            foreach (var node in roots)
                 dispatched |= DispatchNode(node, pointerEvent, root, PointerEventPass.Final);
 
             return dispatched;
@@ -506,7 +509,7 @@ public sealed class HitPathTracker
 
     public void DispatchCancel()
     {
-        foreach (var node in _roots)
+        foreach (var node in _roots.ToArray())
             DispatchCancelNode(node);
     }
 
@@ -526,12 +529,12 @@ public sealed class HitPathTracker
         if (pass == PointerEventPass.Initial)
         {
             DispatchTo(node, pointerEvent, root, pass);
-            foreach (var child in node.Children)
+            foreach (var child in node.Children.ToArray())
                 DispatchNode(child, pointerEvent, root, PointerEventPass.Initial);
         }
         else if (pass == PointerEventPass.Main)
         {
-            foreach (var child in node.Children)
+            foreach (var child in node.Children.ToArray())
                 DispatchNode(child, pointerEvent, root, PointerEventPass.Main);
 
             DispatchTo(node, pointerEvent, root, pass);
@@ -539,7 +542,7 @@ public sealed class HitPathTracker
         else
         {
             DispatchTo(node, pointerEvent, root, pass);
-            foreach (var child in node.Children)
+            foreach (var child in node.Children.ToArray())
                 DispatchNode(child, pointerEvent, root, PointerEventPass.Final);
         }
 
@@ -591,7 +594,7 @@ public sealed class HitPathTracker
 
     private static void DispatchCancelNode(HitTrackerNode node)
     {
-        foreach (var child in node.Children)
+        foreach (var child in node.Children.ToArray())
             DispatchCancelNode(child);
 
         node.Entry.PointerInputNode.OnCancelPointerInput();
@@ -625,7 +628,7 @@ public sealed class HitPathTracker
     private static int CountNodes(HitTrackerNode node)
     {
         var count = 1;
-        foreach (var child in node.Children)
+        foreach (var child in node.Children.ToArray())
             count += CountNodes(child);
         return count;
     }
