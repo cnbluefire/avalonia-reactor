@@ -27,20 +27,18 @@ internal sealed class ProgressState
     private const double StrokeWidth = 4;
     private const double LinearSegmentFraction = 0.3;
 
-    private readonly Animatable<float, AnimationVector1D> _phase = new(0f, TwoWayConverters.Float);
+    private readonly Animatable<float, AnimationVector1D> _phase;
     private float? _progress;
     private bool _loopRunning;
 
     internal ProgressState(ProgressKind kind, float? progress, MonotonicFrameClock? clock)
     {
         Kind = kind;
-        Clock = clock;
+        _phase = new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float, clock);
         _progress = Normalize(progress);
     }
 
     internal ProgressKind Kind { get; }
-
-    internal MonotonicFrameClock? Clock { get; set; }
 
     /// <summary>宿主绘制失效回调（工厂在挂载后接线）。</summary>
     internal Action? InvalidateDraw { get; set; }
@@ -72,7 +70,7 @@ internal sealed class ProgressState
     /// <summary>量测时调用：不确定且有钟时启动相位循环（幂等）。</summary>
     internal void EnsureIndeterminateLoop()
     {
-        if (!IsIndeterminate || Clock is null || _loopRunning)
+        if (!IsIndeterminate || _phase.BoundClock is null || _loopRunning)
             return;
 
         _loopRunning = true;
@@ -83,7 +81,7 @@ internal sealed class ProgressState
     {
         try
         {
-            await _phase.AnimateTo(1f, IndeterminateSpec, Clock!);
+            await _phase.AnimateTo(1f, IndeterminateSpec);
         }
         catch (OperationCanceledException)
         {

@@ -57,7 +57,6 @@ internal sealed class ScrollbarState
     // 轨道/箭头不透明度时长（模板 ScrollBarOpacityChangeDuration = 83ms，独立于几何动画）。
     private static readonly TweenSpec<float> OpacitySpec = new(83, easing: EasingFunctions.Linear);
 
-    private readonly MonotonicFrameClock? _clock;
     private readonly Animatable<float, AnimationVector1D> _expandAnim;
     private readonly Animatable<float, AnimationVector1D> _opacityAnim;
     private CancellationTokenSource? _hideStop;
@@ -86,12 +85,12 @@ internal sealed class ScrollbarState
     {
         State = state ?? throw new ArgumentNullException(nameof(state));
         Orientation = orientation;
-        _clock = clock;
         Visibility = visibility;
         _expandAnim = new Animatable<float, AnimationVector1D>(
-            visibility == ScrollbarVisibility.Visible ? 1f : 0f, TwoWayConverters.Float);
+            visibility == ScrollbarVisibility.Visible ? 1f : 0f, TwoWayConverters.Float, clock);
         _opacityAnim = new Animatable<float, AnimationVector1D>(
-            visibility == ScrollbarVisibility.Visible ? 1f : 0f, TwoWayConverters.Float);
+            visibility == ScrollbarVisibility.Visible ? 1f : 0f, TwoWayConverters.Float, clock);
+        State.Animatable.BindClock(clock);
         _expandTarget = _expandAnim.Value;
         Thickness = thickness > 0 ? thickness : DefaultThickness;
         _thumbColorOverride = thumbColor;
@@ -223,12 +222,13 @@ internal sealed class ScrollbarState
     void StartRepeat(int button)
     {
         StopRepeat();
-        if (_clock is null)
+        var clock = _expandAnim.BoundClock;
+        if (clock is null)
             return;
 
         var stop = new CancellationTokenSource();
         _repeatStop = stop;
-        _ = RepeatAsync(button, stop.Token);
+        _ = RepeatAsync(button, clock, stop.Token);
     }
 
     void StopRepeat()
@@ -238,15 +238,15 @@ internal sealed class ScrollbarState
         _repeatStop = null;
     }
 
-    async Task RepeatAsync(int button, CancellationToken cancellationToken)
+    async Task RepeatAsync(int button, MonotonicFrameClock clock, CancellationToken cancellationToken)
     {
         try
         {
-            var start = await _clock!.WithFrameNanos(time => time, cancellationToken);
+            var start = await clock.WithFrameNanos(time => time, cancellationToken);
             var next = start + RepeatDelayNanos;
             while (true)
             {
-                var now = await _clock.WithFrameNanos(time => time, cancellationToken);
+                var now = await clock.WithFrameNanos(time => time, cancellationToken);
                 if (now >= next)
                 {
                     StepLine(button);
@@ -327,12 +327,6 @@ internal sealed class ScrollbarState
         if (target == State.Offset)
             return;
 
-        if (_clock is null)
-        {
-            State.ScrollTo(target);
-            return;
-        }
-
         _ = PageAsync(target);
     }
 
@@ -340,7 +334,7 @@ internal sealed class ScrollbarState
     {
         try
         {
-            await State.Animatable.AnimateTo(target, PageTween, _clock!);
+            await State.Animatable.AnimateTo(target, PageTween);
         }
         catch (OperationCanceledException)
         {
@@ -404,7 +398,8 @@ internal sealed class ScrollbarState
         if (_hideCountdownPending)
             return;
 
-        if (_clock is null)
+        var clock = _expandAnim.BoundClock;
+        if (clock is null)
         {
             // 无时钟无法计时：悬停/拖动解除后下一次刷新直接收缩（UpdateAutoVisibility 活动条件不再成立时）。
             _withinHideWindow = IsShowActive();
@@ -417,17 +412,17 @@ internal sealed class ScrollbarState
         var generation = ++_hideGeneration;
         var stop = new CancellationTokenSource();
         _hideStop = stop;
-        _ = HideAfterAsync(generation, stop.Token);
+        _ = HideAfterAsync(generation, clock, stop.Token);
     }
 
-    async Task HideAfterAsync(int generation, CancellationToken cancellationToken)
+    async Task HideAfterAsync(int generation, MonotonicFrameClock clock, CancellationToken cancellationToken)
     {
         try
         {
-            var start = await _clock!.WithFrameNanos(time => time, cancellationToken);
+            var start = await clock.WithFrameNanos(time => time, cancellationToken);
             while (true)
             {
-                var now = await _clock.WithFrameNanos(time => time, cancellationToken);
+                var now = await clock.WithFrameNanos(time => time, cancellationToken);
                 if (generation != _hideGeneration)
                     return;
 
@@ -459,13 +454,6 @@ internal sealed class ScrollbarState
             return;
 
         _expandTarget = target;
-        if (_clock is null)
-        {
-            _expandAnim.SnapTo(target);
-            _opacityAnim.SnapTo(target);
-            return;
-        }
-
         _ = ExpandAsync(target);
     }
 
@@ -474,8 +462,8 @@ internal sealed class ScrollbarState
         try
         {
             await Task.WhenAll(
-                _expandAnim.AnimateTo(target, ExpandSpec, _clock!),
-                _opacityAnim.AnimateTo(target, OpacitySpec, _clock!));
+                _expandAnim.AnimateTo(target, ExpandSpec),
+                _opacityAnim.AnimateTo(target, OpacitySpec));
         }
         catch (OperationCanceledException)
         {

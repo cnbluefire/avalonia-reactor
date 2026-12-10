@@ -32,15 +32,15 @@ internal sealed class ToggleState
         (-15.17, 0.02), (-5.0, 10.19), (15.34, -10.34),
     };
 
-    private readonly Animatable<float, AnimationVector1D> _anim = new(0f, TwoWayConverters.Float);
-    private readonly Animatable<float, AnimationVector1D> _hoverAnim = new(0f, TwoWayConverters.Float);
+    private readonly Animatable<float, AnimationVector1D> _anim;
+    private readonly Animatable<float, AnimationVector1D> _hoverAnim;
 
     // RadioButton 中心点直径动画值（模板 RadioButtonCheckGlyphSize：常态 12 / 悬停 14 / 按下 10 / 禁用 14）。
-    private readonly Animatable<float, AnimationVector1D> _glyphAnim = new(12f, TwoWayConverters.Float);
+    private readonly Animatable<float, AnimationVector1D> _glyphAnim;
 
     // RadioButton 未选按下小圆点直径（模板 PressedCheckGlyph：4->10 用 Fast 167ms，松开即回 4 不可见）。
     private static readonly TweenSpec<float> PressedGlyphSpec = new(167, easing: EasingFunctions.FastOutSlowIn);
-    private readonly Animatable<float, AnimationVector1D> _pressedGlyphAnim = new(4f, TwoWayConverters.Float);
+    private readonly Animatable<float, AnimationVector1D> _pressedGlyphAnim;
 
     // 各动画当前目标值：目标未变化时不重启动画（重组帧会反复走更新路径，重启会让动画永远走不完）。
     private float _animTarget;
@@ -59,8 +59,12 @@ internal sealed class ToggleState
         Checked = isChecked;
         Indeterminate = indeterminate;
         Enabled = enabled;
-        Clock = clock;
         Source = source;
+        // 时钟只在创建时绑进各动画对象（执行环境），状态对象本身不存钟。
+        _anim = new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float, clock);
+        _hoverAnim = new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float, clock);
+        _glyphAnim = new Animatable<float, AnimationVector1D>(12f, TwoWayConverters.Float, clock);
+        _pressedGlyphAnim = new Animatable<float, AnimationVector1D>(4f, TwoWayConverters.Float, clock);
         _anim.SnapTo(Target());
         _animTarget = Target();
         source.Changed += SyncInteraction;
@@ -73,8 +77,6 @@ internal sealed class ToggleState
     internal bool Indeterminate { get; set; }
 
     internal bool Enabled { get; set; }
-
-    internal MonotonicFrameClock? Clock { get; set; }
 
     internal InteractionSource Source { get; }
 
@@ -106,10 +108,7 @@ internal sealed class ToggleState
         if (target != _animTarget)
         {
             _animTarget = target;
-            if (Clock is null)
-                _anim.SnapTo(target);
-            else
-                _ = AnimateAsync(target);
+            _ = AnimateAsync(target);
         }
 
         SyncInteraction();
@@ -133,7 +132,7 @@ internal sealed class ToggleState
     {
         try
         {
-            await _anim.AnimateTo(target, ToggleSpec, Clock!);
+            await _anim.AnimateTo(target, ToggleSpec);
         }
         catch (OperationCanceledException)
         {
@@ -153,10 +152,7 @@ internal sealed class ToggleState
                 _pressedGlyphTarget = pressedGlyphTarget;
                 if (pressedGlyphTarget == 10f)
                 {
-                    if (Clock is null)
-                        _pressedGlyphAnim.SnapTo(10f);
-                    else
-                        _ = AnimatePressedGlyphAsync();
+                    _ = AnimatePressedGlyphAsync();
                 }
                 else
                 {
@@ -173,10 +169,7 @@ internal sealed class ToggleState
 
             var duration = !Enabled || glyphTarget == 12f ? 167 : 250;
             var spec = new TweenSpec<float>(duration, easing: EasingFunctions.FastOutSlowIn);
-            if (Clock is null)
-                _glyphAnim.SnapTo(glyphTarget);
-            else
-                _ = AnimateGlyphAsync(glyphTarget, spec);
+            _ = AnimateGlyphAsync(glyphTarget, spec);
             return;
         }
 
@@ -188,17 +181,14 @@ internal sealed class ToggleState
             return;
 
         _hoverTarget = target;
-        if (Clock is null)
-            _hoverAnim.SnapTo(target);
-        else
-            _ = AnimateHoverAsync(target);
+        _ = AnimateHoverAsync(target);
     }
 
     async Task AnimatePressedGlyphAsync()
     {
         try
         {
-            await _pressedGlyphAnim.AnimateTo(10f, PressedGlyphSpec, Clock!);
+            await _pressedGlyphAnim.AnimateTo(10f, PressedGlyphSpec);
         }
         catch (OperationCanceledException)
         {
@@ -209,7 +199,7 @@ internal sealed class ToggleState
     {
         try
         {
-            await _glyphAnim.AnimateTo(target, spec, Clock!);
+            await _glyphAnim.AnimateTo(target, spec);
         }
         catch (OperationCanceledException)
         {
@@ -220,7 +210,7 @@ internal sealed class ToggleState
     {
         try
         {
-            await _hoverAnim.AnimateTo(target, HoverSpec, Clock!);
+            await _hoverAnim.AnimateTo(target, HoverSpec);
         }
         catch (OperationCanceledException)
         {

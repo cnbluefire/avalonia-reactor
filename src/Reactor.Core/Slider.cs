@@ -18,10 +18,9 @@ internal sealed class SliderState
 
     private readonly Focusable _focusable;
     private readonly Semantics _semantics;
-    private readonly MonotonicFrameClock? _clock;
 
     // 内点直径动画值（模板 SliderInnerThumb 基准 12：常态×0.86、悬停×1.167、按下×0.71、禁用×1.167）。
-    private readonly Animatable<float, AnimationVector1D> _innerAnim = new(12 * 0.86f, TwoWayConverters.Float);
+    private readonly Animatable<float, AnimationVector1D> _innerAnim;
 
     private float _value;
     private float _min;
@@ -54,11 +53,11 @@ internal sealed class SliderState
         _max = max;
         _steps = steps;
         _enabled = enabled;
-        _clock = clock;
         OnValueChange = onValueChange;
         OnValueChangeFinished = onValueChangeFinished;
         _focusable = focusable ?? new Focusable();
         _semantics = semantics ?? new Semantics();
+        _innerAnim = new Animatable<float, AnimationVector1D>(12 * 0.86f, TwoWayConverters.Float, clock);
         _value = Resolve(value);
 
         _semantics.Role = SemanticsRole.Slider;
@@ -90,12 +89,6 @@ internal sealed class SliderState
         if (_innerAnim.Value == target)
             return;
 
-        if (_clock is null)
-        {
-            _innerAnim.SnapTo(target);
-            return;
-        }
-
         var duration = _enabled && (ThumbPressed || ThumbHovered) ? 250 : 167;
         _ = AnimateInnerAsync(target, duration);
     }
@@ -120,7 +113,7 @@ internal sealed class SliderState
         try
         {
             await _innerAnim.AnimateTo(
-                target, new TweenSpec<float>(durationMs, easing: EasingFunctions.FastOutSlowIn), _clock!);
+                target, new TweenSpec<float>(durationMs, easing: EasingFunctions.FastOutSlowIn));
         }
         catch (OperationCanceledException)
         {

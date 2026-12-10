@@ -14,10 +14,9 @@ internal sealed class RangeSliderState
     private const double TrackHeight = 4;
 
     // 双拇指内点直径动画值（同 Slider 模板：基准12，常态×0.86、悬停×1.167、按下×0.71）。
-    private readonly Animatable<float, AnimationVector1D> _startInnerAnim = new(12 * 0.86f, TwoWayConverters.Float);
-    private readonly Animatable<float, AnimationVector1D> _endInnerAnim = new(12 * 0.86f, TwoWayConverters.Float);
+    private readonly Animatable<float, AnimationVector1D> _startInnerAnim;
+    private readonly Animatable<float, AnimationVector1D> _endInnerAnim;
 
-    private readonly MonotonicFrameClock? _clock;
     private float _start;
     private float _end;
     private float _min;
@@ -54,7 +53,8 @@ internal sealed class RangeSliderState
         _max = max;
         _steps = steps;
         _enabled = enabled;
-        _clock = clock;
+        _startInnerAnim = new Animatable<float, AnimationVector1D>(12 * 0.86f, TwoWayConverters.Float, clock);
+        _endInnerAnim = new Animatable<float, AnimationVector1D>(12 * 0.86f, TwoWayConverters.Float, clock);
         OnValueChange = onValueChange;
         OnValueChangeFinished = onValueChangeFinished;
         StartFocusable = startFocusable ?? new Focusable();
@@ -117,12 +117,6 @@ internal sealed class RangeSliderState
         if (anim.Value == target)
             return;
 
-        if (_clock is null)
-        {
-            anim.SnapTo(target);
-            return;
-        }
-
         var duration = _enabled && (isPressed || isHovered) ? 250 : 167;
         _ = AnimateInnerAsync(anim, target, duration);
     }
@@ -132,7 +126,7 @@ internal sealed class RangeSliderState
         try
         {
             await anim.AnimateTo(
-                target, new TweenSpec<float>(durationMs, easing: EasingFunctions.FastOutSlowIn), _clock!);
+                target, new TweenSpec<float>(durationMs, easing: EasingFunctions.FastOutSlowIn));
         }
         catch (OperationCanceledException)
         {
