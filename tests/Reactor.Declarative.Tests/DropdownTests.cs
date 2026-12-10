@@ -143,6 +143,43 @@ public sealed class DropdownTests
         Assert.Equal("2026-12-20", Find<ExposedDropdownAnchorNode>(root).Text);
     }
 
+    [Fact]
+    public void TimePicker_Step_Hour_Confirms_And_Closes()
+    {
+        PickedTime = null;
+        var scheduler = new ManualRecomposerScheduler();
+        var component = new TimePickerComponent();
+        using var engine = new ComponentEngine(
+            component, new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        root.Measure(Constraints.Loose(600, 600), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        // 点选择头展开面板（状态翻转后需再量测让浮层落位）。
+        var processor = new PointerInputEventProcessor();
+        Send(processor, root, PointerEventType.Press, new Point(100, 16));
+        Send(processor, root, PointerEventType.Release, new Point(100, 16));
+        scheduler.RunFrame();
+        root.Measure(Constraints.Loose(600, 600), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var popup = Find<PopupNode>(root);
+        Assert.Single(popup.Children);
+        var panel = Find<TimePickerPanelNode>(root);
+        Assert.Equal(2, panel.Children.Count);
+
+        // 选择头高 32；面板内边距 12，小时列上箭头中心 x=12+32=44，y=32+12+12=56。
+        Send(processor, root, PointerEventType.Press, new Point(44, 56));
+        Send(processor, root, PointerEventType.Release, new Point(44, 56));
+        scheduler.RunFrame();
+
+        Assert.Equal(new TimeOnly(11, 30), PickedTime);
+        Assert.Empty(popup.Children);
+        Assert.Equal("11:30", Find<ExposedDropdownAnchorNode>(root).Text);
+    }
+
     static void Send(PointerInputEventProcessor processor, Node root, PointerEventType type, Point position) =>
         processor.Process(root, new PointerEvent(
             type,
@@ -174,6 +211,31 @@ public sealed class DropdownTests
     }
 
     private static DateOnly? PickedDate;
+    private static TimeOnly? PickedTime;
+
+    private sealed class TimePickerComponent : Component
+    {
+        public override Element Render()
+        {
+            var (open, setOpen) = UseState(false);
+            var (value, setValue) = UseState(new TimeOnly(10, 30));
+
+            return new TimePickerElement
+            {
+                Value = value,
+                Expanded = open,
+                OnToggleExpand = () => setOpen(!open),
+                OnValueChange = picked =>
+                {
+                    PickedTime = picked;
+                    setValue(picked);
+                    setOpen(false);
+                },
+                OnDismissRequest = () => setOpen(false),
+                MinuteStep = 15,
+            };
+        }
+    }
 
     private sealed class DatePickerComponent : Component
     {

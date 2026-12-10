@@ -48,6 +48,8 @@ public sealed class NodeFactory
             EditableExposedDropdownElement editable => new DropdownMenuNode(),
             NumericUpDownElement numeric => new NumericUpDownNode(_textShaper, numeric.Value, numeric.OnValueChange, numeric.Min, numeric.Max, numeric.Step, numeric.Enabled, numeric.Width, numeric.Style, _frameClock, _clipboardProvider),
             DatePickerElement datePicker => new DatePickerNode(),
+            TimePickerElement timePicker => new TimePickerNode(),
+            TimePickerPanelElement panel => new TimePickerPanelNode(_textShaper, panel.Value, panel.OnValueChange, panel.MinuteStep, panel.Enabled, panel.Style),
             CalendarGridElement calendar => new CalendarGridNode(_textShaper, calendar.SelectedDate, calendar.Today ?? DateOnly.FromDateTime(DateTime.Today), calendar.OnDateSelected, calendar.Enabled, calendar.Style),
             ExposedDropdownElement exposed => new DropdownMenuNode(),
             DropdownMenuElement dropdown => new DropdownMenuNode(),
@@ -166,6 +168,8 @@ public sealed class NodeFactory
         ElementKind.NumericUpDown => NodeKind.Custom,
         ElementKind.DatePicker => NodeKind.Custom,
         ElementKind.CalendarGrid => NodeKind.Custom,
+        ElementKind.TimePicker => NodeKind.Custom,
+        ElementKind.TimePickerPanel => NodeKind.Custom,
         ElementKind.Scroll => NodeKind.Custom,
         ElementKind.LazyList => NodeKind.Custom,
         ElementKind.Grid => NodeKind.Custom,
@@ -334,6 +338,18 @@ public sealed class NodeFactory
                 calendarNode.Enabled = calendar.Enabled;
                 calendarNode.Style = calendar.Style;
                 calendarNode.InvalidateMeasure();
+                break;
+
+            case TimePickerElement:
+                // 无标量属性：同 DropdownMenu，经 ChildrenOf 合成驱动。
+                break;
+
+            case TimePickerPanelElement panel when node is TimePickerPanelNode panelNode:
+                panelNode.MinuteStep = panel.MinuteStep;
+                panelNode.OnValueChange = panel.OnValueChange;
+                panelNode.Enabled = panel.Enabled;
+                panelNode.Style = panel.Style;
+                panelNode.Value = panel.Value;
                 break;
 
             case ScrollElement scroll when node is ScrollNode scrollNode:

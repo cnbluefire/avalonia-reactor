@@ -92,6 +92,10 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
         var (dateOpen, setDateOpen) = UseState(false);
         var (pickedDate, setPickedDate) = UseState<DateOnly?>(DateOnly.FromDateTime(DateTime.Today));
 
+        // 时间选择器展开态与值（步进即回写并关闭）。
+        var (timeOpen, setTimeOpen) = UseState(false);
+        var (pickedTime, setPickedTime) = UseState(new TimeOnly(10, 30));
+
         // 进度值离散写入：填充靠左轴心缩放，变化由组合层动画补间（见 Progress）。
         // 性能对比条：同一目标（点击奇偶切换 0/1）走布局宽度动画，量测其逐帧布局文本成本。
         var layoutProgress = AnimateValueAsState(
@@ -643,6 +647,21 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
                             },
                             OnDismissRequest = () => setDateOpen(false),
                             Placeholder = "选择日期",
+                            Style = TextStyle.Default with { FontSize = 13, Color = Foreground },
+                        },
+                        Text("时间选择器（点选择头展开步进面板，点箭头步进即回写；展开后 ↑/↓ 按列步进、Space 确认）：", 12, Dim),
+                        new TimePickerElement
+                        {
+                            Value = pickedTime,
+                            Expanded = timeOpen,
+                            OnToggleExpand = () => setTimeOpen(!timeOpen),
+                            OnValueChange = value =>
+                            {
+                                setPickedTime(value);
+                                setTimeOpen(false);
+                            },
+                            OnDismissRequest = () => setTimeOpen(false),
+                            MinuteStep = 15,
                             Style = TextStyle.Default with { FontSize = 13, Color = Foreground },
                         },
                         Text("TreeView（扁平化：父子共享一个滚动器，点根节点展开/收起）：", 12, Dim),

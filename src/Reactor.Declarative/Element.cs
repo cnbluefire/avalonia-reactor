@@ -30,6 +30,8 @@ public enum ElementKind
     NumericUpDown,
     DatePicker,
     CalendarGrid,
+    TimePicker,
+    TimePickerPanel,
     Scroll,
     LazyList,
     Grid,
@@ -624,6 +626,67 @@ public sealed record CalendarGridElement : Element
 
     /// <summary>日期选定回调（参数为所选日期）。</summary>
     public required Action<DateOnly> OnDateSelected { get; init; }
+
+    /// <summary>是否可操作（默认是）。</summary>
+    public bool Enabled { get; init; } = true;
+
+    /// <summary>文本样式（默认 <see cref="TextStyle.Default"/>）。</summary>
+    public TextStyle Style { get; init; } = TextStyle.Default;
+}
+
+/// <summary>
+/// 时间选择器元素（对应 WinUI <c>TimePicker</c> 的只读选择形）：
+/// 协调器把它合成为只读选择头锚点 + Popup 时分步进面板；步进/确认经 <see cref="OnValueChange"/>
+/// 回写（通常同时收起），外点/Escape 经 <see cref="OnDismissRequest"/> 上报。
+/// </summary>
+public sealed record TimePickerElement : Element
+{
+    public override ElementKind Kind => ElementKind.TimePicker;
+
+    /// <summary>当前值（受控）。</summary>
+    public required TimeOnly Value { get; init; }
+
+    /// <summary>是否展开（受控）。</summary>
+    public required bool Expanded { get; init; }
+
+    /// <summary>选择头展开意图回调（点击/Space/↓ 触发，通常翻转 Expanded）。</summary>
+    public required Action OnToggleExpand { get; init; }
+
+    /// <summary>值变化回调（参数为期望的新值；步进与 Space/Enter 确认均经此上报）。</summary>
+    public required Action<TimeOnly> OnValueChange { get; init; }
+
+    /// <summary>请求关闭回调（外点/Escape；通常置 Expanded 为 false）。</summary>
+    public Action? OnDismissRequest { get; init; }
+
+    /// <summary>分钟步长（默认 1；须为正且整除 60）。</summary>
+    public int MinuteStep { get; init; } = 1;
+
+    /// <summary>期望宽度（默认 200）。</summary>
+    public double Width { get; init; } = 200;
+
+    /// <summary>是否可操作（默认是）。</summary>
+    public bool Enabled { get; init; } = true;
+
+    /// <summary>文本样式（默认 <see cref="TextStyle.Default"/>）。</summary>
+    public TextStyle Style { get; init; } = TextStyle.Default;
+}
+
+/// <summary>
+/// 时间步进面板元素（对应 WinUI <c>TimePicker</c> 展开面板）：时分两列由节点自持生成，
+/// 协调器跳过其子层；一般经 <see cref="TimePickerElement"/> 的 Popup 内容使用。
+/// </summary>
+public sealed record TimePickerPanelElement : Element
+{
+    public override ElementKind Kind => ElementKind.TimePickerPanel;
+
+    /// <summary>当前值（受控）。</summary>
+    public required TimeOnly Value { get; init; }
+
+    /// <summary>值变化回调（参数为期望的新值）。</summary>
+    public required Action<TimeOnly> OnValueChange { get; init; }
+
+    /// <summary>分钟步长（默认 1；须为正且整除 60）。</summary>
+    public int MinuteStep { get; init; } = 1;
 
     /// <summary>是否可操作（默认是）。</summary>
     public bool Enabled { get; init; } = true;

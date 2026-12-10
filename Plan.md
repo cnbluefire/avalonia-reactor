@@ -695,6 +695,16 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M47 时间选择器 TimePicker（2026-12-10 定）
+
+> 对齐 WinUI `TimePicker`：选择头显示当前时间 + 时钟箭头，点击/Space/↓ 展开时分步进面板（复用 Popup）；面板两列（时/分各上下箭头）、分钟按步长对齐、小时 0–23/分钟 0–59 回绕；焦点在时/分两列间移动，↑/↓ 按当前列步进；值受控 `Value`（`TimeOnly`），选定回写并关闭。日期选择器（M46）保留不动。
+
+- [x] `TimePickerNode`（Core）：选择头、时分步进面板、回绕步进、语义
+- [x] `TimePickerElement`（Declarative）：合成选择头 + Popup 面板
+- [x] 测试：箭头/方向键步进与回绕、分钟对齐、禁用、集成点选回写；Demo 时间区；全量 608（Core 443 / Declarative 46 / Rendering 107 / Pixel 12）
+
+---
+
 #### M31 文本框密码模式（2026-12-10 定）
 
 > TextField.Password：显示掩码为 •（换行符保留，多行行数不变），光标/选区按真实偏移绘制（掩码后查询同源）；复制/剪切禁用（粘贴照常）；语义 Text/EditableText 只暴露掩码长度，SetText 动作仍写真实值，UIA Value 因而读到掩码。
@@ -787,3 +797,4 @@ dotnet test
 | 2026-12-10 | 可编辑下拉选择器（M44） | `EditableDropdownAnchorNode` 选择头内嵌 `TextFieldNode`（受控回写、不自改值）：Initial 趟箭头区拦点击触发展开（释放须在左界..右界内）、↓ 收起时展开、Enter 经 OnDone 提交；语义 Role=DropDownList + EditableText/SetText + 方向化 OnExpand/OnCollapse（UIA ComboBox + ExpandCollapse/Value）；`EditableExposedDropdownElement` 经 ChildrenOf 合成为锚点 + Popup 菜单，选项按当前输入子串过滤（忽略大小写）、Enter 提交首项或原文；协调器跳过锚点自持子层防删（同虚拟列表）；全量 588 个测试（Core 426 / Declarative 44 / Rendering 106 / Pixel 12） |
 | 2026-12-10 | 数值步进框 NumericUpDown（M45） | `NumericUpDownNode` 选择头内嵌 `TextFieldNode`（受控文本、编辑中不钳值）+ 右侧上下双箭头（▴/▾ 字形、悬停/按下底色、到界箭头变淡）：↑/↓ 小步、PageUp/PageDown 大步（10×Step）、Home/End 到端、Enter 解析提交（非法文本回退当前值显示）；`ProgressBarRangeInfo` 增 `SmallStep` 字段，UIA RangeValue 的 SmallChange 与数值框 Step 同源；声明层 `NumericUpDownElement` 与工厂更新接线，协调器跳过自持子层；Demo 数值框区；全量 594 个测试（Core 431 / Declarative 44 / Rendering 107 / Pixel 12） |
 | 2026-12-10 | 日期选择器 DatePicker（M46） | `CalendarGridNode` 月历网格（7 列周一起、6 行 42 格、上下月补位灰显、今天圆点、‹ › 翻月钮）：每格为独立子节点持有焦点/语义（CollectionInfo(6,7) + SelectableGroup、每格 CollectionItemInfo + Selected + 日期文本）；方向键格间导航（←→±1、↑↓±7、Home/End 到月首尾），跨月时保存旧格 Owner 并延迟到摆放后借旧 Owner 请求新格、触发目标表重建；`DatePickerNode` 只占选择头尺寸、月历经 Popup 溢出展开并打开沿聚焦选中/今天格；声明层 `DatePickerElement` 合成选择头 + Popup 月历，协调器跳过月历自持格层；Demo 日期区；全量 602 个测试（Core 438 / Declarative 45 / Rendering 107 / Pixel 12） |
+| 2026-12-10 | 时间选择器 TimePicker（M47） | `TimePickerPanelNode` 时分两列步进面板：每列独立子节点持有焦点/语义（Role=Slider + 每列 ProgressBarRangeInfo/SetProgress，分钟列带 SmallStep 与步长同源），上下箭头与 ↑/↓ 按当前列步进（小时 0–23、分钟按 MinuteStep 对齐并向小时进位回绕）、←/→ 交焦点搜索在列间移动、Space/Enter 确认当前值；`TimePickerNode` 只占选择头尺寸、面板经 Popup 溢出展开并打开沿聚焦小时列；声明层 `TimePickerElement` 合成选择头（HH:mm 显示）+ Popup 面板，协调器跳过面板自持列层；Demo 时间区（步进即回写并关闭）；全量 608 个测试（Core 443 / Declarative 46 / Rendering 107 / Pixel 12） |

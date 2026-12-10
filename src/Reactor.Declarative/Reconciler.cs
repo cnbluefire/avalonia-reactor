@@ -73,8 +73,8 @@ public sealed class Reconciler
         if (element is LazyListElement or LazyGridElement or LazyStaggeredGridElement or PagerElement)
             return;
 
-        // 可编辑锚点、数值框与月历网格的内嵌子节点是节点自持子层（同上），协调器不得删改其子层。
-        if (element is EditableExposedDropdownAnchorElement or NumericUpDownElement or CalendarGridElement)
+        // 可编辑锚点、数值框、月历网格与时间面板的内嵌子节点是节点自持子层（同上），协调器不得删改其子层。
+        if (element is EditableExposedDropdownAnchorElement or NumericUpDownElement or CalendarGridElement or TimePickerPanelElement)
             return;
 
         var children = ChildrenOf(element);
@@ -246,6 +246,7 @@ public sealed class Reconciler
         ScrollElement scroll => scroll.Children,
         EditableExposedDropdownElement editable => EditableDropdownChildren(editable),
         DatePickerElement datePicker => DatePickerChildren(datePicker),
+        TimePickerElement timePicker => TimePickerChildren(timePicker),
         PopupElement popup => popup.IsOpen ? new[] { popup.Content } : Array.Empty<Element>(),
         _ => Array.Empty<Element>(),
     };
@@ -273,6 +274,33 @@ public sealed class Reconciler
                 SelectedDate = picker.SelectedDate,
                 Today = picker.Today,
                 OnDateSelected = picker.OnDateSelected,
+                Enabled = picker.Enabled,
+                Style = picker.Style,
+            } },
+            picker.OnDismissRequest);
+    }
+
+    /// <summary>时间选择器的合成子元素：只读选择头锚点 + 模态浮层时分步进面板。</summary>
+    static IReadOnlyList<Element> TimePickerChildren(TimePickerElement picker)
+    {
+        var headerText = picker.Value.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+
+        return DropdownChildren(
+            new ExposedDropdownAnchorElement
+            {
+                Text = headerText,
+                Expanded = picker.Expanded,
+                OnClick = picker.OnToggleExpand,
+                Enabled = picker.Enabled,
+                Width = picker.Width,
+                Style = picker.Style,
+            },
+            picker.Expanded,
+            new Element[] { new TimePickerPanelElement
+            {
+                Value = picker.Value,
+                OnValueChange = picker.OnValueChange,
+                MinuteStep = picker.MinuteStep,
                 Enabled = picker.Enabled,
                 Style = picker.Style,
             } },
