@@ -166,6 +166,30 @@ public sealed class InteractionSourceTests
         Assert.False(sources[7].IsHovered);
     }
 
+    [Fact]
+    public void Hover_Dispatch_Reentrant_Refresh_Does_Not_Crash()
+    {
+        // 处理者在 Enter 时同步触发嵌套 RefreshHover（模拟 UpdateTree→RefreshHover 的真实重入链）：
+        // 嵌套合成必须被门卫挡下，既不崩溃也不重复分发。
+        var source = new InteractionSource();
+        var container = MakeContainer(source);
+        Layout(container);
+        var processor = new PointerInputEventProcessor();
+        var reentrant = new PointerHandlerModifierNode
+        {
+            Handler = (pointerEvent, pass, size) =>
+            {
+                if (pointerEvent.Type == PointerEventType.Enter && pass == PointerEventPass.Main)
+                    processor.RefreshHover(container);
+            },
+        };
+        container.Modifiers.AddPinned(reentrant);
+
+        Send(processor, container, PointerEventType.Move, new Point(10, 10));
+
+        Assert.True(source.IsHovered);
+    }
+
     static ContainerNode MakeContainer(InteractionSource source, params ModifierNode[] extra)
     {
         var container = new ContainerNode(new BoxLayout(), NodeKind.Container);

@@ -772,10 +772,17 @@ internal sealed class PointerInputEventProcessor
         UpdateHover(root, new PointerEvent(PointerEventType.Move, new[] { change }));
     }
 
+    private bool _hoverDispatching;
+
     private HitTestResult UpdateHover(Node root, PointerEvent pointerEvent)
     {
         // 触摸没有 hover；按下期间也不合成 Enter/Exit。
         if (Context.IsTouchEvent || pointerEvent.Changes.Count == 0)
+            return new HitTestResult();
+
+        // 重入保护：hover 处理者可能触发树同步（UpdateTree→RefreshHover 嵌套进来），
+        // 嵌套的合成等外层完成即可——无条件嵌套会改正在枚举的 _hovered 直接崩溃。
+        if (_hoverDispatching)
             return new HitTestResult();
 
         foreach (var change in pointerEvent.Changes)
@@ -784,29 +791,39 @@ internal sealed class PointerInputEventProcessor
                 return new HitTestResult();
         }
 
-        var result = _hitTester.HitTest(root, pointerEvent.Position, Context);
-        var next = new List<HitTestEntry>();
-        foreach (var entry in result.Entries)
+        _hoverDispatching = true;
+        try
         {
-            if (!Contains(next, entry.PointerInputNode))
-                next.Add(entry);
-        }
+            var result = _hitTester.HitTest(root, pointerEvent.Position, Context);
+            var next = new List<HitTestEntry>();
+            foreach (var entry in result.Entries)
+            {
+                if (!Contains(next, entry.PointerInputNode))
+                    next.Add(entry);
+            }
 
-        foreach (var previous in _hovered)
+            // 快照迭代：处理者可能同步改树/状态，枚举源不可变才安全。
+            var previousHovered = _hovered.ToArray();
+            foreach (var previous in previousHovered)
+            {
+                if (!Contains(next, previous.PointerInputNode))
+                    DispatchHover(root, previous, pointerEvent, PointerEventType.Exit);
+            }
+
+            foreach (var current in next)
+            {
+                if (!Contains(previousHovered, current.PointerInputNode))
+                    DispatchHover(root, current, pointerEvent, PointerEventType.Enter);
+            }
+
+            _hovered.Clear();
+            _hovered.AddRange(next);
+            return result;
+        }
+        finally
         {
-            if (!Contains(next, previous.PointerInputNode))
-                DispatchHover(root, previous, pointerEvent, PointerEventType.Exit);
+            _hoverDispatching = false;
         }
-
-        foreach (var current in next)
-        {
-            if (!Contains(_hovered, current.PointerInputNode))
-                DispatchHover(root, current, pointerEvent, PointerEventType.Enter);
-        }
-
-        _hovered.Clear();
-        _hovered.AddRange(next);
-        return result;
     }
 
     /// <summary>
@@ -823,7 +840,7 @@ internal sealed class PointerInputEventProcessor
 
     private void ClearHover(Node root, PointerEvent pointerEvent)
     {
-        foreach (var previous in _hovered)
+        foreach (var previous in _hovered.ToArray())
             DispatchHover(root, previous, pointerEvent, PointerEventType.Exit);
 
         _hovered.Clear();
@@ -857,7 +874,7 @@ internal sealed class PointerInputEventProcessor
         entry.PointerInputNode.OnPointerEvent(hoverEvent, PointerEventPass.Final, size);
     }
 
-    private static bool Contains(List<HitTestEntry> entries, PointerInputModifierNode node)
+    private static bool Contains(IReadOnlyList<HitTestEntry> entries, PointerInputModifierNode node)
     {
         foreach (var candidate in entries)
         {
