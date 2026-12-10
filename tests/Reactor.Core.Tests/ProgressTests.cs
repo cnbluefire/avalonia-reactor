@@ -85,12 +85,13 @@ public sealed class ProgressTests
         // 绑定后量测即接入合成旋转，不再启动相位循环。
         var start = Assert.Single(target.ScalarStarts);
         Assert.Equal("RotationAngle", start.Property);
-        Assert.IsType<InfiniteRepeatableSpec<float>>(start.Spec);
+        var spec = Assert.IsType<InfiniteRepeatableSpec<float>>(start.Spec);
+        Assert.Equal(1600, Assert.IsType<TweenSpec<float>>(spec.Animation).DurationMillis);
 
-        // 绘制为固定扫掠角：视觉整体在服务端旋转，UI 线程不再读相位推进。
+        // 绘制为固定 160° 扫掠（ModernWpf 默认）：视觉整体在服务端旋转，UI 线程不再读相位推进。
         var arcs = DrawOps(node).OfType<StrokeArcOp>().ToList();
         Assert.Equal(2, arcs.Count);
-        Assert.Equal(270, arcs[1].SweepAngleDegrees);
+        Assert.Equal(160, arcs[1].SweepAngleDegrees);
 
         clock.Advance(500_000_000);
         await Task.Delay(2);

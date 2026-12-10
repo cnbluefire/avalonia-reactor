@@ -388,7 +388,7 @@ public sealed class CompositionPixelTests
             {
                 using var frame = HeadlessComposition.Render(window);
 
-                // 圆心 (20,20)、半径 18、描边 4：确定型 0.25 从顶部顺时针扫到 3 点钟（端点正中像素在端帽外，避开断言）。
+                // 圆心 (20,20)、半径 17.7、描边约 3.32（ModernWpf 比例公式）：确定型 0.25 从顶部顺时针扫到 3 点钟（端点正中像素在端帽外，避开断言）。
                 // 前景色为 Dark 主题 AccentFillColorDefault（基色 #0078D4 提亮派生 = #2EA4FF）。
                 AssertPixel(PixelReader.Read(frame, 20, 2), 0x2E, 0xA4, 0xFF, tolerance: 24);
                 AssertPixel(PixelReader.Read(frame, 33, 7), 0x2E, 0xA4, 0xFF, tolerance: 24);

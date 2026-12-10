@@ -14,17 +14,35 @@ internal enum ProgressKind
 /// 进度状态持有者（纯状态对象，对应 WinUI3 <c>ProgressBar</c>/<c>ProgressRing</c>）：
 /// 持有进度分数与不确定型相位动画；量测时按种类给期望尺寸（线性 200×3、圆形 40×40）并启动相位循环，
 /// 绘制时按种类画轨道/弧（执行由通用 CustomDraw 委托承载）。转回确定型立即停循环。
-/// 不确定型循环周期 2000ms：ProgressBar 模板两指示器故事板总时长 2s（ProgressBar.xaml:100-110），
-/// ProgressRing 动画视觉时长 20000000 ticks = 2s（ProgressRingIndeterminate.cpp:51）。
+/// 不确定型周期：线性 2000ms（ProgressBar 模板两指示器故事板总时长 2s，ProgressBar.xaml:100-110）；
+/// 圆形 1600ms、扫掠固定 160°（ModernWpf ProgressRing.xaml 故事板：起始角 305→665 一圈用 1.6s，
+/// ProgressRingIndicator.cs 默认 IndeterminateSweepAngle=160）。圆环几何同源：设计尺寸 32、椭圆半径 8、
+/// 描边 1.5、形状缩放 1.77（乘资源描边 4 的归一），非固定像素（见 DrawCircular）。
 /// 语义范围信息由 <see cref="ProgressControl"/> 同步到同链语义节点。
 /// </summary>
 internal sealed class ProgressState
 {
-    private static readonly InfiniteRepeatableSpec<float> IndeterminateSpec = new(
+    private static readonly InfiniteRepeatableSpec<float> LinearIndeterminateSpec = new(
         new TweenSpec<float>(2000, easing: EasingFunctions.Linear),
         RepeatMode.Restart);
 
-    private const double StrokeWidth = 4;
+    private static readonly InfiniteRepeatableSpec<float> CircularIndeterminateSpec = new(
+        new TweenSpec<float>(1600, easing: EasingFunctions.Linear),
+        RepeatMode.Restart);
+
+    /// <summary>不确定型扫掠角（ModernWpf ProgressRingIndicator 默认值）。</summary>
+    private const double CircularIndeterminateSweepDegrees = 160;
+
+    /// <summary>合成旋转周期（毫秒）：与相位兜底的圆形规格同为 1.6s 一圈。</summary>
+    private const double CircularRotationDurationMs = 1600;
+
+    // 圆环几何（ModernWpf ProgressRingIndicator 的 Lottie 设计常量）：32 设计尺寸下椭圆半径 8、描边 1.5，
+    // 整体缩放 1.77，资源描边 ProgressRingStrokeThickness=4 归一为 1。
+    private const double LottieDesignSide = 32.0;
+    private const double LottieShapeScale = 1.77;
+    private const double LottieEllipseRadius = 8.0;
+    private const double LottieStrokeThickness = 1.5;
+
     private const double LinearSegmentFraction = 0.3;
 
     private readonly Animatable<float, AnimationVector1D> _phase;
@@ -103,7 +121,7 @@ internal sealed class ProgressState
             _rotationStarted = true;
             _rotationTarget = CompositionRef.Target;
             StopLoop();
-            CompositionRef.StartInfiniteRotation(2000);
+            CompositionRef.StartInfiniteRotation(CircularRotationDurationMs);
         }
         else if (!IsIndeterminate && _rotationStarted)
         {
@@ -118,7 +136,8 @@ internal sealed class ProgressState
     {
         try
         {
-            await _phase.AnimateTo(1f, IndeterminateSpec);
+            await _phase.AnimateTo(
+                1f, Kind == ProgressKind.Circular ? CircularIndeterminateSpec : LinearIndeterminateSpec);
         }
         catch (OperationCanceledException)
         {
@@ -200,31 +219,32 @@ internal sealed class ProgressState
         var center = new Point(
             bounds.X + bounds.Width / 2,
             bounds.Y + bounds.Height / 2);
-        var radius = Math.Min(bounds.Width, bounds.Height) / 2 - StrokeWidth / 2;
-        if (radius <= 0)
+        // 半径/描边随边长比例缩放（ModernWpf ProgressRingIndicator 公式）：40px 时半径 17.7、描边约 3.32。
+        var side = Math.Min(bounds.Width, bounds.Height);
+        var radius = side * LottieEllipseRadius * LottieShapeScale / LottieDesignSide;
+        var strokeWidth = side * LottieStrokeThickness * LottieShapeScale / LottieDesignSide;
+        if (radius <= 0 || strokeWidth <= 0)
             return;
 
-        scope.StrokeArc(center, radius, 0, 360, StrokeWidth, theme.ControlStrongStrokeColorDefault);
+        scope.StrokeArc(center, radius, 0, 360, strokeWidth, theme.ControlStrongStrokeColorDefault);
 
         if (_rotationStarted)
         {
-            // 合成旋转模式：扫掠角固定（视觉整体在服务端无限旋转），UI 线程零帧通知。
-            scope.StrokeArc(center, radius, -90, 270, StrokeWidth, theme.AccentFillColorDefault);
+            // 合成旋转模式：扫掠固定 160°（ModernWpf 默认值），视觉整体在服务端无限旋转，UI 线程零帧通知。
+            scope.StrokeArc(center, radius, -90, CircularIndeterminateSweepDegrees, strokeWidth, theme.AccentFillColorDefault);
             return;
         }
 
         if (_progress is { } fraction)
         {
             if (fraction > 0)
-                scope.StrokeArc(center, radius, -90, fraction * 360, StrokeWidth, theme.AccentFillColorDefault);
+                scope.StrokeArc(center, radius, -90, fraction * 360, strokeWidth, theme.AccentFillColorDefault);
         }
         else
         {
-            // 扫掠角在 60°..270° 间呼吸，起始角整周旋转（相位驱动）。
-            var phase = PhaseValue;
-            var sweep = 60 + 210 * Math.Sin(phase * Math.PI);
-            var start = -90 + phase * 360;
-            scope.StrokeArc(center, radius, start, sweep, StrokeWidth, theme.AccentFillColorDefault);
+            // 相位兜底：扫掠固定 160°，起始角随相位整周旋转（与合成模式同运动，仅驱动线程不同）。
+            var start = -90 + PhaseValue * 360;
+            scope.StrokeArc(center, radius, start, CircularIndeterminateSweepDegrees, strokeWidth, theme.AccentFillColorDefault);
         }
     }
 
