@@ -1,0 +1,477 @@
+using System;
+using System.Globalization;
+
+namespace Reactor.Core;
+
+/// <summary>
+/// 数值步进框节点（对应 WinUI 的 <c>NumberBox</c>；Compose 无同名组件，取其受控值模型）：
+/// 选择头形态为「内嵌文本框 + 右侧上下双箭头」。<see cref="Value"/> 受控、钳到 [Min, Max]；
+/// 文本可直接编辑（编辑中不钳值，Enter/↑↓/箭头/SetProgress 时解析提交，非法文本回退当前值）；
+/// ↑/↓ 小步（<see cref="Step"/>）、PageUp/PageDown 大步（10×Step）、Home/End 到端点；
+/// 语义 Role=Slider + ProgressBarRangeInfo + SetProgress（UIA RangeValue），
+/// 文本经内嵌字段暴露 EditableText。
+/// </summary>
+public sealed class NumericUpDownNode : Node
+{
+    private const double PaddingX = 12;
+    private const double ButtonsWidth = 24;
+    private const double ButtonGap = 2;
+
+    private static readonly Color Background = Color.FromRgb(0x25, 0x25, 0x26);
+    private static readonly Color BorderColor = Color.FromRgb(0x3F, 0x3F, 0x46);
+    private static readonly Color Accent = Color.FromRgb(0x00, 0x78, 0xD4);
+    private static readonly Color ButtonHover = Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF);
+    private static readonly Color ButtonPressed = Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF);
+
+    private readonly TextMeasurer _measurer;
+    private readonly TextFieldNode _field;
+    private readonly Semantics _semantics = new();
+
+    private float _value;
+    private float _min;
+    private float _max = 100f;
+    private float _step = 1f;
+    private bool _enabled = true;
+
+    private string _editText = "";
+
+    private ITextLayout? _upLayout;
+    private ITextLayout? _downLayout;
+
+    private int _hoverButton; // -1 无、0 上、1 下
+    private int _pressedButton = -1;
+
+    public NumericUpDownNode(
+        ITextShaper shaper,
+        float value = 0f,
+        Action<float>? onValueChange = null,
+        float min = 0f,
+        float max = 100f,
+        float step = 1f,
+        bool enabled = true,
+        double width = 160,
+        TextStyle style = default,
+        MonotonicFrameClock? clock = null,
+        Func<IClipboard?>? clipboardProvider = null)
+        : base(NodeKind.Custom)
+    {
+        ArgumentNullException.ThrowIfNull(shaper);
+        if (max <= min)
+            throw new ArgumentOutOfRangeException(nameof(max), "Max 必须大于 Min。");
+        if (step <= 0)
+            throw new ArgumentOutOfRangeException(nameof(step), "Step 必须大于 0。");
+
+        _measurer = new TextMeasurer(shaper);
+        _min = min;
+        _max = max;
+        _step = step;
+        _enabled = enabled;
+        OnValueChange = onValueChange;
+        DesiredWidth = width > 0 ? width : 160;
+        Style = style.Equals(default(TextStyle)) ? TextStyle.Default : style;
+        _value = Clamp(value);
+        _editText = FormatValue(_value);
+
+        _field = new TextFieldNode(
+            shaper, _editText, OnFieldTextChanged, style: Style, clock: clock,
+            enabled: enabled, singleLine: true, clipboardProvider: clipboardProvider,
+            onDone: CommitFromField);
+        Add(_field);
+
+        _semantics.Role = SemanticsRole.Slider;
+        _semantics.ProgressBarRangeInfo = new ProgressBarRangeInfo(_value, _min, _max, SmallStep: _step);
+        _semantics.SetProgress = enabled ? SetProgressFromSemantics : null;
+        RefreshSemanticsText();
+
+        Modifiers.AddPinned(new NumericKeyNode(this));
+        Modifiers.AddPinned(new SpinnerPointerNode(this));
+        Modifiers.AddPinned(_semantics);
+    }
+
+    /// <summary>内嵌文本框（测试/Demo 定位用）。</summary>
+    internal TextFieldNode Field => _field;
+
+    /// <summary>当前值（受控回写赋值：钳到 [Min, Max]，并同步字段文本）。</summary>
+    public float Value
+    {
+        get => _value;
+        set
+        {
+            var clamped = Clamp(value);
+            if (_value == clamped)
+                return;
+
+            _value = clamped;
+            SyncFromValue();
+        }
+    }
+
+    /// <summary>最小值（须小于 <see cref="Max"/>）。</summary>
+    public float Min
+    {
+        get => _min;
+        set
+        {
+            if (value >= _max)
+                throw new ArgumentOutOfRangeException(nameof(value), "Min 必须小于 Max。");
+            if (_min == value)
+                return;
+            _min = value;
+            Renormalize();
+        }
+    }
+
+    /// <summary>最大值（须大于 <see cref="Min"/>）。</summary>
+    public float Max
+    {
+        get => _max;
+        set
+        {
+            if (value <= _min)
+                throw new ArgumentOutOfRangeException(nameof(value), "Max 必须大于 Min。");
+            if (_max == value)
+                return;
+            _max = value;
+            Renormalize();
+        }
+    }
+
+    /// <summary>步长（须大于 0；↑/↓ 与箭头点击的步进量）。</summary>
+    public float Step
+    {
+        get => _step;
+        set
+        {
+            if (value <= 0)
+                throw new ArgumentOutOfRangeException(nameof(value), "Step 必须大于 0。");
+            _step = value;
+        }
+    }
+
+    /// <summary>值变化回调（参数为期望的新值；调用方据此更新 <see cref="Value"/>）。</summary>
+    public Action<float>? OnValueChange { get; set; }
+
+    /// <summary>是否可操作（禁用时不响应并灰显；字段同步禁用）。</summary>
+    public bool Enabled
+    {
+        get => _enabled;
+        set
+        {
+            if (_enabled == value)
+                return;
+
+            _enabled = value;
+            _field.Enabled = value;
+            _semantics.SetProgress = value ? SetProgressFromSemantics : null;
+            if (value)
+                _semantics.Configuration.Remove(SemanticsProperties.Enabled);
+            else
+                _semantics.Configuration.Set(SemanticsProperties.Enabled, false);
+
+            InvalidateDraw();
+        }
+    }
+
+    /// <summary>期望宽度（默认 160）。</summary>
+    public double DesiredWidth { get; set; }
+
+    /// <summary>文本样式。</summary>
+    public TextStyle Style { get; set; }
+
+    float Clamp(float v) => Math.Clamp(v, _min, _max);
+
+    void Renormalize()
+    {
+        _value = Clamp(_value);
+        SyncFromValue();
+    }
+
+    void SyncFromValue()
+    {
+        _semantics.ProgressBarRangeInfo = new ProgressBarRangeInfo(_value, _min, _max, SmallStep: _step);
+        _editText = FormatValue(_value);
+        RefreshSemanticsText();
+        if (_field.Value != _editText)
+            _field.Value = _editText;
+
+        InvalidateMeasure();
+        InvalidateDraw();
+    }
+
+    void RefreshSemanticsText()
+    {
+        _semantics.Configuration.Set(SemanticsProperties.Text, _editText);
+        _semantics.EditableText = _editText;
+    }
+
+    /// <summary>
+    /// 字段文本变化：只记编辑文本与语义（不钳值、不上报数值），并把受控字段的文本同步到
+    /// 新值。字段的 <c>OnValueChange</c> 回调不会改其自身 <c>Value</c>，若不同步，
+    /// 第二次输入会按旧文本长度切片越界。
+    /// </summary>
+    void OnFieldTextChanged(string newText)
+    {
+        _editText = newText;
+        RefreshSemanticsText();
+        if (_field.Value != newText)
+            _field.Value = newText;
+    }
+
+    /// <summary>Enter 提交（字段 OnDone）：解析编辑文本并上报，非法时回退显示当前值。</summary>
+    void CommitFromField()
+    {
+        if (TryParse(_editText, out var parsed))
+            ReportValue(parsed);
+        else
+        {
+            _editText = FormatValue(_value);
+            RefreshSemanticsText();
+            if (_field.Value != _editText)
+                _field.Value = _editText;
+        }
+    }
+
+    /// <summary>上报一次期望值变化（钳制后无变化不触发回调）。</summary>
+    internal bool ReportValue(float target)
+    {
+        var resolved = Clamp(target);
+        if (resolved == _value)
+        {
+            // 值未变：把字段文本复位为规范格式（非法输入回退）。
+            var fallback = FormatValue(_value);
+            _editText = fallback;
+            RefreshSemanticsText();
+            if (_field.Value != fallback)
+                _field.Value = fallback;
+            return false;
+        }
+
+        OnValueChange?.Invoke(resolved);
+        return true;
+    }
+
+    internal bool StepBy(float delta) => ReportValue(_value + delta);
+
+    bool SetProgressFromSemantics(float target)
+    {
+        if (!_enabled)
+            return false;
+
+        return ReportValue(target);
+    }
+
+    static string FormatValue(float value) =>
+        value.ToString("0.###", CultureInfo.InvariantCulture);
+
+    static bool TryParse(string text, out float value)
+    {
+        var ok = float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+        return ok && float.IsFinite(value);
+    }
+
+    Color Dim(Color color) =>
+        _enabled ? color : Color.FromArgb((byte)(color.A * 0.45), color.R, color.G, color.B);
+
+    /// <summary>双箭头区左界（相对本节点空间左边缘）。</summary>
+    double ButtonsLeft(double spaceWidth, double spaceLeft) =>
+        spaceLeft + spaceWidth - PaddingX - ButtonsWidth;
+
+    /// <summary>按横坐标判定按钮：-1 无、0 上（上半）、1 下（下半）；纵坐标须在节点内。</summary>
+    static int ButtonAt(Point pos, Size size, double buttonsLeft)
+    {
+        if (pos.X < buttonsLeft || pos.X > size.Width || pos.Y < 0 || pos.Y > size.Height)
+            return -1;
+
+        return pos.Y < size.Height / 2 ? 0 : 1;
+    }
+
+    protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
+    {
+        _upLayout = _measurer.Measure(
+            new AnnotatedString("▴"), Style, double.PositiveInfinity, scope.LayoutDirection).Layout;
+        _downLayout = _measurer.Measure(
+            new AnnotatedString("▾"), Style, double.PositiveInfinity, scope.LayoutDirection).Layout;
+
+        var innerMaxWidth = double.IsInfinity(constraints.MaxWidth)
+            ? double.PositiveInfinity
+            : Math.Max(0, DesiredWidth - PaddingX - ButtonsWidth - ButtonGap);
+        var fieldPlaceable = scope.Measure(
+            _field, Constraints.Loose(innerMaxWidth + 16, constraints.MaxHeight));
+
+        var desiredWidth = Math.Max(
+            DesiredWidth,
+            PaddingX + fieldPlaceable.Width + ButtonGap + ButtonsWidth + PaddingX);
+        var size = constraints.Constrain(new Size(
+            desiredWidth, fieldPlaceable.MeasuredSize.Height));
+        return scope.Layout(size.Width, size.Height, s =>
+        {
+            var fieldY = (size.Height - fieldPlaceable.MeasuredSize.Height) / 2;
+            s.Place(fieldPlaceable, PaddingX, fieldY);
+        });
+    }
+
+    protected override void DrawCore(DrawScope scope)
+    {
+        var bounds = scope.SpaceBounds;
+        var radius = CornerRadius.All(4);
+
+        scope.Fill(bounds, radius, Dim(Background));
+        scope.Stroke(
+            bounds, radius,
+            _field.IsFocused || _hoverButton >= 0 || _pressedButton >= 0 ? Accent : Dim(BorderColor),
+            _field.IsFocused ? 2 : 1);
+
+        if (_upLayout is null || _downLayout is null)
+            return;
+
+        var buttonsLeft = bounds.Right - PaddingX - ButtonsWidth;
+        var half = bounds.Height / 2;
+        DrawButton(scope, new Rect(buttonsLeft, bounds.Y, ButtonsWidth, half), _upLayout, 0);
+        DrawButton(scope, new Rect(buttonsLeft, bounds.Y + half, ButtonsWidth, bounds.Height - half), _downLayout, 1);
+    }
+
+    void DrawButton(DrawScope scope, Rect rect, ITextLayout glyph, int index)
+    {
+        if (_enabled && _pressedButton == index)
+            scope.Fill(rect, CornerRadius.All(3), ButtonPressed);
+        else if (_enabled && _hoverButton == index)
+            scope.Fill(rect, CornerRadius.All(3), ButtonHover);
+
+        var canStep = _enabled && (index == 0 ? _value < _max : _value > _min);
+        var color = Dim(Style.Color);
+        if (!canStep && _enabled)
+            color = Color.FromArgb((byte)(color.A * 0.4), color.R, color.G, color.B);
+
+        var origin = new Point(
+            rect.X + (rect.Width - glyph.Size.Width) / 2,
+            rect.Y + (rect.Height - glyph.Size.Height) / 2);
+        scope.Text(glyph, origin, color);
+    }
+
+    internal void SetHoverButton(int index)
+    {
+        if (_hoverButton == index)
+            return;
+        _hoverButton = index;
+        InvalidateDraw();
+    }
+
+    internal void SetPressedButton(int index)
+    {
+        if (_pressedButton == index)
+            return;
+        _pressedButton = index;
+        InvalidateDraw();
+    }
+
+    /// <summary>双箭头拦截：Initial 趟按下即消费，抬起（仍在同一按钮内）步进一次。</summary>
+    private sealed class SpinnerPointerNode(NumericUpDownNode owner) : PointerInputModifierNode
+    {
+        private int _pressed = -1;
+        private long _trackedId;
+        private bool _fired;
+
+        public override void OnPointerEvent(PointerEvent pointerEvent, PointerEventPass pass, Size size)
+        {
+            if (!owner.Enabled || pass != PointerEventPass.Initial || pointerEvent.Changes.Count == 0)
+                return;
+
+            var change = pointerEvent.Changes[0];
+            var buttonsLeft = owner.ButtonsLeft(size.Width, 0);
+            var button = ButtonAt(change.Position, size, buttonsLeft);
+
+            switch (pointerEvent.Type)
+            {
+                case PointerEventType.Enter:
+                case PointerEventType.Move:
+                    owner.SetHoverButton(button >= 0 ? button : -1);
+                    if (button >= 0)
+                        change.Consume();
+                    break;
+
+                case PointerEventType.Exit:
+                    owner.SetHoverButton(-1);
+                    break;
+
+                case PointerEventType.Press:
+                    if (button < 0 || change.IsConsumed)
+                        break;
+
+                    _pressed = button;
+                    _trackedId = change.Id;
+                    _fired = false;
+                    owner.SetPressedButton(button);
+                    change.Consume();
+                    break;
+
+                case PointerEventType.Release:
+                    if (_pressed < 0 || change.Id != _trackedId || _fired)
+                        break;
+
+                    _fired = true;
+                    owner.SetPressedButton(-1);
+                    if (button == _pressed)
+                        owner.StepBy(_pressed == 0 ? owner.Step : -owner.Step);
+
+                    _pressed = -1;
+                    break;
+
+                case PointerEventType.Cancel:
+                    _pressed = -1;
+                    owner.SetPressedButton(-1);
+                    break;
+            }
+        }
+
+        public override void OnCancelPointerInput()
+        {
+            _pressed = -1;
+            owner.SetPressedButton(-1);
+        }
+    }
+
+    /// <summary>
+    /// 键盘节点（Initial 趟，先于字段编辑键）：↑/↓ 小步、PageUp/PageDown 大步（10×Step）、
+    /// Home/End 到端点；其余放行给字段编辑。
+    /// </summary>
+    private sealed class NumericKeyNode(NumericUpDownNode owner) : KeyInputModifierNode
+    {
+        public override bool OnKeyEvent(KeyEvent keyEvent, KeyEventPass pass)
+        {
+            if (!owner.Enabled ||
+                keyEvent.Type != KeyEventType.KeyDown ||
+                pass != KeyEventPass.Initial)
+            {
+                return false;
+            }
+
+            float target;
+            switch (keyEvent.Key)
+            {
+                case Key.Up:
+                    target = owner._value + owner.Step;
+                    break;
+                case Key.Down:
+                    target = owner._value - owner.Step;
+                    break;
+                case Key.PageUp:
+                    target = owner._value + owner.Step * 10;
+                    break;
+                case Key.PageDown:
+                    target = owner._value - owner.Step * 10;
+                    break;
+                case Key.Home:
+                    target = owner._min;
+                    break;
+                case Key.End:
+                    target = owner._max;
+                    break;
+                default:
+                    return false;
+            }
+
+            owner.ReportValue(target);
+            return true;
+        }
+    }
+}

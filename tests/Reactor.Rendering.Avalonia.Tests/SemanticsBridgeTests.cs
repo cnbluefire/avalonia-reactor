@@ -854,6 +854,30 @@ public sealed class SemanticsBridgeTests
     }
 
     [Fact]
+    public void Numeric_UpDown_RangeValue_Provider_Reads_And_Writes()
+    {
+        NumericUpDownNode node = null!;
+        node = new NumericUpDownNode(new FixedTextShaper(), 25f, v => node.Value = v,
+            min: 0f, max: 100f, step: 5f);
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(node);
+
+        var control = Arrange(root, 300, 100);
+        var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
+        var boxPeer = Assert.Single(peer.GetChildren());
+        var provider = boxPeer.GetProvider<IRangeValueProvider>()!;
+
+        Assert.NotNull(provider);
+        Assert.False(provider.IsReadOnly);
+        Assert.Equal(25d, provider.Value);
+        Assert.Equal(5d, provider.SmallChange);
+        Assert.Equal(10d, provider.LargeChange);
+
+        provider.SetValue(80);
+        Assert.Equal(80f, node.Value);
+    }
+
+    [Fact]
     public void Toggle_Provider_On_Indeterminate_Checkbox_Reports_True_On_Toggle()
     {
         bool? captured = null;

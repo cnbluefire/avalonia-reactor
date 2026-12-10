@@ -85,6 +85,9 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
         var (editComboOpen, setEditComboOpen) = UseState(false);
         var (editComboValue, setEditComboValue) = UseState("");
 
+        // 数值步进框值（与滑杆同值域，便于对照）。
+        var (numericVal, setNumericVal) = UseState(40f);
+
         // 进度值离散写入：填充靠左轴心缩放，变化由组合层动画补间（见 Progress）。
         // 性能对比条：同一目标（点击奇偶切换 0/1）走布局宽度动画，量测其逐帧布局文本成本。
         var layoutProgress = AnimateValueAsState(
@@ -503,6 +506,25 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
                                     Max = 100f,
                                 },
                                 Text($"区间 {rangeStart:0}–{rangeEnd:0}", 13, Foreground),
+                            },
+                        },
+                        Text("数值步进框（双箭头或 ↑/↓ 步进，Page 大步；可直接打数字 Enter 提交）：", 12, Dim),
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Row,
+                            Spacing = 10,
+                            Children = new Element[]
+                            {
+                                new NumericUpDownElement
+                                {
+                                    Value = numericVal,
+                                    OnValueChange = v => setNumericVal(v),
+                                    Min = 0f,
+                                    Max = 100f,
+                                    Step = 1f,
+                                    Style = TextStyle.Default with { FontSize = 13, Color = Foreground },
+                                },
+                                Text($"数值 {numericVal:0}", 13, Foreground),
                             },
                         },
                         Text("进度指示器（确定跟随滑杆；不确定自动循环）：", 12, Dim),

@@ -73,8 +73,8 @@ public sealed class Reconciler
         if (element is LazyListElement or LazyGridElement or LazyStaggeredGridElement or PagerElement)
             return;
 
-        // 可编辑锚点的内嵌文本框是节点自持子节点（同上），协调器不得删改其子层。
-        if (element is EditableExposedDropdownAnchorElement)
+        // 可编辑锚点与数值框的内嵌文本框是节点自持子节点（同上），协调器不得删改其子层。
+        if (element is EditableExposedDropdownAnchorElement or NumericUpDownElement)
             return;
 
         var children = ChildrenOf(element);

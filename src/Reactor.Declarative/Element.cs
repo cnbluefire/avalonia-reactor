@@ -27,6 +27,7 @@ public enum ElementKind
     ExposedDropdownAnchor,
     EditableExposedDropdown,
     EditableExposedDropdownAnchor,
+    NumericUpDown,
     Scroll,
     LazyList,
     Grid,
@@ -527,6 +528,39 @@ public sealed record EditableExposedDropdownElement : Element
 
     /// <summary>是否可操作（默认是）。</summary>
     public bool Enabled { get; init; } = true;
+
+    /// <summary>文本样式（默认 <see cref="TextStyle.Default"/>）。</summary>
+    public TextStyle Style { get; init; } = TextStyle.Default;
+}
+
+/// <summary>
+/// 数值步进框元素（对应 WinUI <c>NumberBox</c>）：文本可直接编辑，
+/// 右侧双箭头与 ↑/↓ 步进，Value 受控并钳到 [Min, Max]。
+/// </summary>
+public sealed record NumericUpDownElement : Element
+{
+    public override ElementKind Kind => ElementKind.NumericUpDown;
+
+    /// <summary>当前值（受控）。</summary>
+    public required float Value { get; init; }
+
+    /// <summary>值变化回调（参数为期望的新值）。</summary>
+    public required Action<float> OnValueChange { get; init; }
+
+    /// <summary>最小值（默认 0；须小于 Max）。</summary>
+    public float Min { get; init; }
+
+    /// <summary>最大值（默认 100；须大于 Min）。</summary>
+    public float Max { get; init; } = 100f;
+
+    /// <summary>步长（默认 1；须大于 0）。</summary>
+    public float Step { get; init; } = 1f;
+
+    /// <summary>是否可操作（默认是）。</summary>
+    public bool Enabled { get; init; } = true;
+
+    /// <summary>期望宽度（默认 160）。</summary>
+    public double Width { get; init; } = 160;
 
     /// <summary>文本样式（默认 <see cref="TextStyle.Default"/>）。</summary>
     public TextStyle Style { get; init; } = TextStyle.Default;

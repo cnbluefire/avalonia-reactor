@@ -595,7 +595,7 @@ internal sealed class SemanticsNodePeer : ControlAutomationPeer,
         }
     }
 
-    /// <summary>小步：档位模式为档距，连续模式为范围的百分之一（与键盘方向键同源）。</summary>
+    /// <summary>小步：显式步长优先，其次档位模式档距，连续模式为范围的百分之一。</summary>
     double IRangeValueProvider.SmallChange
     {
         get
@@ -603,6 +603,9 @@ internal sealed class SemanticsNodePeer : ControlAutomationPeer,
             var info = RangeInfo;
             if (info is null)
                 return 0;
+
+            if (info.SmallStep > 0)
+                return info.SmallStep;
 
             var range = info.Max - info.Min;
             return info.Steps > 0 ? range / (info.Steps + 1) : range / 100.0;

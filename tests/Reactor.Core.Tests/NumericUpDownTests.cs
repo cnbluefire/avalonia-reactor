@@ -1,0 +1,162 @@
+using System;
+using Reactor.Core;
+using Xunit;
+
+namespace Reactor.Core.Tests;
+
+/// <summary>数值步进框契约：箭头步进与到界、键入解析提交、非法回退、键盘步进、禁用、语义。</summary>
+public sealed class NumericUpDownTests
+{
+    [Fact]
+    public void Chevron_Click_Steps_And_Clamps_At_Bounds()
+    {
+        var changes = 0;
+        float? captured = null;
+        NumericUpDownNode node = null!;
+        node = new NumericUpDownNode(new FixedTextShaper(), 5f, v =>
+        {
+            changes++;
+            captured = v;
+            node.Value = v;
+        }, min: 0f, max: 6f, step: 2f);
+        Layout(node, 160, 32);
+        var processor = new PointerInputEventProcessor();
+
+        // 上箭头（右端 x≈150, y=8）：5+2 钳到 6。
+        Click(processor, node, new Point(150, 8));
+        Assert.Equal(6f, captured);
+        Assert.Equal(6f, node.Value);
+
+        // 再点上箭头：已到上限，不上报。
+        Click(processor, node, new Point(150, 8));
+        Assert.Equal(1, changes);
+
+        // 下箭头（y=24）：6-2=4。
+        Click(processor, node, new Point(150, 24));
+        Assert.Equal(4f, captured);
+        Assert.Equal(2, changes);
+    }
+
+    [Fact]
+    public void Typing_Parses_On_Enter_And_Invalid_Falls_Back()
+    {
+        float? captured = null;
+        NumericUpDownNode node = null!;
+        node = new NumericUpDownNode(new FixedTextShaper(), 5f, v =>
+        {
+            captured = v;
+            node.Value = v;
+        }, min: 0f, max: 100f);
+        Layout(node, 160, 32);
+        var owner = new FocusOwner(node);
+        Assert.True(owner.RequestFocus(node.Field.Modifiers.Find<Focusable>()!));
+
+        // 置空后输入 42 并 Enter 提交（字段初始光标在 0，直接写 Value 置空更确定）。
+        node.Field.Value = "";
+        TypeText(owner, "42");
+        Assert.Null(captured);
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Enter, KeyEventType.KeyDown)));
+        Assert.Equal(42f, captured);
+        Assert.Equal(42f, node.Value);
+
+        // 非法文本 Enter：回退显示当前值，不上报。
+        captured = null;
+        node.Field.Value = "";
+        TypeText(owner, "abc");
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Enter, KeyEventType.KeyDown)));
+        Assert.Null(captured);
+        Assert.Equal("42", node.Field.Value);
+    }
+
+    [Fact]
+    public void Keyboard_Arrows_Page_And_Ends_Step()
+    {
+        NumericUpDownNode node = null!;
+        node = new NumericUpDownNode(new FixedTextShaper(), 50f, v => node.Value = v,
+            min: 0f, max: 100f, step: 1f);
+        Layout(node, 160, 32);
+        var owner = new FocusOwner(node);
+        Assert.True(owner.RequestFocus(node.Field.Modifiers.Find<Focusable>()!));
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Up, KeyEventType.KeyDown)));
+        Assert.Equal(51f, node.Value);
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.PageDown, KeyEventType.KeyDown)));
+        Assert.Equal(41f, node.Value);
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.End, KeyEventType.KeyDown)));
+        Assert.Equal(100f, node.Value);
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Home, KeyEventType.KeyDown)));
+        Assert.Equal(0f, node.Value);
+    }
+
+    [Fact]
+    public void Disabled_Ignores_Step_And_Edit()
+    {
+        var changes = 0;
+        var node = new NumericUpDownNode(new FixedTextShaper(), 5f, _ => changes++,
+            min: 0f, max: 10f, enabled: false);
+        Layout(node, 160, 32);
+        var processor = new PointerInputEventProcessor();
+
+        Click(processor, node, new Point(150, 8));
+        Assert.Equal(0, changes);
+
+        var owner = new FocusOwner(node);
+        Assert.True(owner.RequestFocus(node.Field.Modifiers.Find<Focusable>()!));
+        Assert.False(owner.DispatchKeyEvent(new KeyEvent(Key.Up, KeyEventType.KeyDown)));
+        Assert.False(owner.DispatchKeyEvent(new KeyEvent(Key.Unknown, KeyEventType.KeyDown, text: "9")));
+        Assert.Equal(0, changes);
+    }
+
+    [Fact]
+    public void Semantics_RangeInfo_And_SetProgress()
+    {
+        NumericUpDownNode node = null!;
+        node = new NumericUpDownNode(new FixedTextShaper(), 30f, v => node.Value = v,
+            min: 0f, max: 100f);
+        var semantics = node.Modifiers.Find<Semantics>()!;
+
+        Assert.Equal(SemanticsRole.Slider, semantics.Role);
+        Assert.Equal(new ProgressBarRangeInfo(30f, 0f, 100f, SmallStep: 1f), semantics.ProgressBarRangeInfo);
+        Assert.Equal("30", semantics.EditableText);
+
+        Assert.True(semantics.SetProgress!(45f));
+        Assert.Equal(45f, node.Value);
+        Assert.Equal("45", semantics.EditableText);
+
+        // 越界钳制上报上限。
+        Assert.True(semantics.SetProgress!(999f));
+        Assert.Equal(100f, node.Value);
+    }
+
+    static void TypeText(FocusOwner owner, string text)
+    {
+        foreach (var ch in text)
+            Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Unknown, KeyEventType.KeyDown, text: ch.ToString())));
+    }
+
+    static void Click(PointerInputEventProcessor processor, Node root, Point position)
+    {
+        Send(processor, root, PointerEventType.Press, position);
+        Send(processor, root, PointerEventType.Release, position);
+    }
+
+    static void Layout(Node node, double width, double height)
+    {
+        node.Measure(Constraints.Tight(width, height), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+    }
+
+    static void Send(PointerInputEventProcessor processor, Node root, PointerEventType type, Point position) =>
+        processor.Process(root, new PointerEvent(
+            type,
+            new[]
+            {
+                new PointerInputChange(
+                    1, position, position,
+                    pressed: type == PointerEventType.Press,
+                    previousPressed: type == PointerEventType.Release),
+            }));
+}

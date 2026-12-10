@@ -675,6 +675,16 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M45 数值步进框 NumericUpDown（2026-12-10 定）
+
+> 对齐 WinUI `NumberBox`（Compose 无同名组件，API 取受控值模型）：选择头形态为「文本框 + 右侧上下双箭头」；Value 受控、Min/Max 钳制、Step 步长（默认 1）；文本可直接编辑（解析失败回退、Enter/失焦提交）、↑/↓ 键与箭头点击步进、PageUp/PageDown 大步（10×Step）；语义同 Slider：Role=Slider + ProgressBarRangeInfo + SetProgress（UIA RangeValue），文本经内嵌字段。
+
+- [x] `NumericUpDownNode`（Core）：内嵌 TextField 编辑、双箭头步进、键盘步进、钳制、语义接线
+- [x] `NumericUpDownElement`（Declarative）
+- [x] 测试：箭头步进/到界、键入解析提交、非法文本回退、禁用、RangeValue 读写；Demo 数值框区；全量 594（Core 431 / Declarative 44 / Rendering 107 / Pixel 12）
+
+---
+
 #### M31 文本框密码模式（2026-12-10 定）
 
 > TextField.Password：显示掩码为 •（换行符保留，多行行数不变），光标/选区按真实偏移绘制（掩码后查询同源）；复制/剪切禁用（粘贴照常）；语义 Text/EditableText 只暴露掩码长度，SetText 动作仍写真实值，UIA Value 因而读到掩码。
@@ -765,3 +775,4 @@ dotnet test
 | 2026-12-10 | 复选框三态（M42） | `ToggleNode` 抽出 `CurrentToggleState`/`ToggleAnimationTarget` 虚方法 + `RefreshToggleState`；`CheckboxNode.Indeterminate` 中间态语义 Indeterminate、动画停 0.5、accent 半透填充 + 白色横杠绘制，激活报告 true（同 Compose）、中间态期间 Checked 赋值不覆盖语义；`CheckboxElement.Indeterminate` 透传；Demo 父子全选三态行（父项状态由子项推导）；全量 573 个测试（Core 413 / Declarative 43 / Rendering 105 / Pixel 12） |
 | 2026-12-10 | 双端滑杆 RangeSlider（M43） | `SliderNode.ResolveValue` 抽为共用吸附（Slider 与 RangeSlider 同源）；`RangeSliderNode` 区间 (Start,End) 受控、不交叉钳制、Steps 吸附：按下按像素距离就近选拇指并跳到落点、拖动停在另一拇指处；每拇指独立可聚焦（各为内部子节点 + 独立键节点，焦点路径天然分流；同节点双语义配置曾致 Demo 启动崩溃，已拆分并加语义树构建回归测试），方向键/Page/Home/End 步进当前拇指且端点钳到对侧拇指；双拇指语义各自 RangeInfo/SetProgress（(Min..End)、(Start..Max)）；全量 581 个测试（Core 421 / Declarative 43 / Rendering 105 / Pixel 12） |
 | 2026-12-10 | 可编辑下拉选择器（M44） | `EditableDropdownAnchorNode` 选择头内嵌 `TextFieldNode`（受控回写、不自改值）：Initial 趟箭头区拦点击触发展开（释放须在左界..右界内）、↓ 收起时展开、Enter 经 OnDone 提交；语义 Role=DropDownList + EditableText/SetText + 方向化 OnExpand/OnCollapse（UIA ComboBox + ExpandCollapse/Value）；`EditableExposedDropdownElement` 经 ChildrenOf 合成为锚点 + Popup 菜单，选项按当前输入子串过滤（忽略大小写）、Enter 提交首项或原文；协调器跳过锚点自持子层防删（同虚拟列表）；全量 588 个测试（Core 426 / Declarative 44 / Rendering 106 / Pixel 12） |
+| 2026-12-10 | 数值步进框 NumericUpDown（M45） | `NumericUpDownNode` 选择头内嵌 `TextFieldNode`（受控文本、编辑中不钳值）+ 右侧上下双箭头（▴/▾ 字形、悬停/按下底色、到界箭头变淡）：↑/↓ 小步、PageUp/PageDown 大步（10×Step）、Home/End 到端、Enter 解析提交（非法文本回退当前值显示）；`ProgressBarRangeInfo` 增 `SmallStep` 字段，UIA RangeValue 的 SmallChange 与数值框 Step 同源；声明层 `NumericUpDownElement` 与工厂更新接线，协调器跳过自持子层；Demo 数值框区；全量 594 个测试（Core 431 / Declarative 44 / Rendering 107 / Pixel 12） |

@@ -107,9 +107,10 @@ public sealed record CollectionItemInfo(
 
 /// <summary>
 /// 范围进度信息。对应 Compose 的 <c>ProgressBarRangeInfo</c>（滑杆/进度条）；
-/// <see cref="Steps"/> 为内部离散档位数（0 表示连续），供桥接层换算 SmallChange。
+/// <see cref="Steps"/> 为内部离散档位数（0 表示连续），&lt;see cref="SmallStep"/&gt; 为数值框步长
+///（0 表示未设、桥接按范围百分之一），供桥接层换算 SmallChange。
 /// </summary>
-public sealed record ProgressBarRangeInfo(float Value, float Min, float Max, int Steps = 0);
+public sealed record ProgressBarRangeInfo(float Value, float Min, float Max, int Steps = 0, float SmallStep = 0);
 
 /// <summary>
 /// 滚动、集合与选择相关的语义键。和 <see cref="SemanticsProperties"/> 的其余键

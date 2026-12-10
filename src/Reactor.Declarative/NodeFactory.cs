@@ -46,6 +46,7 @@ public sealed class NodeFactory
             ExposedDropdownAnchorElement anchor => new ExposedDropdownAnchorNode(_textShaper, anchor.Text, anchor.Expanded, anchor.OnClick, anchor.Enabled, anchor.Width, anchor.Style),
             EditableExposedDropdownAnchorElement editableAnchor => new EditableDropdownAnchorNode(_textShaper, editableAnchor.Value, editableAnchor.OnValueChange, editableAnchor.Expanded, editableAnchor.OnToggleExpand, editableAnchor.Enabled, editableAnchor.Width, editableAnchor.Style, _frameClock, _clipboardProvider) { OnDone = editableAnchor.OnDone },
             EditableExposedDropdownElement editable => new DropdownMenuNode(),
+            NumericUpDownElement numeric => new NumericUpDownNode(_textShaper, numeric.Value, numeric.OnValueChange, numeric.Min, numeric.Max, numeric.Step, numeric.Enabled, numeric.Width, numeric.Style, _frameClock, _clipboardProvider),
             ExposedDropdownElement exposed => new DropdownMenuNode(),
             DropdownMenuElement dropdown => new DropdownMenuNode(),
             ScrollElement scroll => new ScrollNode(scroll.State, scroll.Orientation, _frameClock, scroll.OverscrollEffect, scroll.NestedScrollConnection),
@@ -160,6 +161,7 @@ public sealed class NodeFactory
         ElementKind.ExposedDropdownAnchor => NodeKind.Custom,
         ElementKind.EditableExposedDropdown => NodeKind.Custom,
         ElementKind.EditableExposedDropdownAnchor => NodeKind.Custom,
+        ElementKind.NumericUpDown => NodeKind.Custom,
         ElementKind.Scroll => NodeKind.Custom,
         ElementKind.LazyList => NodeKind.Custom,
         ElementKind.Grid => NodeKind.Custom,
@@ -304,6 +306,17 @@ public sealed class NodeFactory
 
             case EditableExposedDropdownElement:
                 // 无标量属性：同 DropdownMenu，经 ChildrenOf 合成驱动。
+                break;
+
+            case NumericUpDownElement numeric when node is NumericUpDownNode numericNode:
+                numericNode.Min = numeric.Min;
+                numericNode.Max = numeric.Max;
+                numericNode.Step = numeric.Step;
+                numericNode.OnValueChange = numeric.OnValueChange;
+                numericNode.Enabled = numeric.Enabled;
+                numericNode.DesiredWidth = numeric.Width;
+                numericNode.Style = numeric.Style;
+                numericNode.Value = numeric.Value;
                 break;
 
             case ScrollElement scroll when node is ScrollNode scrollNode:
