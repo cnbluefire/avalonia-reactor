@@ -37,6 +37,12 @@ internal interface IPopupPresenter
 }
 
 /// <summary>
+/// 弹窗默认按钮目标（声明层从按钮组件现取样：焦点目标 + 激活入口 + 当前启用态）。
+/// 取代旧的按钮句柄对象——按钮的全部状态都在组件里，这里只带陷阱逻辑需要的三件东西。
+/// </summary>
+internal sealed record PopupDefaultButton(Focusable Focusable, Action Activate, bool Enabled);
+
+/// <summary>
 /// 窗口内浮层节点（对应 Compose 的 <c>Popup</c> 在本框架的适配形态）：占满宿主范围测量、
 /// 内容按 <see cref="Placement"/> 与偏移摆放并钳进宿主，自身不向父布局贡献流尺寸（须置于
 /// Box 一类叠层宿主的末子节点以获得最高绘制/命中层级；置于普通 Column/Row 会以宿主大小占位）。
@@ -151,7 +157,7 @@ internal sealed class PopupNode : Node
     ///（未设或已禁用时放行焦点按钮的既有激活）。打开沿优先聚焦本按钮。
     /// 声明层经 PopupElement.DefaultButton 元素引用传入，协调更新时同步。
     /// </summary>
-    internal ButtonHandle? DefaultButton { get; set; }
+    internal PopupDefaultButton? DefaultButton { get; set; }
 
     /// <summary>
     /// 呈现器（渲染层接入后非空）：非空时本节点在宿主树中只占零尺寸，内容改由独立弹窗树承载；

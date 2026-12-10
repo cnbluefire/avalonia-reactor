@@ -158,11 +158,11 @@ internal sealed class NodeFactory
     }
 
     /// <summary>
-    /// 在浮层子树中按已同步的 <see cref="ButtonHandle.IsDefault"/> 找到默认按钮句柄；
+    /// 在浮层子树中按已同步的 <see cref="ButtonProps.IsDefault"/> 找到默认按钮组件并取样成目标；
     /// 找不到返回 null（调用方未标默认或误配时退化为无默认）。
     /// 不按元素引用比较：每帧 Render 都会新建元素实例，引用在更新路径不可靠。
     /// </summary>
-    internal static ButtonHandle? ResolveDefaultButton(Node root, Element? element)
+    internal static PopupDefaultButton? ResolveDefaultButton(Node root, Element? element)
     {
         if (element is null)
             return null;
@@ -170,10 +170,10 @@ internal sealed class NodeFactory
         return FindDefaultButton(root);
     }
 
-    static ButtonHandle? FindDefaultButton(Node node)
+    static PopupDefaultButton? FindDefaultButton(Node node)
     {
-        if (node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ButtonHandle { IsDefault: true } handle)
-            return handle;
+        if (node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ButtonComponent { Props.IsDefault: true } component)
+            return new PopupDefaultButton(component.FocusableNode, component.Activate, component.Props.Enabled);
 
         foreach (var child in node.Children)
         {

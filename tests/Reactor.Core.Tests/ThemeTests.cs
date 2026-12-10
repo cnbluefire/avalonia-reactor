@@ -213,7 +213,7 @@ public sealed class ThemeTests
 
     static ContainerNode FindButton(Node root)
     {
-        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ButtonHandle)
+        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ButtonComponent)
             return (ContainerNode)root;
 
         foreach (var child in root.Children)

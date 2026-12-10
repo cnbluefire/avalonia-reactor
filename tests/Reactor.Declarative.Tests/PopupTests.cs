@@ -67,14 +67,14 @@ public sealed class PopupTests
 
         var popup = Find<PopupNode>(root);
         Assert.NotNull(popup.DefaultButton);
-        Assert.True(popup.DefaultButton!.IsDefault);
+        Assert.True(popup.DefaultButton!.Enabled);
 
-        var handles = FindAllHandles(root);
-        Assert.Equal(2, handles.Count);
-        var other = handles.Single(b => !ReferenceEquals(b, popup.DefaultButton));
+        var buttons = FindAllButtons(root);
+        Assert.Equal(2, buttons.Count);
+        var other = buttons.Single(b => !b.Props.IsDefault);
 
         var owner = new FocusOwner(root);
-        Assert.True(owner.RequestFocus(other.Focusable));
+        Assert.True(owner.RequestFocus(other.FocusableNode));
         Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Enter, KeyEventType.KeyDown)));
         scheduler.RunFrame();
 
@@ -83,16 +83,16 @@ public sealed class PopupTests
         Assert.Empty(popup.Children);
     }
 
-    static System.Collections.Generic.List<ButtonHandle> FindAllHandles(Node node)
+    static System.Collections.Generic.List<ButtonComponent> FindAllButtons(Node node)
     {
-        var result = new System.Collections.Generic.List<ButtonHandle>();
+        var result = new System.Collections.Generic.List<ButtonComponent>();
         Collect(node);
         return result;
 
         void Collect(Node current)
         {
-            if (current.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ButtonHandle handle)
-                result.Add(handle);
+            if (current.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ButtonComponent component)
+                result.Add(component);
             foreach (var child in current.Children)
                 Collect(child);
         }
