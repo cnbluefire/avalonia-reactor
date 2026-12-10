@@ -11,6 +11,7 @@ public enum ElementKind
     Text,
     TextField,
     Image,
+    VectorImage,
     Switch,
     Checkbox,
     RadioButton,
@@ -156,6 +157,30 @@ public sealed record ImageElement : Element
     public Stretch Stretch { get; init; } = Stretch.Uniform;
 
     /// <summary>期望尺寸（含 Modifier 的 SizeElement 时由约束决定，此为自然尺寸替代）。</summary>
+    public Size? DesiredSize { get; init; }
+
+    /// <summary>无障碍内容描述。</summary>
+    public string? ContentDescription { get; init; }
+}
+
+/// <summary>
+/// 矢量图元素（对应 Compose 的 <c>Icon(ImageVector)</c>）：持有 <see cref="VectorImage"/>（Core 数据），
+/// 固有尺寸为它自带的自然尺寸，Stretch 决定摆放，TintColor 非空时整体染色。
+/// </summary>
+public sealed record VectorImageElement : Element
+{
+    public override ElementKind Kind => ElementKind.VectorImage;
+
+    /// <summary>矢量图数据（不可变，跨帧复用同一引用）。</summary>
+    public required VectorImage Image { get; init; }
+
+    /// <summary>摆放方式（默认 Uniform 等比居中）。</summary>
+    public Stretch Stretch { get; init; } = Stretch.Uniform;
+
+    /// <summary>整体染色（为空时用矢量图自带的着色）。</summary>
+    public Color? TintColor { get; init; }
+
+    /// <summary>期望尺寸（缺省取矢量图固有尺寸）。</summary>
     public Size? DesiredSize { get; init; }
 
     /// <summary>无障碍内容描述。</summary>

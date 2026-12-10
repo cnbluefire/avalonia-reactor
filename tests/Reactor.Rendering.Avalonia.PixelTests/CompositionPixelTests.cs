@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using Avalonia.Media.Imaging;
 using Reactor.Core;
 using Xunit;
 
@@ -427,6 +428,196 @@ public sealed class CompositionPixelTests
                 window.Close();
             }
         });
+    }
+
+    [Fact]
+    public void Vector_Fill_Paints_Heart_Area()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var image = new VectorImageBuilder()
+                .AddPath(
+                    "M12 21.35l-1.45-1.32C5.4 15.12 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3" +
+                    "c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5" +
+                    "c0 3.78-3.4 6.62-8.55 11.54L12 21.35z",
+                    fill: Color.FromRgb(0x00, 0x78, 0xD4))
+                .Build();
+            var node = new VectorImageNode(image) { DesiredSize = new Size(48, 48) };
+            var (frame, window) = RenderVector(node, 48);
+            try
+            {
+                using (frame)
+                {
+                    // viewport (12,13) -> 窗口 (24,26)：心内。
+                    AssertPixel(PixelReader.Read(frame, 24, 26), 0x00, 0x78, 0xD4, tolerance: 24);
+                    // viewport (12,3)：顶部凹口外。
+                    AssertPixel(PixelReader.Read(frame, 24, 6), 0, 0, 0);
+                    AssertPixel(PixelReader.Read(frame, 2, 2), 0, 0, 0);
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Vector_EvenOdd_Ring_Leaves_Hole()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var image = new VectorImageBuilder()
+                .AddPath(
+                    "M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z M12 7a5 5 0 1 1 0 10 5 5 0 1 1 0-10z",
+                    fill: Color.FromRgb(0x00, 0x78, 0xD4),
+                    pathFillType: PathFillType.EvenOdd)
+                .Build();
+            var node = new VectorImageNode(image) { DesiredSize = new Size(48, 48) };
+            var (frame, window) = RenderVector(node, 48);
+            try
+            {
+                using (frame)
+                {
+                    // 环上 viewport (12,3) -> (24,6)；中心洞 (12,12) -> (24,24) 为底色。
+                    AssertPixel(PixelReader.Read(frame, 24, 6), 0x00, 0x78, 0xD4, tolerance: 24);
+                    AssertPixel(PixelReader.Read(frame, 24, 24), 0, 0, 0);
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Vector_Stroke_Outlines_Rect()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var image = new VectorImageBuilder()
+                .AddPath(
+                    "M4 4H20V20H4Z",
+                    stroke: Color.FromRgb(0x00, 0x78, 0xD4),
+                    strokeLineWidth: 2)
+                .Build();
+            var node = new VectorImageNode(image) { DesiredSize = new Size(48, 48) };
+            var (frame, window) = RenderVector(node, 48);
+            try
+            {
+                using (frame)
+                {
+                    // 上边中点 viewport (12,4) -> 窗口 (24,8) 在 4px 描边带内；中心不描。
+                    AssertPixel(PixelReader.Read(frame, 24, 8), 0x00, 0x78, 0xD4, tolerance: 24);
+                    AssertPixel(PixelReader.Read(frame, 24, 24), 0, 0, 0);
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Vector_Group_Clip_Clips_Child_Path()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var image = new VectorImageBuilder()
+                .BeginGroup(clipPathData: PathParser.Parse("M6 6H18V18H6Z"))
+                .AddPath("M0 0H24V24H0Z", fill: Color.FromRgb(0x00, 0x78, 0xD4))
+                .EndGroup()
+                .Build();
+            var node = new VectorImageNode(image) { DesiredSize = new Size(48, 48) };
+            var (frame, window) = RenderVector(node, 48);
+            try
+            {
+                using (frame)
+                {
+                    // 裁剪窗 viewport 6..18 -> 窗口 12..36：中心填充，角落被裁。
+                    AssertPixel(PixelReader.Read(frame, 24, 24), 0x00, 0x78, 0xD4, tolerance: 24);
+                    AssertPixel(PixelReader.Read(frame, 4, 4), 0, 0, 0);
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Vector_Reflective_Cubic_Strokes_Smooth_Wave()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            // C 后接 S：S 的第一控制点须为上一控制点关于当前点的反射 (14,22)，
+            // 第二段中点由此在 viewport (16.25,19.5)；反射缺失时中点会落在 (15.5,15.75)。
+            var image = new VectorImageBuilder()
+                .AddPath(
+                    "M2 12C6 2 10 2 12 12S18 22 22 12",
+                    stroke: Color.FromRgb(0x00, 0x78, 0xD4),
+                    strokeLineWidth: 2)
+                .Build();
+            var node = new VectorImageNode(image) { DesiredSize = new Size(48, 48) };
+            var (frame, window) = RenderVector(node, 48);
+            try
+            {
+                using (frame)
+                {
+                    AssertPixel(PixelReader.Read(frame, 32, 39), 0x00, 0x78, 0xD4, tolerance: 24);
+                    AssertPixel(PixelReader.Read(frame, 16, 9), 0x00, 0x78, 0xD4, tolerance: 24);
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Vector_Reflective_Quad_Strokes_Smooth_Wave()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            // Q 后接 T：反射控制点 (18,22)，第二段中点在 viewport (17.5,17) -> 窗口 (35,34)。
+            var image = new VectorImageBuilder()
+                .AddPath(
+                    "M2 12Q6 2 12 12T22 12",
+                    stroke: Color.FromRgb(0x00, 0x78, 0xD4),
+                    strokeLineWidth: 2)
+                .Build();
+            var node = new VectorImageNode(image) { DesiredSize = new Size(48, 48) };
+            var (frame, window) = RenderVector(node, 48);
+            try
+            {
+                using (frame)
+                {
+                    AssertPixel(PixelReader.Read(frame, 35, 34), 0x00, 0x78, 0xD4, tolerance: 24);
+                    // 第一段中点 viewport (6.5,7) -> (13,14)。
+                    AssertPixel(PixelReader.Read(frame, 13, 14), 0x00, 0x78, 0xD4, tolerance: 24);
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    static (WriteableBitmap Frame, global::Avalonia.Controls.Window Window) RenderVector(VectorImageNode node, int size)
+    {
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(node);
+
+        var control = new CompositionRoot(new AvaloniaTextShaper());
+        control.SetRoot(root);
+
+        var window = HeadlessComposition.Show(control, size, size);
+        return (HeadlessComposition.Render(window), window);
     }
 
     private static void AssertPixel(

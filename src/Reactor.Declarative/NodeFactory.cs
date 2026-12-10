@@ -32,6 +32,12 @@ public sealed class NodeFactory
                 Stretch = image.Stretch,
                 DesiredSize = image.DesiredSize,
             },
+            VectorImageElement vector => new VectorImageNode(vector.Image, vector.ContentDescription)
+            {
+                Stretch = vector.Stretch,
+                TintColor = vector.TintColor,
+                DesiredSize = vector.DesiredSize,
+            },
             SwitchElement sw => new SwitchNode(sw.Checked, sw.OnCheckedChange, _frameClock) { Enabled = sw.Enabled },
             CheckboxElement cb => new CheckboxNode(_textShaper, cb.Checked, cb.OnCheckedChange, _frameClock) { Enabled = cb.Enabled, Indeterminate = cb.Indeterminate },
             RadioButtonElement radio => new RadioButtonNode(radio.Selected, radio.OnSelectedChange, _frameClock) { Enabled = radio.Enabled },
@@ -179,6 +185,7 @@ public sealed class NodeFactory
         ElementKind.Text => NodeKind.Text,
         ElementKind.TextField => NodeKind.Custom,
         ElementKind.Image => NodeKind.Image,
+        ElementKind.VectorImage => NodeKind.Image,
         ElementKind.Switch => NodeKind.Custom,
         ElementKind.Checkbox => NodeKind.Custom,
         ElementKind.RadioButton => NodeKind.Custom,
@@ -242,6 +249,14 @@ public sealed class NodeFactory
                 imageNode.Stretch = image.Stretch;
                 imageNode.DesiredSize = image.DesiredSize;
                 imageNode.SetContentDescription(image.ContentDescription);
+                break;
+
+            case VectorImageElement vector when node is VectorImageNode vectorNode:
+                vectorNode.Image = vector.Image;
+                vectorNode.Stretch = vector.Stretch;
+                vectorNode.TintColor = vector.TintColor;
+                vectorNode.DesiredSize = vector.DesiredSize;
+                vectorNode.SetContentDescription(vector.ContentDescription);
                 break;
 
             case SwitchElement sw when node is SwitchNode switchNode:

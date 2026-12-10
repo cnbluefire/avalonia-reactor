@@ -93,6 +93,41 @@ public sealed class DrawReplay
                             "DrawPathOp requires the path to be created by Reactor.Rendering.Avalonia " +
                             "or a Core RectPath (for text selection).");
 
+                    case FillPathOp fillPath:
+                        context.DrawGeometry(
+                            Brush(fillPath.Color),
+                            null,
+                            PathGeometryBuilder.Build(fillPath.PathData, ToFillRule(fillPath.FillType)));
+                        break;
+
+                    case StrokePathOp strokePath:
+                        var pen = new Pen(Brush(strokePath.Color), strokePath.Width)
+                        {
+                            LineCap = strokePath.Cap switch
+                            {
+                                StrokeLineCap.Round => PenLineCap.Round,
+                                StrokeLineCap.Square => PenLineCap.Square,
+                                _ => PenLineCap.Flat,
+                            },
+                            LineJoin = strokePath.Join switch
+                            {
+                                StrokeLineJoin.Round => PenLineJoin.Round,
+                                StrokeLineJoin.Bevel => PenLineJoin.Bevel,
+                                _ => PenLineJoin.Miter,
+                            },
+                            MiterLimit = strokePath.MiterLimit,
+                        };
+                        context.DrawGeometry(
+                            null,
+                            pen,
+                            PathGeometryBuilder.Build(strokePath.PathData, FillRule.NonZero));
+                        break;
+
+                    case PushPathClipOp pathClip:
+                        pushed.Push(context.PushGeometryClip(
+                            PathGeometryBuilder.Build(pathClip.PathData, ToFillRule(pathClip.FillType))));
+                        break;
+
                     case PushClipOp clip:
                         pushed.Push(context.PushClip(ToRoundedRect(clip.Rect, clip.Radius)));
                         break;
@@ -296,4 +331,7 @@ public sealed class DrawReplay
 
     private static global::Avalonia.Media.Color ToAvalonia(CoreColor color) =>
         new(color.A, color.R, color.G, color.B);
+
+    private static FillRule ToFillRule(PathFillType fillType) =>
+        fillType == PathFillType.EvenOdd ? FillRule.EvenOdd : FillRule.NonZero;
 }

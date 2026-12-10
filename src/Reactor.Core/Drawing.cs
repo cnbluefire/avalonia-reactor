@@ -95,6 +95,17 @@ public sealed record DrawImageOp(IImage Image, Rect Rect) : DrawOp;
 
 public sealed record DrawPathOp(IPath Path, Color Color) : DrawOp;
 
+/// <summary>填充一段路径数据（命令序列，坐标由回放层在当前变换下解释）。</summary>
+public sealed record FillPathOp(IReadOnlyList<PathNode> PathData, Color Color, PathFillType FillType) : DrawOp;
+
+/// <summary>描边一段路径数据。</summary>
+public sealed record StrokePathOp(
+    IReadOnlyList<PathNode> PathData, Color Color, double Width,
+    StrokeLineCap Cap, StrokeLineJoin Join, double MiterLimit) : DrawOp;
+
+/// <summary>以路径区域为裁剪（与 <see cref="PushClipOp"/> 的矩形裁剪并列的几何裁剪）。</summary>
+public sealed record PushPathClipOp(IReadOnlyList<PathNode> PathData, PathFillType FillType) : DrawOp;
+
 public sealed record PushClipOp(Rect Rect, CornerRadius Radius) : DrawOp;
 
 public sealed record PushTransformOp(Matrix3x2 Transform) : DrawOp;
@@ -161,7 +172,7 @@ public sealed class DrawList
             var target = inOverlay ? overlay : content;
             target.Add(op);
 
-            if (op is PushClipOp or PushTransformOp)
+            if (op is PushClipOp or PushPathClipOp or PushTransformOp)
             {
                 active.Add(op);
             }
@@ -255,9 +266,40 @@ public sealed class DrawScope
     public void Path(IPath path, Color color) =>
         _list.Add(new DrawPathOp(path, color));
 
+    /// <summary>填充路径数据（坐标为当前空间坐标系中的绝对/相对混合命令序列）。</summary>
+    public void FillPath(IReadOnlyList<PathNode> pathData, Color color, PathFillType fillType = PathFillType.NonZero)
+    {
+        ArgumentNullException.ThrowIfNull(pathData);
+        _list.Add(new FillPathOp(pathData, color, fillType));
+    }
+
+    /// <summary>描边路径数据。</summary>
+    public void StrokePath(
+        IReadOnlyList<PathNode> pathData, Color color, double width,
+        StrokeLineCap cap = StrokeLineCap.Butt, StrokeLineJoin join = StrokeLineJoin.Miter, double miterLimit = 4)
+    {
+        ArgumentNullException.ThrowIfNull(pathData);
+        _list.Add(new StrokePathOp(pathData, color, width, cap, join, miterLimit));
+    }
+
+    /// <summary>把矢量图按目标矩形映射绘制（viewport 等比放缩到 <paramref name="dest"/>）。</summary>
+    public void DrawVector(VectorImage image, Rect dest, Color? tint = null)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        image.DrawTo(this, dest, tint);
+    }
+
     public void PushClip(Rect rect, CornerRadius radius)
     {
         _list.Add(new PushClipOp(rect, radius));
+        _depth++;
+    }
+
+    /// <summary>以路径区域裁剪后续绘制（路径坐标为当前变换空间）。</summary>
+    public void PushPathClip(IReadOnlyList<PathNode> pathData, PathFillType fillType = PathFillType.NonZero)
+    {
+        ArgumentNullException.ThrowIfNull(pathData);
+        _list.Add(new PushPathClipOp(pathData, fillType));
         _depth++;
     }
 

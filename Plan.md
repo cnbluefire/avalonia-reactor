@@ -724,6 +724,18 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M50 SVG 式路径数据能力补全（2026-12-10 定）
+
+> 对标 Compose 的矢量模型三层：`PathNode`（对应 SVG `d` 的 19 条命令，绝对/相对成对）+ `PathParser`（`ParsePathString`）；容器 `ImageVector`（Viewport + 组树：组变换/透明/裁剪路径，路径填充/描边属性与 `fill-rule`）；渲染经后端 `StreamGeometry` 回放（含已复核正确的 `ArcTo` 端点参数化）。坐标用 `double`（框架惯例，Compose 为 `float`）。与 Compose 的差异：弧标志按 SVG 规范读单字符（Compose 读浮点，兼容但不支持无分隔粘连写法）；不做完整 SVG 文档解析（`rect/circle/use/defs` 等须离线转路径数据，Compose 亦然）；`trimPath` 与渐变刷填充暂缺，留扩展点。
+
+- [x] Core：`PathNode` 命令族 + `PathParser`（隐含重复、紧凑写法、弧粘连标志）与 `FillPathOp/StrokePathOp/PushPathClipOp`、`DrawScope.FillPath/StrokePath/PushPathClip`
+- [x] Core：`VectorImage/VectorGroup/VectorPath` + `VectorImageBuilder` + `VectorImageNode`（Stretch/Tint/内容描述）
+- [x] Backend：路径数据 → `StreamGeometry` 回放（相对命令、反射控制点、弧、填充规则、几何裁剪）
+- [x] Declarative：`VectorImageElement` + 工厂创建/更新同步；Demo 图标区（多尺寸/Tint/组变换与裁剪示例）
+- [x] 测试：解析器全命令与边界、构建器树结构、节点绘制指令、像素（填充/描边/EvenOdd 镂空/反射曲线/组裁剪）；全量 647（Core 472 / Declarative 49 / Rendering 107 / Pixel 19）
+
+---
+
 #### M31 文本框密码模式（2026-12-10 定）
 
 > TextField.Password：显示掩码为 •（换行符保留，多行行数不变），光标/选区按真实偏移绘制（掩码后查询同源）；复制/剪切禁用（粘贴照常）；语义 Text/EditableText 只暴露掩码长度，SetText 动作仍写真实值，UIA Value 因而读到掩码。
@@ -819,3 +831,4 @@ dotnet test
 | 2026-12-10 | 时间选择器 TimePicker（M47） | `TimePickerPanelNode` 时分两列步进面板：每列独立子节点持有焦点/语义（Role=Slider + 每列 ProgressBarRangeInfo/SetProgress，分钟列带 SmallStep 与步长同源），上下箭头与 ↑/↓ 按当前列步进（小时 0–23、分钟按 MinuteStep 对齐并向小时进位回绕）、←/→ 交焦点搜索在列间移动、Space/Enter 确认当前值；`TimePickerNode` 只占选择头尺寸、面板经 Popup 溢出展开并打开沿聚焦小时列；声明层 `TimePickerElement` 合成选择头（HH:mm 显示）+ Popup 面板，协调器跳过面板自持列层；Demo 时间区（步进即回写并关闭）；全量 608 个测试（Core 443 / Declarative 46 / Rendering 107 / Pixel 12） |
 | 2026-12-10 | 进程健康度检查（M48） | 新增共享 `ReactorHealth`（`demo/ReactorHealth.cs`，两 Demo 项目以链接复用）：`--health` 分支枚举同名进程、逐个报告 Responding/主窗口标题/启动时间，全部响应回 0、无响应回 2、未运行回 1；实测 Demo PID 10496 健康、AppDemo 检查进程健康，Release 构建被运行中进程锁定改走 Debug 验证；全量 608 个测试无回归 |
 | 2026-12-10 | 对话框真模态收尾（M49） | `ButtonNode.IsDefault` 默认按钮（双描边绘制、禁用灰显不激活）；`PopupNode.DefaultButton` 在陷阱开启时于 Initial 趟先行拦截 Enter 触发默认按钮（未设/禁用回退焦点按钮既有激活），Escape 仍优先关闭，打开沿优先聚焦默认按钮；声明层 `ButtonElement.IsDefault`/`PopupElement.DefaultButton` 透传，协调器在子树协调完成后按已同步 `IsDefault` 标记统一解析回填；Demo 对话框补默认按钮；全量 613 个测试（Core 447 / Declarative 47 / Rendering 107 / Pixel 12） |
+| 2026-12-10 | SVG 式路径数据能力（M50） | 对标 Compose 三层补全：`PathNode` 19 命令数据记录 + `PathParser`（SVG 文法：隐含重复、紧凑分隔、指数记数、弧标志单字符粘连、负半径取绝对、畸形抛 `FormatException`）；`VectorImage/VectorGroup/VectorPath` 容器（viewport、组变换/透明连乘/裁剪路径、填充/描边属性、`PathFillType`）+ `VectorImageBuilder` 单次构建；`FillPathOp/StrokePathOp/PushPathClipOp` 与 `DrawScope.FillPath/StrokePath/PushPathClip/DrawVector`；后端 `PathGeometryBuilder` 回放相对命令与反射控制点、弧走端点参数化 `ArcTo`（半径退化降线）、几何裁剪走 `PushGeometryClip`；`VectorImageNode`（固有尺寸/Stretch/Tint 整体染色）与 `VectorImageElement` 声明层；Demo 图标区（爱心/星/主页多尺寸、染色、EvenOdd 镂空、组裁剪环带）；动画路径裁剪（trimPath）与渐变刷填充未纳入；全量 647 个测试（Core 472 / Declarative 49 / Rendering 107 / Pixel 19） |

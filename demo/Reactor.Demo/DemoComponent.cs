@@ -23,6 +23,40 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
     private static readonly Color Button = Color.Hex(0x2D2D30);
     private static readonly Color Track = Color.Hex(0x3A3A3D);
 
+    // 矢量图标（SVG 路径数据，静态共享一次构建）：填充/描边/镂空/组裁剪各一例。
+    private static readonly VectorImage HeartIcon = new VectorImageBuilder("heart")
+        .AddPath(
+            "M12 21.35l-1.45-1.32C5.4 15.12 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3" +
+            "c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5" +
+            "c0 3.78-3.4 6.62-8.55 11.54L12 21.35z",
+            fill: Accent)
+        .Build();
+
+    private static readonly VectorImage StarIcon = new VectorImageBuilder("star")
+        .AddPath(
+            "M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z",
+            fill: Color.Hex(0xE8B33D))
+        .Build();
+
+    private static readonly VectorImage HomeIcon = new VectorImageBuilder("home")
+        .AddPath("M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z", fill: Color.Hex(0x4CAF7D))
+        .Build();
+
+    private static readonly VectorImage RingIcon = new VectorImageBuilder("ring")
+        .AddPath(
+            "M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z M12 7a5 5 0 1 1 0 10 5 5 0 1 1 0-10z",
+            fill: Accent,
+            pathFillType: PathFillType.EvenOdd)
+        .Build();
+
+    // 组裁剪示例：整幅填充被裁剪路径（圆环带）限制，只在环带内可见。
+    private static readonly VectorImage ClippedIcon = new VectorImageBuilder("clipped", defaultWidth: 48, defaultHeight: 48, viewportWidth: 48, viewportHeight: 48)
+        .BeginGroup(clipPathData: PathParser.Parse(
+            "M24 4a20 20 0 1 0 0 40 20 20 0 1 0 0-40z M24 14a10 10 0 1 1 0 20 10 10 0 1 1 0-20z"))
+        .AddPath("M0 0H48V48H0Z", fill: Color.Hex(0xC586C0))
+        .EndGroup()
+        .Build();
+
     // 标题淡变的动画规格：共享同一实例（描述符相等性按引用，避免每次渲染重启动画）。
     private static readonly TweenSpec<float> FadeTween = new(600, easing: EasingFunctions.Linear);
 
@@ -672,6 +706,21 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
                             OnDismissRequest = () => setTimeOpen(false),
                             MinuteStep = 15,
                             Style = TextStyle.Default with { FontSize = 13, Color = Foreground },
+                        },
+                        Text("矢量图标（SVG 路径数据：同一数据多尺寸缩放；含染色、EvenOdd 镂空与组裁剪）：", 12, Dim),
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Row,
+                            Spacing = 16,
+                            Children = new Element[]
+                            {
+                                new VectorImageElement { Image = HeartIcon, DesiredSize = new Size(24, 24), ContentDescription = "爱心" },
+                                new VectorImageElement { Image = StarIcon, DesiredSize = new Size(32, 32), ContentDescription = "星形" },
+                                new VectorImageElement { Image = HomeIcon, DesiredSize = new Size(16, 16), ContentDescription = "主页" },
+                                new VectorImageElement { Image = HeartIcon, DesiredSize = new Size(24, 24), TintColor = Color.Hex(0xE74856), ContentDescription = "染色爱心" },
+                                new VectorImageElement { Image = RingIcon, DesiredSize = new Size(24, 24), ContentDescription = "镂空圆环" },
+                                new VectorImageElement { Image = ClippedIcon, DesiredSize = new Size(48, 48), ContentDescription = "组裁剪环带" },
+                            },
                         },
                         Text("TreeView（扁平化：父子共享一个滚动器，点根节点展开/收起）：", 12, Dim),
                         new ContainerElement

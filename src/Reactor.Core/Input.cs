@@ -372,21 +372,21 @@ public sealed class ClickableElement : ModifierNodeElement<Clickable>
 /// </summary>
 public sealed class HitPathTracker
 {
-    private sealed class PathNode
+    private sealed class HitTrackerNode
     {
-        public PathNode(HitTestEntry entry)
+        public HitTrackerNode(HitTestEntry entry)
         {
             Entry = entry;
         }
 
         public HitTestEntry Entry { get; }
 
-        public List<PathNode> Children { get; } = new();
+        public List<HitTrackerNode> Children { get; } = new();
 
         public HashSet<long> PointerIds { get; } = new();
     }
 
-    private readonly List<PathNode> _roots = new();
+    private readonly List<HitTrackerNode> _roots = new();
 
     /// <summary>当前路径是否为空。</summary>
     public bool IsEmpty => _roots.Count == 0;
@@ -419,7 +419,7 @@ public sealed class HitPathTracker
             var node = Find(siblings, entry.PointerInputNode);
             if (node == null)
             {
-                node = new PathNode(entry);
+                node = new HitTrackerNode(entry);
                 siblings.Add(node);
             }
 
@@ -441,7 +441,7 @@ public sealed class HitPathTracker
     /// <summary>指定指针节点在命中路径树中是否还有更深的滚动视口后代（Final 趟让位判定）。</summary>
     internal bool HasDeeperScrollViewport(PointerInputModifierNode node)
     {
-        var stack = new Stack<PathNode>();
+        var stack = new Stack<HitTrackerNode>();
         foreach (var root in _roots)
             stack.Push(root);
 
@@ -451,7 +451,7 @@ public sealed class HitPathTracker
             if (ReferenceEquals(current.Entry.PointerInputNode, node))
             {
                 // 找到了自身：看子树里还有没有滚动视口。
-                var inner = new Stack<PathNode>();
+                var inner = new Stack<HitTrackerNode>();
                 foreach (var child in current.Children)
                     inner.Push(child);
 
@@ -511,7 +511,7 @@ public sealed class HitPathTracker
     }
 
     private static bool DispatchNode(
-        PathNode node,
+        HitTrackerNode node,
         PointerEvent pointerEvent,
         Node root,
         PointerEventPass pass)
@@ -547,7 +547,7 @@ public sealed class HitPathTracker
     }
 
     private static void DispatchTo(
-        PathNode node,
+        HitTrackerNode node,
         PointerEvent pointerEvent,
         Node root,
         PointerEventPass pass)
@@ -589,7 +589,7 @@ public sealed class HitPathTracker
     internal static Size EntrySize(HitTestEntry entry) =>
         entry.LocalSize ?? entry.Node.Size;
 
-    private static void DispatchCancelNode(PathNode node)
+    private static void DispatchCancelNode(HitTrackerNode node)
     {
         foreach (var child in node.Children)
             DispatchCancelNode(child);
@@ -597,7 +597,7 @@ public sealed class HitPathTracker
         node.Entry.PointerInputNode.OnCancelPointerInput();
     }
 
-    private static bool MatchesAnyChange(PathNode node, PointerEvent pointerEvent)
+    private static bool MatchesAnyChange(HitTrackerNode node, PointerEvent pointerEvent)
     {
         if (node.PointerIds.Count == 0)
             return false;
@@ -611,7 +611,7 @@ public sealed class HitPathTracker
         return false;
     }
 
-    private static PathNode? Find(List<PathNode> nodes, PointerInputModifierNode pointerInputNode)
+    private static HitTrackerNode? Find(List<HitTrackerNode> nodes, PointerInputModifierNode pointerInputNode)
     {
         foreach (var node in nodes)
         {
@@ -622,7 +622,7 @@ public sealed class HitPathTracker
         return null;
     }
 
-    private static int CountNodes(PathNode node)
+    private static int CountNodes(HitTrackerNode node)
     {
         var count = 1;
         foreach (var child in node.Children)
