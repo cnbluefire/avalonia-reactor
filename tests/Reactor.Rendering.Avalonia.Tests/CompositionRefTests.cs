@@ -67,16 +67,18 @@ public sealed class CompositionRefTests
         var progress = ProgressControl.Create(ProgressKind.Circular, null);
         var root = new ContainerNode(new ColumnLayout());
         root.Add(progress);
-        root.Measure(Constraints.Tight(100, 50), new MeasureContext());
-        root.Place(Point.Zero, new PlacementContext());
 
         var tree = new CompositionNodeTree(TestComposition.Compositor);
         tree.SetRoot(root);
+        // 复现宿主真实流程：SetRoot 后先同步一趟，此时尚未量测、视觉尺寸为 0，
+        // 挂载回调在此启动旋转；枢轴须以比例声明，待量测出尺寸后由同步兑现到中心。
+        tree.Update();
+
+        root.Measure(Constraints.Tight(100, 50), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
         tree.Update();
 
         var state = ProgressControl.StateOf(progress);
-
-        // 挂载回调在首轮同步绑定时已启动旋转（尺寸已先写好，枢轴落中心）。
         Assert.True(state.ForegroundRef!.IsAttached);
         Assert.True(state.RotationActive);
 
@@ -86,7 +88,8 @@ public sealed class CompositionRefTests
         Assert.Equal(20, visual.CenterPoint.X, 3);
         Assert.Equal(20, visual.CenterPoint.Y, 3);
 
-        // 无关的后续同步走常规变换复位：复位不得清掉动画所有者的旋转枢轴（通用规则，无控件特判）。
+        // 无关的后续同步走常规变换复位：复位不得清掉动画所有者的旋转枢轴（通用规则，无控件特判），
+        // 且枢轴比例每趟按当前尺寸兑现。
         progress.InvalidateDraw();
         tree.Update();
         Assert.Equal(20, visual.CenterPoint.X, 3);

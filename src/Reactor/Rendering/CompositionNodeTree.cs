@@ -222,12 +222,17 @@ internal sealed class CompositionNodeTree
         var desired = node.Modifiers.Find<CompositionRefModifierNode>()?.Ref;
         _boundRefs.TryGetValue(node, out var bound);
         if (ReferenceEquals(desired, bound))
+        {
+            // 引用声明了枢轴比例时每趟按当前尺寸落回：挂载可能早于量测、尺寸事后也会变。
+            desired?.ApplyPivotFraction(visual.Visual);
             return;
+        }
 
         UnbindCompositionRef(node);
         if (desired is not null)
         {
             desired.BindVisual(visual.Visual);
+            desired.ApplyPivotFraction(visual.Visual);
             _boundRefs[node] = desired;
         }
     }

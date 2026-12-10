@@ -107,6 +107,21 @@ public sealed class CompositionRef
     /// <summary>是否已绑定到某个节点的合成视觉对象。</summary>
     public bool IsAttached => BoundVisual is not null;
 
+    /// <summary>
+    /// 旋转枢轴比例（分量为视觉尺寸的比例，如中心为 (0.5, 0.5)）：由动画启动方在起播时声明，
+    /// 渲染层同步每趟按当前尺寸落回 CenterPoint。挂载时视觉尺寸可能还没量出来（宿主预同步）、
+    /// 事后尺寸也可能变化，绝对枢轴会过期，故枢轴以比例形式在引用上声明、由同步统一兑现。
+    /// </summary>
+    internal AvaloniaVector? PivotFraction { get; set; }
+
+    /// <summary>按声明的枢轴比例把当前视觉的 CenterPoint 落回（未声明则无操作）。</summary>
+    internal void ApplyPivotFraction(CompositionVisual visual)
+    {
+        if (PivotFraction is { } fraction)
+            visual.CenterPoint = new AvaloniaVector3D(
+                fraction.X * visual.Size.X, fraction.Y * visual.Size.Y, 0);
+    }
+
     /// <summary>渲染层绑定：记录视觉并触发挂载回调（同视觉重复绑定忽略）。</summary>
     internal void BindVisual(CompositionVisual visual)
     {
@@ -114,6 +129,7 @@ public sealed class CompositionRef
             return;
 
         BoundVisual = visual;
+        PivotFraction = null;
         MountCallback?.Invoke(visual);
     }
 
@@ -122,6 +138,7 @@ public sealed class CompositionRef
     {
         var visual = BoundVisual;
         BoundVisual = null;
+        PivotFraction = null;
         if (visual is not null)
             UnmountCallback?.Invoke(visual);
     }

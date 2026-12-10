@@ -1,5 +1,6 @@
 using System;
 using Avalonia.Rendering.Composition;
+using AvaloniaVector = global::Avalonia.Vector;
 
 namespace Reactor.Core;
 
@@ -116,6 +117,11 @@ internal sealed class ProgressState
         _rotationStarted = true;
         _rotationVisual = visual;
         CompositionAnimations.StartRotation(visual, CircularRotationDurationMs);
+
+        // 绝对枢轴只按当下尺寸落一次；再以比例声明交给树同步每趟兑现
+        // （挂载可能早于量测、尺寸事后可能变化，比例不会过期）。
+        if (ReferenceEquals(ForegroundRef?.BoundVisual, visual))
+            ForegroundRef.PivotFraction = new AvaloniaVector(0.5, 0.5);
     }
 
     /// <summary>停止给定视觉上的前景弧旋转并复位角度（挂载回调的卸载侧与模式切换共用）。</summary>
@@ -123,6 +129,9 @@ internal sealed class ProgressState
     {
         CompositionAnimations.Stop(visual, "RotationAngle");
         visual.RotationAngle = 0f;
+        if (ReferenceEquals(ForegroundRef?.BoundVisual, visual))
+            ForegroundRef.PivotFraction = null;
+
         if (ReferenceEquals(_rotationVisual, visual))
         {
             _rotationStarted = false;
