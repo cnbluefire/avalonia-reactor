@@ -126,9 +126,9 @@ public sealed class CompositionRoot : Control
         Focusable = true;
     }
 
-    public Node? Root => _root;
+    internal Node? Root => _root;
 
-    public CompositionNodeTree? Tree => _tree;
+    internal CompositionNodeTree? Tree => _tree;
 
     /// <summary>帧时间记录器（浮层启用时非空）：供测试喂合成帧数据。</summary>
     internal FrameTimeRecorder? FrameRecorder => _frameRecorder;
@@ -139,10 +139,10 @@ public sealed class CompositionRoot : Control
     internal bool SizeToContent { get; set; }
 
     /// <summary>当前根节点对应的焦点树；没有根时为 null。</summary>
-    public FocusOwner? FocusOwner => _focusOwner;
+    internal FocusOwner? FocusOwner => _focusOwner;
 
     /// <summary>当前根节点对应的语义树；排列后刷新，供 UIA 桥接层读取。</summary>
-    public SemanticsOwner? SemanticsOwner => _semanticsOwner;
+    internal SemanticsOwner? SemanticsOwner => _semanticsOwner;
 
     /// <summary>UIA 桥接层；测试用它检查 peer 缓存是否随语义树回收。</summary>
     internal AvaloniaSemanticsBridge SemanticsBridge => _semanticsBridge;
@@ -164,9 +164,9 @@ public sealed class CompositionRoot : Control
         _frameScheduler ??= new TopLevelFrameScheduler(this);
 
     /// <summary>Core 的指针处理器。宿主可以在这里设置 <see cref="PointerInputEventProcessor.Context"/>。</summary>
-    public PointerInputEventProcessor InputProcessor => _inputProcessor;
+    internal PointerInputEventProcessor InputProcessor => _inputProcessor;
 
-    public void SetRoot(Node root)
+    internal void SetRoot(Node root)
     {
         if (!ReferenceEquals(_root, root))
         {

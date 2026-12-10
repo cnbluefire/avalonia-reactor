@@ -370,7 +370,7 @@ public sealed class ClickableElement : ModifierNodeElement<Clickable>
 /// 记录按下时的命中路径。Compose 的 HitPathTracker 是一棵树：
 /// 同一父节点下的多个 pointer input 节点可以是兄弟；派发顺序由树决定。
 /// </summary>
-public sealed class HitPathTracker
+internal sealed class HitPathTracker
 {
     private sealed class HitTrackerNode
     {
@@ -638,7 +638,7 @@ public sealed class HitPathTracker
 /// 指针事件处理器。Compose 的 PointerInputEventProcessor：
 /// Down 时保存路径，Move/Up 沿路径派发；hover 通过 Enter/Exit 合成事件完成。
 /// </summary>
-public sealed class PointerInputEventProcessor
+internal sealed class PointerInputEventProcessor
 {
     private readonly IHitTester _hitTester;
     private readonly HitPathTracker _tracker = new();
@@ -837,7 +837,7 @@ public sealed class PointerInputEventProcessor
 /// 对外的指针路由门面。它只把平台事件交给 PointerInputEventProcessor，
 /// 不再自己管理 hover/press/click。
 /// </summary>
-public sealed class PointerRouter
+internal sealed class PointerRouter
 {
     private readonly PointerInputEventProcessor _processor;
     private IPointerSource? _source;

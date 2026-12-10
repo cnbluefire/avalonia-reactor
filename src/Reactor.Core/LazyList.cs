@@ -145,7 +145,7 @@ public class LazyListState : ScrollState
 /// 窗口外的项根本不生成元素、不建节点。声明层实现之（手里有元素工厂与协调器）。
 /// 同步语义：`content` 的子节点须与 [firstIndex, lastIndex] 的项一一对应、顺序一致。
 /// </summary>
-public interface ILazyListMaterializer
+internal interface ILazyListMaterializer
 {
     /// <summary>当前项数（每次测量时读取；变化时列表会清空尺寸缓存，调用方变化后须使列表节点失效）。</summary>
     int Count { get; }
@@ -176,7 +176,7 @@ public interface ILazyListMaterializer
 /// 如固定高度的包装，才能里外都虚拟化——TreeView 形态即如此）；其二，项的尺寸估算用已测均值，
 /// 刚打开时总量/滚动条比例会随测量逐步修正。
 /// </summary>
-public sealed class LazyListNode : Node, IScrollViewport
+internal sealed class LazyListNode : Node, IScrollViewport
 {
     /// <summary>从未测过任何项时的默认单项估算（像素）：约一行多文字的高度；测过后改用实测均值。</summary>
     internal const float DefaultItemEstimate = 48f;

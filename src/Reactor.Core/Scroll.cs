@@ -1108,7 +1108,7 @@ internal static class ScrollSemantics
 /// 未注入时惯性退化为直接落到预测位置）；滚轮同为组合的滚动行为（鼠标动画补间、触控板直通）；
 /// 拖到/滚到边界继续推时按 <see cref="IOverscrollEffect"/> 回弹（默认弹簧效果，可显式关）。
 /// </summary>
-public sealed class ScrollNode : Node, IScrollViewport
+internal sealed class ScrollNode : Node, IScrollViewport
 {
     private readonly ScrollBehavior _behavior;
     private readonly Semantics _semantics = new();

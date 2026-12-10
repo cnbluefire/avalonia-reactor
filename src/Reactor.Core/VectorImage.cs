@@ -432,7 +432,7 @@ public sealed class VectorImageBuilder
 /// 固有尺寸取矢量图自然尺寸，Stretch 决定 viewport 在节点内的摆放，
 /// Tint 非空时整体染色；布局/命中与绘制均归 Core，后端只回放路径指令。
 /// </summary>
-public sealed class VectorImageNode : Node
+internal sealed class VectorImageNode : Node
 {
     private VectorImage _image;
     private Stretch _stretch = Stretch.Uniform;

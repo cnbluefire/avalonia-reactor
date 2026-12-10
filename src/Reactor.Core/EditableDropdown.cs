@@ -9,7 +9,7 @@ namespace Reactor.Core;
 /// Enter 交给可选 <see cref="OnDone"/>（外部据此提交首个匹配项或原文）。语义角色 DropDownList +
 /// EditableText（经内嵌字段的 SetText 暴露 Value 模式），Expanded 与方向化 OnExpand/OnCollapse 同只读锚点。
 /// </summary>
-public sealed class EditableDropdownAnchorNode : Node
+internal sealed class EditableDropdownAnchorNode : Node
 {
     private const double PaddingX = 12;
     private const double ChevronGap = 8;

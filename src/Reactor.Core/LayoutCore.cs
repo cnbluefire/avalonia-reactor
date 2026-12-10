@@ -173,7 +173,7 @@ public sealed class MeasureScope
 /// </summary>
 public sealed class PlacementScope
 {
-    public PlacementScope(
+    internal PlacementScope(
         Node owner,
         Density density,
         LayoutDirection parentLayoutDirection,
@@ -201,7 +201,7 @@ public sealed class PlacementScope
 
     private readonly Size? _spaceSize;
 
-    public Node Owner { get; }
+    internal Node Owner { get; }
 
     /// <summary>
     /// 当前摆放空间的宽：由产生闭包的 <see cref="MeasureResult"/> 尺寸决定；

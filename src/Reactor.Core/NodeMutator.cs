@@ -5,7 +5,7 @@ namespace Reactor.Core;
 /// <summary>
 /// 协调器唯一能调用的结构修改接口。它只认 Node，不认识 Element。
 /// </summary>
-public interface INodeMutator
+internal interface INodeMutator
 {
     void AddChild(Node parent, Node child, int index = -1);
 
@@ -27,7 +27,7 @@ public interface INodeMutator
 }
 
 /// <summary>INodeMutator 的默认实现。所有结构修改都会触发脏标记。</summary>
-public sealed class NodeMutator : INodeMutator
+internal sealed class NodeMutator : INodeMutator
 {
     public void AddChild(Node parent, Node child, int index = -1)
     {

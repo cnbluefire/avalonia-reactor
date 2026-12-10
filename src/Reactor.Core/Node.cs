@@ -6,7 +6,7 @@ using System.Threading;
 
 namespace Reactor.Core;
 
-public enum NodeKind
+internal enum NodeKind
 {
     Container,
     Text,
@@ -73,7 +73,7 @@ public readonly record struct NodeId(long Value)
 /// 父容器先 Measure 它，再 PlaceAt 它；它保存父子关系、相对位置、测量结果和 modifier 链。
 /// 它不保存声明式参数（那是 Element 的职责）。
 /// </summary>
-public abstract class Node : Placeable, Measurable, IStateObserver
+internal abstract class Node : Placeable, Measurable, IStateObserver
 {
     private readonly NodeList _children;
     private Node[]? _zSortedChildren;
@@ -1090,7 +1090,7 @@ public abstract class Node : Placeable, Measurable, IStateObserver
 /// <summary>
 /// 节点的子节点集合。所有结构修改都在这里统一维护 Parent、脏标记和 z 序缓存。
 /// </summary>
-public sealed class NodeList : IReadOnlyList<Node>
+internal sealed class NodeList : IReadOnlyList<Node>
 {
     private readonly List<Node> _items = new();
     private readonly Node _owner;
@@ -1188,7 +1188,7 @@ public sealed class NodeList : IReadOnlyList<Node>
 }
 
 /// <summary>通用容器节点。具体排列方式由 MeasurePolicy 决定。</summary>
-public sealed class ContainerNode : Node
+internal sealed class ContainerNode : Node
 {
     public ContainerNode(MeasurePolicy? measurePolicy = null) : base(NodeKind.Container)
     {
@@ -1206,7 +1206,7 @@ public sealed class ContainerNode : Node
 /// 文本节点。它只持有 <see cref="TextMeasurer"/> 的结果，不做整形。
 /// <see cref="Text"/> 是纯文本快捷入口；需要逐段样式时用 <see cref="AnnotatedText"/>。
 /// </summary>
-public sealed class TextNode : Node
+internal sealed class TextNode : Node
 {
     private readonly TextMeasurer _measurer;
     private AnnotatedString _text;
@@ -1370,7 +1370,7 @@ public enum Stretch
 }
 
 /// <summary>图片节点。Core 只持有 IImage，具体纹理由后端解释；Stretch 决定图片在节点bounds 内的矩形。</summary>
-public sealed class ImageNode : Node
+internal sealed class ImageNode : Node
 {
     private IImage _image;
     private Stretch _stretch = Stretch.Uniform;

@@ -38,7 +38,7 @@ public sealed class PlacementContext
 public abstract class ModifierNode
 {
     /// <summary>当前挂载的节点；未挂载为 null。对应 Compose 的 <c>Modifier.Node.node</c>。</summary>
-    public Node? Host { get; private set; }
+    internal Node? Host { get; private set; }
 
     internal void Attach(Node node)
     {
@@ -534,7 +534,7 @@ public sealed class Clip : DrawModifierNode
     /// 裁剪所在的 layout 空间在节点本地坐标里的矩形（不扣 <see cref="Insets"/>）。
     /// clip 前面的 layout modifier 会把空间推进到内容区；没有 layout modifier 时就是整个节点。
     /// </summary>
-    public Rect GetSpaceBounds(Node node)
+    internal Rect GetSpaceBounds(Node node)
     {
         var offset = Point.Zero;
         var size = node.Size;

@@ -11,7 +11,7 @@ namespace Reactor.Core;
 /// 本节点不持有「已选日期」真值——选中态经 <see cref="SelectedDate"/> 受控注入，
 /// 点击/键盘选定经 <see cref="OnDateSelected"/> 上报（调用方回写 SelectedDate，通常同时关闭浮层）。
 /// </summary>
-public sealed class CalendarGridNode : Node
+internal sealed class CalendarGridNode : Node
 {
     private const double CellSize = 36;
     private const double HeaderHeight = 28;
@@ -637,7 +637,7 @@ public sealed class CalendarGridNode : Node
 /// 月历浮层从选择头下方溢出展开；打开沿自动聚焦到选中日格（无选中时聚焦今天格）。
 /// 外点/Escape 关闭由 PopupNode 负责并经其 OnDismissRequest 上报。
 /// </summary>
-public sealed class DatePickerNode : Node
+internal sealed class DatePickerNode : Node
 {
     private bool _wasOpen;
 

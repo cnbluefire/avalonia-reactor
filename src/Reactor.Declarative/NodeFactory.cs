@@ -7,7 +7,7 @@ namespace Reactor.Declarative;
 /// 把某种 Element 翻译成对应的 Node 和默认布局。它是唯一知道
 /// “TextElement 对应 TextNode”的地方；不做新旧对比。
 /// </summary>
-public sealed class NodeFactory
+internal sealed class NodeFactory
 {
     private readonly ITextShaper _textShaper;
     private readonly MonotonicFrameClock? _frameClock;

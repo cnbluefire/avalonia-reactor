@@ -62,7 +62,7 @@ public sealed class CompositionNodeVisual
         Visual = compositor.CreateCustomVisual(_handler);
     }
 
-    public Node Node => _node;
+    internal Node Node => _node;
 
     public CompositionCustomVisual Visual { get; }
 

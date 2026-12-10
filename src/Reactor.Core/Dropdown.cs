@@ -188,7 +188,7 @@ internal static class MenuItemControl
 ///（溢出子节点仍参与绘制与命中）；打开沿（关闭→打开）自动聚焦第一项。
 /// 外点/Escape 关闭由 PopupNode 既有机制负责并经其 OnDismissRequest 上报。
 /// </summary>
-public sealed class DropdownMenuNode : Node
+internal sealed class DropdownMenuNode : Node
 {
     private bool _wasOpen;
 

@@ -11,7 +11,7 @@ namespace Reactor.Declarative;
 /// 它不关心具体控件，也不引用 Avalonia；生产窗口经渲染层的组装类 <c>ReactorHost</c> 使用它，
 /// 本类型主要供无头测试与自研渲染宿主直接使用（调度器与时钟可注入）。
 /// </summary>
-public sealed class ComponentEngine : IDisposable
+internal sealed class ComponentEngine : IDisposable
 {
     private readonly Component _rootComponent;
     private readonly Reconciler _reconciler;
@@ -49,7 +49,7 @@ public sealed class ComponentEngine : IDisposable
     /// <summary>注入的帧时钟（生产由渲染层组装时传入；未注入为 null，动画钩子会在需要时明确报错）。</summary>
     internal MonotonicFrameClock? FrameClock => _frameClock;
 
-    public Node? Root { get; private set; }
+    internal Node? Root { get; private set; }
 
     /// <summary>最近一次产生了实际变更的提交。没有变更时保持原值。</summary>
     public Commit? LastCommit { get; private set; }

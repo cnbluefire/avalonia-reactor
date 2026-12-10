@@ -31,7 +31,7 @@ public sealed class HitTestContext
 /// 节点本地坐标里的坐标空间。layout modifier 顺序不同，同一个 pointer input
 /// 会得到不同的空间；输入派发必须用它把事件翻译到正确的本地坐标。
 /// </summary>
-public readonly record struct HitTestEntry(
+internal readonly record struct HitTestEntry(
     Node Node,
     PointerInputModifierNode PointerInputNode,
     int Distance,
@@ -48,7 +48,7 @@ public readonly record struct HitTestEntry(
 /// 一条命中路径：从外层节点到内层 pointer input 节点的有序列表。
 /// 兄弟共享（sharePointerInputWithSiblings）会产生多条路径，而不是一条更长的路径。
 /// </summary>
-public sealed class HitTestPath : IReadOnlyList<HitTestEntry>
+internal sealed class HitTestPath : IReadOnlyList<HitTestEntry>
 {
     private readonly HitTestEntry[] _entries;
 
@@ -71,7 +71,7 @@ public sealed class HitTestPath : IReadOnlyList<HitTestEntry>
 /// 命中结果。Compose 的 HitTestResult 保存一条路径；为了表达兄弟共享，
 /// 这里保存多条路径。没有 pointer input 的普通布局节点不会出现在结果里。
 /// </summary>
-public sealed class HitTestResult
+internal sealed class HitTestResult
 {
     private readonly List<HitTestPath> _paths = new();
 
@@ -121,13 +121,13 @@ public sealed class HitTestResult
 /// 命中的唯一入口。测试可以 mock 它来直接提供一条命中路径，
 /// 从而把“路由/派发”与“几何遍历”分开测试。
 /// </summary>
-public interface IHitTester
+internal interface IHitTester
 {
     HitTestResult HitTest(Node root, Point point, HitTestContext? context = null);
 }
 
 /// <summary>默认命中实现：委托给 Node 的 Compose 形状遍历。</summary>
-public sealed class HitTester : IHitTester
+internal sealed class HitTester : IHitTester
 {
     public HitTestResult HitTest(Node root, Point point, HitTestContext? context = null) =>
         root.HitTest(point, context ?? new HitTestContext());

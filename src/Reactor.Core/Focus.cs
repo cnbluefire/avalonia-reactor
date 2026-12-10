@@ -253,7 +253,7 @@ public sealed class FocusTransaction : IDisposable
 /// 焦点路径按节点父子关系生成，包含路径上所有节点（即使它们没有焦点目标），
 /// 因此祖先节点上的 <see cref="KeyInputModifierNode"/> 也能收到键盘事件。
 /// </summary>
-public sealed class FocusOwner
+internal sealed class FocusOwner
 {
     private readonly Node _root;
     private readonly List<Focusable> _targets = new();

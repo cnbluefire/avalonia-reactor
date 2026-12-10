@@ -14,7 +14,7 @@ namespace Reactor.Declarative;
 /// 子列表无需独立比对类——本类单遍走查新树，按身份复用/新建，
 /// 走完后未被用到的旧节点即结构删除（带离场过渡时先保留播完再摘除）。
 /// </summary>
-public sealed class Reconciler
+internal sealed class Reconciler
 {
     private readonly NodeFactory _factory;
     private readonly INodeMutator _defaultMutator;

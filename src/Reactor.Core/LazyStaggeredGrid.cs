@@ -193,7 +193,7 @@ internal sealed class StaggeredGridLayoutPolicy : MeasurePolicy
 /// <summary>
 /// 瀑布流窗口物化接缝（同 <see cref="ILazyGridMaterializer"/> 的瀑布流版）。
 /// </summary>
-public interface ILazyStaggeredGridMaterializer
+internal interface ILazyStaggeredGridMaterializer
 {
     /// <summary>当前项数（每次测量读取；变化时节点清尺寸缓存）。</summary>
     int Count { get; }
@@ -210,7 +210,7 @@ public interface ILazyStaggeredGridMaterializer
 /// 与网格的差别仅在打包规则；滚动行为、缓存窗口、集合语义接缝与网格共用同套口径
 ///（语义上行数未知记 −1、列数为泳道数，横向对称）。
 /// </summary>
-public sealed class LazyStaggeredGridNode : Node, IScrollViewport
+internal sealed class LazyStaggeredGridNode : Node, IScrollViewport
 {
     private const int MaxWindowPasses = 3;
 

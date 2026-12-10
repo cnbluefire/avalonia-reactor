@@ -608,7 +608,7 @@ internal sealed class PagerLayoutPolicy : MeasurePolicy
 /// 分页物化接缝（同 <see cref="ILazyListMaterializer"/> 的分页版）：节点只物化窗口页
 /// （可见页 ± 越界页数 ± 缓存 ahead 一页），窗口外不建节点。
 /// </summary>
-public interface IPagerPageMaterializer
+internal interface IPagerPageMaterializer
 {
     /// <summary>当前页数（每次测量读取；变化时节点重置滚动位置基线）。</summary>
     int PageCount { get; }
@@ -624,7 +624,7 @@ public interface IPagerPageMaterializer
 ///（Compose 分页缓存窗口 ahead 恰为一页步长、behind 为 0，方向随滚动增量）。
 /// 吸附逻辑在 <see cref="PagerScrollBehavior"/>。主轴无界时退化为全部页物化、页尺寸用默认估算。
 /// </summary>
-public sealed class PagerNode : Node, IScrollViewport
+internal sealed class PagerNode : Node, IScrollViewport
 {
     private readonly PagerScrollBehavior _behavior;
     private readonly PagerLayoutPolicy _contentPolicy;

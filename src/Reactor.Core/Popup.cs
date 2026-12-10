@@ -27,7 +27,7 @@ public enum PopupPlacement
 /// 单窗口平台回退为窗口内叠层），由渲染层实现，Core 只通过此接口同步开闭。
 /// 未接入呈现器时浮层按旧形态在宿主内占满测量（见 <see cref="PopupNode"/> 类说明）。
 /// </summary>
-public interface IPopupPresenter
+internal interface IPopupPresenter
 {
     /// <summary>同步浮层到呈现层：有内容时确保显示并刷新锚点位置，无内容时隐藏。</summary>
     void SyncPopup(PopupNode popup);
@@ -51,7 +51,7 @@ public interface IPopupPresenter
 /// <see cref="FocusTrapping"/> 开启时（对话框语义）：打开沿记住此前焦点并聚焦首个可聚焦后代，
 /// Tab/Shift+Tab 只在浮层内循环，关闭沿恢复此前焦点。
 /// </summary>
-public sealed class PopupNode : Node
+internal sealed class PopupNode : Node
 {
     private Rect _contentBounds;
     private bool _trapCaptured;

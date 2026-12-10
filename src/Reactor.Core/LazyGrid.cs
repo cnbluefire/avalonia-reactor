@@ -278,7 +278,7 @@ internal sealed class GridLayoutPolicy : MeasurePolicy
 /// 窗口项物化接缝（同 <see cref="ILazyListMaterializer"/> 的网格版，对应 Compose 的 LazyGrid ItemProvider）：
 /// 节点测量时只把物化范围内的项同步到内容节点，范围外不建节点。
 /// </summary>
-public interface ILazyGridMaterializer
+internal interface ILazyGridMaterializer
 {
     /// <summary>当前项数（每次测量读取；变化时节点清尺寸缓存）。</summary>
     int Count { get; }
@@ -295,7 +295,7 @@ public interface ILazyGridMaterializer
 /// 方向同虚拟列表）。测量以多趟同步/实测/重算收敛模拟 Compose 的逐项测量（适配理由同虚拟列表类文档）。
 /// 无界主轴时物化全部项；跨轴无界时泳道退化（FixedSize 用其尺寸、Adaptive 一条、Fixed 默认估算宽）。
 /// </summary>
-public sealed class LazyGridNode : Node, IScrollViewport
+internal sealed class LazyGridNode : Node, IScrollViewport
 {
     /// <summary>窗口重算的最大轮数（同虚拟列表）。</summary>
     private const int MaxWindowPasses = 3;

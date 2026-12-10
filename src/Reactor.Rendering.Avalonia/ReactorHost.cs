@@ -58,10 +58,10 @@ public sealed class ReactorHost : IDisposable
     }
 
     /// <summary>当前根节点（未挂载完成前为引擎的最新提交结果）。</summary>
-    public Node? Root => _engine.Root;
+    internal Node? Root => _engine.Root;
 
     /// <summary>每轮组合结束后触发一次（引擎的转发）。</summary>
-    public event Action<Commit>? Committed
+    internal event Action<Commit>? Committed
     {
         add => _engine.Committed += value;
         remove => _engine.Committed -= value;

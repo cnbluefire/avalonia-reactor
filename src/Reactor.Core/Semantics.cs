@@ -312,7 +312,7 @@ public sealed class SemanticsNode
     public int Id { get; }
 
     /// <summary>产生这个语义节点的布局节点。根节点也可能有值。</summary>
-    public Node? LayoutNode { get; }
+    internal Node? LayoutNode { get; }
 
     /// <summary>该节点的语义配置。合并树里包含后代合并后的属性。</summary>
     public SemanticsConfiguration Config { get; }
@@ -358,7 +358,7 @@ public sealed class SemanticsNode
 /// 平台无障碍桥接。对应 Compose 通过 <c>AccessibilityDelegate</c> 暴露语义树的做法。
 /// Core 只定义接口并推送最新语义树；具体 UIA/NSAccessibility 实现放在渲染项目。
 /// </summary>
-public interface ISemanticsBridge
+internal interface ISemanticsBridge
 {
     /// <summary>语义树重建后调用；实现应同步到平台原生无障碍节点。</summary>
     void OnSemanticsChanged(SemanticsOwner owner);
@@ -376,7 +376,7 @@ public interface ISemanticsBridge
 /// 调用 <see cref="Update"/> 重新构建。C# 侧没有 Compose 的自动失效观察，
 /// 所以焦点/文本/语义变化后由宿主显式刷新。
 /// </summary>
-public sealed class SemanticsOwner
+internal sealed class SemanticsOwner
 {
     private readonly Node _root;
     private readonly Dictionary<Node, int> _ids = new();

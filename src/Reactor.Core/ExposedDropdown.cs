@@ -8,7 +8,7 @@ namespace Reactor.Core;
 ///（<see cref="OnToggleExpand"/>，开闭由外部持有）；语义角色 DropDownList + Expanded，
 /// OnExpand/OnCollapse 分别在收起/展开时报告展开意图（UIA ExpandCollapse）。
 /// </summary>
-public sealed class ExposedDropdownAnchorNode : Node
+internal sealed class ExposedDropdownAnchorNode : Node
 {
     private const double PaddingX = 12;
     private const double PaddingY = 8;

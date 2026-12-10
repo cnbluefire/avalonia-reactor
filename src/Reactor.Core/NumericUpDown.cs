@@ -11,7 +11,7 @@ namespace Reactor.Core;
 /// 语义 Role=Slider + ProgressBarRangeInfo + SetProgress（UIA RangeValue），
 /// 文本经内嵌字段暴露 EditableText。
 /// </summary>
-public sealed class NumericUpDownNode : Node
+internal sealed class NumericUpDownNode : Node
 {
     private const double PaddingX = 12;
     // Compact 步进按钮区：上钮(32) + 间隔(4) + 下钮(32) + 外边距各 4 = 76（模板 Margin/MinWidth）。

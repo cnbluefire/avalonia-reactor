@@ -203,7 +203,7 @@ public sealed class DrawScope
         _spaceSize = node.Size;
     }
 
-    public Node Node { get; }
+    internal Node Node { get; }
 
     public DrawContext Context { get; }
 

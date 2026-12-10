@@ -18,7 +18,7 @@ namespace Reactor.Core;
 /// 这里的矩阵额外把每一层 <see cref="GraphicsLayer.Transform"/> 算进去，供命中测试、
 /// 指针事件本地化和坐标查询使用。
 /// </summary>
-public sealed class LayoutCoordinates
+internal sealed class LayoutCoordinates
 {
     private readonly Node _node;
 

@@ -17,7 +17,7 @@ namespace Reactor.Core;
 /// <c>Padding(8).Clickable{}</c> 与 <c>Clickable{}.Padding(8)</c> 会得到不同的命中区。
 /// 它不是渲染层：每个节点的 <c>CompositionVisual</c> 仍然是唯一的渲染对象。
 /// </summary>
-public sealed class NodeCoordinator
+internal sealed class NodeCoordinator
 {
     internal NodeCoordinator(Node owner, LayoutModifierNode modifier)
     {

@@ -9,7 +9,7 @@ namespace Reactor.Declarative;
 /// 保证协调器在记录变更的同时还能读到最新的树；同时统计“这次动了哪些节点”，
 /// 让宿主在整轮协调结束后统一触发一次布局/重绘。它不跨帧保留。
 /// </summary>
-public sealed class Commit : INodeMutator
+internal sealed class Commit : INodeMutator
 {
     private readonly INodeMutator _target;
     private readonly HashSet<Node> _touched = new();

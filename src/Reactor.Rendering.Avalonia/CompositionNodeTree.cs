@@ -17,7 +17,7 @@ namespace Reactor.Rendering.Avalonia;
 ///
 /// Core 的布局/命中不在这里；这里只负责把已完成的 Node 状态翻译成 Composition。
 /// </summary>
-public sealed class CompositionNodeTree
+internal sealed class CompositionNodeTree
 {
     private readonly Compositor _compositor;
     private readonly DrawContext _drawContext;

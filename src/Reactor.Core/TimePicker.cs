@@ -11,7 +11,7 @@ namespace Reactor.Core;
 /// 通常同时关闭浮层）；每列独立可聚焦，↑/↓ 按当前列步进，←/→ 在列间移动焦点，
 /// Space/Enter 确认当前值。
 /// </summary>
-public sealed class TimePickerPanelNode : Node
+internal sealed class TimePickerPanelNode : Node
 {
     private const double ColumnWidth = 64;
     private const double ColumnGap = 12;
@@ -474,7 +474,7 @@ public sealed class TimePickerPanelNode : Node
 /// 面板浮层从选择头下方溢出展开；打开沿聚焦小时列。
 /// 外点/Escape 关闭由 PopupNode 既有机制负责并经其 OnDismissRequest 上报。
 /// </summary>
-public sealed class TimePickerNode : Node
+internal sealed class TimePickerNode : Node
 {
     private bool _wasOpen;
 

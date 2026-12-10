@@ -25,9 +25,9 @@ public sealed class ReactorRoot : Control
         IsHitTestVisible = false;
     }
 
-    public Node? Root => _root;
+    internal Node? Root => _root;
 
-    public void SetRoot(Node root)
+    internal void SetRoot(Node root)
     {
         _root = root;
         InvalidateMeasure();

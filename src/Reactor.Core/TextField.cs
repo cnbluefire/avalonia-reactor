@@ -16,7 +16,7 @@ namespace Reactor.Core;
 /// 内嵌于其它选择头（EditableDropdown/NumericUpDown）的字段经 <see cref="ShowChrome"/> 关掉自带边框底色，
 /// 由外层统一绘制，避免双层框。
 /// </summary>
-public sealed class TextFieldNode : Node
+internal sealed class TextFieldNode : Node
 {
     private const double PadLeft = 10;
     private const double PadTop = 5;
