@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Avalonia.Rendering.Composition;
 using Reactor.Core;
+using Reactor.Declarative;
 using Xunit;
 using AvaloniaVector = global::Avalonia.Vector;
 
@@ -101,9 +102,13 @@ public sealed class CompositionRefTests
     [Fact]
     public void Tree_ProgressRing_Rotation_Pivot_Survives_Later_Syncs()
     {
-        var progress = ProgressControl.Create(ProgressKind.Circular, null);
-        var root = new ContainerNode(new ColumnLayout());
-        root.Add(progress);
+        var scheduler = new ManualRecomposerScheduler();
+        var hostComponent = new ProgressHost(ProgressKind.Circular, null);
+        using var engine = new ComponentEngine(
+            hostComponent, new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+        var root = engine.Root!;
+        var progress = FindProgress(root);
 
         var tree = new CompositionNodeTree(TestComposition.Compositor);
         tree.SetRoot(root);
@@ -133,7 +138,7 @@ public sealed class CompositionRefTests
         Assert.Equal(20, visual.CenterPoint.Y, 3);
 
         // 转确定型：停播复位角度；前景子节点仍常驻，改画确定弧（不再靠隐藏切换）。
-        ProgressControl.Update(progress, 0.5f);
+        UpdateProgress(hostComponent, scheduler, 0.5f);
         tree.Update();
         Assert.False(state.RotationActive);
         Assert.True(visual.Visible);
@@ -143,9 +148,13 @@ public sealed class CompositionRefTests
     [Fact]
     public void Tree_LinearProgress_Indicators_Use_Composition_Translation()
     {
-        var progress = ProgressControl.Create(ProgressKind.Linear, null);
-        var root = new ContainerNode(new ColumnLayout());
-        root.Add(progress);
+        var scheduler = new ManualRecomposerScheduler();
+        var hostComponent = new ProgressHost(ProgressKind.Linear, null);
+        using var engine = new ComponentEngine(
+            hostComponent, new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+        var root = engine.Root!;
+        var progress = FindProgress(root);
         root.Measure(Constraints.Tight(200, 50), new MeasureContext());
         root.Place(Point.Zero, new PlacementContext());
 
@@ -163,9 +172,89 @@ public sealed class CompositionRefTests
 
         Assert.True(state.IndicatorsActive);
 
-        ProgressControl.Update(progress, 0.5f);
+        UpdateProgress(hostComponent, scheduler, 0.5f);
         tree.Update();
         Assert.False(state.IndicatorsActive);
+    }
+
+    static ContainerNode FindProgress(Node root)
+    {
+        if (root.Modifiers.Find<CustomDrawModifierNode>()?.Holder is ProgressState)
+            return (ContainerNode)root;
+
+        foreach (var child in root.Children)
+        {
+            try { return FindProgress(child); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException("进度组装根未找到。");
+    }
+
+    static void UpdateProgress(ProgressHost host, ManualRecomposerScheduler scheduler, float? progress)
+    {
+        host.Progress = progress;
+        host.Refresh!();
+        scheduler.RunFrame();
+    }
+
+    private sealed class ProgressHost : Component
+    {
+        private readonly ProgressComponent _progress = new();
+
+        public ProgressHost(ProgressKind kind, float? progress)
+        {
+            Kind = kind;
+            Progress = progress;
+        }
+
+        public ProgressKind Kind;
+        public float? Progress;
+        public Action? Refresh;
+
+        public override Element Render()
+        {
+            var (tick, setTick) = UseState(0);
+            Refresh = () => setTick(tick + 1);
+            return new ComponentElement<ProgressProps>(_progress, new ProgressProps(Kind, Progress));
+        }
+    }
+
+    /// <summary>固定尺寸文本，避免测试依赖 Avalonia 字体系统。</summary>
+    private sealed class FixedTextShaper : AvaloniaTextShaper
+    {
+        public override ITextLayout Create(string text, TextStyle style, double maxWidth) =>
+            new FixedTextLayout(text, maxWidth);
+
+        public override ITextLayout Create(
+            string text, TextStyle style, double maxWidth, LayoutDirection layoutDirection) =>
+            Create(text, style, maxWidth);
+
+        public override ITextLayout Create(AnnotatedString text, TextStyle style, double maxWidth) =>
+            throw new NotSupportedException("FixedTextShaper 不支持带 span 的文本。");
+
+        public override ITextLayout Create(
+            AnnotatedString text, TextStyle style, double maxWidth, LayoutDirection layoutDirection) =>
+            throw new NotSupportedException("FixedTextShaper 不支持带 span 的文本。");
+    }
+
+    private sealed class FixedTextLayout : ITextLayout
+    {
+        public FixedTextLayout(string text, double maxWidth)
+        {
+            var width = text.Length * 8;
+            Size = new Size(
+                double.IsInfinity(maxWidth) ? width : Math.Min(width, maxWidth),
+                16);
+        }
+
+        public Size Size { get; }
+
+        public double Baseline => 12;
+
+        public void Draw(ITextDrawingContext context, Point origin, Color color)
+        {
+        }
     }
 
     static (ContainerNode Root, ContainerNode First, ContainerNode Second) BuildColumn()

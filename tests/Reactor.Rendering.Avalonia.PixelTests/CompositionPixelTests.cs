@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Threading;
 using Avalonia.Media.Imaging;
 using Reactor.Core;
+using Reactor.Declarative;
 using Xunit;
 
 namespace Reactor.Rendering.Avalonia.PixelTests;
@@ -377,9 +378,8 @@ public sealed class CompositionPixelTests
     {
         HeadlessComposition.Run(() =>
         {
-            var node = ProgressControl.Create(ProgressKind.Circular, 0.25f);
-            var root = new ContainerNode(new BoxLayout());
-            root.Add(node);
+            var (engine, root) = MountCircularProgress(0.25f);
+            using var _ = engine;
 
             var control = new CompositionRoot(new AvaloniaTextShaper());
             control.SetRoot(root);
@@ -409,9 +409,8 @@ public sealed class CompositionPixelTests
         HeadlessComposition.Run(() =>
         {
             // 0.75 从顶部顺时针扫 270°，覆盖右/下/左象限，西北象限仍是轨道灰。
-            var node = ProgressControl.Create(ProgressKind.Circular, 0.75f);
-            var root = new ContainerNode(new BoxLayout());
-            root.Add(node);
+            var (engine, root) = MountCircularProgress(0.75f);
+            using var _ = engine;
 
             var control = new CompositionRoot(new AvaloniaTextShaper());
             control.SetRoot(root);
@@ -442,9 +441,8 @@ public sealed class CompositionPixelTests
     {
         HeadlessComposition.Run(() =>
         {
-            var node = ProgressControl.Create(ProgressKind.Circular, null);
-            var root = new ContainerNode(new BoxLayout());
-            root.Add(node);
+            var (engine, root) = MountCircularProgress(null);
+            using var _ = engine;
 
             var control = new CompositionRoot(new AvaloniaTextShaper());
             control.SetRoot(root);
@@ -827,7 +825,10 @@ public sealed class CompositionPixelTests
             HeadlessComposition.Run(() =>
             {
                 var control = new CompositionRoot(new AvaloniaTextShaper());
-                var progress = ProgressControl.Create(ProgressKind.Circular, null);
+                var (engine2, progressRoot) = MountCircularProgress(null);
+                using var _ = engine2;
+                var progress = progressRoot.Children[0];
+                progressRoot.Children.Remove(progress);
                 var root = new ContainerNode(new BoxLayout());
                 root.Add(new ContainerNode(new FixedSize(900, 500)));
                 root.Add(progress);
@@ -941,6 +942,24 @@ public sealed class CompositionPixelTests
 
         var window = HeadlessComposition.Show(control, size, size);
         return (HeadlessComposition.Render(window), window);
+    }
+
+    /// <summary>经引擎挂载圆形进度组件，返回引擎（须调用方持有以保活）与根节点（组件包装节点）。</summary>
+    static (ComponentEngine Engine, Node Root) MountCircularProgress(float? progress)
+    {
+        var engine = new ComponentEngine(
+            new CircularProgressHost(progress), new AvaloniaTextShaper(),
+            scheduler: new ManualRecomposerScheduler());
+        engine.Mount();
+        return (engine, engine.Root!);
+    }
+
+    private sealed class CircularProgressHost(float? progress) : Component
+    {
+        private readonly ProgressComponent _progress = new();
+
+        public override Element Render() =>
+            new ComponentElement<ProgressProps>(_progress, new ProgressProps(ProgressKind.Circular, progress));
     }
 
     private static void AssertPixel(

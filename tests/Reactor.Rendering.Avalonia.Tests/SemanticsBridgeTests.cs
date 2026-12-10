@@ -691,9 +691,12 @@ public sealed class SemanticsBridgeTests
     [Fact]
     public void RangeValue_Provider_On_Determinate_Progress_Is_ReadOnly()
     {
-        var node = ProgressControl.Create(ProgressKind.Linear, 0.4f);
-        var root = new ContainerNode(new BoxLayout());
-        root.Add(node);
+        using var engine = new ComponentEngine(
+            new ProgressHost(ProgressKind.Linear, 0.4f), new FixedTextShaper(),
+            scheduler: new ManualRecomposerScheduler());
+        engine.Mount();
+        var root = engine.Root!;
+        var node = FindProgress(root);
 
         var control = Arrange(root, 200, 100);
         var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
@@ -711,9 +714,11 @@ public sealed class SemanticsBridgeTests
     [Fact]
     public void Indeterminate_Progress_Has_No_RangeValue_Provider()
     {
-        var node = ProgressControl.Create(ProgressKind.Linear, null);
-        var root = new ContainerNode(new BoxLayout());
-        root.Add(node);
+        using var engine = new ComponentEngine(
+            new ProgressHost(ProgressKind.Linear, null), new FixedTextShaper(),
+            scheduler: new ManualRecomposerScheduler());
+        engine.Mount();
+        var root = engine.Root!;
 
         var control = Arrange(root, 200, 100);
         var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
@@ -1012,6 +1017,28 @@ public sealed class SemanticsBridgeTests
         Assert.Same(SelectionPatternIdentifiers.CanSelectMultipleProperty, change.Property);
         Assert.Equal(false, change.OldValue);
         Assert.Equal(true, change.NewValue);
+    }
+
+    private static ContainerNode FindProgress(Node root)
+    {
+        if (root.Modifiers.Find<CustomDrawModifierNode>()?.Holder is ProgressState)
+            return (ContainerNode)root;
+
+        foreach (var child in root.Children)
+        {
+            try { return FindProgress(child); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException("进度组装根未找到。");
+    }
+
+    private sealed class ProgressHost(ProgressKind kind, float? progress) : Component
+    {
+        private readonly ProgressComponent _progress = new();
+
+        public override Element Render() =>
+            new ComponentElement<ProgressProps>(_progress, new ProgressProps(kind, progress));
     }
 
     private static ContainerNode FindToggle(Node root)
