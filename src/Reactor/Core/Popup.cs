@@ -355,7 +355,7 @@ internal sealed class PopupNode : Node
     /// 居中对齐时面板可溢出到锚点上方、不被本地原点误钳）。
     /// 返回矩形高已按 <see cref="MaxPopupHeight"/> 钳制（内容本身的裁剪/滚动由内容层负责）。
     /// </summary>
-    internal Rect ComputePlacement(Rect anchor, Rect hostRect, Size contentSize, IReadOnlyList<double>? itemHeights, double scrollOffset = 0)
+    internal Rect ComputePlacement(Rect anchor, Rect hostRect, Size contentSize, IReadOnlyList<double>? itemHeights, double scrollOffset = 0, double? frozenItemCenterY = null)
     {
         var w = contentSize.Width;
         var h = double.IsFinite(MaxPopupHeight)
@@ -427,10 +427,13 @@ internal sealed class PopupNode : Node
         }
 
         // 居中项对齐（非编辑 ComboBox 原地展开）：该项中心压住锚点中心，纵向优先于模式结果。
-        // scrollOffset 为面板内滚动视口的当前偏移：项在面板中的可见位置 = 累计高 − 偏移，
-        // 打开沿由下拉节点把选中项滚到视口居中（偏移 = 项中心 − 视口半高），两项代入后
-        // 面板顶 = 锚中心 − 视口半高，与列表长度无关。
-        if (CenterItemIndex >= 0 && itemHeights is not null && CenterItemIndex < itemHeights.Count)
+        // 打开沿冻结值（frozenItemCenterY：落位时项中心在视口中的位置）优先：之后滚动/选中变化不漂移；
+        // 未冻结（呈现器首帧估算）时用累计高 − 偏移现算（偏移为落位预估值，与累计高成对）。
+        if (CenterItemIndex >= 0 && frozenItemCenterY is { } frozenCenter)
+        {
+            y = anchor.Y + anchor.Height / 2 - frozenCenter + OffsetY;
+        }
+        else if (CenterItemIndex >= 0 && itemHeights is not null && CenterItemIndex < itemHeights.Count)
         {
             var above = 0.0;
             for (var i = 0; i < CenterItemIndex; i++)
@@ -460,10 +463,11 @@ internal sealed class PopupNode : Node
     private int _snappedItemCount = -1;
 
     /// <summary>
-    /// 摆放用的冻结滚动偏移：打开沿居中滚落位时的偏移，之后用户在面板内滚动不改变它——
-    /// 面板位置只在打开时按选中项定一次，滚动只移动视口内内容（否则面板随偏移实时漂移）。
+    /// 摆放用的冻结量：打开沿居中滚落位时「居中项中心在视口中的位置」（累计高 − 偏移）。
+    /// 面板位置只在打开时按选中项定一次：之后用户滚动、甚至选中索引变化（关闭途中），
+    /// 都用这对冻结值算位置——只冻结偏移本身会与新索引的累计高错配导致面板跳变。
     /// </summary>
-    internal double PlacementScrollOffset { get; private set; }
+    internal double? PlacementItemCenterY { get; private set; }
 
     /// <summary>
     /// 打开居中滚：量测得内容尺寸后、摆放计算前，把居中项滚到滚动视口中央。
@@ -497,7 +501,7 @@ internal sealed class PopupNode : Node
 
         var target = above + items[CenterItemIndex].MeasuredSize.Height / 2 - scroll.MeasuredSize.Height / 2;
         scroll.State.ScrollTo((float)target);
-        PlacementScrollOffset = scroll.State.Offset;
+        PlacementItemCenterY = above + items[CenterItemIndex].MeasuredSize.Height / 2 - scroll.State.Offset;
     }
 
     /// <summary>在内容子树中找第一个滚动视口（居中对齐/打开居中滚用；无则 null）。</summary>
@@ -635,7 +639,7 @@ internal sealed class PopupNode : Node
         SnapScrollToCenterItem(Children[0]);
         var itemHeights = CenterItemIndex >= 0 ? ItemHeightsOf(Children[0]) : null;
         var rect = ComputePlacement(
-            anchorLocal, hostLocal, new Size(contentW, contentH), itemHeights, PlacementScrollOffset);
+            anchorLocal, hostLocal, new Size(contentW, contentH), itemHeights, 0, PlacementItemCenterY);
         var x = rect.X;
         var y = rect.Y;
 

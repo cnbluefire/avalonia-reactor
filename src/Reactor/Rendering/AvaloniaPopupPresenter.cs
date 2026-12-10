@@ -71,11 +71,11 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         popup.PlacementTarget = _hostRoot;
         popup.Placement = PlacementMode.AnchorAndGravity;
         var anchor = node.AnchorBounds;
-        var (contentSize, itemHeights, scrollOffset) = EstimateContent(state, node, anchor);
+        var (contentSize, itemHeights, scrollOffset, frozenCenterY) = EstimateContent(state, node, anchor);
         var rect = node.ComputePlacement(
             anchor,
             new Rect(0, 0, _hostRoot.Bounds.Width, _hostRoot.Bounds.Height),
-            contentSize, itemHeights, scrollOffset);
+            contentSize, itemHeights, scrollOffset, frozenCenterY);
         // 摆放已在 Core 算好（含翻面/钳位/居中对齐）：以左上角点锚定、内容向右下展开，
         // Avalonia 自身只剩窗口边缘的最终兜底，不再让它重算模式。
         // 内容含阴影预留边距时窗口左上角须后退一个边距，让窗口内 (边距,边距) 处的内容正落计算位置。
@@ -196,7 +196,7 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
     /// 摆放计算的内容尺寸/逐项高估算：弹窗树量测完成后读根节点真实尺寸与每项高；
     /// 首开未量测时回落锚点尺寸、居中项高按菜单项最小高 36 估算（后续同步会自动修正）。
     /// </summary>
-    static (Size ContentSize, double[]? ItemHeights, double ScrollOffset) EstimateContent(
+    static (Size ContentSize, double[]? ItemHeights, double ScrollOffset, double? FrozenCenterY) EstimateContent(
         PopupState state, PopupNode node, Rect anchor)
     {
         var root = state.ContentRoot.Root;
@@ -207,24 +207,23 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
                     new Size(anchor.Width, anchor.Height),
                     out var estimatedSize, out var estimatedHeights, out var estimatedOffset))
             {
-                return (estimatedSize, estimatedHeights, estimatedOffset);
+                return (estimatedSize, estimatedHeights, estimatedOffset, null);
             }
 
             var estimated = node.CenterItemIndex >= 0
                 ? Enumerable.Repeat(36.0, node.CenterItemIndex + 1).ToArray()
                 : null;
-            return (new Size(anchor.Width, anchor.Height), estimated, 0);
+            return (new Size(anchor.Width, anchor.Height), estimated, 0, null);
         }
 
         double[]? heights = null;
-        // 摆放偏移取打开沿冻结值（用户滚动不漂移面板），见 PopupNode.PlacementScrollOffset。
-        var scrollOffset = node.PlacementScrollOffset;
         if (node.CenterItemIndex >= 0 && root.Children.Count > 0)
         {
             var panel = PopupNode.ItemsPanelOf(root.Children[0]);
             heights = panel.Children.Select(c => c.MeasuredSize.Height).ToArray();
         }
 
-        return (root.Size, heights, scrollOffset);
+        // 已量测：摆放走打开沿冻结的项中心位置（滚动/选中变化不漂移），见 PopupNode.PlacementItemCenterY。
+        return (root.Size, heights, 0, node.PlacementItemCenterY);
     }
 }
