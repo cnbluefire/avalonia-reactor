@@ -606,12 +606,16 @@ internal sealed class PopupNode : Node
     }
 
     /// <summary>
-    /// 定位面板的逐项容器：面板直挂项时即面板本身；面板内层为滚动视口时下钻到其内容容器。
+    /// 定位面板的逐项容器：子树有滚动视口时取其内容容器（面板可被阴影包裹层等单子容器层层包住）；
+    /// 无滚动视口（菜单直挂项）时即内容根本身。
     /// </summary>
-    internal static Node ItemsPanelOf(Node contentPanel) =>
-        contentPanel.Children.Count == 1 && contentPanel.Children[0] is ScrollNode scroll
+    internal static Node ItemsPanelOf(Node contentPanel)
+    {
+        var scroll = FindScrollNode(contentPanel);
+        return scroll is not null && scroll.Children.Count > 0
             ? scroll.Children[0]
             : contentPanel;
+    }
 
     private int _snappedCenterIndex = -2;
     private int _snappedItemCount = -1;

@@ -34,6 +34,7 @@ internal sealed class Reconciler
     private readonly Dictionary<NodeIdentity, (bool WasExpanded, PopupShadowState? State, SplitClipState? Split)> _popupShadowStates = new();
 
     // 面板离场保活时长：选中后短淡出即可（无收拢动画，WinUI 现状为跳变切除）；规格须共享同一实例（描述符相等按引用）。
+    // 阴影包裹层与面板本体各挂一份 Exit(Fade)：留存时长按被移除的直接子节点（包裹层）算，淡出分层生效。
     private static readonly TweenSpec<float> SplitAnimationSpec = new(120);
 
     public Reconciler(
@@ -446,9 +447,9 @@ internal sealed class Reconciler
 
         _popupShadowStates[identity] = (expanded, shadowState, splitState);
 
-        // 阴影在最外（先于裁剪绘制，不被面板裁）：向外扩边须画在 Clip 之前；裁剪同步紧随其后（同帧新内缩生效）。
+        // 裁剪同步在链首（与 Clip 同帧：先改内缩再推剪）；阴影独立成外层 element（见下方 Content 包裹层）。
         Action<DrawScope> shadowDraw = shadowState is not null ? shadowState.Draw : PopupShadow.Draw;
-        Modifier panelModifier = new CustomDrawElement(shadowState, shadowDraw);
+        Modifier panelModifier = Modifier.Empty;
         if (splitState is not null)
             panelModifier = panelModifier.Then(new CustomDrawElement(splitState, splitState.SyncClip));
         panelModifier = panelModifier
@@ -487,28 +488,41 @@ internal sealed class Reconciler
                 CenterItemIndex = centerItemIndex,
                 ShadowMargin = PopupShadow.Margin,
                 MaxPopupHeight = maxPopupHeight,
+                // 阴影独立外层 element：单独视觉、状态对象控制延时淡入/离场淡出（面板本体不掺阴影绘制）。
                 Content = new ContainerElement
                 {
                     Layout = LayoutKind.Box,
-                    Modifier = panelModifier,
+                    // 保活淡出只在裁剪模式（splitState）挂：其余面板（菜单/日期/可编辑）保持即时移除的旧行为。
+                    Modifier = splitState is not null
+                        ? new CustomDrawElement(shadowState, shadowDraw)
+                            .Then(new TransitionElement(Transition.Exit(Transition.Fade), SplitAnimationSpec))
+                        : new CustomDrawElement(shadowState, shadowDraw),
                     Children = new Element[]
                     {
-                        new ScrollElement
+                        new ContainerElement
                         {
-                            State = scrollState,
-                            FillCrossAxis = false,
+                            Layout = LayoutKind.Box,
+                            Modifier = panelModifier,
                             Children = new Element[]
                             {
-                                new ContainerElement
+                                new ScrollElement
                                 {
-                                    Layout = LayoutKind.Column,
-                                    // 项横向拉满面板宽（WinUI 菜单项语义）：命中区与视觉一致，不只文字宽。
-                                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                                    // 面板内边距 4（WinUI 组合框下拉内容边距 0,4,0,4 + 项高亮内缩观感）：
-                                    // 居中滚/裁剪枢轴的累计高已把上内边距计入（见 PopupNode/SplitClip）。
-                                    Padding = new Thickness(4, 4, 4, 4),
-                                    Modifier = columnModifier ?? Modifier.Empty,
-                                    Children = items,
+                                    State = scrollState,
+                                    FillCrossAxis = false,
+                                    Children = new Element[]
+                                    {
+                                        new ContainerElement
+                                        {
+                                            Layout = LayoutKind.Column,
+                                            // 项横向拉满面板宽（WinUI 菜单项语义）：命中区与视觉一致，不只文字宽。
+                                            HorizontalAlignment = HorizontalAlignment.Stretch,
+                                            // 面板内边距 4（WinUI 组合框下拉内容边距 0,4,0,4 + 项高亮内缩观感）：
+                                            // 居中滚/裁剪枢轴的累计高已把上内边距计入（见 PopupNode/SplitClip）。
+                                            Padding = new Thickness(4, 4, 4, 4),
+                                            Modifier = columnModifier ?? Modifier.Empty,
+                                            Children = items,
+                                        },
+                                    },
                                 },
                             },
                         },

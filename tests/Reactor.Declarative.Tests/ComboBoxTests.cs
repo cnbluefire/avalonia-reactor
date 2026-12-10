@@ -30,12 +30,11 @@ public sealed class ComboBoxTests
         Assert.Single(popup.Children);
         Assert.Equal(PopupShadow.Margin, popup.ShadowMargin);
         var panel = popup.Children[0];
-        // SplitOpen 挂在面板上：3 项 × 36 = 108 高，选中项中心 54 → 枢轴占比 0.5。
-        // 裂开裁剪状态挂在面板绘制持有者上（双 CustomDraw：阴影+裁剪同步，找裁剪状态的那个）。
-        var split = FindSplitState(panel);
+        // 内容结构：阴影外层（本层）→ 面板本体（子层）。SplitOpen 挂在面板本体上。
+        var split = FindSplitState(panel.Children[0]);
         Assert.NotNull(split);
         Assert.Equal(0.5, split.PivotFractionY, 3);
-        // 阴影为延时状态（展示动画播完才淡入），首开即新建实例挂在面板绘制持有者上。
+        // 阴影为独立外层 element（单独视觉、延时状态绘制）：持有者挂在本包裹层上。
         Assert.Contains(panel.Modifiers.FindAll<CustomDrawModifierNode>(),
             node => node.Holder is PopupShadowState);
         // 选中项（第二项）中心压住锚点中心 116：面板顶 = 116 − (上内边距 4 + 36 + 18) = 58。

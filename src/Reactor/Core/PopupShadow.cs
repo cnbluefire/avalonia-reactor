@@ -38,8 +38,9 @@ public static class PopupShadow
 
 /// <summary>
 /// 带延时入场的阴影状态（对应 WinUI ComboBox：展示动画播完后阴影才入场）。
-/// 面板首次绘制时启动：先等展示动画时长（SplitOpen 167ms），再用短程补间淡入；
-/// 无绑定帧钟时按既有空钟契约直接到位。每次打开新建一个状态（关闭即弃，无常驻登记）。
+/// 纯 UI 线程 Animatable 驱动（不需要组合层 Delay）：面板首次绘制时启动延时淡入；
+/// 节点离场后反向短淡出与面板退场同拍。每次打开新建一个状态（关闭即弃，无常驻登记）。
+/// 阴影本身是面板外层的独立 element（独立视觉），绘制委托即此状态的方法。
 /// </summary>
 public sealed class PopupShadowState
 {
@@ -49,8 +50,13 @@ public sealed class PopupShadowState
     /// <summary>阴影淡入时长（毫秒）。</summary>
     public const int ShowDurationMillis = 200;
 
+    private static readonly AnimationSpec<float> ShowSpec =
+        new TweenSpec<float>(ShowDurationMillis, ShowDelayMillis, EasingFunctions.Linear);
+    private static readonly AnimationSpec<float> HideSpec =
+        new TweenSpec<float>(120, 0, EasingFunctions.Linear);
+
     private readonly Animatable<float, AnimationVector1D> _alpha;
-    private bool _started;
+    private int _target = -1;
 
     public PopupShadowState(MonotonicFrameClock? clock) =>
         _alpha = new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float, clock);
@@ -61,19 +67,32 @@ public sealed class PopupShadowState
     /// <summary>启动延时淡入（幂等；绘制首帧自动调用）。</summary>
     internal void BeginShow()
     {
-        if (_started)
+        if (_target == 1)
             return;
 
-        _started = true;
-        _ = _alpha.AnimateTo(
-            1f,
-            new TweenSpec<float>(ShowDurationMillis, ShowDelayMillis, EasingFunctions.Linear));
+        _target = 1;
+        _ = _alpha.AnimateTo(1f, ShowSpec);
     }
 
-    /// <summary>面板绘制委托（实例方法引用，同一状态内描述符相等）：首帧启动延时淡入，强度缩放分层 alpha。</summary>
+    /// <summary>
+    /// 阴影层绘制委托（实例方法引用，同一状态内描述符相等）：按节点离场态选目标值
+    ///（未离场启动延时淡入、离场反向短淡出），再按强度缩放分层 alpha。
+    /// </summary>
     public void Draw(DrawScope scope)
     {
-        BeginShow();
+        if (scope.Node.Exiting)
+        {
+            if (_target != 0)
+            {
+                _target = 0;
+                _ = _alpha.AnimateTo(0f, HideSpec);
+            }
+        }
+        else
+        {
+            BeginShow();
+        }
+
         PopupShadow.DrawScaled(scope, _alpha.Value);
     }
 }
