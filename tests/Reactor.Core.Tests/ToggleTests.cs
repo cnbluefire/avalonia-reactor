@@ -273,6 +273,39 @@ public sealed class ToggleTests
         Assert.Equal(14f, draw.GlyphAnimValue);
     }
 
+    [Fact]
+    public async Task Radio_Glyph_Animation_Not_Restarted_By_Repeated_Refresh()
+    {
+        var clock = new ManualFrameClock();
+        var node = ToggleControl.Create(ToggleKind.RadioButton, true, false, true, _ => { }, clock);
+        var draw = node.Modifiers.Find<ToggleDrawModifierNode>()!;
+        Layout(node, 20, 20);
+        var processor = new PointerInputEventProcessor();
+
+        // 悬停放大期间每帧反复刷新状态（模拟宿主每帧重组走 Update 路径）：
+        // 动画不得被反复重启，320ms 内应完成 12->14。
+        Send(processor, node, PointerEventType.Move, new Point(10, 10));
+        for (var i = 0; i < 20; i++)
+        {
+            draw.RefreshState();
+            clock.Advance(16_000_000);
+            await Task.Delay(2);
+        }
+
+        Assert.Equal(14f, draw.GlyphAnimValue);
+
+        // 按住期间同样反复刷新：应缩到 10。
+        Send(processor, node, PointerEventType.Press, new Point(10, 10));
+        for (var i = 0; i < 20; i++)
+        {
+            draw.RefreshState();
+            clock.Advance(16_000_000);
+            await Task.Delay(2);
+        }
+
+        Assert.Equal(10f, draw.GlyphAnimValue);
+    }
+
     static List<DrawOp> DrawOps(Node node)
     {
         var list = new DrawList();

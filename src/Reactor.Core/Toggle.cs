@@ -44,6 +44,12 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
     private static readonly TweenSpec<float> PressedGlyphSpec = new(167, easing: EasingFunctions.FastOutSlowIn);
     private readonly Animatable<float, AnimationVector1D> _pressedGlyphAnim = new(4f, TwoWayConverters.Float);
 
+    // 各动画当前目标值：目标未变化时不重启动画（重组帧会反复走更新路径，重启会让动画永远走不完）。
+    private float _animTarget;
+    private float _hoverTarget;
+    private float _glyphTarget = 12f;
+    private float _pressedGlyphTarget = 4f;
+
     internal ToggleDrawModifierNode(
         ToggleKind kind, bool isChecked, bool indeterminate, bool enabled, MonotonicFrameClock? clock)
     {
@@ -53,6 +59,7 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
         Enabled = enabled;
         Clock = clock;
         _anim.SnapTo(Target());
+        _animTarget = Target();
     }
 
     internal ToggleKind Kind { get; set; }
@@ -90,10 +97,14 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
     internal void RefreshState()
     {
         var target = Target();
-        if (Clock is null)
-            _anim.SnapTo(target);
-        else
-            _ = AnimateAsync(target);
+        if (target != _animTarget)
+        {
+            _animTarget = target;
+            if (Clock is null)
+                _anim.SnapTo(target);
+            else
+                _ = AnimateAsync(target);
+        }
 
         OnPointerStateChanged();
         Host?.InvalidateDraw();
@@ -116,25 +127,30 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
         if (Kind == ToggleKind.RadioButton)
         {
             // PressedCheckGlyph：按下时 4->10（Fast 167ms），松开/禁用即回落到 4（模板无离场过渡）。
-            if (Enabled && PointerPressed)
+            // 目标未变化不重启动画：重组帧会反复调用本方法，重启会让动画永远走不完。
+            var pressedGlyphTarget = Enabled && PointerPressed ? 10f : 4f;
+            if (pressedGlyphTarget != _pressedGlyphTarget)
             {
-                if (_pressedGlyphAnim.Value < 10f)
+                _pressedGlyphTarget = pressedGlyphTarget;
+                if (pressedGlyphTarget == 10f)
                 {
                     if (Clock is null)
                         _pressedGlyphAnim.SnapTo(10f);
                     else
                         _ = AnimatePressedGlyphAsync();
                 }
-            }
-            else if (_pressedGlyphAnim.Value != 4f)
-            {
-                _pressedGlyphAnim.SnapTo(4f);
+                else
+                {
+                    _pressedGlyphAnim.SnapTo(4f);
+                }
             }
 
             // 模板：悬停/按下用 ControlNormalAnimationDuration(250ms)，常态/禁用用 Fast(167ms)。
             var glyphTarget = !Enabled ? 14f : PointerPressed ? 10f : PointerHovered ? 14f : 12f;
-            if (_glyphAnim.Value == glyphTarget)
+            if (glyphTarget == _glyphTarget)
                 return;
+
+            _glyphTarget = glyphTarget;
 
             var duration = !Enabled || glyphTarget == 12f ? 167 : 250;
             var spec = new TweenSpec<float>(duration, easing: EasingFunctions.FastOutSlowIn);
@@ -149,9 +165,10 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
             return;
 
         var target = !Enabled ? 0f : PointerPressed ? 2f : PointerHovered ? 1f : 0f;
-        if (_hoverAnim.Value == target)
+        if (target == _hoverTarget)
             return;
 
+        _hoverTarget = target;
         if (Clock is null)
             _hoverAnim.SnapTo(target);
         else
