@@ -56,7 +56,7 @@ public sealed class AppComponent : Component
             : LoginPage(user, setUser, pass, setPass, error, TryLogin);
     }
 
-    private static Element LoginPage(
+    private Element LoginPage(
         string user, Action<string> setUser,
         string pass, Action<string> setPass,
         string error, Action tryLogin)
