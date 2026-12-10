@@ -8,11 +8,12 @@ namespace Reactor.Core;
 /// 裁剪原点恒为高度 0.5、内容不缩放）。
 /// 本实现以快照路径等价复现：动画进度每帧改面板 <see cref="Clip.Insets"/> 的上下内缩
 ///（同步时几何按新内缩重建），裁剪窗从枢轴行上下对称长出；内容形状不变、只被窗揭示。
-/// 关闭时反向收拢（节点离场期间继续绘制）。无绑定帧钟时按既有空钟契约直接到位。
+/// 关闭不播收拢：WinUI 选中后直接跳变切除（SplitClose 在组合框上实际不可见），这里保持全开、
+/// 由面板的短淡出离场过渡负责消失（见协调器 Exit(Fade)）。无绑定帧钟时按既有空钟契约直接到位。
 /// </summary>
 public sealed class SplitClipState
 {
-    /// <summary>裂开/收拢时长（毫秒，对齐 WinUI SplitOpen s_OpenDuration=250）。</summary>
+    /// <summary>裂开时长（毫秒，对齐 WinUI SplitOpen s_OpenDuration=250；离场无收拢）。</summary>
     public const int DurationMillis = 250;
 
     /// <summary>闭合时裁剪窗高占面板高的比例（WinUI 未设 ClosedLength 时的 closedRatio=0.50）。</summary>
@@ -45,21 +46,28 @@ public sealed class SplitClipState
         if (_pivotFractionY is { } cached)
             return cached;
 
+        var pivot = ComputePivot(panelNode, viewportHeight, _centerItemIndex);
+        _pivotFractionY = pivot;
+        return pivot;
+    }
+
+    /// <summary>按当前几何算居中项在视口中的占比：项累计高 − 当前滚动偏移，再除以视口高。</summary>
+    static double ComputePivot(Node panelNode, double viewportHeight, int centerIndex)
+    {
         var pivot = 0.5;
         var scroll = PopupNode.FindScrollNode(panelNode);
         var items = PopupNode.ItemsPanelOf(panelNode).Children;
-        if (scroll is not null && _centerItemIndex >= 0 && _centerItemIndex < items.Count)
+        if (scroll is not null && centerIndex >= 0 && centerIndex < items.Count)
         {
             var above = 0.0;
-            for (var i = 0; i < _centerItemIndex; i++)
+            for (var i = 0; i < centerIndex; i++)
                 above += items[i].MeasuredSize.Height;
 
-            var center = above + items[_centerItemIndex].MeasuredSize.Height / 2 - scroll.State.Offset;
+            var center = above + items[centerIndex].MeasuredSize.Height / 2 - scroll.State.Offset;
             if (viewportHeight > 0)
                 pivot = Math.Clamp(center / viewportHeight, 0, 1);
         }
 
-        _pivotFractionY = pivot;
         return pivot;
     }
 
@@ -77,11 +85,11 @@ public sealed class SplitClipState
         if (clip is null)
             return;
 
-        var target = node.Exiting ? 0 : 1;
-        if (target != _target)
+        // 离场不收拢：进度恒定在全开（淡出由面板 Exit(Fade) 过渡负责），避免收拢期内容/窗心相对运动。
+        if (_target != 1)
         {
-            _target = target;
-            _ = _progress.AnimateTo(target, Spec);
+            _target = 1;
+            _ = _progress.AnimateTo(1, Spec);
         }
 
         var height = scope.SpaceBounds.Height;

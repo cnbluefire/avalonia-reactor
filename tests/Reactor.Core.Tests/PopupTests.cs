@@ -290,18 +290,18 @@ public sealed class PopupTests
         Assert.Equal(1f, state.Progress);
         Assert.Equal(Thickness.Zero, clip.Insets);
 
-        // 离场：反向收拢回半高窗。
+        // 离场：不收拢（保持全开，消失由面板短淡出过渡负责）。
         node.Exiting = true;
         state.SyncClip(scope);
-        for (var i = 0; i < 10 && state.Progress > 0f; i++)
+        for (var i = 0; i < 6; i++)
         {
             clock.Advance(50_000_000);
             await Task.Delay(1);
             state.SyncClip(scope);
         }
 
-        Assert.Equal(0f, state.Progress);
-        Assert.Equal(new Thickness(0, 50, 0, 50), clip.Insets);
+        Assert.Equal(1f, state.Progress);
+        Assert.Equal(Thickness.Zero, clip.Insets);
     }
 
     [Fact]

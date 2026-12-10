@@ -33,8 +33,8 @@ internal sealed class Reconciler
     // 每开一次一个新状态淡入一轮；关闭保留引用待下个打开沿替换（容器关闭时内容不建节点、不绘制）。
     private readonly Dictionary<NodeIdentity, (bool WasExpanded, PopupShadowState? State, SplitClipState? Split)> _popupShadowStates = new();
 
-    // 面板离场保活时长：与裂开收拢同拍（250ms，对齐 WinUI Split s_OpenDuration），规格须共享同一实例（描述符相等按引用）。
-    private static readonly TweenSpec<float> SplitAnimationSpec = new(SplitClipState.DurationMillis);
+    // 面板离场保活时长：选中后短淡出即可（无收拢动画，WinUI 现状为跳变切除）；规格须共享同一实例（描述符相等按引用）。
+    private static readonly TweenSpec<float> SplitAnimationSpec = new(120);
 
     public Reconciler(
         NodeFactory factory,
@@ -466,8 +466,7 @@ internal sealed class Reconciler
         }
         if (splitState is not null)
         {
-            // 离场保活：收拢动画期间节点须留在树上（250ms），整体淡出与裁剪收拢叠播（WinUI SplitClose 近似）；
-            // 入场不挂过渡（裁剪窗由 SplitClipState 逐帧驱动内缩，内容不缩放）。
+            // 离场保活：节点留树上播短淡出（120ms）；入场不挂过渡（裁剪窗由 SplitClipState 逐帧驱动内缩，内容不缩放）。
             panelModifier = panelModifier.Then(
                 new TransitionElement(Transition.Exit(Transition.Fade), SplitAnimationSpec));
         }
