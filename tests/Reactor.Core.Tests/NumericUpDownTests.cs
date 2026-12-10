@@ -22,17 +22,17 @@ public sealed class NumericUpDownTests
         Layout(node, 160, 32);
         var processor = new PointerInputEventProcessor();
 
-        // 上箭头（右端 x≈150, y=8）：5+2 钳到 6。
-        Click(processor, node, new Point(150, 8));
+        // 上箭头（Compact 并排左钮，中心 x≈104）：5+2 钳到 6。
+        Click(processor, node, new Point(104, 16));
         Assert.Equal(6f, captured);
         Assert.Equal(6f, node.Value);
 
         // 再点上箭头：已到上限，不上报。
-        Click(processor, node, new Point(150, 8));
+        Click(processor, node, new Point(104, 16));
         Assert.Equal(1, changes);
 
-        // 下箭头（y=24）：6-2=4。
-        Click(processor, node, new Point(150, 24));
+        // 下箭头（并排右钮，中心 x≈140）：6-2=4。
+        Click(processor, node, new Point(140, 16));
         Assert.Equal(4f, captured);
         Assert.Equal(2, changes);
     }

@@ -186,9 +186,9 @@ public sealed class EditableDropdownAnchorNode : Node
 
     private const double ChevronWidth = 12;
 
-    /// <summary>箭头区横坐标起点（相对本节点空间左边缘）。</summary>
+    /// <summary>箭头区横坐标起点（相对本节点空间左边缘；模板字形盒距右 14、宽 12）。</summary>
     double ChevronLeft(double spaceWidth, double spaceLeft) =>
-        spaceLeft + spaceWidth - PaddingX - ChevronWidth;
+        spaceLeft + spaceWidth - 14 - ChevronWidth;
 
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
@@ -240,12 +240,12 @@ public sealed class EditableDropdownAnchorNode : Node
                 theme.AccentFillColorDefault);
         }
 
-        var textColor = _enabled ? theme.TextColorFor(Style) : theme.TextFillColorDisabled;
+        var textColor = _enabled ? theme.TextFillColorSecondary : theme.TextFillColorDisabled;
         scope.FillChevron(
-            new Point(bounds.Right - PaddingX - ChevronWidth / 2, bounds.Y + bounds.Height / 2),
+            new Point(bounds.Right - 14 - ChevronWidth / 2, bounds.Y + bounds.Height / 2),
             up: _expanded,
             textColor,
-            size: 10);
+            size: 12);
     }
 
     /// <summary>箭头区拦截：Initial 趟按下即消费，避免内嵌字段抢去点击；抬起触发展开意图。</summary>

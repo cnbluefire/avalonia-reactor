@@ -5,7 +5,7 @@ namespace Reactor.Core;
 
 /// <summary>
 /// 数值步进框节点（对应 WinUI 的 <c>NumberBox</c>；Compose 无同名组件，取其受控值模型）：
-/// 选择头形态为「内嵌文本框 + 右侧上下双箭头」。<see cref="Value"/> 受控、钳到 [Min, Max]；
+/// 选择头形态为「内嵌文本框 + 右侧并排双箭头按钮（WinUI NumberBox Compact 模式：两 32px 按钮并排、字形 E70E/E70D）」。<see cref="Value"/> 受控、钳到 [Min, Max]；
 /// 文本可直接编辑（编辑中不钳值，Enter/↑↓/箭头/SetProgress 时解析提交，非法文本回退当前值）；
 /// ↑/↓ 小步（<see cref="Step"/>）、PageUp/PageDown 大步（10×Step）、Home/End 到端点；
 /// 语义 Role=Slider + ProgressBarRangeInfo + SetProgress（UIA RangeValue），
@@ -14,8 +14,10 @@ namespace Reactor.Core;
 public sealed class NumericUpDownNode : Node
 {
     private const double PaddingX = 12;
-    private const double ButtonsWidth = 28;
-    private const double ButtonGap = 2;
+    // Compact 步进按钮区：上钮(32) + 间隔(4) + 下钮(32) + 外边距各 4 = 76（模板 Margin/MinWidth）。
+    private const double SpinButtonSize = 32;
+    private const double SpinButtonMargin = 4;
+    private const double SpinAreaWidth = 4 + 32 + 4 + 32 + 4;
 
     private readonly TextFieldNode _field;
     private readonly Semantics _semantics = new();
@@ -276,33 +278,41 @@ public sealed class NumericUpDownNode : Node
         return ok && float.IsFinite(value);
     }
 
-    /// <summary>双箭头区左界（相对本节点空间左边缘）。</summary>
+    /// <summary>双箭头区左界（相对本节点空间左边缘；区宽 SpinAreaWidth=76）。</summary>
     double ButtonsLeft(double spaceWidth, double spaceLeft) =>
-        spaceLeft + spaceWidth - PaddingX - ButtonsWidth;
+        spaceLeft + spaceWidth - SpinAreaWidth;
 
-    /// <summary>按横坐标判定按钮：-1 无、0 上、1 下（中线 2px 间隙不命中）；纵坐标须在节点内。</summary>
+    /// <summary>上钮矩形（Compact 并排：距右 4+32+4）。</summary>
+    static Rect UpButtonRect(Rect bounds) =>
+        new(bounds.Right - SpinAreaWidth + SpinButtonMargin, bounds.Y + SpinButtonMargin,
+            SpinButtonSize, Math.Max(0, bounds.Height - SpinButtonMargin * 2));
+
+    /// <summary>下钮矩形（Compact 并排：贴右外边距 4）。</summary>
+    static Rect DownButtonRect(Rect bounds) =>
+        new(bounds.Right - SpinButtonMargin - SpinButtonSize, bounds.Y + SpinButtonMargin,
+            SpinButtonSize, Math.Max(0, bounds.Height - SpinButtonMargin * 2));
+
+    /// <summary>按坐标判定按钮：-1 无、0 上钮、1 下钮（钮外边距与间隙不命中）。</summary>
     static int ButtonAt(Point pos, Size size, double buttonsLeft)
     {
-        if (pos.X < buttonsLeft || pos.X > size.Width || pos.Y < 0 || pos.Y > size.Height)
-            return -1;
-
-        var half = size.Height / 2;
-        if (pos.Y < half - 1)
+        _ = buttonsLeft;
+        var bounds = new Rect(0, 0, size.Width, size.Height);
+        if (UpButtonRect(bounds).Contains(pos))
             return 0;
-        return pos.Y > half + 1 ? 1 : -1;
+        return DownButtonRect(bounds).Contains(pos) ? 1 : -1;
     }
 
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
         var innerMaxWidth = double.IsInfinity(constraints.MaxWidth)
             ? double.PositiveInfinity
-            : Math.Max(0, DesiredWidth - PaddingX - ButtonsWidth - ButtonGap);
+            : Math.Max(0, DesiredWidth - PaddingX - SpinAreaWidth);
         var fieldPlaceable = scope.Measure(
             _field, Constraints.Loose(innerMaxWidth + 16, constraints.MaxHeight));
 
         var desiredWidth = Math.Max(
             DesiredWidth,
-            PaddingX + fieldPlaceable.Width + ButtonGap + ButtonsWidth + PaddingX);
+            PaddingX + fieldPlaceable.Width + SpinAreaWidth);
         var size = constraints.Constrain(new Size(
             desiredWidth, fieldPlaceable.MeasuredSize.Height));
         return scope.Layout(size.Width, size.Height, s =>
@@ -335,25 +345,26 @@ public sealed class NumericUpDownNode : Node
                 theme.AccentFillColorDefault);
         }
 
-        var buttonsLeft = bounds.Right - PaddingX - ButtonsWidth;
-        var half = bounds.Height / 2;
-        DrawButton(scope, theme, new Rect(buttonsLeft, bounds.Y, ButtonsWidth, Math.Max(0, half - 1)), 0);
-        DrawButton(scope, theme, new Rect(buttonsLeft, bounds.Y + half + 1, ButtonsWidth, Math.Max(0, bounds.Height - half - 1)), 1);
+        DrawButton(scope, theme, UpButtonRect(bounds), 0);
+        DrawButton(scope, theme, DownButtonRect(bounds), 1);
     }
 
     void DrawButton(DrawScope scope, UiTheme theme, Rect rect, int index)
     {
+        // 按钮底：常态透明，悬停 SubtleFillColorSecondary、按下 Tertiary（TextControlButtonBackground 三态）。
         if (_enabled && _pressedButton == index)
-            scope.Fill(rect, CornerRadius.All(3), theme.SubtleFillColorTertiary);
+            scope.Fill(rect, CornerRadius.All(UiTheme.ControlCornerRadius), theme.SubtleFillColorTertiary);
         else if (_enabled && _hoverButton == index)
-            scope.Fill(rect, CornerRadius.All(3), theme.SubtleFillColorSecondary);
+            scope.Fill(rect, CornerRadius.All(UiTheme.ControlCornerRadius), theme.SubtleFillColorSecondary);
 
         var canStep = _enabled && (index == 0 ? _value < _max : _value > _min);
-        var color = !canStep ? theme.TextFillColorDisabled : theme.TextColorFor(Style);
+        // 字形色：TextControlButtonForeground 三态（常态/悬停 Secondary、按下 Tertiary）。
+        var color = !canStep ? theme.TextFillColorDisabled
+            : _enabled && _pressedButton == index ? theme.TextFillColorTertiary
+            : theme.TextFillColorSecondary;
 
-        // 填充折线箭头（WinUI NumberBox 步进字形为小折线，字体三角过小发虚）：上箭头尖朝上、下箭头尖朝下。
         var center = new Point(rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
-        scope.FillChevron(center, up: index == 0, color, size: 9);
+        scope.FillChevron(center, up: index == 0, color, size: 12);
     }
 
     internal void SetHoverButton(int index)

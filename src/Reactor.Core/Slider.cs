@@ -12,7 +12,8 @@ namespace Reactor.Core;
 /// </summary>
 public sealed class SliderNode : Node
 {
-    private const double ThumbDiameter = 20;
+    // 拇指外圈视觉直径 22（模板 Thumb 18 + Border Margin -2），内点直径按状态缩放（12 基准×0.86/1.167/0.71）。
+    private const double ThumbDiameter = 22;
     private const double TrackHeight = 4;
 
     private readonly Focusable _focusable = new();
@@ -25,6 +26,42 @@ public sealed class SliderNode : Node
     private bool _enabled = true;
     private bool _hovered;
     private bool _pressed;
+    private readonly MonotonicFrameClock? _clock;
+
+    /// <summary>内点直径动画值（绘制读取；测试断言状态终点）。</summary>
+    internal float InnerAnimValue => _innerAnim.Value;
+
+    /// <summary>按悬停/按下/禁用态刷新内点目标直径（模板：常态 12×0.86 用 Fast 167ms，悬停/按下 ×1.167/×0.71 用 Normal 250ms，禁用 ×1.167 用 Fast）。</summary>
+    internal void RefreshInnerState()
+    {
+        var target = !_enabled ? 14f : _pressed ? 12 * 0.71f : _hovered ? 14f : 12 * 0.86f;
+        if (_innerAnim.Value == target)
+            return;
+
+        if (_clock is null)
+        {
+            _innerAnim.SnapTo(target);
+            return;
+        }
+
+        var duration = _enabled && (_pressed || _hovered) ? 250 : 167;
+        _ = AnimateInnerAsync(target, duration);
+    }
+
+    async Task AnimateInnerAsync(float target, int durationMs)
+    {
+        try
+        {
+            await _innerAnim.AnimateTo(
+                target, new TweenSpec<float>(durationMs, easing: EasingFunctions.FastOutSlowIn), _clock!);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    // 内点直径动画值（模板 SliderInnerThumb 基准 12：常态×0.86、悬停×1.167、按下×0.71、禁用×1.167）。
+    private readonly Animatable<float, AnimationVector1D> _innerAnim = new(12 * 0.86f, TwoWayConverters.Float);
 
     public SliderNode(
         float value = 0f,
@@ -33,7 +70,8 @@ public sealed class SliderNode : Node
         float max = 1f,
         int steps = 0,
         Action? onValueChangeFinished = null,
-        bool enabled = true)
+        bool enabled = true,
+        MonotonicFrameClock? clock = null)
         : base(NodeKind.Custom)
     {
         if (steps < 0)
@@ -46,6 +84,7 @@ public sealed class SliderNode : Node
         _max = max;
         _steps = steps;
         _enabled = enabled;
+        _clock = clock;
         OnValueChange = onValueChange;
         OnValueChangeFinished = onValueChangeFinished;
         _value = Resolve(value);
@@ -150,6 +189,7 @@ public sealed class SliderNode : Node
             else
                 _semantics.Configuration.Set(SemanticsProperties.Enabled, false);
 
+            RefreshInnerState();
             InvalidateDraw();
         }
     }
@@ -275,27 +315,30 @@ public sealed class SliderNode : Node
             ThumbDiameter,
             ThumbDiameter);
         var thumbRadius = CornerRadius.All(ThumbDiameter / 2);
-        // 外圈 ControlSolidFill + 内圈 8px Accent 点（WinUI SliderOuterThumb/SliderThumb 双层拇指）。
-        scope.Fill(thumbRect, thumbRadius, _enabled ? theme.ControlSolidFillColorDefault : theme.ControlStrongFillColorDisabled);
+        // 外圈 ControlSolidFill + 1px ControlElevationBorder（近似 ControlStrokeColorDefault），
+        // 内圈 Accent 点直径按模板状态动画（常态 12×0.86、悬停 ×1.167、按下 ×0.71）。
+        scope.Fill(thumbRect, thumbRadius, theme.ControlSolidFillColorDefault);
+        scope.Stroke(thumbRect, thumbRadius, theme.ControlStrokeColorDefault, 1);
         var dotColor = !_enabled ? theme.AccentFillColorDisabled
             : _pressed ? theme.AccentFillColorTertiary
             : _hovered ? theme.AccentFillColorSecondary
             : theme.AccentFillColorDefault;
-        var dotRect = new Rect(thumbCenterX - 4, centerY - 4, 8, 8);
-        scope.Fill(dotRect, CornerRadius.All(4), dotColor);
+        var dotDiameter = _innerAnim.Value;
+        var dotRect = new Rect(
+            thumbCenterX - dotDiameter / 2,
+            centerY - dotDiameter / 2,
+            dotDiameter,
+            dotDiameter);
+        scope.Fill(dotRect, CornerRadius.All(dotDiameter / 2), dotColor);
         if (_focusable.IsFocused)
         {
-            // WinUI 焦点视觉：外圈 FocusStrokeColorOuter + 内圈 FocusStrokeColorInner。
+            // 焦点视觉为整控件外框（模板 FocusBorder），不是拇指圈。
             scope.Stroke(
-                thumbRect.Inflate(Thickness.All(1)),
-                CornerRadius.All(ThumbDiameter / 2 + 1),
+                bounds.Inflate(Thickness.All(1)),
+                CornerRadius.All(UiTheme.ControlCornerRadius + 1),
                 theme.FocusStrokeColorOuter,
                 1);
-            scope.Stroke(thumbRect, thumbRadius, theme.FocusStrokeColorInner, 1);
-        }
-        else
-        {
-            scope.Stroke(thumbRect, thumbRadius, theme.ControlStrokeColorDefault, 1);
+            scope.Stroke(bounds, CornerRadius.All(UiTheme.ControlCornerRadius), theme.FocusStrokeColorInner, 1);
         }
     }
 
@@ -315,11 +358,13 @@ public sealed class SliderNode : Node
             {
                 case PointerEventType.Enter:
                     owner._hovered = true;
+                    owner.RefreshInnerState();
                     owner.InvalidateDraw();
                     break;
 
                 case PointerEventType.Exit:
                     owner._hovered = false;
+                    owner.RefreshInnerState();
                     owner.InvalidateDraw();
                     break;
 
@@ -330,6 +375,7 @@ public sealed class SliderNode : Node
 
                     _dragging = true;
                     owner._pressed = true;
+                    owner.RefreshInnerState();
                     owner.InvalidateDraw();
                     _trackedId = change.Id;
                     owner.RequestFocus();
@@ -355,6 +401,7 @@ public sealed class SliderNode : Node
 
                     _dragging = false;
                     owner._pressed = false;
+                    owner.RefreshInnerState();
                     owner.InvalidateDraw();
                     owner.OnValueChangeFinished?.Invoke();
                     change.Consume();
@@ -364,6 +411,7 @@ public sealed class SliderNode : Node
                 case PointerEventType.Cancel:
                     _dragging = false;
                     owner._pressed = false;
+                    owner.RefreshInnerState();
                     owner.InvalidateDraw();
                     break;
             }
@@ -373,6 +421,7 @@ public sealed class SliderNode : Node
         {
             _dragging = false;
             owner._pressed = false;
+                    owner.RefreshInnerState();
             owner.InvalidateDraw();
         }
     }

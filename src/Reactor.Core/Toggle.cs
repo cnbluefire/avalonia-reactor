@@ -37,6 +37,9 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
     private readonly Animatable<float, AnimationVector1D> _anim = new(0f, TwoWayConverters.Float);
     private readonly Animatable<float, AnimationVector1D> _hoverAnim = new(0f, TwoWayConverters.Float);
 
+    // RadioButton 中心点直径动画值（模板 RadioButtonCheckGlyphSize：常态 12 / 悬停 14 / 按下 10 / 禁用 14）。
+    private readonly Animatable<float, AnimationVector1D> _glyphAnim = new(12f, TwoWayConverters.Float);
+
     internal ToggleDrawModifierNode(
         ToggleKind kind, bool isChecked, bool indeterminate, bool enabled, MonotonicFrameClock? clock)
     {
@@ -70,6 +73,9 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
     /// <summary>悬停动画值（Switch：0 常态、1 悬停、2 按下）。</summary>
     internal float HoverAnimValue => _hoverAnim.Value;
 
+    /// <summary>中心点直径动画值（RadioButton：常态 12、悬停 14、按下 10）。</summary>
+    internal float GlyphAnimValue => _glyphAnim.Value;
+
     float Target() =>
         Kind == ToggleKind.Checkbox && Indeterminate ? 0.5f : Checked ? 1f : 0f;
 
@@ -97,9 +103,25 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
         }
     }
 
-    /// <summary>悬停/按下状态变化时驱动滑块尺寸动画（仅 Switch）。</summary>
+    /// <summary>悬停/按下状态变化时驱动滑块尺寸动画（Switch）与中心点尺寸动画（RadioButton）。</summary>
     internal void OnPointerStateChanged()
     {
+        if (Kind == ToggleKind.RadioButton)
+        {
+            // 模板：悬停/按下用 ControlNormalAnimationDuration(250ms)，常态/禁用用 Fast(167ms)。
+            var glyphTarget = !Enabled ? 14f : PointerPressed ? 10f : PointerHovered ? 14f : 12f;
+            if (_glyphAnim.Value == glyphTarget)
+                return;
+
+            var duration = !Enabled || glyphTarget == 12f ? 167 : 250;
+            var spec = new TweenSpec<float>(duration, easing: EasingFunctions.FastOutSlowIn);
+            if (Clock is null)
+                _glyphAnim.SnapTo(glyphTarget);
+            else
+                _ = AnimateGlyphAsync(glyphTarget, spec);
+            return;
+        }
+
         if (Kind != ToggleKind.Switch)
             return;
 
@@ -111,6 +133,17 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
             _hoverAnim.SnapTo(target);
         else
             _ = AnimateHoverAsync(target);
+    }
+
+    async Task AnimateGlyphAsync(float target, TweenSpec<float> spec)
+    {
+        try
+        {
+            await _glyphAnim.AnimateTo(target, spec, Clock!);
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     async Task AnimateHoverAsync(float target)
@@ -224,8 +257,8 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
         {
             var color = Color.FromArgb(
                 (byte)Math.Round(glyphColor.A * t), glyphColor.R, glyphColor.G, glyphColor.B);
-            // 对勾中心线按 AnimatedAccept 几何映射：x 跨度 30.5 单位映射到盒宽 64%，居中。
-            var scale = bounds.Width * 0.64 / 30.51;
+            // 对勾中心线按 AnimatedAccept 几何映射：48 单位画布缩放到盒面，图层缩放 0.7，笔画 4 单位。
+            var scale = bounds.Width * 0.7 / 48.0;
             var center = new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
             var path = new List<PathNode>(CheckPolyline.Length);
             for (var i = 0; i < CheckPolyline.Length; i++)
@@ -235,20 +268,21 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
                 path.Add(i == 0 ? new PathNode.MoveTo(point.X, point.Y) : new PathNode.LineTo(point.X, point.Y));
             }
 
-            scope.StrokePath(path, color, Math.Max(1.5, bounds.Width * 0.1), StrokeLineCap.Round, StrokeLineJoin.Round);
+            scope.StrokePath(path, color, Math.Max(1.0, 4 * scale), StrokeLineCap.Round, StrokeLineJoin.Round);
         }
 
         if (Indeterminate)
         {
-            // 中间态横杠：AnimatedAccept 中间态几何为水平中心线（跨度约为对勾的 77%）。
-            var halfSpan = bounds.Width * 0.25;
+            // 中间态横杠：AnimatedAccept 中间态几何为水平中心线（跨度 23.6 单位，笔画同对勾）。
+            var scale = bounds.Width * 0.7 / 48.0;
+            var halfSpan = 11.8 * scale;
             var y = bounds.Y + bounds.Height / 2;
             var dash = new PathNode[]
             {
                 new PathNode.MoveTo(bounds.X + bounds.Width / 2 - halfSpan, y),
                 new PathNode.LineTo(bounds.X + bounds.Width / 2 + halfSpan, y),
             };
-            scope.StrokePath(dash, glyphColor, Math.Max(2.0, bounds.Width * 0.125), StrokeLineCap.Round, StrokeLineJoin.Round);
+            scope.StrokePath(dash, glyphColor, Math.Max(1.0, 4 * scale), StrokeLineCap.Round, StrokeLineJoin.Round);
         }
     }
 
@@ -258,20 +292,36 @@ internal sealed class ToggleDrawModifierNode : DrawModifierNode
         var bounds = scope.SpaceBounds;
         var t = AnimValue;
         var radius = CornerRadius.All(bounds.Width / 2);
-        var accent = Enabled ? theme.AccentFillColorDefault : theme.AccentFillColorDisabled;
-        var borderOff = Enabled ? theme.ControlStrongFillColorDefault : theme.ControlStrongStrokeColorDisabled;
+        var hovered = Enabled && PointerHovered;
+        var pressed = Enabled && PointerPressed;
 
-        scope.Stroke(bounds, radius, LerpColor(borderOff, accent, t), 1);
+        // 外圈填充/描边按模板状态资源（未选 AltFill 三级 + 强描边；选中 Accent 三级），
+        // 选中态以动画值交叉淡入（模板 CheckOuterEllipse 透明度动画的等价合成）。
+        var outerFill = !Enabled ? theme.ControlAltFillColorDisabled
+            : pressed ? theme.ControlAltFillColorQuarternary
+            : hovered ? theme.ControlAltFillColorTertiary
+            : theme.ControlAltFillColorSecondary;
+        var outerStroke = !Enabled || pressed
+            ? theme.ControlStrongStrokeColorDisabled
+            : theme.ControlStrongStrokeColorDefault;
+        var checkedFill = !Enabled ? theme.AccentFillColorDisabled
+            : pressed ? theme.AccentFillColorTertiary
+            : hovered ? theme.AccentFillColorSecondary
+            : theme.AccentFillColorDefault;
+
+        scope.Fill(bounds, radius, LerpColor(outerFill, checkedFill, t));
+        scope.Stroke(bounds, radius, LerpColor(outerStroke, checkedFill, t), 1);
 
         if (t > 0.01f)
         {
-            var dot = bounds.Width * 0.5 * t;
+            // 中心点直径 = 状态尺寸动画值 × 选中动画值（模板 CheckGlyph 12/14/10）。
+            var dot = _glyphAnim.Value * t;
             var dotRect = new Rect(
                 bounds.X + (bounds.Width - dot) / 2,
                 bounds.Y + (bounds.Height - dot) / 2,
                 dot,
                 dot);
-            scope.Fill(dotRect, CornerRadius.All(dot / 2), accent);
+            scope.Fill(dotRect, CornerRadius.All(dot / 2), theme.TextOnAccentFillColorPrimary);
         }
     }
 }

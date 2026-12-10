@@ -184,12 +184,12 @@ public sealed class ExposedDropdownAnchorNode : Node
             bounds.Y + (bounds.Height - _textLayout.Size.Height) / 2);
         scope.Text(_textLayout, textOrigin, textColor);
 
-        // 下拉箭头为填充折线（收起朝下、展开朝上），居中于右侧内边距区。
+        // 下拉箭头为折线箭头（模板 12×12 字形盒、距右 14）：收起朝下、展开朝上，色取 TextFillColorSecondary。
         scope.FillChevron(
-            new Point(bounds.Right - PaddingX - ChevronWidth / 2, bounds.Y + bounds.Height / 2),
+            new Point(bounds.Right - 14 - ChevronWidth / 2, bounds.Y + bounds.Height / 2),
             up: _expanded,
-            textColor,
-            size: 10);
+            _enabled ? theme.TextFillColorSecondary : theme.TextFillColorDisabled,
+            size: 12);
     }
 
     /// <summary>按下态底色变化时让节点重绘（不消费事件）。</summary>

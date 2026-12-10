@@ -42,7 +42,8 @@ public sealed class ScrollbarNode : Node
     private const double DefaultThickness = 12;
     private const double MinThumbLength = 30;
     private const double ThumbInset = 2;
-    private const double ContractedThumbWidth = 2;
+    // 收缩态滑块宽（模板 ScrollBarVerticalThumbMinWidth=8，横向对应 MinHeight=8）。
+    private const double ContractedThumbWidth = 8;
     private const double LineStep = 48;
     private const long RepeatDelayNanos = 400_000_000L;
     private const long RepeatIntervalNanos = 50_000_000L;
@@ -503,11 +504,12 @@ public sealed class ScrollbarNode : Node
             if (length > 0)
             {
                 var crossSize = vertical ? bounds.Width : bounds.Height;
-                // 展开滑块宽 6（两侧各留 3px，WinUI 模板 StrokeThickness 6 的净视觉宽），收缩为贴边 2px 细线。
-                var expandedCross = Math.Max(0, crossSize - 6);
-                var thumbCross = ContractedThumbWidth + (expandedCross - ContractedThumbWidth) * fraction;
-                var contractedPos = crossSize - 1 - ContractedThumbWidth;
-                var crossPos = contractedPos + (3 - contractedPos) * fraction;
+                // 模板字面几何：收缩宽 ScrollBarVerticalThumbMinWidth(8)、偏移 ScrollBarThumbOffset(2)；
+                // 展开宽 ScrollBarSize(12=轴宽满幅)、偏移 0。ThumbVisual 为纯填充矩形（描边透明）。
+                var contractedCross = Math.Min(ContractedThumbWidth, crossSize);
+                var thumbCross = contractedCross + (crossSize - contractedCross) * fraction;
+                var contractedPos = (crossSize - contractedCross) / 2;
+                var crossPos = contractedPos * (1 - fraction);
                 var thumbRect = vertical
                     ? new Rect(bounds.X + crossPos, bounds.Y + start, thumbCross, length)
                     : new Rect(bounds.X + start, bounds.Y + crossPos, length, thumbCross);
@@ -543,25 +545,24 @@ public sealed class ScrollbarNode : Node
             // 填充折线箭头（8px 字形近似）：竖向起始端朝上/末端朝下，横向起始端朝左/末端朝右。
             if (vertical)
             {
-                scope.FillChevron(center, up: button == 0, WithOpacity(arrow, fraction), size: 7);
+                scope.FillChevron(center, up: button == 0, WithOpacity(arrow, fraction), size: 8);
             }
             else
             {
-                // 横向无现成朝向：旋转语义用点路径手动镜像（FillChevron 仅上下，横向按左右方向构造）。
+                // 横向折线箭头（同竖向描边口径，尖朝左/右）。
                 var dir = button == 0 ? -1 : 1;
-                var halfWidth = 2.0;
-                var halfHeight = 3.5;
                 var path = new PathNode[]
                 {
-                    new PathNode.MoveTo(center.X - dir * halfHeight, center.Y - halfWidth),
-                    new PathNode.LineTo(center.X + dir * halfHeight, center.Y),
-                    new PathNode.LineTo(center.X - dir * halfHeight, center.Y + halfWidth),
-                    new PathNode.LineTo(center.X - dir * (halfHeight - 1.4), center.Y + halfWidth - 1.2),
-                    new PathNode.LineTo(center.X + dir * (halfHeight - 2.2), center.Y),
-                    new PathNode.LineTo(center.X - dir * (halfHeight - 1.4), center.Y - halfWidth + 1.2),
-                    PathNode.Close.Instance,
+                    new PathNode.MoveTo(center.X - dir * 2.1, center.Y - 3.4),
+                    new PathNode.LineTo(center.X + dir * 3.2, center.Y),
+                    new PathNode.LineTo(center.X - dir * 2.1, center.Y + 3.4),
                 };
-                scope.FillPath(path, WithOpacity(arrow, fraction));
+                scope.StrokePath(
+                    path,
+                    WithOpacity(arrow, fraction),
+                    1.4,
+                    StrokeLineCap.Round,
+                    StrokeLineJoin.Round);
             }
         }
     }

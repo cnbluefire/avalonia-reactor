@@ -14,7 +14,7 @@ namespace Reactor.Core;
 /// </summary>
 public sealed class RangeSliderNode : Node
 {
-    private const double ThumbDiameter = 20;
+    private const double ThumbDiameter = 22;
     private const double TrackHeight = 4;
 
     private readonly RangeThumbNode _startThumb;
@@ -27,6 +27,52 @@ public sealed class RangeSliderNode : Node
     private int _steps;
     private bool _enabled = true;
     private int _pressedThumb = -1; // -1 无、0 起始拇指、1 结束拇指（绘制内点按下色）
+    private int _hoverThumb = -1; // -1 无、0 起始拇指、1 结束拇指（指针就近拇指）
+    private readonly MonotonicFrameClock? _clock;
+
+    // 双拇指内点直径动画值（同 Slider 模板：基准12，常态×0.86、悬停×1.167、按下×0.71）。
+    private readonly Animatable<float, AnimationVector1D> _startInnerAnim = new(12 * 0.86f, TwoWayConverters.Float);
+    private readonly Animatable<float, AnimationVector1D> _endInnerAnim = new(12 * 0.86f, TwoWayConverters.Float);
+
+    /// <summary>内点直径动画值（绘制读取；测试断言终点）。</summary>
+    internal float StartInnerAnimValue => _startInnerAnim.Value;
+
+    internal float EndInnerAnimValue => _endInnerAnim.Value;
+
+    /// <summary>按悬停/按下/禁用刷新双拇指内点目标直径（时长口径同 Slider 模板）。</summary>
+    internal void RefreshInnerState()
+    {
+        RefreshInner(_startInnerAnim, isPressed: _pressedThumb == 0, isHovered: _hoverThumb == 0);
+        RefreshInner(_endInnerAnim, isPressed: _pressedThumb == 1, isHovered: _hoverThumb == 1);
+    }
+
+    void RefreshInner(Animatable<float, AnimationVector1D> anim, bool isPressed, bool isHovered)
+    {
+        var target = !_enabled ? 14f : isPressed ? 12 * 0.71f : isHovered ? 14f : 12 * 0.86f;
+        if (anim.Value == target)
+            return;
+
+        if (_clock is null)
+        {
+            anim.SnapTo(target);
+            return;
+        }
+
+        var duration = _enabled && (isPressed || isHovered) ? 250 : 167;
+        _ = AnimateInnerAsync(anim, target, duration);
+    }
+
+    async Task AnimateInnerAsync(Animatable<float, AnimationVector1D> anim, float target, int durationMs)
+    {
+        try
+        {
+            await anim.AnimateTo(
+                target, new TweenSpec<float>(durationMs, easing: EasingFunctions.FastOutSlowIn), _clock!);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
 
     public RangeSliderNode(
         float startValue = 0f,
@@ -36,7 +82,8 @@ public sealed class RangeSliderNode : Node
         float max = 1f,
         int steps = 0,
         Action? onValueChangeFinished = null,
-        bool enabled = true)
+        bool enabled = true,
+        MonotonicFrameClock? clock = null)
         : base(NodeKind.Custom)
     {
         if (steps < 0)
@@ -49,6 +96,7 @@ public sealed class RangeSliderNode : Node
         _max = max;
         _steps = steps;
         _enabled = enabled;
+        _clock = clock;
         OnValueChange = onValueChange;
         OnValueChangeFinished = onValueChangeFinished;
 
@@ -181,6 +229,7 @@ public sealed class RangeSliderNode : Node
                 _endThumb.Semantics.Configuration.Set(SemanticsProperties.Enabled, false);
             }
 
+            RefreshInnerState();
             InvalidateDraw();
         }
     }
@@ -303,11 +352,24 @@ public sealed class RangeSliderNode : Node
             }
         }
 
-        DrawThumb(scope, theme, startX, centerY, _startThumb.Focusable.IsFocused, pressed: _pressedThumb == 0);
-        DrawThumb(scope, theme, endX, centerY, _endThumb.Focusable.IsFocused, pressed: _pressedThumb == 1);
+        DrawThumb(scope, theme, startX, centerY,
+            pressed: _pressedThumb == 0, hovered: _hoverThumb == 0, _startInnerAnim.Value);
+        DrawThumb(scope, theme, endX, centerY,
+            pressed: _pressedThumb == 1, hovered: _hoverThumb == 1, _endInnerAnim.Value);
+
+        if (_startThumb.Focusable.IsFocused || _endThumb.Focusable.IsFocused)
+        {
+            // 焦点视觉为整控件外框（模板 FocusBorder），不是拇指圈。
+            scope.Stroke(
+                bounds.Inflate(Thickness.All(1)),
+                CornerRadius.All(UiTheme.ControlCornerRadius + 1),
+                theme.FocusStrokeColorOuter,
+                1);
+            scope.Stroke(bounds, CornerRadius.All(UiTheme.ControlCornerRadius), theme.FocusStrokeColorInner, 1);
+        }
     }
 
-    void DrawThumb(DrawScope scope, UiTheme theme, double centerX, double centerY, bool focused, bool pressed)
+    void DrawThumb(DrawScope scope, UiTheme theme, double centerX, double centerY, bool pressed, bool hovered, float innerDiameter)
     {
         var thumbRect = new Rect(
             centerX - ThumbDiameter / 2,
@@ -315,26 +377,19 @@ public sealed class RangeSliderNode : Node
             ThumbDiameter,
             ThumbDiameter);
         var radius = CornerRadius.All(ThumbDiameter / 2);
-        // 外圈 ControlSolidFill + 内圈 8px Accent 点（同 Slider 双层拇指）。
-        scope.Fill(thumbRect, radius, _enabled ? theme.ControlSolidFillColorDefault : theme.ControlStrongFillColorDisabled);
+        // 外圈 ControlSolidFill + 1px ElevationBorder 近似 + 内圈 Accent 点（直径按模板状态动画）。
+        scope.Fill(thumbRect, radius, theme.ControlSolidFillColorDefault);
+        scope.Stroke(thumbRect, radius, theme.ControlStrokeColorDefault, 1);
         var dotColor = !_enabled ? theme.AccentFillColorDisabled
             : pressed ? theme.AccentFillColorTertiary
+            : hovered ? theme.AccentFillColorSecondary
             : theme.AccentFillColorDefault;
-        scope.Fill(new Rect(centerX - 4, centerY - 4, 8, 8), CornerRadius.All(4), dotColor);
-        if (focused)
-        {
-            // WinUI 焦点视觉：外圈 FocusStrokeColorOuter + 内圈 FocusStrokeColorInner。
-            scope.Stroke(
-                thumbRect.Inflate(Thickness.All(1)),
-                CornerRadius.All(ThumbDiameter / 2 + 1),
-                theme.FocusStrokeColorOuter,
-                1);
-            scope.Stroke(thumbRect, radius, theme.FocusStrokeColorInner, 1);
-        }
-        else
-        {
-            scope.Stroke(thumbRect, radius, theme.ControlStrokeColorDefault, 1);
-        }
+        var dotRect = new Rect(
+            centerX - innerDiameter / 2,
+            centerY - innerDiameter / 2,
+            innerDiameter,
+            innerDiameter);
+        scope.Fill(dotRect, CornerRadius.All(innerDiameter / 2), dotColor);
     }
 
     /// <summary>指针节点：按下按像素距离就近选拇指并跳到该值，移动拖动该拇指，松手触发完成回调。</summary>
@@ -352,6 +407,22 @@ public sealed class RangeSliderNode : Node
             var change = pointerEvent.Changes[0];
             switch (pointerEvent.Type)
             {
+                case PointerEventType.Enter:
+                    owner._hoverThumb = NearerThumb(owner, change.Position.X, size.Width);
+                    owner.RefreshInnerState();
+                    owner.InvalidateDraw();
+                    break;
+
+                case PointerEventType.Exit:
+                    if (!_dragging)
+                    {
+                        owner._hoverThumb = -1;
+                        owner.RefreshInnerState();
+                        owner.InvalidateDraw();
+                    }
+
+                    break;
+
                 case PointerEventType.Press:
                 {
                     if (change.IsConsumed)
@@ -363,6 +434,8 @@ public sealed class RangeSliderNode : Node
                     _activeIsEnd = Math.Abs(x - endX) < Math.Abs(x - startX);
                     _dragging = true;
                     owner._pressedThumb = _activeIsEnd ? 1 : 0;
+                    owner._hoverThumb = owner._pressedThumb;
+                    owner.RefreshInnerState();
                     owner.InvalidateDraw();
                     _trackedId = change.Id;
 
@@ -379,7 +452,16 @@ public sealed class RangeSliderNode : Node
                 case PointerEventType.Move:
                 {
                     if (!_dragging || change.Id != _trackedId)
+                    {
+                        if (!_dragging)
+                        {
+                            owner._hoverThumb = NearerThumb(owner, change.Position.X, size.Width);
+                            owner.RefreshInnerState();
+                            owner.InvalidateDraw();
+                        }
+
                         break;
+                    }
 
                     owner.ReportThumb(_activeIsEnd, owner.ValueFromPosition(change.Position.X, 0, size.Width), fireFinished: false);
                     change.Consume();
@@ -393,6 +475,8 @@ public sealed class RangeSliderNode : Node
 
                     _dragging = false;
                     owner._pressedThumb = -1;
+                    owner._hoverThumb = NearerThumb(owner, change.Position.X, size.Width);
+                    owner.RefreshInnerState();
                     owner.InvalidateDraw();
                     owner.OnValueChangeFinished?.Invoke();
                     change.Consume();
@@ -402,15 +486,26 @@ public sealed class RangeSliderNode : Node
                 case PointerEventType.Cancel:
                     _dragging = false;
                     owner._pressedThumb = -1;
+                    owner._hoverThumb = -1;
+                    owner.RefreshInnerState();
                     owner.InvalidateDraw();
                     break;
             }
+        }
+
+        static int NearerThumb(RangeSliderNode owner, double x, double width)
+        {
+            var startX = owner.ThumbCenterX(owner.StartValue, 0, width);
+            var endX = owner.ThumbCenterX(owner.EndValue, 0, width);
+            return Math.Abs(x - endX) < Math.Abs(x - startX) ? 1 : 0;
         }
 
         public override void OnCancelPointerInput()
         {
             _dragging = false;
             owner._pressedThumb = -1;
+            owner._hoverThumb = -1;
+            owner.RefreshInnerState();
             owner.InvalidateDraw();
         }
     }
