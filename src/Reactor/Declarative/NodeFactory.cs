@@ -106,7 +106,6 @@ internal sealed class NodeFactory
                 pager.NestedScrollConnection),
             PopupElement popup => CreatePopup(popup),
             ContainerElement container => new ContainerNode(CreateLayout(container)),
-            AssembledControlElement assembled => assembled.Owner.CreateNode(Create, _frameClock),
             IComponentElementAccess componentElement => CreateComponentWrapper(componentElement),
             _ => throw new NotSupportedException($"Unsupported element type: {element.GetType().Name}"),
         };
@@ -190,9 +189,7 @@ internal sealed class NodeFactory
     /// 本方法只回答“种类对不对”。
     /// </summary>
     public bool CanReuse(Node node, Element element) =>
-        element is AssembledControlElement assembled
-            ? node.Kind == assembled.NodeKind
-            : node.Kind == ExpectedKind(element.Kind);
+        node.Kind == ExpectedKind(element.Kind);
 
     internal static NodeKind ExpectedKind(ElementKind kind) => kind switch
     {
@@ -417,10 +414,6 @@ internal sealed class NodeFactory
                 popupNode.FocusTrapping = popup.FocusTrapping;
                 popupNode.DefaultButton = ResolveDefaultButton(popupNode, popup.DefaultButton);
                 popupNode.InvalidateMeasure();
-                break;
-
-            case AssembledControlElement assembled when node is ContainerNode assembledNode:
-                assembled.Owner.UpdateNode(assembledNode);
                 break;
 
             case IComponentElementAccess componentElement when node is ContainerNode componentWrapper:

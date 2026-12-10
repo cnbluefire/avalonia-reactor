@@ -83,10 +83,6 @@ internal sealed class Reconciler
         if (element is EditableExposedDropdownAnchorElement or NumericUpDownElement or CalendarGridElement or TimePickerPanelElement)
             return;
 
-        // 自组装控件声明自持子层时（组装根下的内部节点不归元素树协调），同样跳过。
-        if (element is AssembledControlElement { OwnsChildNodes: true })
-            return;
-
         var children = ChildrenOf(element);
         ReconcileChildList(parent, children, i => SegmentOf(children[i], i), parentIdentity, mutator);
     }
@@ -258,7 +254,6 @@ internal sealed class Reconciler
     IReadOnlyList<Element> ChildrenOf(Element element) => element switch
     {
         IComponentElementAccess component => new[] { _factory.Components.RenderedOf(component.ComponentCore) },
-        AssembledControlElement assembled => assembled.Children,
         ContainerElement container => container.Children,
         DropdownMenuElement dropdown => DropdownChildren(dropdown.Anchor, dropdown.Expanded, dropdown.Items, dropdown.OnDismissRequest),
         ExposedDropdownElement exposed => DropdownChildren(

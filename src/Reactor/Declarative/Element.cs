@@ -31,9 +31,6 @@ public enum ElementKind
 
     /// <summary>有状态组件元素（子树边界：状态写只重渲染该组件子树，不触发整树重组合）。</summary>
     Component,
-
-    /// <summary>自组装控件标记元素（组件 Render 产物，工厂经组装面通用处理，不按控件分发）。</summary>
-    Assembled,
 }
 
 /// <summary>容器排列方式的声明式描述。</summary>
