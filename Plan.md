@@ -866,7 +866,7 @@ Reactor.Rendering.Avalonia
 >   `CompositionNodeTree.Update` 干净子树整棵剪掉（Popup 节点不剪，保证 SyncPopup 每趟）
 > - [x] 第二步 摆放剪枝：`PlaceAt` 在位置未变且子树摆放合法时跳过闭包下钻
 > - [x] 第三步 重组作用域：引入组件元素与每组件时钟/状态槽，状态写只重渲染所属组件子树
-> - [ ] 诊断对比：同场景 [rates]/[nodetree] 遍历计数与帧率前后对照，记入进度日志
+> - [x] 诊断对比：同场景 [rates]/[nodetree] 遍历计数与帧率前后对照，记入进度日志
 >
 > 已有可复用骨架：三阶段失效冒泡（InvalidationPhase）、量测约束缓存、语义指纹跳过、draw flush 合并、
 > 纯视觉下沉 composition（M58/M59）。
@@ -1039,3 +1039,4 @@ dotnet test
 | 2026-12-10 | M60 第一步：绘制同步脏集剪枝 | `Node` 新增子树视觉脏标记（失效冒泡/量测重跑/摆放移位三路置位、`Opacity`/`IsVisible`/`Clip.Insets`/`Radius` 设值补失效），`CompositionNodeTree.Update` 干净子树整棵剪掉（Popup 例外保证 SyncPopup 每趟、新视觉必全量）；新增剪枝/移位同步两例测试，全量 714 通过 |
 | 2026-12-10 | M60 第二步：摆放剪枝 | `PlaceAt` 位置未变且子树摆放合法时跳过摆放闭包（判定置于观察作用域建立前，避免空读集误删摆放观察）；子树直量时顺链清祖先摆放合法位；新增闭包计数回归测试，全量通过 |
 | 2026-12-10 | M60 第三步：组件作用域重组 | 引入 `ComponentElement`（含泛型参数版）+ 每组件独立 `RenderContext`/组合作用域（`ComponentRegistry` 登记）；子状态写只标脏本组件记录，引擎浅先深后只重渲染脏子树（祖先flush顺带清后代脏），根写仍整树；新增作用域三例测试，全量 718 通过 |
+| 2026-12-10 | M60 收尾：诊断对比 | 同场景空闲 Demo：每 flush 视觉同步执行从全树 357 节点降至 5 个处理节点（`processed=5 pruned=66`，重录仍 5）；帧率 31.9→32.0 不变——此环境帧率上限为 RAF（约 32fps）而非 CPU，收益体现在单帧工作量与 CPU-bound 场景（滚动/拖动）余量；全量 718 通过 |
