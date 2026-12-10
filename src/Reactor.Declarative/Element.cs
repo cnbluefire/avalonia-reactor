@@ -40,6 +40,9 @@ public enum ElementKind
     Pager,
     Popup,
     Scrollbar,
+
+    /// <summary>有状态组件元素（子树边界：状态写只重渲染该组件子树，不触发整树重组合）。</summary>
+    Component,
 }
 
 /// <summary>容器排列方式的声明式描述。</summary>

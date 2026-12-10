@@ -230,8 +230,15 @@ internal sealed class Reconciler
             popup.DefaultButton = NodeFactory.ResolveDefaultButton(popup, popupElement.DefaultButton);
     }
 
-    static IReadOnlyList<Element> ChildrenOf(Element element) => element switch
+    /// <summary>
+    /// 引擎子树重渲染入口：只协调该组件包装节点的子层（组件已由登记表重新渲染过）。
+    /// </summary>
+    internal void ReconcileComponentSubtree(Node wrapper, Element componentElement, INodeMutator mutator) =>
+        ReconcileChildren(wrapper, componentElement, wrapper.Identity ?? new NodeIdentity(null, 0), mutator);
+
+    IReadOnlyList<Element> ChildrenOf(Element element) => element switch
     {
+        IComponentElementAccess component => new[] { _factory.Components.RenderedOf(component.ComponentCore) },
         ContainerElement container => container.Children,
         TabElement tab => tab.Children,
         TabRowElement tabRow => tabRow.Children,

@@ -12,13 +12,22 @@ internal sealed class NodeFactory
     private readonly ITextShaper _textShaper;
     private readonly MonotonicFrameClock? _frameClock;
     private readonly Func<IClipboard?>? _clipboardProvider;
+    private readonly ComponentRegistry _components;
 
-    public NodeFactory(ITextShaper textShaper, MonotonicFrameClock? frameClock = null, Func<IClipboard?>? clipboardProvider = null)
+    public NodeFactory(
+        ITextShaper textShaper,
+        MonotonicFrameClock? frameClock = null,
+        Func<IClipboard?>? clipboardProvider = null,
+        ComponentRegistry? components = null)
     {
         _textShaper = textShaper;
         _frameClock = frameClock;
         _clipboardProvider = clipboardProvider;
+        _components = components ?? new ComponentRegistry(frameClock, _ => { });
     }
+
+    /// <summary>子组件登记表（协调器读上次渲染产物、引擎按脏记录做子树重渲染时用）。</summary>
+    internal ComponentRegistry Components => _components;
 
     public Node Create(Element element)
     {
@@ -116,6 +125,7 @@ internal sealed class NodeFactory
                 scrollbar.TrackColor,
                 scrollbar.Visibility),
             ContainerElement container => new ContainerNode(CreateLayout(container)),
+            IComponentElementAccess componentElement => CreateComponentWrapper(componentElement),
             _ => throw new NotSupportedException($"Unsupported element type: {element.GetType().Name}"),
         };
 
@@ -129,6 +139,19 @@ internal sealed class NodeFactory
             numericNode.Field.ClipboardProvider = _clipboardProvider;
         node.Modifiers.Set(element.Modifier);
         return node;
+    }
+
+    /// <summary>
+    /// 组件包装节点：渲染组件一次（产物登记在组件记录里供协调器取用），
+    /// 包装本身是单子透传容器（Box 左上对齐、尺寸随子）。
+    /// </summary>
+    private ContainerNode CreateComponentWrapper(IComponentElementAccess element)
+    {
+        var record = _components.GetOrCreate(element.ComponentCore);
+        _components.RenderComponent(record, element);
+        var wrapper = new ContainerNode(new BoxLayout(), NodeKind.Component);
+        record.WrapperNode = wrapper;
+        return wrapper;
     }
 
     /// <summary>浮层节点：打开时把内容元素建成唯一子节点（关闭时不建、节点尺寸为 0）；后续开闭由协调器按 ChildrenOf 增删子节点。</summary>
@@ -221,6 +244,7 @@ internal sealed class NodeFactory
         ElementKind.Pager => NodeKind.Custom,
         ElementKind.Popup => NodeKind.Custom,
         ElementKind.Scrollbar => NodeKind.Scrollbar,
+        ElementKind.Component => NodeKind.Component,
         _ => NodeKind.Container,
     };
 
@@ -488,6 +512,15 @@ internal sealed class NodeFactory
                     scrollbar.ThumbColor,
                     scrollbar.TrackColor,
                     scrollbar.Visibility);
+                break;
+
+            case IComponentElementAccess componentElement when node is ContainerNode componentWrapper:
+                var componentRecord = _components.GetOrCreate(componentElement.ComponentCore);
+                // 创建流程紧接着就是一次 Update（同一元素对象）：Create 已渲染过，不再重复渲染。
+                if (!ReferenceEquals(componentRecord.LastAccess, componentElement))
+                    _components.RenderComponent(componentRecord, componentElement);
+
+                componentRecord.WrapperNode = componentWrapper;
                 break;
 
             default:

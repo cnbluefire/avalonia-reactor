@@ -43,6 +43,9 @@ internal enum NodeKind
 
     /// <summary>组合式滚动条容器节点（ScrollbarControl 组装，防与普通容器跨型复用）。</summary>
     Scrollbar,
+
+    /// <summary>组件元素包装节点（ComponentElement 的透明容器，防与普通容器跨型复用）。</summary>
+    Component,
 }
 
 /// <summary>节点失效的阶段（对应 Compose 的 measure/arrange/draw 三阶段失效）。</summary>

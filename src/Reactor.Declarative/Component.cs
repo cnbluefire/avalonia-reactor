@@ -337,3 +337,47 @@ public abstract class Component<TProps> : Component
 {
     public TProps Props { get; internal set; } = default!;
 }
+
+/// <summary>
+/// 组件元素的内部访问面：工厂与协调器只认这一面（组件实例 + 参数应用），不关心泛型参数类型。
+/// </summary>
+internal interface IComponentElementAccess
+{
+    Component ComponentCore { get; }
+
+    Element ElementCore { get; }
+
+    void ApplyProps();
+}
+
+/// <summary>
+/// 组件元素：把一个有状态组件作为子树边界放进元素树（对应 Compose 的可组合作用域 / React 的类组件元素）。
+/// 组件在协调到该位置时经工厂渲染一次并登记其渲染产物；之后组件内部状态写入只登记该组件脏、
+// 只重渲染其子树，不触发整树重组合。父组件重渲染时组件照常经工厂更新路径重新渲染（参数可能已变）。
+/// 实例身份即组件身份：必须稳定持有同一组件实例（字段或 UseMemo），每次 Render 传入同一实例；
+/// 每帧新建实例会使该子树状态重置。参数变化走带参数的重载，Props 由工厂在渲染前写入。
+/// </summary>
+public sealed record ComponentElement(Component Component) : Element, IComponentElementAccess
+{
+    public override ElementKind Kind => ElementKind.Component;
+
+    Component IComponentElementAccess.ComponentCore => Component;
+
+    Element IComponentElementAccess.ElementCore => this;
+
+    void IComponentElementAccess.ApplyProps()
+    {
+    }
+}
+
+/// <summary>带参数的组件元素：渲染前把 <see cref="Props"/> 写入组件实例的 Props。</summary>
+public sealed record ComponentElement<TProps>(Component<TProps> Component, TProps Props) : Element, IComponentElementAccess
+{
+    public override ElementKind Kind => ElementKind.Component;
+
+    Component IComponentElementAccess.ComponentCore => Component;
+
+    Element IComponentElementAccess.ElementCore => this;
+
+    void IComponentElementAccess.ApplyProps() => Component.Props = Props!;
+}

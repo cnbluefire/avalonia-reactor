@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Reactor.Core;
@@ -20,7 +21,9 @@ internal sealed class ComponentEngine : IDisposable
     private readonly CompositionObservationScope _compositionScope;
     private readonly INodeMutator _mutator;
     private readonly MonotonicFrameClock? _frameClock;
+    private readonly ComponentRegistry _components;
     private readonly Dictionary<Node, CancellationTokenSource> _exits = new();
+    private bool _rootDirty;
 
     public ComponentEngine(
         Component rootComponent,
@@ -32,17 +35,18 @@ internal sealed class ComponentEngine : IDisposable
     {
         _rootComponent = rootComponent ?? throw new ArgumentNullException(nameof(rootComponent));
         _mutator = mutator ?? new NodeMutator();
+        _components = new ComponentRegistry(frameClock, MarkComponentDirty);
         _reconciler = new Reconciler(
-            new NodeFactory(textShaper, frameClock, clipboardProvider),
+            new NodeFactory(textShaper, frameClock, clipboardProvider, _components),
             onNodeExiting: OnNodeExiting,
             onNodeExitCancelled: OnNodeExitCancelled);
-        _context = new RenderContext(RequestRender);
+        _context = new RenderContext(RequestRootRender);
         _context.FrameClock = frameClock;
         _rootComponent.Context = _context;
         _frameClock = frameClock;
 
         _recomposer = new Recomposer(Compose, scheduler);
-        _compositionScope = new CompositionObservationScope(() => _recomposer.Invalidate());
+        _compositionScope = new CompositionObservationScope(RequestRootRender);
         _recomposer.Drained += OnDrained;
     }
 
@@ -81,11 +85,22 @@ internal sealed class ComponentEngine : IDisposable
         _recomposer.Drained -= OnDrained;
         _recomposer.Dispose();
         _context.DisposeEffects();
+        _components.DisposeEffects();
     }
 
-    /// <summary>一轮组合：重建 Element 树并协调到 Node 树。可被同一批执行多次。</summary>
+    /// <summary>
+    /// 一轮组合：根脏（或未挂载）走整树重渲染；仅子组件脏时只重渲染那些组件的子树，
+    /// 不触碰其余元素与节点（子组件状态写的代价与子树大小成正比，与整棵树无关）。
+    /// </summary>
     private void Compose()
     {
+        if (!_rootDirty && Root is not null)
+        {
+            ComposeDirtyComponents();
+            return;
+        }
+
+        _rootDirty = false;
         _context.BeginRender();
 
         // 组合期间的快照读取（包括动画值）登记到组合作用域：任一被读状态变化就请求重组合。
@@ -97,13 +112,68 @@ internal sealed class ComponentEngine : IDisposable
         LastCommit = commit;
     }
 
+    /// <summary>按深度浅先深后刷新脏子组件：祖先先渲染会顺带清掉后代的脏标记，后者自动跳过。</summary>
+    private void ComposeDirtyComponents()
+    {
+        var dirty = _components.Records
+            .Where(record => record.Dirty)
+            .OrderBy(record => DepthOf(record.WrapperNode))
+            .ToList();
+        if (dirty.Count == 0)
+            return;
+
+        var commit = new Commit(_mutator);
+        foreach (var record in dirty)
+        {
+            if (!record.Dirty)
+                continue;
+
+            record.Dirty = false;
+            var wrapper = record.WrapperNode;
+            var access = record.LastAccess;
+            if (wrapper is null || access is null)
+                continue;
+
+            if (!ReferenceEquals(wrapper, Root) && wrapper.Parent is null)
+                continue;
+
+            _components.RenderComponent(record, access);
+            _reconciler.ReconcileComponentSubtree(wrapper, access.ElementCore, commit);
+        }
+
+        LastCommit = commit;
+    }
+
+    static int DepthOf(Node? node)
+    {
+        var depth = 0;
+        for (var current = node?.Parent; current is not null; current = current.Parent)
+            depth++;
+
+        return depth;
+    }
+
+    /// <summary>子组件状态写/其组合作用域失效时的回调：标脏并请求下一轮组合（只刷子树）。</summary>
+    private void MarkComponentDirty(ComponentRecord record)
+    {
+        record.Dirty = true;
+        _recomposer.Invalidate();
+    }
+
+    /// <summary>根组件状态写/根组合作用域失效时的回调：标根脏并请求整树重组合。</summary>
+    private void RequestRootRender()
+    {
+        _rootDirty = true;
+        _recomposer.Invalidate();
+    }
+
     private void OnDrained()
     {
         if (LastCommit is { } commit)
             Committed?.Invoke(commit);
     }
 
-    private void RequestRender() => _recomposer.Invalidate();
+    // （根状态回调已并入 RequestRootRender。）
 
     /// <summary>
     /// 节点开始离场保留：按其过渡规格的时长等到播完再真正摘除。
