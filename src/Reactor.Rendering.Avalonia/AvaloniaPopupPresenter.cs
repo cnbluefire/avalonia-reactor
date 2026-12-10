@@ -8,11 +8,11 @@ using Reactor.Core;
 namespace Reactor.Rendering.Avalonia;
 
 /// <summary>
-/// 浮层呈现器（渲染层默认实现，<see cref="IPopupPresenter"/>）：用 Avalonia 的 <see cref="Popup"/> 托管浮层内容。
-/// 桌面平台 PopupRoot 是单独的非激活弹窗窗；单窗口平台（移动/WASM 等不允许多窗口的平台）回退为
-/// 窗口内叠层，由 Avalonia 平台实现自动决定（ShouldUseOverlayLayer=false），本类不区分。
+/// 浮层呈现器（渲染层默认实现，<see cref="IPopupPresenter"/>）：用 Avalonia 的 <see cref="Popup"/> 托管浮层内容，
+/// 宿主选择窗口内叠层（ShouldUseOverlayLayer=true）：与单窗口平台（移动/WASM 等不允许多窗口的平台）的
+/// OverlayPopupHost 路径一致，渲染走宿主窗口同一复合器，弹窗位置由 ManagedPopupPositioner 按锚点矩形计算并钳位。
 /// 内容是嵌套的 <see cref="CompositionRoot"/>，其根就是浮层节点本身的弹窗树模式。
-/// 非激活弹窗不抢宿主焦点；键盘经 Avalonia 焦点系统路由到弹窗树（焦点陷阱仍由 Core 的浮层节点逻辑负责）。
+/// 键盘经 Avalonia 焦点系统路由到弹窗树（焦点陷阱仍由 Core 的浮层节点逻辑负责）。
 /// </summary>
 internal sealed class AvaloniaPopupPresenter : IPopupPresenter
 {
@@ -88,14 +88,6 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
                 {
                     popup.IsOpen = true;
                 }
-                catch (System.Runtime.InteropServices.ExternalException)
-                {
-                    // 平台弹窗窗创建失败（如当前会话不允许额外顶层窗）时回退窗口内叠层：
-                    // 行为等价，只是内容不溢出窗界。ShouldUseOverlayLayer 此后保持 true 不再改回。
-                    popup.ShouldUseOverlayLayer = true;
-                    popup.IsOpen = false;
-                    popup.IsOpen = true;
-                }
                 finally
                 {
                     _syncing = false;
@@ -152,7 +144,9 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         {
             Child = contentRoot,
             OverlayDismissEventPassThrough = false,
-            ShouldUseOverlayLayer = false,
+            // 默认走窗口内叠层（与单窗口平台一致、渲染路径与主窗口同源）；
+            // 独立弹窗窗模式在部分会话下建窗/呈现不稳定，故不作为默认。
+            ShouldUseOverlayLayer = true,
         };
         popup.Closed += (_, _) =>
         {
