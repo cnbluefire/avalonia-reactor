@@ -29,4 +29,23 @@ public static class ScrollDiagnostics
 
         _writer.WriteLine($"{DateTime.Now:HH:mm:ss.fff} {message}");
     }
+
+    private static readonly System.Collections.Generic.Dictionary<string, long> LastThrottled = new();
+
+    /// <summary>节流日志：同一 key 在 minIntervalMs 内最多一条（防逐帧日志洪泛）。</summary>
+    internal static void LogThrottled(string key, string message, int minIntervalMs = 500)
+    {
+        if (!Enabled || _writer is null)
+            return;
+
+        var now = Environment.TickCount64;
+        lock (LastThrottled)
+        {
+            if (LastThrottled.TryGetValue(key, out var last) && now - last < minIntervalMs)
+                return;
+            LastThrottled[key] = now;
+        }
+
+        Log(message);
+    }
 }

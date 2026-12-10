@@ -74,6 +74,8 @@ public sealed class AvaloniaFrameClock : MonotonicFrameClock, IDisposable
     private bool _scheduled;
     private bool _disposed;
     private long _lastFrameNanos;
+    private int _diagFrameCount;
+    private long _diagWindowStartNanos;
 
     public AvaloniaFrameClock(IFrameScheduler scheduler)
     {
@@ -195,6 +197,21 @@ public sealed class AvaloniaFrameClock : MonotonicFrameClock, IDisposable
 
             batch = new List<IWaiter>(_waiters);
             _waiters.Clear();
+
+            if (ScrollDiagnostics.Enabled)
+            {
+                _diagFrameCount++;
+                if (_diagWindowStartNanos == 0)
+                    _diagWindowStartNanos = frameNanos;
+                if (_diagFrameCount >= 120)
+                {
+                    var windowMs = (frameNanos - _diagWindowStartNanos) / 1_000_000.0;
+                    ScrollDiagnostics.Log(
+                        $"[fps] {_diagFrameCount} frames in {windowMs:F0}ms ({(windowMs > 0 ? _diagFrameCount * 1000.0 / windowMs : 0):F1}/s) waiters={batch.Count}");
+                    _diagFrameCount = 0;
+                    _diagWindowStartNanos = frameNanos;
+                }
+            }
         }
 
         // 预武装下一帧：在本次 RAF 回调内先登记，命中下一帧而非隔帧。

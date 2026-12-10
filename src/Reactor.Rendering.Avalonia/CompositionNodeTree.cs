@@ -50,9 +50,28 @@ public sealed class CompositionNodeTree
             return;
 
         _visited.Clear();
+        if (ScrollDiagnostics.Enabled)
+            _redrawnByType.Clear();
         UpdateNode(_root);
         Prune();
+
+        if (ScrollDiagnostics.Enabled && _redrawnByType.Count > 0)
+        {
+            var total = 0;
+            var parts = new List<string>();
+            foreach (var (type, count) in _redrawnByType)
+            {
+                total += count;
+                parts.Add($"{type}={count}");
+            }
+
+            ScrollDiagnostics.LogThrottled(
+                "nodetree",
+                $"[nodetree] redrawn={total} {string.Join(" ", parts)}");
+        }
     }
+
+    private readonly Dictionary<string, int> _redrawnByType = new();
 
     private void UpdateNode(Node node)
     {
@@ -64,6 +83,12 @@ public sealed class CompositionNodeTree
 
         if (!node.IsSelfDrawValid)
         {
+            if (ScrollDiagnostics.Enabled)
+            {
+                var typeName = node.GetType().Name;
+                _redrawnByType[typeName] = _redrawnByType.GetValueOrDefault(typeName) + 1;
+            }
+
             var content = new DrawList();
             var overlay = new DrawList();
             node.DrawSelfSections(content, overlay, _drawContext);

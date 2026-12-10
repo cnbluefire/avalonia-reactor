@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
@@ -142,20 +143,37 @@ public sealed class CompositionRoot : Control
         if (_root is null)
             return default;
 
+        var watch = ScrollDiagnostics.Enabled ? Stopwatch.StartNew() : null;
         _root.Measure(
             Constraints.Loose(availableSize.Width, availableSize.Height),
             _measureContext);
+        if (watch is not null)
+        {
+            ScrollDiagnostics.LogThrottled(
+                "root-measure",
+                $"[root-measure] {watch.Elapsed.TotalMilliseconds:F2}ms");
+        }
 
         return new global::Avalonia.Size(_root.Size.Width, _root.Size.Height);
     }
 
     protected override global::Avalonia.Size ArrangeOverride(global::Avalonia.Size finalSize)
     {
+        var watch = ScrollDiagnostics.Enabled ? Stopwatch.StartNew() : null;
         _root?.Place(Reactor.Core.Point.Zero, _placementContext);
+        var placeMs = watch?.Elapsed.TotalMilliseconds ?? 0;
         _tree?.Update();
+        var treeMs = watch is null ? 0 : watch.Elapsed.TotalMilliseconds - placeMs;
 
         // 语义边界和焦点状态都依赖摆放结果，所以每次排列后重建快照。
         _semanticsOwner?.Update();
+
+        if (watch is not null)
+        {
+            ScrollDiagnostics.LogThrottled(
+                "arrange",
+                $"[arrange] place={placeMs:F2}ms tree={treeMs:F2}ms sem={watch.Elapsed.TotalMilliseconds - placeMs - treeMs:F2}ms");
+        }
 
         return finalSize;
     }
@@ -250,10 +268,51 @@ public sealed class CompositionRoot : Control
     private void OnFocusChanged(Focusable? focused) => _semanticsOwner?.Update();
 
     /// <summary>
-    /// Node 树任一阶段失效（经冒泡到根）时请求 Avalonia 重新布局。
-    /// 快照直写（如拖动滚动偏移、动画写值）不经重组提交，必须走这条信号才会上屏。
+    /// 节点失效按阶段分流（对标 Compose 的三阶段观察：
+    /// 量测读到的状态变 → 请求重组布局；布局读到的变 → 只请求重排；
+    /// 绘制读到的变 → 只失效图层、合并一次同步，不触发量测/排列/语义重建）。
+    /// 快照直写（如滚动偏移、动画写值）不经重组提交，必须走这条信号才会上屏。
     /// </summary>
-    private void OnRootInvalidated(Node node) => InvalidateMeasure();
+    private void OnRootInvalidated(Node node, InvalidationPhase phase)
+    {
+        switch (phase)
+        {
+            case InvalidationPhase.Measure:
+                InvalidateMeasure();
+                break;
+            case InvalidationPhase.Arrange:
+                InvalidateArrange();
+                break;
+            case InvalidationPhase.Draw:
+                ScheduleDrawFlush();
+                break;
+        }
+    }
+
+    private bool _drawFlushPending;
+
+    /// <summary>
+    /// 仅绘制失效的合并刷新：同一轮调度内多次绘制失效只同步一次节点树
+    /// （对标 Compose 的 invalidate-only（不请求 relayout）+ 帧级合并）。
+    /// 先置位再更新，防绘制回调重入失效时的递归更新。
+    /// </summary>
+    private void ScheduleDrawFlush()
+    {
+        if (_tree is null || _drawFlushPending)
+            return;
+
+        _drawFlushPending = true;
+        try
+        {
+            _tree.Update();
+        }
+        finally
+        {
+            global::Avalonia.Threading.Dispatcher.UIThread.Post(
+                () => _drawFlushPending = false,
+                global::Avalonia.Threading.DispatcherPriority.Normal);
+        }
+    }
 
     /// <summary>UIA 从这个 peer 进入语义树；子 peer 在 <see cref="AvaloniaSemanticsBridge"/> 里构建。</summary>
     protected override AutomationPeer OnCreateAutomationPeer() =>

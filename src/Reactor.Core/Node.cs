@@ -15,6 +15,19 @@ public enum NodeKind
     Custom,
 }
 
+/// <summary>节点失效的阶段（对应 Compose 的 measure/arrange/draw 三阶段失效）。</summary>
+public enum InvalidationPhase
+{
+    /// <summary>需重新测量（尺寸可能变化）。</summary>
+    Measure,
+
+    /// <summary>需重新摆放（位置变化，尺寸不变）。</summary>
+    Arrange,
+
+    /// <summary>仅绘制内容变化，布局不变。</summary>
+    Draw,
+}
+
 /// <summary>节点的稳定身份。跨帧保留，用来做新旧对比和状态绑定。</summary>
 public readonly record struct NodeId(long Value)
 {
@@ -705,10 +718,10 @@ public abstract class Node : Placeable, Measurable, IStateObserver
     }
 
     /// <summary>
-    /// 本节点任一阶段被失效时触发（冒泡到根的路径上每个节点都会触发）。
-    /// 宿主层订阅根节点后，可在快照直写（不经重组提交）时也得到布局/重绘信号。
+    /// 本节点任一阶段被失效时触发（冒泡到根的路径上每个节点都会触发），并携带失效阶段：
+    /// 宿主层凭此分流（仅绘制走同步更新，量测/摆放走布局通道）。
     /// </summary>
-    public event Action<Node>? Invalidated;
+    public event Action<Node, InvalidationPhase>? Invalidated;
 
     public void InvalidateMeasure()
     {
@@ -719,7 +732,7 @@ public abstract class Node : Placeable, Measurable, IStateObserver
         IsArrangeValid = false;
         IsDrawValid = false;
         _isSelfDrawValid = false;
-        Invalidated?.Invoke(this);
+        Invalidated?.Invoke(this, InvalidationPhase.Measure);
         Parent?.InvalidateMeasure();
     }
 
@@ -731,7 +744,7 @@ public abstract class Node : Placeable, Measurable, IStateObserver
         IsArrangeValid = false;
         IsDrawValid = false;
         // 摆放只改视觉偏移，不改变本地内容几何；因此不强制重录自身 DrawList。
-        Invalidated?.Invoke(this);
+        Invalidated?.Invoke(this, InvalidationPhase.Arrange);
         Parent?.InvalidateArrange();
     }
 
@@ -742,7 +755,7 @@ public abstract class Node : Placeable, Measurable, IStateObserver
 
         IsDrawValid = false;
         _isSelfDrawValid = false;
-        Invalidated?.Invoke(this);
+        Invalidated?.Invoke(this, InvalidationPhase.Draw);
         Parent?.InvalidateDraw();
     }
 
