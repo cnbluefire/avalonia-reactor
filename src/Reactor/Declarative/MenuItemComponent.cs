@@ -17,6 +17,9 @@ public sealed record MenuItemProps(
 /// </summary>
 public class MenuItemComponent : Component<MenuItemProps>
 {
+    // 菜单行语义：面板列拉伸时整行同宽（命中区/底色拉满），须把最小宽传到行根。
+    internal override bool PropagateMinConstraints => true;
+
     // WinUI MenuFlyoutItem：Padding 12,8、MinHeight 36、项间间距 8。
     private static readonly Thickness ItemPadding = new(12, 8, 12, 8);
     private const double ItemMinHeight = 36;

@@ -748,6 +748,9 @@ public sealed record PopupElement : Element
     /// <summary>摆放偏移（像素）。</summary>
     public double OffsetY { get; init; }
 
+    /// <summary>阴影预留边距（像素；呈现器模式下弹窗树四边预留该宽，默认 0）。</summary>
+    public double ShadowMargin { get; init; }
+
     /// <summary>点击内容外是否请求关闭（默认是）。</summary>
     public bool DismissOnOutsideClick { get; init; } = true;
 

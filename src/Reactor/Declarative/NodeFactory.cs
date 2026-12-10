@@ -133,7 +133,9 @@ internal sealed class NodeFactory
     {
         var record = _components.GetOrCreate(element.ComponentCore);
         _components.RenderComponent(record, element);
-        var wrapper = new ContainerNode(new BoxLayout(), NodeKind.Component);
+        var wrapper = new ContainerNode(
+            new BoxLayout { PropagateMinConstraints = element.ComponentCore.PropagateMinConstraints },
+            NodeKind.Component);
         record.WrapperNode = wrapper;
         return wrapper;
     }
@@ -146,6 +148,7 @@ internal sealed class NodeFactory
             PlacementMode = popup.PlacementMode,
             CenterItemIndex = popup.CenterItemIndex,
             AnchorPointLocal = popup.AnchorPoint,
+            ShadowMargin = popup.ShadowMargin,
             MaxPopupHeight = popup.MaxPopupHeight,
             OffsetX = popup.OffsetX,
             OffsetY = popup.OffsetY,
@@ -421,6 +424,7 @@ internal sealed class NodeFactory
                 popupNode.PlacementMode = popup.PlacementMode;
                 popupNode.CenterItemIndex = popup.CenterItemIndex;
                 popupNode.AnchorPointLocal = popup.AnchorPoint;
+                popupNode.ShadowMargin = popup.ShadowMargin;
                 popupNode.MaxPopupHeight = popup.MaxPopupHeight;
                 popupNode.OffsetX = popup.OffsetX;
                 popupNode.OffsetY = popup.OffsetY;
@@ -452,8 +456,14 @@ internal sealed class NodeFactory
     {
         MeasurePolicy layout = element.Layout switch
         {
-            LayoutKind.Column => new ColumnLayout(element.Spacing),
-            LayoutKind.Row => new RowLayout(element.Spacing),
+            LayoutKind.Column => new ColumnLayout(element.Spacing)
+            {
+                HorizontalAlignment = element.HorizontalAlignment,
+            },
+            LayoutKind.Row => new RowLayout(element.Spacing)
+            {
+                VerticalAlignment = element.VerticalAlignment,
+            },
             LayoutKind.Box => new BoxLayout
             {
                 HorizontalAlignment = element.HorizontalAlignment,

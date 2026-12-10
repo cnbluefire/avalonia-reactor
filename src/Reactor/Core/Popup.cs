@@ -164,6 +164,12 @@ internal sealed class PopupNode : Node
     /// <summary>内容最大高度（像素；无上限为正无穷）。仅影响摆放计算（高度钳制与翻面判断）。</summary>
     public double MaxPopupHeight { get; set; } = double.PositiveInfinity;
 
+    /// <summary>
+    /// 阴影预留边距（像素，默认 0）：仅呈现器模式生效——弹窗树尺寸按内容+2×边距、内容置于 (边距,边距)，
+    /// 让画到面板外的阴影不被窗口边缘裁掉；呈现器同步时从计算位置扣除本边距对齐。
+    /// </summary>
+    internal double ShadowMargin { get; set; }
+
     /// <summary>点击内容外是否请求关闭（默认是）；为 false 时外点只被拦截、不关闭。</summary>
     public bool DismissOnOutsideClick { get; set; } = true;
 
@@ -529,16 +535,21 @@ internal sealed class PopupNode : Node
 
         if (IsPopupRoot)
         {
-            // 弹窗树模式：尺寸取内容尺寸、内容置于原点（弹窗在屏幕上的位置由呈现层定位）。
+            // 弹窗树模式:尺寸取内容尺寸(含阴影边距)、位置由呈现层定位。
             var popupPlaceable = scope.Measure(
                 Children[0],
                 Constraints.Loose(constraints.MaxWidth, Math.Min(constraints.MaxHeight, MaxPopupHeight)));
-            var popupSize = constraints.Constrain(popupPlaceable.MeasuredSize);
             SnapScrollToCenterItem(Children[0]);
-            _contentBounds = new Rect(0, 0, popupSize.Width, popupSize.Height);
+            var margin = ShadowMargin;
+            var popupSize = constraints.Constrain(new Size(
+                popupPlaceable.MeasuredSize.Width + margin * 2,
+                popupPlaceable.MeasuredSize.Height + margin * 2));
+            _contentBounds = new Rect(
+                margin, margin,
+                popupPlaceable.MeasuredSize.Width, popupPlaceable.MeasuredSize.Height);
             var firstMeasure = OnFirstPopupMeasure;
             OnFirstPopupMeasure = null;
-            var popupResult = scope.Layout(popupSize.Width, popupSize.Height, s => s.Place(popupPlaceable, 0, 0));
+            var popupResult = scope.Layout(popupSize.Width, popupSize.Height, s => s.Place(popupPlaceable, margin, margin));
             firstMeasure?.Invoke();
             return popupResult;
         }

@@ -78,7 +78,9 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
             contentSize, itemHeights, scrollOffset);
         // 摆放已在 Core 算好（含翻面/钳位/居中对齐）：以左上角点锚定、内容向右下展开，
         // Avalonia 自身只剩窗口边缘的最终兜底，不再让它重算模式。
-        popup.PlacementRect = new global::Avalonia.Rect(rect.X, rect.Y, 1, 1);
+        // 内容含阴影预留边距时窗口左上角须后退一个边距，让窗口内 (边距,边距) 处的内容正落计算位置。
+        var margin = node.ShadowMargin;
+        popup.PlacementRect = new global::Avalonia.Rect(rect.X - margin, rect.Y - margin, 1, 1);
         popup.PlacementAnchor = PopupAnchor.TopLeft;
         popup.PlacementGravity = PopupGravity.BottomRight;
         popup.HorizontalOffset = 0;

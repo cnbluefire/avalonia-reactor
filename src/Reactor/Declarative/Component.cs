@@ -416,6 +416,13 @@ public sealed class RenderContext
 /// 钩子方法只读�?RenderContext，不直接创建或修�?Node�?/// </summary>
 public abstract class Component
 {
+    /// <summary>
+    /// 包装层是否把最小约束传给组件根（默认 false：与 Compose Box 一致，根按自然尺寸量）。
+    /// 需要“行”语义的组件（如菜单项在拉伸列中整行命中）可声明 true：外层以 MinWidth 拉伸量到时，
+    /// 根继承同一下限宽/高；紧约束（Min==Max）下与其它组件一样无从区分，故只适合声明方自知。
+    /// </summary>
+    internal virtual bool PropagateMinConstraints => false;
+
     internal RenderContext? Context { get; set; }
 
     public abstract Element Render();

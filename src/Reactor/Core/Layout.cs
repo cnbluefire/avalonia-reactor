@@ -82,6 +82,25 @@ public sealed class ColumnLayout : MeasurePolicy
                 height += Spacing;
         }
 
+        // Stretch 两趟：子项统一拉到目标宽——约束定宽（Min==Max）时填满约束宽，
+        // 否则拉到最宽子项宽（菜单等内容自适应容器：行宽与容器一致、命中区不缩到文字）。
+        if (HorizontalAlignment == HorizontalAlignment.Stretch && measurables.Count > 0)
+        {
+            var definite = !double.IsInfinity(constraints.MaxWidth) &&
+                           constraints.MinWidth == constraints.MaxWidth;
+            var targetWidth = definite ? constraints.MaxWidth : width;
+            if (targetWidth > width)
+            {
+                width = targetWidth;
+                for (var i = 0; i < measurables.Count; i++)
+                {
+                    placeables[i] = scope.Measure(
+                        measurables[i],
+                        constraints with { MinWidth = targetWidth, MaxWidth = targetWidth });
+                }
+            }
+        }
+
         var size = constraints.Constrain(new Size(width, height));
 
         return scope.Layout(size.Width, size.Height, s =>
@@ -197,6 +216,24 @@ public sealed class RowLayout : MeasurePolicy
             height = Math.Max(height, placeable.Height);
             if (i > 0)
                 width += Spacing;
+        }
+
+        // Stretch 两趟：与 ColumnLayout 横向对称（定高填满、否则最高子项高）。
+        if (VerticalAlignment == VerticalAlignment.Stretch && measurables.Count > 0)
+        {
+            var definite = !double.IsInfinity(constraints.MaxHeight) &&
+                           constraints.MinHeight == constraints.MaxHeight;
+            var targetHeight = definite ? constraints.MaxHeight : height;
+            if (targetHeight > height)
+            {
+                height = targetHeight;
+                for (var i = 0; i < measurables.Count; i++)
+                {
+                    placeables[i] = scope.Measure(
+                        measurables[i],
+                        constraints with { MinHeight = targetHeight, MaxHeight = targetHeight });
+                }
+            }
         }
 
         var size = constraints.Constrain(new Size(width, height));

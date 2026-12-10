@@ -28,6 +28,7 @@ public sealed class ComboBoxTests
 
         var popup = Find<PopupNode>(root);
         Assert.Single(popup.Children);
+        Assert.Equal(PopupShadow.Margin, popup.ShadowMargin);
         var panel = popup.Children[0];
         // SplitOpen 挂在面板上：3 项 × 36 = 108 高，选中项中心 54 → 枢轴占比 0.5。
         var split = panel.Modifiers.Find<EnterExitTransitionNode>()?.Enter as SplitTransition;
@@ -158,8 +159,9 @@ public sealed class ComboBoxTests
 
         var popup = Find<PopupNode>(root);
         var panel = popup.Children[0];
-        // 可见 4 项 × 项高 36。
+        // 可见 4 项 × 项高 36；面板宽对齐选择头（200），不按内容缩。
         Assert.Equal(144, panel.MeasuredSize.Height);
+        Assert.Equal(200, panel.MeasuredSize.Width);
 
         var scroll = Find<ScrollNode>(root);
         // 选中项（第 7 项）滚到视口中央：偏移 = 6×36 + 18 − 72 = 162。

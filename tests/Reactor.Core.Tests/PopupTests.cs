@@ -161,6 +161,23 @@ public sealed class PopupTests
     }
 
     [Fact]
+    public void Presenter_Mode_ShadowMargin_Inflates_Root_And_Offsets_Content()
+    {
+        var popup = new PopupNode { ShadowMargin = 12 };
+        var content = new FixedNode(new Size(80, 40));
+        popup.Add(content);
+        popup.IsPopupRoot = true;
+
+        popup.Measure(Constraints.Loose(200, 200), new MeasureContext());
+        popup.Place(Point.Zero, new PlacementContext());
+
+        // 弹窗树总尺寸 = 内容 + 2×边距，内容落在 (12, 12)（阴影画到面板外不被窗界裁）。
+        Assert.Equal(new Size(104, 64), popup.MeasuredSize);
+        Assert.Equal(new Point(12, 12), content.Position);
+        Assert.Equal(new Rect(12, 12, 80, 40), popup.ContentBounds);
+    }
+
+    [Fact]
     public void AnchorBounds_Uses_Dropdown_Anchor_Or_Root()
     {
         var anchor = new FixedNode(new Size(50, 20));

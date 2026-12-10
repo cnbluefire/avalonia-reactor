@@ -290,7 +290,7 @@ internal sealed class Reconciler
             exposed.OnDismissRequest,
             FlyoutPlacementMode.Top,
             exposed.CenterItemIndex >= 0 ? exposed.CenterItemIndex : exposed.SelectedIndex,
-            exposed.MaxPopupHeight),
+            exposed.MaxPopupHeight, matchAnchorWidth: true),
         ScrollElement scroll => scroll.Children,
         EditableExposedDropdownElement editable => EditableDropdownChildren(editable, parentIdentity),
         DatePickerElement datePicker => DatePickerChildren(datePicker, parentIdentity),
@@ -394,7 +394,7 @@ internal sealed class Reconciler
             editable.Expanded,
             items,
             editable.OnDismissRequest,
-            FlyoutPlacementMode.Top, -1, editable.MaxPopupHeight);
+            FlyoutPlacementMode.Top, -1, editable.MaxPopupHeight, matchAnchorWidth: true);
     }
 
     /// <summary>
@@ -409,7 +409,8 @@ internal sealed class Reconciler
         Element anchor, bool expanded, IReadOnlyList<Element> items, Action? onDismissRequest,
         FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top,
         int centerItemIndex = -1,
-        double maxPopupHeight = double.PositiveInfinity)
+        double maxPopupHeight = double.PositiveInfinity,
+        bool matchAnchorWidth = false)
     {
         var theme = ThemeAmbient.Peek;
         if (!_dropdownScrollStates.TryGetValue(identity, out var scrollState))
@@ -420,9 +421,26 @@ internal sealed class Reconciler
 
         // ComboBox 非编辑形态的 SplitOpen：面板从居中项行竖直裂开。枢轴占比按项数/上限/当前偏移估算
         //（项高按菜单项最小高 36 的既有估算口径；精确高要等量测，动画只认量测前可得的近似）。
-        Modifier panelModifier = new ClipElement(radius: CornerRadius.All(UiTheme.ControlCornerRadius))
+        // 选择器类面板宽对齐选择头（WinUI ComboBox 弹出层与框体等宽）；菜单/日历面板按内容宽。
+        // 定宽钉在列容器上（而非面板外层）：列拿到定宽约束后 Stretch 两趟以约束宽为目标，项整行拉满；
+        // 钉在外层会在 Box/Scroll 层逐级丢 MinWidth（面板宽对了但项仍按内容宽）。
+        // 阴影在最外（先于裁剪绘制，不被面板裁）：向外扩边须画在 Clip 之前；委托为静态方法引用保持描述符相等。
+        Modifier panelModifier = new CustomDrawElement(null, PopupShadow.Draw)
+            .Then(new ClipElement(radius: CornerRadius.All(UiTheme.ControlCornerRadius)))
             .Then(new BackgroundElement(theme.CardBackgroundFillColorTertiary))
             .Then(new BorderElement(theme.CardStrokeColorDefault, 1));
+        Modifier? columnModifier = null;
+        if (matchAnchorWidth)
+        {
+            var anchorWidth = anchor switch
+            {
+                ExposedDropdownAnchorElement exposedAnchor => exposedAnchor.Width,
+                EditableExposedDropdownAnchorElement editableAnchor => editableAnchor.Width,
+                _ => 0,
+            };
+            if (anchorWidth > 0)
+                columnModifier = new SizeElement(anchorWidth, null);
+        }
         if (centerItemIndex >= 0 && items.Count > 0)
         {
             var contentHeight = items.Count * 36.0;
@@ -447,6 +465,7 @@ internal sealed class Reconciler
                 OnDismissRequest = onDismissRequest,
                 PlacementMode = placementMode,
                 CenterItemIndex = centerItemIndex,
+                ShadowMargin = PopupShadow.Margin,
                 MaxPopupHeight = maxPopupHeight,
                 Content = new ContainerElement
                 {
@@ -463,6 +482,9 @@ internal sealed class Reconciler
                                 new ContainerElement
                                 {
                                     Layout = LayoutKind.Column,
+                                    // 项横向拉满面板宽（WinUI 菜单项语义）：命中区与视觉一致，不只文字宽。
+                                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                                    Modifier = columnModifier ?? Modifier.Empty,
                                     Children = items,
                                 },
                             },

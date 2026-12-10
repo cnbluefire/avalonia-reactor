@@ -89,10 +89,12 @@ public class ContextMenuComponent : Component<ContextMenuProps>
                     OnDismissRequest = () => setOpen(false),
                     PlacementMode = Props.PlacementMode,
                     AnchorPoint = point,
+                    ShadowMargin = PopupShadow.Margin,
                     Content = new ContainerElement
                     {
                         Layout = LayoutKind.Column,
-                        Modifier = new ClipElement(radius: CornerRadius.All(UiTheme.ControlCornerRadius))
+                        Modifier = new CustomDrawElement(null, PopupShadow.Draw)
+                            .Then(new ClipElement(radius: CornerRadius.All(UiTheme.ControlCornerRadius)))
                             .Then(new BackgroundElement(theme.CardBackgroundFillColorTertiary))
                             .Then(new BorderElement(theme.CardStrokeColorDefault, 1))
                             .Then(new TransitionElement(Transition.Fade + Transition.Scale(0.9f), PanelAnimationSpec)),

@@ -1002,6 +1002,44 @@ public sealed class SizeElement : ModifierNodeElement<SizeModifierNode>
     public override int GetHashCode() => HashCode.Combine(Width, Height);
 }
 
+/// <summary>
+/// 只填宽度的布局修饰（对应 Compose 的 <c>Modifier.fillMaxWidth</c>）：宽度取约束上限（无界时按内容），
+/// 高度按内容。菜单项等“行”控件用它把命中区/底色拉满容器宽而不影响高度自然量。
+/// </summary>
+public sealed class FillMaxWidthModifierNode : LayoutModifierNode
+{
+    public override MeasureResult Measure(
+        MeasureScope scope,
+        Measurable content,
+        Constraints constraints)
+    {
+        if (double.IsInfinity(constraints.MaxWidth))
+        {
+            var placeable = content.Measure(constraints);
+            return scope.Layout(placeable.Width, placeable.Height, s => s.Place(placeable, 0, 0));
+        }
+
+        var width = constraints.MaxWidth;
+        var placeable2 = content.Measure(constraints with { MinWidth = width, MaxWidth = width });
+        var size = constraints.Constrain(new Size(width, placeable2.Height));
+        return scope.Layout(size.Width, size.Height, s => s.Place(placeable2, 0, 0));
+    }
+}
+
+/// <summary><see cref="FillMaxWidthModifierNode"/> 的不可变描述符。</summary>
+public sealed class FillMaxWidthElement : ModifierNodeElement<FillMaxWidthModifierNode>
+{
+    protected override FillMaxWidthModifierNode Create() => new();
+
+    protected override void Update(FillMaxWidthModifierNode node)
+    {
+    }
+
+    public override bool Equals(object? obj) => obj is FillMaxWidthElement;
+
+    public override int GetHashCode() => 0;
+}
+
 /// <summary><see cref="FillMaxModifierNode"/> 的不可变描述符，对应 Compose 的 <c>Modifier.fillMaxSize</c>。</summary>
 public sealed class FillMaxElement : ModifierNodeElement<FillMaxModifierNode>
 {
