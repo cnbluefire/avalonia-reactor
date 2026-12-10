@@ -226,9 +226,9 @@ public sealed class ComboBoxTests
 
         Assert.Equal(4, Selected);
         // 关闭收拢期间不得因选中变化重滚到居中（会先瞬移再收缩），面板位置也不得随新选中重算（冻结对）：
-        // 偏移保持用户滚动的 50、面板顶保持 44；Layout 一遍让离场量测真正跑过摆放计算再断言。
-        Assert.Equal(50, scroll.State.Offset);
+        // 先 Layout 让离场量测真正跑过（居中滚在此发生），再断言偏移仍为用户滚动的 50、面板顶仍为 44。
         Layout(root);
+        Assert.Equal(50, scroll.State.Offset);
         Assert.Equal(44, Find<PopupNode>(root).Children[0].Position.Y);
 
         await AdvancePastExit(clock, scheduler);
