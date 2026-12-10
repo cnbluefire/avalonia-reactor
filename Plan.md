@@ -705,6 +705,15 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M48 进程健康度检查（2026-12-10 定）
+
+> 背景：桌面验收时旧 Demo 进程曾假死（窗口在但无响应），重启命令的多个后台 shell 叠加更难分辨真假。新增一次性诊断能力：`--health` 命令行分支枚举同名进程、检查 Responding 与主窗口标题，输出可判定结论（健康/无响应/未运行）；同时保留 PowerShell 一行枚举作交叉验证。工具仅用于本地验收，不进产品路径。
+
+- [x] Demo 与 AppDemo 的 `--health` 分支（枚举同名进程并报告）
+- [x] 实际运行一次，记录当前两个应用的健康状态；全量 608（Core 443 / Declarative 46 / Rendering 107 / Pixel 12）
+
+---
+
 #### M31 文本框密码模式（2026-12-10 定）
 
 > TextField.Password：显示掩码为 •（换行符保留，多行行数不变），光标/选区按真实偏移绘制（掩码后查询同源）；复制/剪切禁用（粘贴照常）；语义 Text/EditableText 只暴露掩码长度，SetText 动作仍写真实值，UIA Value 因而读到掩码。
@@ -798,3 +807,4 @@ dotnet test
 | 2026-12-10 | 数值步进框 NumericUpDown（M45） | `NumericUpDownNode` 选择头内嵌 `TextFieldNode`（受控文本、编辑中不钳值）+ 右侧上下双箭头（▴/▾ 字形、悬停/按下底色、到界箭头变淡）：↑/↓ 小步、PageUp/PageDown 大步（10×Step）、Home/End 到端、Enter 解析提交（非法文本回退当前值显示）；`ProgressBarRangeInfo` 增 `SmallStep` 字段，UIA RangeValue 的 SmallChange 与数值框 Step 同源；声明层 `NumericUpDownElement` 与工厂更新接线，协调器跳过自持子层；Demo 数值框区；全量 594 个测试（Core 431 / Declarative 44 / Rendering 107 / Pixel 12） |
 | 2026-12-10 | 日期选择器 DatePicker（M46） | `CalendarGridNode` 月历网格（7 列周一起、6 行 42 格、上下月补位灰显、今天圆点、‹ › 翻月钮）：每格为独立子节点持有焦点/语义（CollectionInfo(6,7) + SelectableGroup、每格 CollectionItemInfo + Selected + 日期文本）；方向键格间导航（←→±1、↑↓±7、Home/End 到月首尾），跨月时保存旧格 Owner 并延迟到摆放后借旧 Owner 请求新格、触发目标表重建；`DatePickerNode` 只占选择头尺寸、月历经 Popup 溢出展开并打开沿聚焦选中/今天格；声明层 `DatePickerElement` 合成选择头 + Popup 月历，协调器跳过月历自持格层；Demo 日期区；全量 602 个测试（Core 438 / Declarative 45 / Rendering 107 / Pixel 12） |
 | 2026-12-10 | 时间选择器 TimePicker（M47） | `TimePickerPanelNode` 时分两列步进面板：每列独立子节点持有焦点/语义（Role=Slider + 每列 ProgressBarRangeInfo/SetProgress，分钟列带 SmallStep 与步长同源），上下箭头与 ↑/↓ 按当前列步进（小时 0–23、分钟按 MinuteStep 对齐并向小时进位回绕）、←/→ 交焦点搜索在列间移动、Space/Enter 确认当前值；`TimePickerNode` 只占选择头尺寸、面板经 Popup 溢出展开并打开沿聚焦小时列；声明层 `TimePickerElement` 合成选择头（HH:mm 显示）+ Popup 面板，协调器跳过面板自持列层；Demo 时间区（步进即回写并关闭）；全量 608 个测试（Core 443 / Declarative 46 / Rendering 107 / Pixel 12） |
+| 2026-12-10 | 进程健康度检查（M48） | 新增共享 `ReactorHealth`（`demo/ReactorHealth.cs`，两 Demo 项目以链接复用）：`--health` 分支枚举同名进程、逐个报告 Responding/主窗口标题/启动时间，全部响应回 0、无响应回 2、未运行回 1；实测 Demo PID 10496 健康、AppDemo 检查进程健康，Release 构建被运行中进程锁定改走 Debug 验证；全量 608 个测试无回归 |
