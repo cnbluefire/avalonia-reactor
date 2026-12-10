@@ -143,8 +143,7 @@ public sealed class DemoComponent(
         var (menuChoice, setMenuChoice) = UseState("未选择");
 
         // 只读下拉选择器展开态与选中值。
-        var (comboOpen, setComboOpen) = UseState(false);
-        var (comboValue, setComboValue) = UseState("香蕉");
+        var (comboIndex, setComboIndex) = UseState(0);
 
         // 可编辑下拉选择器展开态与当前文本。
         var (editComboOpen, setEditComboOpen) = UseState(false);
@@ -690,21 +689,11 @@ public sealed class DemoComponent(
                                     content: Text("选项丙", 13, Foreground)),
                             },
                         },
-                        Text("只读下拉选择器（点选择头或聚焦后 Space/↓ 展开，点选项回写）：", 12, Dim),
-                        new ExposedDropdownElement
-                        {
-                            Value = comboValue,
-                            Expanded = comboOpen,
-                            OnToggleExpand = () => setComboOpen(!comboOpen),
-                            Options = new[] { "香蕉", "苹果", "樱桃" },
-                            OnSelect = v =>
-                            {
-                                setComboValue(v);
-                                setComboOpen(false);
-                            },
-                            OnDismissRequest = () => setComboOpen(false),
-                            Style = TextStyle.Default with { FontSize = 13, Color = Foreground },
-                        },
+                        Text("下拉框 ComboBox（点选择头展开，选中项原地居中对齐展开，点选项回写并关闭）：", 12, Dim),
+                        ComboBox(
+                            new[] { "香蕉", "苹果", "樱桃" }, comboIndex,
+                            index => setComboIndex(index),
+                            style: TextStyle.Default with { FontSize = 13, Color = Foreground }),
                         Text("可编辑下拉选择器（在框内打字过滤选项，点箭头/↓ 展开，Enter 提交首项或原文）：", 12, Dim),
                         new EditableExposedDropdownElement
                         {

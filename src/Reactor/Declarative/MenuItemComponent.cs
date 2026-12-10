@@ -8,7 +8,8 @@ namespace Reactor.Declarative;
 public sealed record MenuItemProps(
     Action? OnClick,
     bool Enabled,
-    IReadOnlyList<Element> Children);
+    IReadOnlyList<Element> Children,
+    bool Selected = false);
 
 /// <summary>
 /// 菜单项组件（对应 Compose Material3 <c>DropdownMenuItem</c>）：底色绘制就在本组件
@@ -42,7 +43,7 @@ public class MenuItemComponent : Component<MenuItemProps>
         var state = _source.CaptureState(theme, Props.Enabled);
         Color? background = !state.Enabled ? null
             : state.Pressed ? theme.SubtleFillColorTertiary
-            : state.Hovered || state.Focused ? theme.SubtleFillColorSecondary
+            : state.Hovered || state.Focused || Props.Selected ? theme.SubtleFillColorSecondary
             : null;
         if (background is { } color)
             scope.Fill(scope.SpaceBounds, CornerRadius.All(UiTheme.ControlCornerRadius), color);
@@ -55,6 +56,7 @@ public class MenuItemComponent : Component<MenuItemProps>
 
         var semantics = new SemanticsConfiguration();
         semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
+        semantics.Set(SemanticsProperties.Selected, Props.Selected);
 
         return new ContainerElement
         {

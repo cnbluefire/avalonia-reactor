@@ -21,6 +21,7 @@ public enum ControlSlot
     TabRow,
     MenuItem,
     Scrollbar,
+    ComboBox,
 }
 
 /// <summary>
@@ -47,6 +48,7 @@ public sealed class ControlRegistry
         Register(ControlSlot.TabRow, () => new TabRowComponent());
         Register(ControlSlot.MenuItem, () => new MenuItemComponent());
         Register(ControlSlot.Scrollbar, () => new ScrollbarComponent());
+        Register(ControlSlot.ComboBox, () => new ComboBoxComponent());
     }
 
     /// <summary>注册（或覆盖）某槽位的组件工厂，返回自身便于链式注册整套换肤。</summary>

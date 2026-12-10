@@ -260,7 +260,9 @@ internal sealed class Reconciler
     {
         IComponentElementAccess component => new[] { _factory.Components.RenderedOf(component.ComponentCore) },
         ContainerElement container => container.Children,
-        DropdownMenuElement dropdown => DropdownChildren(dropdown.Anchor, dropdown.Expanded, dropdown.Items, dropdown.OnDismissRequest),
+        DropdownMenuElement dropdown => DropdownChildren(
+            dropdown.Anchor, dropdown.Expanded, dropdown.Items, dropdown.OnDismissRequest,
+            dropdown.PlacementMode, dropdown.CenterItemIndex, dropdown.MaxPopupHeight),
         ExposedDropdownElement exposed => DropdownChildren(
             new ExposedDropdownAnchorElement
             {
@@ -274,8 +276,12 @@ internal sealed class Reconciler
             exposed.Expanded,
             exposed.Options.Select((option, index) => SynthesizedMenuItem(index, new MenuItemProps(
                 () => exposed.OnSelect(option), exposed.Enabled,
-                new Element[] { new TextElement { Text = option, Style = exposed.Style } }))).ToArray(),
-            exposed.OnDismissRequest),
+                new Element[] { new TextElement { Text = option, Style = exposed.Style } },
+                Selected: index == exposed.SelectedIndex))).ToArray(),
+            exposed.OnDismissRequest,
+            FlyoutPlacementMode.Top,
+            exposed.CenterItemIndex >= 0 ? exposed.CenterItemIndex : exposed.SelectedIndex,
+            exposed.MaxPopupHeight),
         ScrollElement scroll => scroll.Children,
         EditableExposedDropdownElement editable => EditableDropdownChildren(editable),
         DatePickerElement datePicker => DatePickerChildren(datePicker),
@@ -375,7 +381,8 @@ internal sealed class Reconciler
             },
             editable.Expanded,
             items,
-            editable.OnDismissRequest);
+            editable.OnDismissRequest,
+            FlyoutPlacementMode.Top, -1, editable.MaxPopupHeight);
     }
 
     /// <summary>
@@ -384,7 +391,10 @@ internal sealed class Reconciler
     /// 合成发生在协调期、无组合跟踪帧，主题切换经上层重组合重新合成即更新）。
     /// </summary>
     static IReadOnlyList<Element> DropdownChildren(
-        Element anchor, bool expanded, IReadOnlyList<Element> items, Action? onDismissRequest)
+        Element anchor, bool expanded, IReadOnlyList<Element> items, Action? onDismissRequest,
+        FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top,
+        int centerItemIndex = -1,
+        double maxPopupHeight = double.PositiveInfinity)
     {
         var theme = ThemeAmbient.Peek;
         return new Element[]
@@ -395,6 +405,9 @@ internal sealed class Reconciler
                 IsOpen = expanded,
                 DismissOnOutsideClick = true,
                 OnDismissRequest = onDismissRequest,
+                PlacementMode = placementMode,
+                CenterItemIndex = centerItemIndex,
+                MaxPopupHeight = maxPopupHeight,
                 Content = new ContainerElement
                 {
                     Layout = LayoutKind.Column,

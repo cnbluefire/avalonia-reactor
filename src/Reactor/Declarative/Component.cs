@@ -337,6 +337,17 @@ public sealed class RenderContext
         new ComponentElement<MenuItemProps>(UseMemo(() => ResolveControl<MenuItemComponent>(ControlSlot.MenuItem)),
             new MenuItemProps(onClick, enabled, content));
 
+    /// <summary>下拉框（对应 WinUI3 <c>ComboBox</c>；展开态组件内部持有）。</summary>
+    public Element ComboBox(
+        IReadOnlyList<string> options, int selectedIndex, Action<int>? onSelectedIndexChange,
+        bool isEditable = false, string? text = null, Action<string>? onTextChange = null,
+        bool enabled = true, double width = 200,
+        double maxPopupHeight = double.PositiveInfinity, string? placeholderText = null,
+        TextStyle style = default) =>
+        new ComponentElement<ComboBoxProps>(UseMemo(() => ResolveControl<ComboBoxComponent>(ControlSlot.ComboBox)),
+            new ComboBoxProps(options, selectedIndex, onSelectedIndexChange, isEditable, text,
+                onTextChange, enabled, width, maxPopupHeight, placeholderText, style));
+
     /// <summary>滚动条（对应 Compose Desktop 的 <c>VerticalScrollbar</c>/<c>HorizontalScrollbar</c>）。</summary>
     public Element Scrollbar(
         ScrollState state, ScrollOrientation orientation = ScrollOrientation.Vertical,
@@ -486,6 +497,16 @@ public abstract class Component
     /// <summary>菜单项，见 <see cref="RenderContext.MenuItem"/>。</summary>
     protected Element MenuItem(Action? onClick, bool enabled = true, params Element[] content) =>
         RequireContext().MenuItem(onClick, enabled, content);
+
+    /// <summary>下拉框，见 <see cref="RenderContext.ComboBox"/>。</summary>
+    protected Element ComboBox(
+        IReadOnlyList<string> options, int selectedIndex, Action<int>? onSelectedIndexChange,
+        bool isEditable = false, string? text = null, Action<string>? onTextChange = null,
+        bool enabled = true, double width = 200,
+        double maxPopupHeight = double.PositiveInfinity, string? placeholderText = null,
+        TextStyle style = default) =>
+        RequireContext().ComboBox(options, selectedIndex, onSelectedIndexChange, isEditable, text,
+            onTextChange, enabled, width, maxPopupHeight, placeholderText, style);
 
     /// <summary>滚动条，见 <see cref="RenderContext.Scrollbar"/>。</summary>
     protected Element Scrollbar(

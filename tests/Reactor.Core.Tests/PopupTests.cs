@@ -184,7 +184,7 @@ public sealed class PopupTests
     {
         var popup = new PopupNode { PlacementMode = FlyoutPlacementMode.Top };
         var rect = popup.ComputePlacement(
-            new Rect(10, 150, 100, 20), new Size(200, 200), new Size(80, 40), null);
+            new Rect(10, 150, 100, 20), new Rect(0, 0, 200, 200), new Size(80, 40), null);
 
         Assert.Equal(10, rect.X);
         Assert.Equal(110, rect.Y);
@@ -195,7 +195,7 @@ public sealed class PopupTests
     {
         var popup = new PopupNode { PlacementMode = FlyoutPlacementMode.Bottom };
         var rect = popup.ComputePlacement(
-            new Rect(0, 0, 200, 200), new Size(200, 200), new Size(80, 40), null);
+            new Rect(0, 0, 200, 200), new Rect(0, 0, 200, 200), new Size(80, 40), null);
 
         // 上下都放不下：保持偏好侧（上），末尾钳到顶部。
         Assert.Equal(0, rect.Y);
@@ -210,7 +210,7 @@ public sealed class PopupTests
             CenterItemIndex = 1,
         };
         var rect = popup.ComputePlacement(
-            new Rect(10, 100, 100, 32), new Size(400, 400), new Size(80, 90),
+            new Rect(10, 100, 100, 32), new Rect(0, 0, 400, 400), new Size(80, 90),
             new double[] { 30, 30, 30 });
 
         Assert.Equal(10, rect.X);

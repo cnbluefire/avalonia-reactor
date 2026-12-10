@@ -196,6 +196,15 @@ public sealed record DropdownMenuElement : Element
     /// <summary>菜单项元素列表（通常为菜单项组件元素）。</summary>
     public IReadOnlyList<Element> Items { get; init; } = Array.Empty<Element>();
 
+    /// <summary>摆放模式（默认 Top：锚点下方、左边缘对齐）。</summary>
+    public FlyoutPlacementMode PlacementMode { get; init; } = FlyoutPlacementMode.Top;
+
+    /// <summary>居中项索引（该项中心压住锚点中心；-1 关闭）。</summary>
+    public int CenterItemIndex { get; init; } = -1;
+
+    /// <summary>内容最大高度（像素；无上限为正无穷）。</summary>
+    public double MaxPopupHeight { get; init; } = double.PositiveInfinity;
+
     /// <summary>请求关闭回调（外点/Escape；通常置 Expanded 为 false）。</summary>
     public Action? OnDismissRequest { get; init; }
 }
@@ -250,6 +259,15 @@ public sealed record ExposedDropdownElement : Element
 
     /// <summary>选项选中回调（参数为所选字符串）。</summary>
     public required Action<string> OnSelect { get; init; }
+
+    /// <summary>已选索引（>=0 时该项高亮；同时作居中对齐项，<see cref="CenterItemIndex"/> 可覆盖）。</summary>
+    public int SelectedIndex { get; init; } = -1;
+
+    /// <summary>居中对齐项索引（展开时该项中心压住锚点中心；-1 回落 <see cref="SelectedIndex"/>，仍为 -1 则普通下落）。</summary>
+    public int CenterItemIndex { get; init; } = -1;
+
+    /// <summary>内容最大高度（像素；无上限为正无穷）。</summary>
+    public double MaxPopupHeight { get; init; } = double.PositiveInfinity;
 
     /// <summary>请求关闭回调（外点/Escape；通常置 Expanded 为 false）。</summary>
     public Action? OnDismissRequest { get; init; }
@@ -324,6 +342,9 @@ public sealed record EditableExposedDropdownElement : Element
 
     /// <summary>提交回调（参数为所提交字符串）。</summary>
     public required Action<string> OnSelect { get; init; }
+
+    /// <summary>内容最大高度（像素；无上限为正无穷）。</summary>
+    public double MaxPopupHeight { get; init; } = double.PositiveInfinity;
 
     /// <summary>请求关闭回调（外点/Escape；通常置 Expanded 为 false）。</summary>
     public Action? OnDismissRequest { get; init; }

@@ -73,7 +73,9 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         var anchor = node.AnchorBounds;
         var (contentSize, itemHeights) = EstimateContent(state, node, anchor);
         var rect = node.ComputePlacement(
-            anchor, new Size(_hostRoot.Bounds.Width, _hostRoot.Bounds.Height), contentSize, itemHeights);
+            anchor,
+            new Rect(0, 0, _hostRoot.Bounds.Width, _hostRoot.Bounds.Height),
+            contentSize, itemHeights);
         // 摆放已在 Core 算好（含翻面/钳位/居中对齐）：以左上角点锚定、内容向右下展开，
         // Avalonia 自身只剩窗口边缘的最终兜底，不再让它重算模式。
         popup.PlacementRect = new global::Avalonia.Rect(rect.X, rect.Y, 1, 1);

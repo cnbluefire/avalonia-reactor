@@ -331,10 +331,12 @@ internal sealed class PopupNode : Node
 
     /// <summary>
     /// 统一放置计算（宿主内嵌路径与呈现器路径共用）：按 <see cref="PlacementMode"/> 算内容左上角，
-    /// 主侧放不下且对侧放得下时翻面，居中项对齐优先于模式纵向位置，最后钳进宿主范围（宿主尺寸无界时不钳）。
+    /// 主侧放不下且对侧放得下才翻面，居中项对齐优先于模式纵向位置，最后钳进宿主矩形（尺寸无界的轴不钳）。
+    /// 锚点与宿主矩形须在同一坐标系（内嵌路径用本节点本地系：宿主原点为本节点位置的负值，
+    /// 居中对齐时面板可溢出到锚点上方、不被本地原点误钳）。
     /// 返回矩形高已按 <see cref="MaxPopupHeight"/> 钳制（内容本身的裁剪/滚动由内容层负责）。
     /// </summary>
-    internal Rect ComputePlacement(Rect anchor, Size hostSize, Size contentSize, IReadOnlyList<double>? itemHeights)
+    internal Rect ComputePlacement(Rect anchor, Rect hostRect, Size contentSize, IReadOnlyList<double>? itemHeights)
     {
         var w = contentSize.Width;
         var h = double.IsFinite(MaxPopupHeight)
@@ -369,8 +371,8 @@ internal sealed class PopupNode : Node
                 y = anchor.Bottom - h;
                 break;
             case FlyoutPlacementMode.Center:
-                x = (hostSize.Width - w) / 2;
-                y = (hostSize.Height - h) / 2;
+                x = hostRect.X + (hostRect.Width - w) / 2;
+                y = hostRect.Y + (hostRect.Height - h) / 2;
                 break;
             default: // Top / TopEdgeAlignedRight：目标下方
                 y = anchor.Bottom;
@@ -382,25 +384,25 @@ internal sealed class PopupNode : Node
         y += OffsetY;
 
         // 主轴翻面：偏好侧放不下且对侧放得下才翻（放不下又翻不了则保持偏好侧、靠末尾钳位）。
-        var boundedW = double.IsFinite(hostSize.Width);
-        var boundedH = double.IsFinite(hostSize.Height);
+        var boundedW = double.IsFinite(hostRect.Width);
+        var boundedH = double.IsFinite(hostRect.Height);
         if (PlacementMode is FlyoutPlacementMode.Top or FlyoutPlacementMode.TopEdgeAlignedRight
-            && boundedH && y + h > hostSize.Height && anchor.Y - h + OffsetY >= 0)
+            && boundedH && y + h > hostRect.Bottom && anchor.Y - h + OffsetY >= hostRect.Y)
         {
             y = anchor.Y - h + OffsetY;
         }
         else if (PlacementMode is FlyoutPlacementMode.Bottom or FlyoutPlacementMode.BottomEdgeAlignedRight
-            && boundedH && y < 0 && anchor.Bottom + h <= hostSize.Height)
+            && boundedH && y < hostRect.Y && anchor.Bottom + h + OffsetY <= hostRect.Bottom)
         {
             y = anchor.Bottom + OffsetY;
         }
         else if (PlacementMode is FlyoutPlacementMode.Left or FlyoutPlacementMode.LeftEdgeAlignedBottom
-            && boundedW && x + w > hostSize.Width && anchor.X - w + OffsetX >= 0)
+            && boundedW && x + w > hostRect.Right && anchor.X - w + OffsetX >= hostRect.X)
         {
             x = anchor.X - w + OffsetX;
         }
         else if (PlacementMode is FlyoutPlacementMode.Right or FlyoutPlacementMode.RightEdgeAlignedBottom
-            && boundedW && x < 0 && anchor.Right + w <= hostSize.Width)
+            && boundedW && x < hostRect.X && anchor.Right + w + OffsetX <= hostRect.Right)
         {
             x = anchor.Right + OffsetX;
         }
@@ -416,10 +418,10 @@ internal sealed class PopupNode : Node
         }
 
         if (boundedW)
-            x = Math.Clamp(x, 0, Math.Max(0, hostSize.Width - w));
+            x = Math.Clamp(x, hostRect.X, Math.Max(hostRect.X, hostRect.Right - w));
 
         if (boundedH)
-            y = Math.Clamp(y, 0, Math.Max(0, hostSize.Height - h));
+            y = Math.Clamp(y, hostRect.Y, Math.Max(hostRect.Y, hostRect.Bottom - h));
 
         return new Rect(x, y, w, h);
     }
@@ -483,19 +485,21 @@ internal sealed class PopupNode : Node
         var hostW = hasBoundedWidth ? constraints.MaxWidth : contentW;
         var hostH = hasBoundedHeight ? constraints.MaxHeight : contentH;
 
-        // 锚点在本地坐标：根坐标矩形平移到本节点原点（宿主无界时宿主尺寸取内容尺寸，钳位自然失效）。
+        // 锚点在本地坐标：根坐标矩形平移到本节点原点；宿主矩形同系（原点为本位置负值），
+        // 面板可溢出到锚点上方（居中对齐），钳位下界是宿主根左上角而非本地原点。
         var anchorLocal = new Rect(
             AnchorBounds.X - Position.X,
             AnchorBounds.Y - Position.Y,
             AnchorBounds.Width,
             AnchorBounds.Height);
+        var hostLocal = new Rect(
+            -Position.X,
+            -Position.Y,
+            hasBoundedWidth ? hostW : double.PositiveInfinity,
+            hasBoundedHeight ? hostH : double.PositiveInfinity);
         var itemHeights = CenterItemIndex >= 0 ? ItemHeightsOf(Children[0]) : null;
         var rect = ComputePlacement(
-            anchorLocal,
-            new Size(
-                hasBoundedWidth ? hostW : double.PositiveInfinity,
-                hasBoundedHeight ? hostH : double.PositiveInfinity),
-            new Size(contentW, contentH), itemHeights);
+            anchorLocal, hostLocal, new Size(contentW, contentH), itemHeights);
         var x = rect.X;
         var y = rect.Y;
 
