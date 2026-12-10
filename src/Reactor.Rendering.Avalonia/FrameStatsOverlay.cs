@@ -28,6 +28,9 @@ internal sealed class FrameTimeRecorder
     private readonly long[] _timestampsNanos = new long[Capacity];
     private int _head;
 
+    /// <summary>已记录帧的总数（浮层用它判断数据是否变化）。</summary>
+    internal int Head => Volatile.Read(ref _head);
+
     public void Record(long frameNanos)
     {
         var index = _head;
@@ -154,8 +157,33 @@ internal sealed class FrameStatsOverlayHandler : CompositionCustomVisualHandler
     {
         AnimationFrameCount++;
         RegisterForNextAnimationFrameUpdate();
-        Invalidate();
+
+        // 节流：每帧自注册会让合成器不限速循环产帧；数据照常记录，绘制降到 ~10Hz 足够诊断。
+        var now = CompositionNow;
+        if (now - _lastInvalidate < TimeSpan.FromMilliseconds(100))
+            return;
+
+        // 只标脏实际变化的区域（底部条带 + 左上角数字框），避免整窗重绘；
+        // 数据与显示值都没变时不标脏（静止画面零成本）。
+        var head = _recorder.Head;
+        var fps = _recorder.FramesPerSecond();
+        if (head == _lastRenderedHead && fps == _lastRenderedFps)
+            return;
+
+        _lastRenderedHead = head;
+        _lastRenderedFps = fps;
+        _lastInvalidate = now;
+        var size = EffectiveSize;
+        if (size.X > 0 && size.Y > 0)
+        {
+            Invalidate(new AvaloniaRect(0, Math.Max(0, size.Y - StripHeight), size.X, Math.Min(StripHeight, size.Y)));
+            Invalidate(new AvaloniaRect(0, 0, 140, 40));
+        }
     }
+
+    private long _lastRenderedHead = -1;
+    private int _lastRenderedFps = -1;
+    private TimeSpan _lastInvalidate;
 
     public override AvaloniaRect GetRenderBounds()
     {
@@ -191,9 +219,23 @@ internal sealed class FrameStatsOverlayHandler : CompositionCustomVisualHandler
         context.DrawRectangle(StripBrush, null, new AvaloniaRect(0, stripTop, size.X, stripHeight));
 
         // 帧间隔条形图：单条宽固定（3px 槽），窗口越宽条数越多，最新帧贴右缘（旧→新自左向右）。
+        // 颜色阈值随实测刷新周期走（对标 FrameTimeline 的期限语义）：周期取最近间隔的最小正值（稳态即显示周期），
+        // 绿 ≤1.05×周期、黄 ≤2.05×、红其余；白线即周期线。
         var count = _recorder.SnapshotDurations(_durations);
         if (count > 0)
         {
+            var periodMs = 16.7;
+            var minMs = double.PositiveInfinity;
+            for (var i = 1; i < count; i++)
+            {
+                var ms = _durations[i] / 1_000_000.0;
+                if (ms > 0 && ms < minMs)
+                    minMs = ms;
+            }
+
+            if (double.IsFinite(minMs))
+                periodMs = Math.Clamp(minMs, 4, 50);
+
             var visible = Math.Min(count, (int)(size.X / BarSlotWidth));
             var startIndex = count - visible;
             var baseline = size.Y - 6;
@@ -204,12 +246,14 @@ internal sealed class FrameStatsOverlayHandler : CompositionCustomVisualHandler
                 var h = Math.Min(barAreaHeight, ms / MaxScaleMs * barAreaHeight);
                 if (h < 1)
                     h = 1;
-                var brush = ms <= 16.7 ? GreenBrush : ms <= 33.4 ? YellowBrush : RedBrush;
+                var brush = ms <= periodMs * 1.05 ? GreenBrush
+                    : ms <= periodMs * 2.05 ? YellowBrush
+                    : RedBrush;
                 var x = size.X - (visible - i) * BarSlotWidth;
                 context.DrawRectangle(brush, null, new AvaloniaRect(x, baseline - h, BarWidth, h));
             }
 
-            var thresholdY = baseline - 16.7 / MaxScaleMs * barAreaHeight;
+            var thresholdY = baseline - periodMs / MaxScaleMs * barAreaHeight;
             context.DrawRectangle(ThresholdBrush, null, new AvaloniaRect(0, thresholdY, size.X, 1));
         }
 
