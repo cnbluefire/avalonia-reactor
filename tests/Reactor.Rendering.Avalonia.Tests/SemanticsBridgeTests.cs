@@ -690,7 +690,7 @@ public sealed class SemanticsBridgeTests
     [Fact]
     public void RangeValue_Provider_On_Determinate_Progress_Is_ReadOnly()
     {
-        var node = ProgressControl.Create(ProgressKind.Linear, 0.4f, null);
+        var node = ProgressControl.Create(ProgressKind.Linear, 0.4f);
         var root = new ContainerNode(new BoxLayout());
         root.Add(node);
 
@@ -710,7 +710,7 @@ public sealed class SemanticsBridgeTests
     [Fact]
     public void Indeterminate_Progress_Has_No_RangeValue_Provider()
     {
-        var node = ProgressControl.Create(ProgressKind.Linear, null, null);
+        var node = ProgressControl.Create(ProgressKind.Linear, null);
         var root = new ContainerNode(new BoxLayout());
         root.Add(node);
 

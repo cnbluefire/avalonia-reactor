@@ -64,7 +64,7 @@ public sealed class CompositionRefTests
     [Fact]
     public void Tree_ProgressRing_Rotation_Pivot_Survives_Later_Syncs()
     {
-        var progress = ProgressControl.Create(ProgressKind.Circular, null, null);
+        var progress = ProgressControl.Create(ProgressKind.Circular, null);
         var root = new ContainerNode(new ColumnLayout());
         root.Add(progress);
         root.Measure(Constraints.Tight(100, 50), new MeasureContext());
@@ -102,7 +102,7 @@ public sealed class CompositionRefTests
     [Fact]
     public void Tree_LinearProgress_Indicators_Use_Composition_Translation()
     {
-        var progress = ProgressControl.Create(ProgressKind.Linear, null, null);
+        var progress = ProgressControl.Create(ProgressKind.Linear, null);
         var root = new ContainerNode(new ColumnLayout());
         root.Add(progress);
         root.Measure(Constraints.Tight(200, 50), new MeasureContext());
