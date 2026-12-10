@@ -591,7 +591,7 @@ Reactor.Rendering.Avalonia
 - [x] `StrokeArcOp` + DrawScope 弧线 API 与后端重放（Core/Rendering）
 - [x] `LinearProgressNode`/`CircularProgressNode`（Core）：确定/不确定、钳制、语义接线
 - [x] `LinearProgressElement`/`CircularProgressElement`（Declarative）+ Demo 进度区
-- [x] 测试：确定填充比例、弧扫掠角、不确定相位推进、语义有无、RangeValue 只读；像素测弧线落点（弧端点参数化不稳定，后端以 3° 步进折线逼近）；全量 542（Core 390 / Declarative 40 / Rendering 100 / Pixel 12）
+- [x] 测试：确定填充比例、弧扫掠角、不确定相位推进、语义有无、RangeValue 只读；像素测弧线落点（2026-12-10 复核纠正：Avalonia/Skia 端点参数化经隔离实验确认四种标志组合均正确，此前"不稳定"系未提交实验的调用方误用；后端已改回正确映射的 ArcTo，大弧分支有 0.75 像素测试覆盖）；全量 542（Core 390 / Declarative 40 / Rendering 100 / Pixel 12）
 
 ---
 
@@ -805,7 +805,7 @@ dotnet test
 | 2026-12-10 | 滚动条（M12） | `ScrollbarNode`/`ScrollbarElement`：WinUI 尺寸配色（宽 12/最小长 30/圆角 3）、共享 ScrollState 适配器（Compose VerticalScrollbar 形）、滑块拖动比例换算 + 轨道翻页动画 + 悬停高亮；7 个新测试，全量 404 个测试（Core 269 / Declarative 35 / Rendering 89 / Pixel 11） |
 | 2026-12-10 | 滚轮手感（M13） | 鼠标整数格改速度脉冲衰减模型（WinUI AddScrollVelocity 同款：即时一截+速度续行、连滚叠加、解析积分防漂移）治迟钝与一顿一顿；整数格不回弹（触控板分数/拖动保留回弹）；帧时钟回调内预武装下一帧（一顿根因：续体登记晚于帧收集点被推到隔帧、步进 31ms；测量实测仅 0.7ms 均值非瓶颈）+ 环境变量诊断日志（REACTOR_SCROLL_DIAG）；回弹归属改最内层优先（Final 让位判定，此前内层拖到边会拉伸整页）且存续期增量统一经效果结算（修原始量幻影脱节）；全量 408 个测试（Core 273 / Declarative 35 / Rendering 89 / Pixel 11） |
 | 2026-12-10 | 滑杆 Slider（M35） | `SliderNode` 受控值 + OnValueChange/OnValueChangeFinished：轨道点跳+拖动、Steps 等分吸附、方向键小步/Page 大步/Home/End、禁用摘除 SetProgress；语义 `ProgressBarRangeInfo`（含 Steps）+ `SetProgress`、`SemanticsRole.Slider`、Peer `IRangeValueProvider`（Small/LargeChange 与键盘同源）+ RangeValue 属性变更事件；全量 534 个测试（Core 385 / Declarative 40 / Rendering 98 / Pixel 11） |
-| 2026-12-10 | 进度指示器（M36） | 新增 Core `StrokeArcOp` 弧线原语（0°=3 点钟、顺时针为正）供圆形进度；`LinearProgressNode`/`CircularProgressNode` 受控分数 0..1（钳制、NaN 视为不确定），确定型写 `ProgressBarRangeInfo` 只读语义、不确定型由帧时钟相位循环（量测时启动、转确定即停）；后端整圆走 EllipseGeometry、圆弧以 3° 步进折线逼近（ArcTo 端点参数化选圆心歧义实测踩坑）；全量 542 个测试（Core 390 / Declarative 40 / Rendering 100 / Pixel 12） |
+| 2026-12-10 | 进度指示器（M36） | 新增 Core `StrokeArcOp` 弧线原语（0°=3 点钟、顺时针为正）供圆形进度；`LinearProgressNode`/`CircularProgressNode` 受控分数 0..1（钳制、NaN 视为不确定），确定型写 `ProgressBarRangeInfo` 只读语义、不确定型由帧时钟相位循环（量测时启动、转确定即停）；后端整圆走 EllipseGeometry、圆弧走 ArcTo 端点参数化（2026-12-10 复核：隔离实验确认 Avalonia/Skia 转换正确，"选圆心歧义"系早期未提交实验的调用方误用，已改回正确映射并补大弧像素测试）；全量 542 个测试（Core 390 / Declarative 40 / Rendering 100 / Pixel 12） |
 | 2026-12-10 | 标签页 Tab（M37） | `TabNode` 受控 Selected + OnClick（Clickable 按下/抬起 + 焦点 Space/Enter），内容居中量测、选中底部 accent 指示条（高 3）、聚焦描边，语义 Role=Tab + Selected；`TabRowNode` 复用 RowLayout 策略并标记 SelectableGroup（单选组、行级滑动指示与 roving tabindex 未做）；声明层 Tab/TabRow 元素 + ChildrenOf 枚举；UIA TabItem + SelectionItem/Selection 已通（Select 复用 Clickable 的 OnClick）；全量 548 个测试（Core 395 / Declarative 40 / Rendering 101 / Pixel 12） |
 | 2026-12-10 | 按钮 Button（M38） | `ButtonNode` 三变体（Filled 实心/Outlined 描边/Text 纯文本）：内容居中量测（24×8 内边距、最小 64×40），Clickable 激活 + Space/Enter；悬停/按下底色由专用观察节点在指针状态变化时触发重绘（填充变亮、按下变暗；描边/文本为白色低透明底），聚焦描边、禁用灰显；语义 Role=Button（OnClick 由 Clickable 抄入，UIA Button+Invoke 通）；全量 555 个测试（Core 401 / Declarative 40 / Rendering 102 / Pixel 12） |
 | 2026-12-10 | 下拉菜单 DropdownMenu（M39） | `DropdownMenuNode` 只占锚点尺寸、菜单浮层从锚点下方溢出展开（命中测试递归越界子节点使其可点），打开沿自动聚焦首项；`MenuItemNode` 横排内容量测、悬停/按下底色、Space/Enter 激活；声明层经 ChildrenOf 合成 PopupElement（模态/外点关闭/Escape 全复用 PopupNode），菜单面板为竖排容器（Clip+底+边）；已知限制：位于无限高滚动内容内时外点监听范围受 PopupNode 宿主尺寸限制（有界宿主正常）；全量 560 个测试（Core 404 / Declarative 41 / Rendering 103 / Pixel 12） |

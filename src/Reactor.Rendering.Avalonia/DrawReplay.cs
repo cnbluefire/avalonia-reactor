@@ -5,6 +5,7 @@ using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using Reactor.Core;
 using AvaloniaPoint = Avalonia.Point;
+using AvaloniaSize = Avalonia.Size;
 using AvaloniaMatrix = Avalonia.Matrix;
 using AvaloniaRect = Avalonia.Rect;
 using AvaloniaCornerRadius = Avalonia.CornerRadius;
@@ -121,8 +122,12 @@ public sealed class DrawReplay
     }
 
     /// <summary>
-    /// 弧线重放：整圆走椭圆几何，其余以细步进折线沿圆逼近（避免端点参数化选圆心的歧义）。
-    /// 角度约定在 Core 侧定义（0°=3 点钟、顺时针为正），这里只换算端点坐标。
+    /// 弧线重放：整圆走椭圆几何，其余走端点参数化 ArcTo。
+    /// 角度约定在 Core 侧定义（0°=3 点钟、顺时针为正，y 向下），标志映射：
+    /// isLargeArc 取扫掠角绝对值是否超过 180°，方向取扫掠角的正负；
+    /// ArcTo 的 Size 是半径 (rx, ry)，不是直径（误传直径会画出贴弦浅弧）。
+    /// 隔离实验已确认 Avalonia/Skia 的端点→圆心转换在四种标志组合下均正确，
+    /// 此前"选圆心不稳定"的结论来自一次未提交实验的调用方误用，已纠正。
     /// </summary>
     private void DrawArc(DrawingContext context, StrokeArcOp arc)
     {
@@ -152,19 +157,19 @@ public sealed class DrawReplay
         }
 
         var start = OnCircle(center, arc.Radius, arc.StartAngleDegrees);
+        var end = OnCircle(center, arc.Radius, arc.StartAngleDegrees + arc.SweepAngleDegrees);
         var geometry = new StreamGeometry();
         using (var ctx = geometry.Open())
         {
             ctx.BeginFigure(start, isFilled: false);
-
-            // 不用 ArcTo 的端点参数化（大弧/方向标志在两圆心间择一不稳定），改以 3° 步进的折线逼近圆弧。
-            var steps = Math.Max(1, (int)Math.Ceiling(Math.Abs(arc.SweepAngleDegrees) / 3.0));
-            for (var i = 1; i <= steps; i++)
-            {
-                var angle = arc.StartAngleDegrees + arc.SweepAngleDegrees * i / steps;
-                ctx.LineTo(OnCircle(center, arc.Radius, angle));
-            }
-
+            ctx.ArcTo(
+                end,
+                new AvaloniaSize(arc.Radius, arc.Radius),
+                0,
+                isLargeArc: Math.Abs(arc.SweepAngleDegrees) > 180,
+                sweepDirection: arc.SweepAngleDegrees >= 0
+                    ? SweepDirection.Clockwise
+                    : SweepDirection.CounterClockwise);
             ctx.EndFigure(isClosed: false);
         }
 

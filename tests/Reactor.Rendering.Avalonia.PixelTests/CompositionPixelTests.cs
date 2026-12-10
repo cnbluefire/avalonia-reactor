@@ -400,6 +400,35 @@ public sealed class CompositionPixelTests
         });
     }
 
+    [Fact]
+    public void Circular_Progress_Large_Arc_Paints_Three_Quadrants()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            // 0.75 从顶部顺时针扫 270°，覆盖右/下/左象限，西北象限仍是轨道灰。
+            var node = new CircularProgressNode(0.75f);
+            var root = new ContainerNode(new BoxLayout());
+            root.Add(node);
+
+            var control = new CompositionRoot(new AvaloniaTextShaper());
+            control.SetRoot(root);
+
+            var window = HeadlessComposition.Show(control, 40, 40);
+            try
+            {
+                using var frame = HeadlessComposition.Render(window);
+
+                AssertPixel(PixelReader.Read(frame, 20, 38), 0x00, 0x78, 0xD4, tolerance: 24);
+                AssertPixel(PixelReader.Read(frame, 7, 7), 0x3A, 0x3A, 0x40, tolerance: 24);
+                AssertPixel(PixelReader.Read(frame, 2, 20), 0x00, 0x78, 0xD4, tolerance: 24);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     private static void AssertPixel(
         (byte B, byte G, byte R, byte A) pixel,
         byte r,
