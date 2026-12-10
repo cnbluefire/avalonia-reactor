@@ -147,11 +147,11 @@ internal sealed class NodeFactory
     }
 
     /// <summary>
-    /// 在浮层子树中按已同步的 <see cref="ButtonDrawModifierNode.IsDefault"/> 找到默认按钮的绘制节点；
+    /// 在浮层子树中按已同步的 <see cref="ButtonHandle.IsDefault"/> 找到默认按钮句柄；
     /// 找不到返回 null（调用方未标默认或误配时退化为无默认）。
     /// 不按元素引用比较：每帧 Render 都会新建元素实例，引用在更新路径不可靠。
     /// </summary>
-    internal static ButtonDrawModifierNode? ResolveDefaultButton(Node root, ButtonElement? element)
+    internal static ButtonHandle? ResolveDefaultButton(Node root, ButtonElement? element)
     {
         if (element is null)
             return null;
@@ -159,10 +159,10 @@ internal sealed class NodeFactory
         return FindDefaultButton(root);
     }
 
-    static ButtonDrawModifierNode? FindDefaultButton(Node node)
+    static ButtonHandle? FindDefaultButton(Node node)
     {
-        if (node.Modifiers.Find<ButtonDrawModifierNode>() is { IsDefault: true } draw)
-            return draw;
+        if (node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ButtonHandle { IsDefault: true } handle)
+            return handle;
 
         foreach (var child in node.Children)
         {
@@ -295,7 +295,7 @@ internal sealed class NodeFactory
                 break;
 
             case TabElement tab when node is ContainerNode tabContainer &&
-                tabContainer.Modifiers.Find<TabDrawModifierNode>() is not null:
+                tabContainer.Modifiers.Find<KeyActivateModifierNode>()?.Holder is TabState:
                 TabControl.Update(tabContainer, tab.Selected, tab.OnClick, tab.Enabled);
                 break;
 
@@ -305,12 +305,12 @@ internal sealed class NodeFactory
                 break;
 
             case ButtonElement button when node is ContainerNode buttonContainer &&
-                buttonContainer.Modifiers.Find<ButtonDrawModifierNode>() is not null:
+                buttonContainer.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ButtonHandle:
                 ButtonControl.Update(buttonContainer, button.Variant, button.OnClick, button.Enabled, button.IsDefault);
                 break;
 
             case MenuItemElement item when node is ContainerNode itemContainer &&
-                itemContainer.Modifiers.Find<MenuItemDrawModifierNode>() is not null:
+                itemContainer.Modifiers.Find<KeyActivateModifierNode>()?.Holder is MenuItemState:
                 MenuItemControl.Update(itemContainer, item.OnClick, item.Enabled);
                 break;
 

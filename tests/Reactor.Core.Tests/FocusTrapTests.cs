@@ -178,7 +178,7 @@ public sealed class FocusTrapTests
         return button;
     }
 
-    static ButtonDrawModifierNode DrawOf(Node node) => node.Modifiers.Find<ButtonDrawModifierNode>()!;
+    static ButtonHandle DrawOf(Node node) => ButtonControl.HandleOf((ContainerNode)node);
 
     static Focusable FocusOf(Node node) => node.Modifiers.Find<Focusable>()!;
 

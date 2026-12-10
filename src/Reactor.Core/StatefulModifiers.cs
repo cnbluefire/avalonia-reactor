@@ -253,6 +253,9 @@ public sealed class KeyActivateModifierNode : KeyInputModifierNode
     /// <summary>激活回调（点击路径与键盘路径共用同一触发口径由组装层保证）。</summary>
     public Action? Callback { get; set; }
 
+    /// <summary>组装层状态持有者（纯数据对象，供按节点回找句柄，如浮层默认按钮解析；节点不解释其类型）。</summary>
+    internal object? Holder { get; set; }
+
     public override bool OnKeyEvent(KeyEvent keyEvent, KeyEventPass pass)
     {
         if (pass != KeyEventPass.Main ||

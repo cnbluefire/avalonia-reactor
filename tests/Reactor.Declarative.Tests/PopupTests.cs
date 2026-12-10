@@ -69,9 +69,9 @@ public sealed class PopupTests
         Assert.NotNull(popup.DefaultButton);
         Assert.True(popup.DefaultButton!.IsDefault);
 
-        var draws = FindAllDraws(root);
-        Assert.Equal(2, draws.Count);
-        var other = draws.Single(b => !ReferenceEquals(b, popup.DefaultButton));
+        var handles = FindAllHandles(root);
+        Assert.Equal(2, handles.Count);
+        var other = handles.Single(b => !ReferenceEquals(b, popup.DefaultButton));
 
         var owner = new FocusOwner(root);
         Assert.True(owner.RequestFocus(other.Focusable));
@@ -83,16 +83,16 @@ public sealed class PopupTests
         Assert.Empty(popup.Children);
     }
 
-    static System.Collections.Generic.List<ButtonDrawModifierNode> FindAllDraws(Node node)
+    static System.Collections.Generic.List<ButtonHandle> FindAllHandles(Node node)
     {
-        var result = new System.Collections.Generic.List<ButtonDrawModifierNode>();
+        var result = new System.Collections.Generic.List<ButtonHandle>();
         Collect(node);
         return result;
 
         void Collect(Node current)
         {
-            if (current.Modifiers.Find<ButtonDrawModifierNode>() is { } draw)
-                result.Add(draw);
+            if (current.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ButtonHandle handle)
+                result.Add(handle);
             foreach (var child in current.Children)
                 Collect(child);
         }

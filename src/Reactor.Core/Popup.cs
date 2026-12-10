@@ -90,7 +90,7 @@ internal sealed class PopupNode : Node
     ///（未设或已禁用时放行焦点按钮的既有激活）。打开沿优先聚焦本按钮。
     /// 声明层经 PopupElement.DefaultButton 元素引用传入，协调更新时同步。
     /// </summary>
-    internal ButtonDrawModifierNode? DefaultButton { get; set; }
+    internal ButtonHandle? DefaultButton { get; set; }
 
     /// <summary>
     /// 呈现器（渲染层接入后非空）：非空时本节点在宿主树中只占零尺寸，内容改由独立弹窗树承载；
