@@ -202,9 +202,22 @@ internal sealed class PopupNode : Node
     internal Node? AnchorNodeOverride { get; set; }
 
     /// <summary>
-    /// 锚点在宿主根坐标下的矩形：优先显式锚点节点，其次父节点（下拉菜单下父即锚点宿主），无父时以自身为准。
+    /// 点锚点（父节点本地坐标，右键菜单的点击点）：非空时优先于节点锚点，锚矩形为该点零尺寸。
+    /// 内嵌路径直接以此作本地锚矩形（本节点按约定置于父原点，本地系与父本地系一致）；
+    /// 呈现器路径在访问时按父节点当前根坐标换算。
     /// </summary>
-    internal Rect AnchorBounds => (AnchorNodeOverride ?? Parent ?? this).Bounds;
+    internal Point? AnchorPointLocal { get; set; }
+
+    /// <summary>
+    /// 锚点在宿主根坐标下的矩形：优先点锚点（按父节点根坐标换算），其次显式锚点节点，
+    /// 再其次父节点（下拉菜单下父即锚点宿主），无父时以自身为准。
+    /// </summary>
+    internal Rect AnchorBounds => AnchorPointLocal is { } point
+        ? new Rect(
+            (Parent?.Position ?? Point.Zero).X + point.X,
+            (Parent?.Position ?? Point.Zero).Y + point.Y,
+            0, 0)
+        : (AnchorNodeOverride ?? Parent ?? this).Bounds;
 
     /// <summary>当前是否有内容（打开态）。</summary>
     internal bool HasContent => Children.Count > 0;
@@ -485,13 +498,16 @@ internal sealed class PopupNode : Node
         var hostW = hasBoundedWidth ? constraints.MaxWidth : contentW;
         var hostH = hasBoundedHeight ? constraints.MaxHeight : contentH;
 
-        // 锚点在本地坐标：根坐标矩形平移到本节点原点；宿主矩形同系（原点为本位置负值），
+        // 锚点在本地坐标：点锚直接用父本地坐标（本节点置于父原点、两系一致），
+        // 否则根坐标矩形平移到本节点原点；宿主矩形同系（原点为本位置负值），
         // 面板可溢出到锚点上方（居中对齐），钳位下界是宿主根左上角而非本地原点。
-        var anchorLocal = new Rect(
-            AnchorBounds.X - Position.X,
-            AnchorBounds.Y - Position.Y,
-            AnchorBounds.Width,
-            AnchorBounds.Height);
+        var anchorLocal = AnchorPointLocal is { } anchorPoint
+            ? new Rect(anchorPoint.X, anchorPoint.Y, 0, 0)
+            : new Rect(
+                AnchorBounds.X - Position.X,
+                AnchorBounds.Y - Position.Y,
+                AnchorBounds.Width,
+                AnchorBounds.Height);
         var hostLocal = new Rect(
             -Position.X,
             -Position.Y,

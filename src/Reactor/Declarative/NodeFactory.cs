@@ -142,6 +142,7 @@ internal sealed class NodeFactory
         {
             PlacementMode = popup.PlacementMode,
             CenterItemIndex = popup.CenterItemIndex,
+            AnchorPointLocal = popup.AnchorPoint,
             MaxPopupHeight = popup.MaxPopupHeight,
             OffsetX = popup.OffsetX,
             OffsetY = popup.OffsetY,
@@ -410,6 +411,7 @@ internal sealed class NodeFactory
             case PopupElement popup when node is PopupNode popupNode:
                 popupNode.PlacementMode = popup.PlacementMode;
                 popupNode.CenterItemIndex = popup.CenterItemIndex;
+                popupNode.AnchorPointLocal = popup.AnchorPoint;
                 popupNode.MaxPopupHeight = popup.MaxPopupHeight;
                 popupNode.OffsetX = popup.OffsetX;
                 popupNode.OffsetY = popup.OffsetY;

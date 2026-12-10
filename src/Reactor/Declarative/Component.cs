@@ -348,6 +348,13 @@ public sealed class RenderContext
             new ComboBoxProps(options, selectedIndex, onSelectedIndexChange, isEditable, text,
                 onTextChange, enabled, width, maxPopupHeight, placeholderText, style));
 
+    /// <summary>右键菜单（对应 WinUI3 <c>MenuFlyout</c> 右键形；浮层能力件、开闭自管，不进控件注册表）。</summary>
+    public Element ContextMenu(
+        Element content, IReadOnlyList<Element> items,
+        FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top, bool enabled = true) =>
+        new ComponentElement<ContextMenuProps>(UseMemo(() => new ContextMenuComponent()),
+            new ContextMenuProps(content, items, placementMode, enabled));
+
     /// <summary>滚动条（对应 Compose Desktop 的 <c>VerticalScrollbar</c>/<c>HorizontalScrollbar</c>）。</summary>
     public Element Scrollbar(
         ScrollState state, ScrollOrientation orientation = ScrollOrientation.Vertical,
@@ -507,6 +514,12 @@ public abstract class Component
         TextStyle style = default) =>
         RequireContext().ComboBox(options, selectedIndex, onSelectedIndexChange, isEditable, text,
             onTextChange, enabled, width, maxPopupHeight, placeholderText, style);
+
+    /// <summary>右键菜单，见 <see cref="RenderContext.ContextMenu"/>。</summary>
+    protected Element ContextMenu(
+        Element content, IReadOnlyList<Element> items,
+        FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top, bool enabled = true) =>
+        RequireContext().ContextMenu(content, items, placementMode, enabled);
 
     /// <summary>滚动条，见 <see cref="RenderContext.Scrollbar"/>。</summary>
     protected Element Scrollbar(

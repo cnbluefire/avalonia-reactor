@@ -144,6 +144,7 @@ public sealed class DemoComponent(
 
         // 只读下拉选择器展开态与选中值。
         var (comboIndex, setComboIndex) = UseState(0);
+        var (ctxClicks, setCtxClicks) = UseState(0);
 
         // 可编辑下拉选择器展开态与当前文本。
         var (editComboOpen, setEditComboOpen) = UseState(false);
@@ -714,6 +715,22 @@ public sealed class DemoComponent(
                             OnDismissRequest = () => setEditComboOpen(false),
                             Style = TextStyle.Default with { FontSize = 13, Color = Foreground },
                         },
+                        Text($"右键菜单（在下框右键，菜单在点击点展开、点项关闭；已点 {ctxClicks} 次）：", 12, Dim),
+                        ContextMenu(
+                            new ContainerElement
+                            {
+                                Layout = LayoutKind.Box,
+                                Modifier = new SizeElement(220, 56)
+                                    .Then(new BackgroundElement(ThemeAmbient.Peek.SubtleFillColorSecondary))
+                                    .Then(new BorderElement(ThemeAmbient.Peek.CardStrokeColorDefault, 1))
+                                    .Then(new PaddingElement(new Thickness(12, 20, 12, 20))),
+                                Children = new Element[] { Text("右键此处", 13, Foreground) },
+                            },
+                            new Element[]
+                            {
+                                MenuItem(() => setCtxClicks(ctxClicks + 1), content: Text("计数 +1", 13, Foreground)),
+                                MenuItem(() => setCtxClicks(0), content: Text("清零", 13, Foreground)),
+                            }),
                         Text("日期选择器（点选择头展开月历，点日期回写并关闭；展开后方向键移动、Space 选定）：", 12, Dim),
                         new DatePickerElement
                         {
