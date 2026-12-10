@@ -26,7 +26,6 @@ internal sealed class TextFieldNode : Node
     private const long BlinkIntervalNanos = 530_000_000L;
 
     private readonly TextMeasurer _measurer;
-    private readonly MonotonicFrameClock? _clock;
     private readonly Func<IClipboard?>? _clipboardProvider;
     private readonly Focusable _focusable = new();
     private readonly Semantics _semantics = new();
@@ -50,6 +49,9 @@ internal sealed class TextFieldNode : Node
     private bool _focused;
     private bool _caretVisible = true;
     private CancellationTokenSource? _blinkStop;
+
+    // 光标闪烁的钟载体：钟只绑进这个动画对象，闪烁循环从其绑定钟取时刻（不另存钟字段）。
+    private readonly Animatable<float, AnimationVector1D> _blinkAnim;
 
     // 指针拖选跟踪状态（原 TextFieldPointerNode 的字段，逻辑搬回宿主、经通用指针处理器转发）。
     private bool _dragging;
@@ -78,7 +80,7 @@ internal sealed class TextFieldNode : Node
     {
         ArgumentNullException.ThrowIfNull(shaper);
         _measurer = new TextMeasurer(shaper);
-        _clock = clock;
+        _blinkAnim = new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float, clock);
         _clipboardProvider = clipboardProvider;
         _style = style.Equals(default(TextStyle)) ? TextStyle.Default : style;
         _value = value ?? string.Empty;
@@ -347,7 +349,7 @@ internal sealed class TextFieldNode : Node
     void StartBlink()
     {
         StopBlink();
-        if (_clock is null || !_focused)
+        if (_blinkAnim.BoundClock is null || !_focused)
             return;
 
         var stop = new CancellationTokenSource();
@@ -364,12 +366,16 @@ internal sealed class TextFieldNode : Node
 
     async Task BlinkAsync(CancellationToken cancellationToken)
     {
+        var clock = _blinkAnim.BoundClock;
+        if (clock is null)
+            return;
+
         try
         {
-            var start = await _clock!.WithFrameNanos(time => time, cancellationToken);
+            var start = await clock.WithFrameNanos(time => time, cancellationToken);
             while (true)
             {
-                var now = await _clock.WithFrameNanos(time => time, cancellationToken);
+                var now = await clock.WithFrameNanos(time => time, cancellationToken);
                 if (now - start >= BlinkIntervalNanos)
                 {
                     start = now;

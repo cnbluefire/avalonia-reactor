@@ -976,3 +976,4 @@ dotnet test
 | 2026-12-10 | M57 第一步：Animatable 绑定时钟 | `Animatable` 构造可选绑钟（执行环境）、`AnimateTo` 时钟参数改可选（缺省用绑定钟、仍无则直接落位，空钟回退收敛一处；组合执行器在场照常走过）；`UseAnimatable` 创建时绑 RenderContext 时钟，`AnimateValueAsState` 经绑定钟驱动仍要求上下文有时钟（原报错契约保留）；新增绑定钟推进/无钟落位两例测试，全量绿 |
 | 2026-12-10 | M57 第二步：五状态对象删钟 | Toggle/Slider/RangeSlider/Scrollbar/Progress 的状态对象不再存时钟：动画在构造时绑进各自 Animatable（空钟行为收敛为 AnimateTo 内落位），延时循环（Scrollbar 连发/收缩倒计时）从动画对象取绑定钟，Scrollbar 构造时把钟绑进共享 ScrollState 的 Animatable 供翻页动画；全量绿 |
 | 2026-12-10 | M57 第三步：滚动链时钟改绑定式 | `ScrollBehavior` 删除钟字段（构造时绑进 `ScrollState.Animatable` 与回弹效果，Clock/FrameClock 改为计算属性取绑定钟，换状态时经旧状态动画对象传播）；`ScrollState.FrameClock` 删除；LazyList/Pager 的定位动画与项动画改走绑定钟（项动画创建时绑定）；全量绿 |
+| 2026-12-10 | M57 第四步：TextField 闪烁与 StateTransition 改绑定钟 | TextField 删除钟字段（闪烁循环经绑定动画对象取钟）；StateTransitionAnimationState 删钟（动画绑定于构造），StateTransition 工厂对象保留一份钟仅用于给后续子动画绑定（其唯一合法存钟点）；过渡播放本就是调用点传钟、无字段；全量绿 |

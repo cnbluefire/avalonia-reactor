@@ -170,7 +170,6 @@ public sealed class StateTransitionAnimationState<T, V> :
     where V : AnimationVector
 {
     private readonly Action _onFinished;
-    private readonly MonotonicFrameClock _clock;
     private readonly AnimationSpec<T> _animationSpec;
     private readonly Animatable<T, V> _animatable;
 
@@ -185,9 +184,8 @@ public sealed class StateTransitionAnimationState<T, V> :
         T initialValue)
     {
         _onFinished = onFinished;
-        _clock = clock;
         _animationSpec = animationSpec ?? throw new ArgumentNullException(nameof(animationSpec));
-        _animatable = new Animatable<T, V>(initialValue, converter);
+        _animatable = new Animatable<T, V>(initialValue, converter, clock);
     }
 
     public T Value => _animatable.Value;
@@ -225,7 +223,7 @@ public sealed class StateTransitionAnimationState<T, V> :
         try
         {
             await _animatable
-                .AnimateTo(target, _animationSpec, _clock)
+                .AnimateTo(target, _animationSpec)
                 .ConfigureAwait(false);
         }
         catch (OperationCanceledException)
