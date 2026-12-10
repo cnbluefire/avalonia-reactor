@@ -67,9 +67,57 @@ internal sealed class CalendarGridNode : Node
             new CollectionInfo(6, 7));
 
         Modifiers.AddPinned(_semantics);
-        Modifiers.AddPinned(new CalendarNavPointerNode(this));
-        Modifiers.AddPinned(new CalendarNavKeyNode(this));
+        Modifiers.AddPinned(new PointerHandlerModifierNode
+        {
+            Handler = OnNavPointer,
+            Cancelled = OnNavCancelled,
+        });
     }
+
+    // 翻月指针跟踪状态（原 CalendarNavPointerNode 字段，逻辑搬回宿主、经通用指针处理器转发）。
+    private int _navPressedDelta;
+    private long _navTrackedId;
+    private bool _navFired;
+
+    /// <summary>翻月指针处理（Initial 趟消费）：标题行两端按钮区按下/抬起翻月，避免落到下层。</summary>
+    internal void OnNavPointer(PointerEvent pointerEvent, PointerEventPass pass, Size size)
+    {
+        if (!Enabled || pass != PointerEventPass.Initial || pointerEvent.Changes.Count == 0)
+            return;
+
+        var change = pointerEvent.Changes[0];
+        var inNav = TryNavAt(change.Position, out var delta);
+
+        switch (pointerEvent.Type)
+        {
+            case PointerEventType.Press:
+                if (!inNav || change.IsConsumed)
+                    break;
+
+                _navPressedDelta = delta;
+                _navTrackedId = change.Id;
+                _navFired = false;
+                change.Consume();
+                break;
+
+            case PointerEventType.Release:
+                if (_navPressedDelta == 0 || change.Id != _navTrackedId || _navFired)
+                    break;
+
+                _navFired = true;
+                if (inNav && delta == _navPressedDelta)
+                    ShiftMonth(_navPressedDelta);
+
+                _navPressedDelta = 0;
+                break;
+
+            case PointerEventType.Cancel:
+                _navPressedDelta = 0;
+                break;
+        }
+    }
+
+    internal void OnNavCancelled() => _navPressedDelta = 0;
 
     /// <summary>当前选中日期（受控：由调用方赋值；赋值时同步语义与绘制）。</summary>
     public DateOnly? SelectedDate
@@ -393,8 +441,7 @@ internal sealed class CalendarGridNode : Node
             Focusable.FocusStateChanged += _ => InvalidateDraw();
             Modifiers.AddPinned(Focusable);
             Modifiers.AddPinned(clickable);
-            Modifiers.AddPinned(new CalendarCellObserveNode(this));
-            Modifiers.AddPinned(new CalendarCellKeyNode(this));
+            Modifiers.AddPinned(new KeyHandlerModifierNode { Handler = OnCellKey });
             Modifiers.AddPinned(_semantics);
             _clickable = clickable;
         }
@@ -446,6 +493,46 @@ internal sealed class CalendarGridNode : Node
             if (!_enabled)
                 return;
             _owner.SelectDate(Date);
+        }
+
+        /// <summary>格键盘处理（通用键盘处理器转发至此）：方向键格间移动（跨月自动翻页），Space/Enter 选定当前格。</summary>
+        internal bool OnCellKey(KeyEvent keyEvent, KeyEventPass pass)
+        {
+            if (pass != KeyEventPass.Main ||
+                keyEvent.Type != KeyEventType.KeyDown ||
+                !_enabled)
+            {
+                return false;
+            }
+
+            switch (keyEvent.Key)
+            {
+                case Key.Space:
+                case Key.Enter:
+                    Activate();
+                    return true;
+                case Key.Left:
+                    _owner.NavigateTo(Date.AddDays(-1));
+                    return true;
+                case Key.Right:
+                    _owner.NavigateTo(Date.AddDays(1));
+                    return true;
+                case Key.Up:
+                    _owner.NavigateTo(Date.AddDays(-7));
+                    return true;
+                case Key.Down:
+                    _owner.NavigateTo(Date.AddDays(7));
+                    return true;
+                case Key.Home:
+                    _owner.NavigateTo(new DateOnly(Date.Year, Date.Month, 1));
+                    return true;
+                case Key.End:
+                    _owner.NavigateTo(new DateOnly(Date.Year, Date.Month,
+                        DateTime.DaysInMonth(Date.Year, Date.Month)));
+                    return true;
+                default:
+                    return false;
+            }
         }
 
         protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
@@ -508,125 +595,6 @@ internal sealed class CalendarGridNode : Node
                     CornerRadius.All(dotRadius),
                     _enabled ? theme.AccentTextFillColorPrimary : theme.TextFillColorDisabled);
             }
-        }
-    }
-
-    /// <summary>格悬停/按下状态变化时让格重绘（不消费事件）。</summary>
-    private sealed class CalendarCellObserveNode(CalendarDayCellNode owner) : PointerInputModifierNode
-    {
-        public override void OnPointerEvent(PointerEvent pointerEvent, PointerEventPass pass, Size size)
-        {
-            if (pass != PointerEventPass.Main)
-                return;
-
-            if (pointerEvent.Type is
-                PointerEventType.Enter or PointerEventType.Exit or
-                PointerEventType.Press or PointerEventType.Release or PointerEventType.Move)
-            {
-                owner.InvalidateDraw();
-            }
-        }
-    }
-
-    /// <summary>格键盘节点：方向键格间移动（跨月自动翻页），Space/Enter 选定当前格。</summary>
-    private sealed class CalendarCellKeyNode(CalendarDayCellNode cell) : KeyInputModifierNode
-    {
-        public override bool OnKeyEvent(KeyEvent keyEvent, KeyEventPass pass)
-        {
-            if (pass != KeyEventPass.Main ||
-                keyEvent.Type != KeyEventType.KeyDown ||
-                !cell.Enabled)
-            {
-                return false;
-            }
-
-            switch (keyEvent.Key)
-            {
-                case Key.Space:
-                case Key.Enter:
-                    cell.Activate();
-                    return true;
-                case Key.Left:
-                    cell.Owner.NavigateTo(cell.Date.AddDays(-1));
-                    return true;
-                case Key.Right:
-                    cell.Owner.NavigateTo(cell.Date.AddDays(1));
-                    return true;
-                case Key.Up:
-                    cell.Owner.NavigateTo(cell.Date.AddDays(-7));
-                    return true;
-                case Key.Down:
-                    cell.Owner.NavigateTo(cell.Date.AddDays(7));
-                    return true;
-                case Key.Home:
-                    cell.Owner.NavigateTo(new DateOnly(cell.Date.Year, cell.Date.Month, 1));
-                    return true;
-                case Key.End:
-                    cell.Owner.NavigateTo(new DateOnly(cell.Date.Year, cell.Date.Month,
-                        DateTime.DaysInMonth(cell.Date.Year, cell.Date.Month)));
-                    return true;
-                default:
-                    return false;
-            }
-        }
-    }
-
-    /// <summary>翻月指针节点：标题行两端按钮区按下/抬起翻月（Initial 趟消费，避免落到下层）。</summary>
-    private sealed class CalendarNavPointerNode(CalendarGridNode owner) : PointerInputModifierNode
-    {
-        private int _pressedDelta;
-        private long _trackedId;
-        private bool _fired;
-
-        public override void OnPointerEvent(PointerEvent pointerEvent, PointerEventPass pass, Size size)
-        {
-            if (!owner.Enabled || pass != PointerEventPass.Initial || pointerEvent.Changes.Count == 0)
-                return;
-
-            var change = pointerEvent.Changes[0];
-            var inNav = owner.TryNavAt(change.Position, out var delta);
-
-            switch (pointerEvent.Type)
-            {
-                case PointerEventType.Press:
-                    if (!inNav || change.IsConsumed)
-                        break;
-
-                    _pressedDelta = delta;
-                    _trackedId = change.Id;
-                    _fired = false;
-                    change.Consume();
-                    break;
-
-                case PointerEventType.Release:
-                    if (_pressedDelta == 0 || change.Id != _trackedId || _fired)
-                        break;
-
-                    _fired = true;
-                    if (inNav && delta == _pressedDelta)
-                        owner.ShiftMonth(_pressedDelta);
-
-                    _pressedDelta = 0;
-                    break;
-
-                case PointerEventType.Cancel:
-                    _pressedDelta = 0;
-                    break;
-            }
-        }
-
-        public override void OnCancelPointerInput() => _pressedDelta = 0;
-    }
-
-    /// <summary>翻月键节点占位：方向键由格节点处理，本节点不拦截。</summary>
-    private sealed class CalendarNavKeyNode(CalendarGridNode owner) : KeyInputModifierNode
-    {
-        public override bool OnKeyEvent(KeyEvent keyEvent, KeyEventPass pass)
-        {
-            _ = owner;
-            _ = pass;
-            _ = keyEvent;
-            return false;
         }
     }
 }

@@ -207,8 +207,12 @@ internal sealed class TimePickerPanelNode : Node
             _focusable.FocusStateChanged += _ => InvalidateDraw();
 
             Modifiers.AddPinned(_focusable);
-            Modifiers.AddPinned(new ColumnPointerNode(this));
-            Modifiers.AddPinned(new ColumnKeyNode(this));
+            Modifiers.AddPinned(new PointerHandlerModifierNode
+            {
+                Handler = OnColumnPointer,
+                Cancelled = OnColumnCancelled,
+            });
+            Modifiers.AddPinned(new KeyHandlerModifierNode { Handler = OnColumnKey });
             Modifiers.AddPinned(_semantics);
         }
 
@@ -363,108 +367,104 @@ internal sealed class TimePickerPanelNode : Node
             InvalidateDraw();
         }
 
-        /// <summary>列内指针拦截：箭头区按下/抬起步进，数值区点击仅聚焦。</summary>
-        private sealed class ColumnPointerNode(TimeColumnNode owner) : PointerInputModifierNode
+        // 列内指针拦截跟踪状态（原 ColumnPointerNode 字段，逻辑搬回宿主、经通用指针处理器转发）。
+        private int _columnPressed = -1;
+        private long _columnTrackedId;
+        private bool _columnFired;
+
+        /// <summary>列内指针处理：箭头区按下/抬起步进，数值区点击仅聚焦。</summary>
+        internal void OnColumnPointer(PointerEvent pointerEvent, PointerEventPass pass, Size size)
         {
-            private int _pressed = -1;
-            private long _trackedId;
-            private bool _fired;
+            if (!_enabled || pass != PointerEventPass.Initial || pointerEvent.Changes.Count == 0)
+                return;
 
-            public override void OnPointerEvent(PointerEvent pointerEvent, PointerEventPass pass, Size size)
+            var change = pointerEvent.Changes[0];
+            var part = PartAt(change.Position, size);
+
+            switch (pointerEvent.Type)
             {
-                if (!owner._enabled || pass != PointerEventPass.Initial || pointerEvent.Changes.Count == 0)
-                    return;
+                case PointerEventType.Enter:
+                case PointerEventType.Move:
+                    SetHoverPart(part);
+                    break;
 
-                var change = pointerEvent.Changes[0];
-                var part = PartAt(change.Position, size);
+                case PointerEventType.Exit:
+                    SetHoverPart(-1);
+                    break;
 
-                switch (pointerEvent.Type)
-                {
-                    case PointerEventType.Enter:
-                    case PointerEventType.Move:
-                        owner.SetHoverPart(part);
+                case PointerEventType.Press:
+                    if (part < 0 || change.IsConsumed)
                         break;
 
-                    case PointerEventType.Exit:
-                        owner.SetHoverPart(-1);
+                    _focusable.RequestFocus();
+                    _columnPressed = part;
+                    _columnTrackedId = change.Id;
+                    _columnFired = false;
+                    SetPressedPart(part);
+                    change.Consume();
+                    break;
+
+                case PointerEventType.Release:
+                    if (_columnPressed < 0 || change.Id != _columnTrackedId || _columnFired)
                         break;
 
-                    case PointerEventType.Press:
-                        if (part < 0 || change.IsConsumed)
-                            break;
+                    _columnFired = true;
+                    SetPressedPart(-1);
+                    if (part == _columnPressed)
+                    {
+                        if (_columnPressed == 0)
+                            _owner.StepBy(_isHour, +1);
+                        else if (_columnPressed == 2)
+                            _owner.StepBy(_isHour, -1);
+                    }
 
-                        owner._focusable.RequestFocus();
-                        _pressed = part;
-                        _trackedId = change.Id;
-                        _fired = false;
-                        owner.SetPressedPart(part);
-                        change.Consume();
-                        break;
+                    _columnPressed = -1;
+                    break;
 
-                    case PointerEventType.Release:
-                        if (_pressed < 0 || change.Id != _trackedId || _fired)
-                            break;
-
-                        _fired = true;
-                        owner.SetPressedPart(-1);
-                        if (part == _pressed)
-                        {
-                            if (_pressed == 0)
-                                owner._owner.StepBy(owner._isHour, +1);
-                            else if (_pressed == 2)
-                                owner._owner.StepBy(owner._isHour, -1);
-                        }
-
-                        _pressed = -1;
-                        break;
-
-                    case PointerEventType.Cancel:
-                        _pressed = -1;
-                        owner.SetPressedPart(-1);
-                        break;
-                }
-            }
-
-            public override void OnCancelPointerInput()
-            {
-                _pressed = -1;
-                owner.SetPressedPart(-1);
+                case PointerEventType.Cancel:
+                    _columnPressed = -1;
+                    SetPressedPart(-1);
+                    break;
             }
         }
 
-        /// <summary>列键盘节点：↑/↓ 按当前列步进，←/→ 在列间移动，Space/Enter 确认。</summary>
-        private sealed class ColumnKeyNode(TimeColumnNode owner) : KeyInputModifierNode
+        internal void OnColumnCancelled()
         {
-            public override bool OnKeyEvent(KeyEvent keyEvent, KeyEventPass pass)
+            _columnPressed = -1;
+            SetPressedPart(-1);
+        }
+
+        /// <summary>列键盘处理：↑/↓ 按当前列步进，←/→ 在列间移动，Space/Enter 确认。</summary>
+        internal bool OnColumnKey(KeyEvent keyEvent, KeyEventPass pass)
+        {
+            if (!_enabled ||
+                pass != KeyEventPass.Main ||
+                keyEvent.Type != KeyEventType.KeyDown)
             {
-                if (!owner._enabled ||
-                    pass != KeyEventPass.Main ||
-                    keyEvent.Type != KeyEventType.KeyDown)
-                {
+                return false;
+            }
+
+            switch (keyEvent.Key)
+            {
+                case Key.Up:
+                    _owner.StepBy(_isHour, +1);
+                    return true;
+                case Key.Down:
+                    _owner.StepBy(_isHour, -1);
+                    return true;
+                case Key.Left:
+                case Key.Right:
+                    // 列间移动交给默认焦点搜索（相邻列几何相邻）。
                     return false;
-                }
-
-                switch (keyEvent.Key)
-                {
-                    case Key.Up:
-                        owner._owner.StepBy(owner._isHour, +1);
-                        return true;
-                    case Key.Down:
-                        owner._owner.StepBy(owner._isHour, -1);
-                        return true;
-                    case Key.Left:
-                    case Key.Right:
-                        // 列间移动交给默认焦点搜索（相邻列几何相邻）。
-                        return false;
-                    case Key.Space:
-                    case Key.Enter:
-                        owner._owner.Confirm();
-                        return true;
-                    default:
-                        return false;
-                }
+                case Key.Space:
+                case Key.Enter:
+                    _owner.Confirm();
+                    return true;
+                default:
+                    return false;
             }
         }
+
     }
 }
 

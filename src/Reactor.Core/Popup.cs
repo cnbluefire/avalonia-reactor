@@ -59,9 +59,70 @@ internal sealed class PopupNode : Node
 
     public PopupNode() : base(NodeKind.Custom)
     {
-        var watcher = new PopupPointerInputNode(this);
-        Modifiers.AddPinned(watcher);
-        Modifiers.AddPinned(new PopupKeyInputNode(this));
+        Modifiers.AddPinned(new PointerHandlerModifierNode { Handler = OnPopupPointer });
+        Modifiers.AddPinned(new KeyHandlerModifierNode { Handler = OnPopupKey });
+    }
+
+    /// <summary>外点监听（通用指针处理器转发至此）：Initial 趟观察按下事件，落在内容外且允许关闭时请求关闭并消费事件。</summary>
+    internal void OnPopupPointer(PointerEvent pointerEvent, PointerEventPass pass, Size size)
+    {
+        if (pass != PointerEventPass.Initial || pointerEvent.Type != PointerEventType.Press)
+            return;
+
+        if (!HasContent || !DismissOnOutsideClick)
+            return;
+
+        var change = pointerEvent.Changes.Count > 0 ? pointerEvent.Changes[0] : null;
+        if (change is null)
+            return;
+
+        if (!ContentBounds.Contains(change.Position))
+        {
+            RequestDismiss();
+            change.Consume();
+        }
+    }
+
+    /// <summary>
+    /// Escape 关闭、焦点陷阱与默认按钮拦截（通用键盘处理器转发至此）。
+    /// 默认按钮 Enter 在 Initial 趟拦截（祖先先行，须先于焦点按钮的 Main 趟激活）；
+    /// Escape 与 Tab 循环仍在 Main 趟处理（焦点位于浮层内时途经本节点）。
+    /// </summary>
+    internal bool OnPopupKey(KeyEvent keyEvent, KeyEventPass pass)
+    {
+        if (keyEvent.Type != KeyEventType.KeyDown || !HasContent)
+            return false;
+
+        if (pass == KeyEventPass.Initial)
+        {
+            // 默认按钮：陷阱开启时 Enter 优先触发默认按钮（须在焦点按钮 Main 趟激活前拦截）。
+            if (FocusTrapping &&
+                keyEvent.Key == Key.Enter &&
+                DefaultButton is { Enabled: true } defaultButton)
+            {
+                defaultButton.Activate();
+                return true;
+            }
+
+            return false;
+        }
+
+        if (pass != KeyEventPass.Main)
+            return false;
+
+        if (keyEvent.Key == Key.Escape)
+        {
+            RequestDismiss();
+            return true;
+        }
+
+        if (FocusTrapping && keyEvent.Key == Key.Tab)
+        {
+            TrapTab(keyEvent.IsShiftPressed);
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>内容摆放角（默认左上）。</summary>
@@ -308,73 +369,5 @@ internal sealed class PopupNode : Node
 
         var size = constraints.Constrain(new Size(hostW, hostH));
         return scope.Layout(size.Width, size.Height, s => s.Place(placeable, x, y));
-    }
-
-    /// <summary>外点监听：Initial 趟观察按下事件，落在内容外且允许关闭时请求关闭并消费事件。</summary>
-    private sealed class PopupPointerInputNode(PopupNode popup) : PointerInputModifierNode
-    {
-        public override void OnPointerEvent(PointerEvent pointerEvent, PointerEventPass pass, Size size)
-        {
-            if (pass != PointerEventPass.Initial || pointerEvent.Type != PointerEventType.Press)
-                return;
-
-            if (!popup.HasContent || !popup.DismissOnOutsideClick)
-                return;
-
-            var change = pointerEvent.Changes.Count > 0 ? pointerEvent.Changes[0] : null;
-            if (change is null)
-                return;
-
-            if (!popup.ContentBounds.Contains(change.Position))
-            {
-                popup.RequestDismiss();
-                change.Consume();
-            }
-        }
-    }
-
-    /// <summary>
-    /// Escape 关闭、焦点陷阱与默认按钮拦截。
-    /// 默认按钮 Enter 在 Initial 趟拦截（祖先先行，须先于焦点按钮的 Main 趟激活）；
-    /// Escape 与 Tab 循环仍在 Main 趟处理（焦点位于浮层内时途经本节点）。
-    /// </summary>
-    private sealed class PopupKeyInputNode(PopupNode popup) : KeyInputModifierNode
-    {
-        public override bool OnKeyEvent(KeyEvent keyEvent, KeyEventPass pass)
-        {
-            if (keyEvent.Type != KeyEventType.KeyDown || !popup.HasContent)
-                return false;
-
-            if (pass == KeyEventPass.Initial)
-            {
-                // 默认按钮：陷阱开启时 Enter 优先触发默认按钮（须在焦点按钮 Main 趟激活前拦截）。
-                if (popup.FocusTrapping &&
-                    keyEvent.Key == Key.Enter &&
-                    popup.DefaultButton is { Enabled: true } defaultButton)
-                {
-                    defaultButton.Activate();
-                    return true;
-                }
-
-                return false;
-            }
-
-            if (pass != KeyEventPass.Main)
-                return false;
-
-            if (keyEvent.Key == Key.Escape)
-            {
-                popup.RequestDismiss();
-                return true;
-            }
-
-            if (popup.FocusTrapping && keyEvent.Key == Key.Tab)
-            {
-                popup.TrapTab(keyEvent.IsShiftPressed);
-                return true;
-            }
-
-            return false;
-        }
     }
 }
