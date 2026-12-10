@@ -32,6 +32,34 @@ public sealed class AnimationTests
         Assert.False(animatable.IsRunning);
     }
 
+    [Fact]
+    public async Task Bound_Clock_Drives_AnimateTo_Without_Clock_Argument()
+    {
+        var clock = new ManualFrameClock();
+        var animatable = new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float, clock);
+
+        var task = animatable.AnimateTo(
+            1f, new TweenSpec<float>(durationMillis: 1000, easing: EasingFunctions.Linear));
+
+        await clock.AdvanceAsync(0, task);
+        await clock.AdvanceAsync(1_000_000_000, task);
+        await task;
+
+        Assert.Equal(1f, animatable.Value, 3);
+    }
+
+    [Fact]
+    public async Task No_Clock_Anywhere_Snaps_To_Target()
+    {
+        var animatable = new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float);
+
+        await animatable.AnimateTo(
+            1f, new TweenSpec<float>(durationMillis: 1000, easing: EasingFunctions.Linear));
+
+        Assert.Equal(1f, animatable.Value, 3);
+        Assert.False(animatable.IsRunning);
+    }
+
     private sealed class RecordingExecutor : IAnimationExecutor
     {
         public bool Called { get; private set; }

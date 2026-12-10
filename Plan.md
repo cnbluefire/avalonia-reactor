@@ -833,7 +833,7 @@ Reactor.Rendering.Avalonia
 >   非状态字段）保留；调度器与呈现器覆盖等宿主级可替换点保留。
 >
 > 待办（逐项实施、逐个提交）：
-> - [ ] Animatable 绑定钟 + AnimateTo 可选时钟（无钟落位）+ hooks 绑定上下文时钟
+> - [x] Animatable 绑定钟 + AnimateTo 可选时钟（无钟落位）+ hooks 绑定上下文时钟
 > - [ ] Toggle/Slider/RangeSlider/Scrollbar/Progress 状态对象删钟字段
 > - [ ] ScrollBehavior/回弹效果/LazyList/Pager 时钟传播改绑定式
 > - [ ] TextField 光标闪烁与 StateTransition/过渡的钟改绑定式
@@ -973,3 +973,4 @@ dotnet test
 | 2026-12-10 | M56 Tier2-Progress：状态对象 + 通用件 | 删除 `ProgressDrawModifierNode`：进度/相位循环/绘制进纯状态对象 `ProgressState`，量测与绘制走通用 `CustomDraw` 委托，语义同步仍在工厂；全量绿 |
 | 2026-12-10 | M56 Scroll 内件：统一针脚 | `ScrollPointerInputNode`/`ScrollKeyInputNode`/`OverscrollGlowDrawNode` 删除：拖动逻辑进纯对象 `ScrollDragTracker`（宿主由针脚闭包捕获、父行为解析不变）、键盘逻辑进 `ScrollBehavior.OnKey`、发光进 `CustomDraw` 内容后委托；五容器（Scroll/Lazy 三件套/Pager）统一经 `ScrollPins.Attach` 接线；全量绿 |
 | 2026-12-10 | M56 Tier3：保留型节点内部件通用化 | TextField 指针/键盘、日历格键/翻月指针（格观察节点本就无视觉效果、直接删除）、时间列指针/键、Numeric 步进指针/键、只读选择头观察节点（改走 InteractionSource 订阅、绘制读快照自动重绘）与键、编辑选择头箭头指针/键、Popup 外点/键——内部专用类全部删除，逻辑搬回宿主方法经通用 PointerHandler/KeyHandler 转发；全库 `*DrawModifierNode` 专用类清零（仅剩基类与通用 CustomDraw）；全量绿 |
+| 2026-12-10 | M57 第一步：Animatable 绑定时钟 | `Animatable` 构造可选绑钟（执行环境）、`AnimateTo` 时钟参数改可选（缺省用绑定钟、仍无则直接落位，空钟回退收敛一处；组合执行器在场照常走过）；`UseAnimatable` 创建时绑 RenderContext 时钟，`AnimateValueAsState` 经绑定钟驱动仍要求上下文有时钟（原报错契约保留）；新增绑定钟推进/无钟落位两例测试，全量绿 |

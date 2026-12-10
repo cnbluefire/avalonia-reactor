@@ -102,13 +102,30 @@ public sealed class Animatable<T, V> : IAnimationState<T, V> where V : Animation
     private T _targetValue;
     private V _velocity;
     private CancellationTokenSource? _running;
+    private MonotonicFrameClock? _boundClock;
 
-    public Animatable(T initialValue, TwoWayConverter<T, V> converter)
+    /// <summary>
+    /// 创建动画对象。时钟是执行环境的一部分（对应 Compose 中由运行时供给的 frame clock）：
+    /// 创建时可选绑定，之后 <see cref="AnimateTo"/> 可缺省时钟参数直接使用绑定钟；
+    /// 测试经构造注入可替换的手动时钟（宿主级替换点在 ComponentEngine 的 frameClock）。
+    /// </summary>
+    public Animatable(T initialValue, TwoWayConverter<T, V> converter, MonotonicFrameClock? clock = null)
     {
         _converter = converter ?? throw new ArgumentNullException(nameof(converter));
         _state = new SnapshotState<T>(initialValue);
         _targetValue = initialValue;
         _velocity = (V)converter.ConvertToVector(initialValue).NewVector();
+        _boundClock = clock;
+    }
+
+    /// <summary>绑定的时钟（未绑定为 null，动画调用将直接落位）。</summary>
+    internal MonotonicFrameClock? BoundClock => _boundClock;
+
+    /// <summary>把时钟绑到本对象（已绑定则保留先到的；供宿主在挂载时把引擎时钟注入用户创建的状态对象）。</summary>
+    internal void BindClock(MonotonicFrameClock? clock)
+    {
+        if (_boundClock is null)
+            _boundClock = clock;
     }
 
     /// <summary>当前值。在跟踪上下文（组合/测量/绘制）读取会建立观察关系。</summary>
@@ -172,13 +189,23 @@ public sealed class Animatable<T, V> : IAnimationState<T, V> where V : Animation
     public async Task AnimateTo(
         T target,
         AnimationSpec<T> animationSpec,
-        MonotonicFrameClock clock,
+        MonotonicFrameClock? clock = null,
         CancellationToken cancellationToken = default)
     {
         if (animationSpec is null)
             throw new ArgumentNullException(nameof(animationSpec));
-        if (clock is null)
-            throw new ArgumentNullException(nameof(clock));
+
+        var effectiveClock = clock ?? _boundClock;
+        if (effectiveClock is null)
+        {
+            // 无钟（无绑定亦未传入）：直接落位——空钟回退统一收敛于此，调用方无需各自判空。
+            // （组合执行器在场时时钟参数本就不被使用，仍走执行器路径。）
+            if (Executor is null)
+            {
+                SnapTo(target);
+                return;
+            }
+        }
 
         // 与 Compose 一样，新的动画会终止旧的动画。
         Stop();
@@ -190,7 +217,7 @@ public sealed class Animatable<T, V> : IAnimationState<T, V> where V : Animation
         try
         {
             var executor = Executor ?? ClockAnimationExecutor.Instance;
-            await executor.ExecuteAsync(this, target, animationSpec, clock, cts.Token);
+            await executor.ExecuteAsync(this, target, animationSpec, effectiveClock!, cts.Token);
         }
         finally
         {

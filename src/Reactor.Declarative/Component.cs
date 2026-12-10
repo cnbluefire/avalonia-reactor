@@ -106,7 +106,7 @@ public sealed class RenderContext
 
         if (!slot.HasValue)
         {
-            var animatable = new Animatable<T, V>(initialValue, converter);
+            var animatable = new Animatable<T, V>(initialValue, converter, FrameClock);
             slot.Value = animatable;
             slot.HasValue = true;
             slot.Cleanup = animatable.Stop;
@@ -136,11 +136,12 @@ public sealed class RenderContext
 
         if (!EqualityComparer<T>.Default.Equals(animatable.TargetValue, targetValue))
         {
-            var clock = FrameClock ?? throw new InvalidOperationException(
+            var clock = FrameClock ?? animatable.BoundClock ?? throw new InvalidOperationException(
                 "AnimateValueAsState 需要帧时钟：请在创建 ComponentEngine 时注入 frameClock" +
                 "（生产经渲染层 ReactorHost 自动接好，测试注入手动时钟）。");
+            animatable.BindClock(clock);
 
-            _ = animatable.AnimateTo(targetValue, ambientSpec ?? animationSpec, clock);
+            _ = animatable.AnimateTo(targetValue, ambientSpec ?? animationSpec);
         }
 
         return animatable;
