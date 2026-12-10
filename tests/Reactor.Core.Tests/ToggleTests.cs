@@ -176,7 +176,7 @@ public sealed class ToggleTests
 
         UpdateToggle(host, scheduler, ToggleKind.RadioButton, true, false, true, _ => { });
         Assert.Equal(ToggleableState.On, semantics.ToggleableState);
-        Assert.Equal(1f, ToggleControl.StateOf(node).AnimValue); // 无时钟时直接落终值
+        Assert.Equal(1f, ((ToggleState)node.Modifiers.Find<CustomDrawModifierNode>()!.Holder!).AnimValue); // 无时钟时直接落终值
     }
 
     [Fact]
@@ -329,7 +329,7 @@ public sealed class ToggleTests
         var engine = new ComponentEngine(host, new FixedTextShaper(), scheduler: scheduler, frameClock: clock);
         engine.Mount();
         node = FindToggle(engine.Root!);
-        draw = ToggleControl.StateOf(node);
+        draw = ((ToggleState)node.Modifiers.Find<CustomDrawModifierNode>()!.Holder!);
         return engine;
     }
 

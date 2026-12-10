@@ -246,7 +246,7 @@ public sealed class RangeSliderTests
             host, new FixedTextShaper(), scheduler: new ManualRecomposerScheduler(), frameClock: clock);
         engine.Mount();
         node = FindRangeSlider(engine.Root!);
-        state = RangeSliderControl.StateOf(node);
+        state = ((RangeSliderState)node.Modifiers.Find<CustomDrawModifierNode>()!.Holder!);
         return engine;
     }
 

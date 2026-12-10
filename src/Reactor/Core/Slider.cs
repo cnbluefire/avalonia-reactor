@@ -488,9 +488,3 @@ internal sealed class SliderState
 }
 
 
-/// <summary>滑杆状态回找（测试与语义桥按组装根取状态对象）。</summary>
-internal static class SliderControl
-{
-    internal static SliderState StateOf(ContainerNode container) =>
-        (SliderState)container.Modifiers.Find<CustomDrawModifierNode>()!.Holder!;
-}

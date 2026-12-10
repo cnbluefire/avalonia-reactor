@@ -668,12 +668,3 @@ internal sealed class ScrollbarState
     }
 }
 
-/// <summary>
-/// 组合式滚动条组装工厂（供声明层工厂与测试共用同一套接线）：
-/// 通用容器节点（种类 Scrollbar）+ 通用绘制节点（量测/绘制委托）+ 通用指针处理器，共享同一份展开与连发状态。
-/// </summary>
-internal static class ScrollbarControl
-{
-    internal static ScrollbarState StateOf(ContainerNode container) =>
-        (ScrollbarState)container.Modifiers.Find<CustomDrawModifierNode>()!.Holder!;
-}

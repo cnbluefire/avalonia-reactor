@@ -413,9 +413,6 @@ internal sealed class ToggleState
 /// </summary>
 internal static class ToggleControl
 {
-    internal static ToggleState StateOf(ContainerNode container) =>
-        (ToggleState)container.Modifiers.Find<CustomDrawModifierNode>()!.Holder!;
-
     internal static double Width(ToggleKind kind) => kind == ToggleKind.Switch ? 40 : 20;
 
     internal static double Height(ToggleKind kind) => 20;

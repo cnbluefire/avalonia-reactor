@@ -144,7 +144,7 @@ public sealed class ProgressTests
         var engine = new ComponentEngine(host, new FixedTextShaper(), scheduler: scheduler);
         engine.Mount();
         node = FindProgress(engine.Root!);
-        state = ProgressControl.StateOf(node);
+        state = ((ProgressState)node.Modifiers.Find<CustomDrawModifierNode>()!.Holder!);
         return engine;
     }
 

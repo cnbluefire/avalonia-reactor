@@ -21,7 +21,7 @@ public sealed class ScrollbarTests
         var root = host.Root!;
         Assert.Single(root.Children);
         var assembly = Assert.IsType<ContainerNode>(root.Children[0]);
-        var draw = ScrollbarControl.StateOf(assembly);
+        var draw = ((ScrollbarState)assembly.Modifiers.Find<CustomDrawModifierNode>()!.Holder!);
         Assert.Same(first, draw.State);
 
         hostComponent.Swap!(second);

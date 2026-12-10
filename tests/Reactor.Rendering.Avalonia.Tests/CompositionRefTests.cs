@@ -120,7 +120,7 @@ public sealed class CompositionRefTests
         root.Place(Point.Zero, new PlacementContext());
         tree.Update();
 
-        var state = ProgressControl.StateOf(progress);
+        var state = ((ProgressState)progress.Modifiers.Find<CustomDrawModifierNode>()!.Holder!);
         Assert.True(state.ForegroundRef!.IsAttached);
         Assert.True(state.RotationActive);
 
@@ -162,7 +162,7 @@ public sealed class CompositionRefTests
         tree.SetRoot(root);
         tree.Update();
 
-        var state = ProgressControl.StateOf(progress);
+        var state = ((ProgressState)progress.Modifiers.Find<CustomDrawModifierNode>()!.Holder!);
         Assert.True(state.Indicator1Ref!.IsAttached);
         Assert.True(state.Indicator2Ref!.IsAttached);
 

@@ -650,7 +650,7 @@ public sealed class SemanticsBridgeTests
         engine.Mount();
         var root = engine.Root!;
         var node = FindSlider(root);
-        state = SliderControl.StateOf(node);
+        state = ((SliderState)node.Modifiers.Find<CustomDrawModifierNode>()!.Holder!);
 
         var control = Arrange(root, 200, 100);
         var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
@@ -668,7 +668,7 @@ public sealed class SemanticsBridgeTests
 
         provider.SetValue(80);
         // steps=3 时档距 25：80 吸附到 75。
-        Assert.Equal(75f, SliderControl.StateOf(node).Value);
+        Assert.Equal(75f, ((SliderState)node.Modifiers.Find<CustomDrawModifierNode>()!.Holder!).Value);
 
         Rearrange(control, 200, 100);
         Assert.Equal(75d, sliderPeer.GetProvider<IRangeValueProvider>()!.Value);
@@ -692,7 +692,7 @@ public sealed class SemanticsBridgeTests
         Assert.NotNull(provider);
         Assert.True(provider!.IsReadOnly);
         Assert.Throws<InvalidOperationException>(() => provider.SetValue(0.9));
-        Assert.Equal(0.4f, SliderControl.StateOf(node).Value);
+        Assert.Equal(0.4f, ((SliderState)node.Modifiers.Find<CustomDrawModifierNode>()!.Holder!).Value);
     }
 
     [Fact]
@@ -715,7 +715,7 @@ public sealed class SemanticsBridgeTests
         Assert.True(provider!.IsReadOnly);
         Assert.Equal(0.4d, provider.Value, precision: 6);
         Assert.Throws<InvalidOperationException>(() => provider.SetValue(0.9));
-        Assert.Equal(0.4f, ProgressControl.StateOf(node).Progress);
+        Assert.Equal(0.4f, ((ProgressState)node.Modifiers.Find<CustomDrawModifierNode>()!.Holder!).Progress);
     }
 
     [Fact]

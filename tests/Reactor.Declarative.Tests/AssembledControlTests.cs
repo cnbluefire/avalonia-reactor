@@ -20,14 +20,14 @@ public sealed class AssembledControlTests
 
         host.Mount();
         var before = AssemblyRootOf(host.Root!);
-        Assert.False(ToggleControl.StateOf((ContainerNode)before).Checked);
+        Assert.False(((ToggleState)before.Modifiers.Find<CustomDrawModifierNode>()!.Holder!).Checked);
 
         hostComponent.SetChecked!(true);
         scheduler.RunFrame();
 
         var after = AssemblyRootOf(host.Root!);
         Assert.Same(before, after);
-        Assert.True(ToggleControl.StateOf((ContainerNode)after).Checked);
+        Assert.True(((ToggleState)after.Modifiers.Find<CustomDrawModifierNode>()!.Holder!).Checked);
     }
 
     [Fact]
@@ -48,7 +48,7 @@ public sealed class AssembledControlTests
         Assert.Same(before, after);
         // 不确定型前景弧子层是组装自持的：重渲染后仍在（协调器不得按元素树删改）。
         Assert.Single(after.Children);
-        Assert.True(ProgressControl.StateOf((ContainerNode)after).IsIndeterminate);
+        Assert.True(((ProgressState)after.Modifiers.Find<CustomDrawModifierNode>()!.Holder!).IsIndeterminate);
     }
 
     [Fact]

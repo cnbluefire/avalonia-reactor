@@ -357,9 +357,3 @@ internal sealed class ProgressState
 }
 
 
-/// <summary>进度状态回找（测试与树同步按组装根取状态对象）。</summary>
-internal static class ProgressControl
-{
-    internal static ProgressState StateOf(ContainerNode container) =>
-        (ProgressState)container.Modifiers.Find<CustomDrawModifierNode>()!.Holder!;
-}

@@ -378,7 +378,7 @@ public sealed class ScrollbarTests
         Assert.True(Math.Abs(expected.Length - actual.Length) < 0.1, $"Length: 期望 {expected.Length}，实际 {actual.Length}");
     }
 
-    static ScrollbarState DrawOf(Node node) => ScrollbarControl.StateOf((ContainerNode)node);
+    static ScrollbarState DrawOf(Node node) => ((ScrollbarState)node.Modifiers.Find<CustomDrawModifierNode>()!.Holder!);
 
     static void Layout(Node node)
     {

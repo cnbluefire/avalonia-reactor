@@ -207,7 +207,7 @@ public sealed class SliderTests
             host, new FixedTextShaper(), scheduler: new ManualRecomposerScheduler(), frameClock: clock);
         engine.Mount();
         node = FindSlider(engine.Root!);
-        state = SliderControl.StateOf(node);
+        state = ((SliderState)node.Modifiers.Find<CustomDrawModifierNode>()!.Holder!);
         return engine;
     }
 
