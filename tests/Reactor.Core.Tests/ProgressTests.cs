@@ -78,7 +78,7 @@ public sealed class ProgressTests
         var node = ProgressControl.Create(ProgressKind.Circular, null, clock);
         var state = DrawOf(node);
         var target = new RecordingCompositionTarget();
-        state.CompositionRef!.Target = target;
+        state.ForegroundRef!.Target = target;
 
         Layout(node, 40, 40);
 

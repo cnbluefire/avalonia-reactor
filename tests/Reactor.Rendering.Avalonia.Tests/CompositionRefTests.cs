@@ -81,15 +81,16 @@ public sealed class CompositionRefTests
         tree.Update();
 
         var state = ProgressControl.StateOf(progress);
-        Assert.True(state.CompositionRef!.IsAttached);
+        Assert.True(state.ForegroundRef!.IsAttached);
 
         // 首轮 Update 时引用尚未绑定（绑定在绘制之后），失效一帧让状态绘制期接入合成旋转。
         progress.InvalidateDraw();
         tree.Update();
 
-        var target = Assert.IsType<AvaloniaCompositionTarget>(state.CompositionRef.Target);
+        var target = Assert.IsType<AvaloniaCompositionTarget>(state.ForegroundRef.Target);
         Assert.True(target.IsRotationActive);
-        var visual = tree.RootVisual!.Children[0].Visual;
+        // 前景弧子视觉（包装视觉的第一个子视觉）绕自身中心旋转。
+        var visual = tree.RootVisual!.Children[0].Visual.Children[0];
         Assert.Equal(20, visual.CenterPoint.X, 3);
         Assert.Equal(20, visual.CenterPoint.Y, 3);
 

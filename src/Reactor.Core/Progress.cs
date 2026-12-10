@@ -71,10 +71,13 @@ internal sealed class ProgressState
     internal Action? InvalidateDraw { get; set; }
 
     /// <summary>
-    /// 合成引用（工厂接线）：圆形不确定型绑定后改走合成无限旋转（服务端推进、不通知 UI），
-    /// 未绑定时（无渲染层/测试）走相位循环回退。
+    /// 圆形前景弧子节点的合成引用（工厂接线）：不确定型绑定后只旋转前景弧子视觉
+    /// （ModernWpf 模式：背景椭圆静态、前景弧起始角动画），服务端推进、不通知 UI；
+    /// 未绑定时（无渲染层/测试）走相位循环在快照里画旋转弧的回退。
     /// </summary>
-    internal CompositionRef? CompositionRef { get; set; }
+    internal CompositionRef? ForegroundRef { get; set; }
+
+    internal ContainerNode? ForegroundNode { get; set; }
 
     private bool _rotationStarted;
     private ICompositionTarget? _rotationTarget;
@@ -144,21 +147,24 @@ internal sealed class ProgressState
             return;
         }
 
-        if (IsIndeterminate && CompositionRef?.IsAttached == true &&
-            (!_rotationStarted || !ReferenceEquals(_rotationTarget, CompositionRef.Target)))
+        if (IsIndeterminate && ForegroundRef?.IsAttached == true &&
+            (!_rotationStarted || !ReferenceEquals(_rotationTarget, ForegroundRef.Target)))
         {
             _rotationStarted = true;
-            _rotationTarget = CompositionRef.Target;
+            _rotationTarget = ForegroundRef.Target;
             StopLoop();
-            CompositionRef.StartInfiniteRotation(CircularRotationDurationMs);
+            ForegroundRef.StartInfiniteRotation(CircularRotationDurationMs);
         }
         else if (!IsIndeterminate && _rotationStarted)
         {
             _rotationStarted = false;
             _rotationTarget = null;
-            CompositionRef?.StopAnimation("RotationAngle");
-            CompositionRef?.SetProperty("RotationAngle", 0f);
+            ForegroundRef?.StopAnimation("RotationAngle");
+            ForegroundRef?.SetProperty("RotationAngle", 0f);
         }
+
+        if (ForegroundNode is not null)
+            ForegroundNode.IsVisible = _rotationStarted;
     }
 
     /// <summary>
@@ -263,11 +269,8 @@ internal sealed class ProgressState
     {
         EnsureIndeterminateLoop();
         var size = constraints.Constrain(DesiredSize);
-        // 线性指示器宽高按最终条宽比例（模板口径以条宽为基准），
-        // 必须以定后尺寸量测子层；按可用宽量测会把段宽放大到整条的数倍。
-        var contentConstraints = Kind == ProgressKind.Linear
-            ? Constraints.Loose(size.Width, size.Height)
-            : constraints;
+        // 子层（线性指示器/圆形前景弧）必须以定后尺寸量测：按可用宽量测会把段宽放大到数倍。
+        var contentConstraints = Constraints.Loose(size.Width, size.Height);
         var placeable = content.Measure(contentConstraints);
         // 线性指示器子层（高 3）在高条内垂直居中，与快照轨道/指示条的居中口径一致。
         var offsetY = Kind == ProgressKind.Linear
@@ -375,8 +378,8 @@ internal sealed class ProgressState
 
         if (_rotationStarted)
         {
-            // 合成旋转模式：扫掠固定 160°（ModernWpf 默认值），视觉整体在服务端无限旋转，UI 线程零帧通知。
-            scope.StrokeArc(center, radius, -90, CircularIndeterminateSweepDegrees, strokeWidth, theme.AccentFillColorDefault);
+            // 合成模式：快照只画轨道全圆；前景弧在子节点里以固定扫掠 160° 服务端旋转
+            // （等效 ModernWpf 故事板旋转起始角，轨道不转），UI 线程零帧通知。
             return;
         }
 
@@ -391,6 +394,26 @@ internal sealed class ProgressState
             var start = -90 + PhaseValue * 360;
             scope.StrokeArc(center, radius, start, CircularIndeterminateSweepDegrees, strokeWidth, theme.AccentFillColorDefault);
         }
+    }
+
+    /// <summary>前景子节点的绘制：以包装中心画固定扫掠的前景弧，旋转由子视觉的合成动画承担。</summary>
+    internal void DrawForegroundArc(DrawScope scope)
+    {
+        var bounds = scope.SpaceBounds;
+        var side = Math.Min(bounds.Width, bounds.Height);
+        var radius = side * LottieEllipseRadius * LottieShapeScale / LottieDesignSide;
+        var strokeWidth = side * LottieStrokeThickness * LottieShapeScale / LottieDesignSide;
+        if (radius <= 0 || strokeWidth <= 0)
+            return;
+
+        var center = new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
+        scope.StrokeArc(
+            center,
+            radius,
+            -90,
+            CircularIndeterminateSweepDegrees,
+            strokeWidth,
+            ThemeAmbient.Current.AccentFillColorDefault);
     }
 
     static float? Normalize(float? value)
@@ -424,6 +447,21 @@ internal sealed class LinearIndicatorMeasurePolicy(double widthFraction) : Measu
     }
 }
 
+/// <summary>圆形前景弧子节点的量测策略：填满包装给定的可用尺寸（包装已按期望尺寸定后）。</summary>
+internal sealed class CircularForegroundMeasurePolicy : MeasurePolicy
+{
+    public override MeasureResult Measure(
+        MeasureScope scope,
+        IReadOnlyList<Measurable> measurables,
+        Constraints constraints)
+    {
+        var width = double.IsFinite(constraints.MaxWidth) ? constraints.MaxWidth : 40;
+        var height = double.IsFinite(constraints.MaxHeight) ? constraints.MaxHeight : 40;
+        var size = constraints.Constrain(new Size(width, height));
+        return scope.Layout(size.Width, size.Height, _ => { });
+    }
+}
+
 /// <summary>
 /// 组合式进度指示器组装工厂（供声明层工厂与测试共用同一套接线）：
 /// 通用容器节点（叶子量测，种类 Progress）+ 钉住的语义节点与通用绘制节点（量测/绘制委托）。
@@ -434,10 +472,8 @@ internal static class ProgressControl
 {
     internal static ContainerNode Create(ProgressKind kind, float? progress, MonotonicFrameClock? clock)
     {
-        // 线性种类带两指示器子层，走 Box 通道量测子节点；圆形仍是叶子量测。
-        var container = new ContainerNode(
-            kind == ProgressKind.Linear ? new BoxLayout() : null,
-            NodeKind.Progress);
+        // 两类都在包装下带自持子层（线性双指示器 / 圆形前景弧），走 Box 通道量测子节点。
+        var container = new ContainerNode(new BoxLayout(), NodeKind.Progress);
         var semantics = new Semantics();
         var state = new ProgressState(kind, progress, clock);
         RefreshSemantics(semantics, state.Progress);
@@ -449,8 +485,6 @@ internal static class ProgressControl
             MeasureAction = state.Measure,
         };
         state.InvalidateDraw = () => custom.Host?.InvalidateDraw();
-        var compositionRef = new CompositionRef();
-        state.CompositionRef = compositionRef;
 
         container.Modifiers.AddPinned(semantics);
         if (kind == ProgressKind.Linear)
@@ -459,7 +493,6 @@ internal static class ProgressControl
             container.Modifiers.AddPinned(new Clip());
 
         container.Modifiers.AddPinned(custom);
-        container.Modifiers.AddPinned(new CompositionRefModifierNode(compositionRef));
 
         if (kind == ProgressKind.Linear)
         {
@@ -471,8 +504,29 @@ internal static class ProgressControl
             state.Indicator2Node = indicator2;
             container.Add(indicator1, indicator2);
         }
+        else
+        {
+            state.ForegroundRef = new CompositionRef();
+            state.ForegroundNode = CreateCircularForeground(state, state.ForegroundRef);
+            container.Add(state.ForegroundNode);
+        }
 
         return container;
+    }
+
+    /// <summary>圆形前景弧子节点（ModernWpf 模式）：填满包装，绘制固定扫掠的前景弧，旋转由合成引用驱动。</summary>
+    private static ContainerNode CreateCircularForeground(ProgressState state, CompositionRef compositionRef)
+    {
+        var node = new ContainerNode(new CircularForegroundMeasurePolicy(), NodeKind.Progress);
+        var custom = new CustomDrawModifierNode
+        {
+            Holder = state,
+            DrawAction = state.DrawForegroundArc,
+        };
+        node.Modifiers.AddPinned(custom);
+        node.Modifiers.AddPinned(new CompositionRefModifierNode(compositionRef));
+        node.IsVisible = false;
+        return node;
     }
 
     /// <summary>线性指示器子节点：量测定比例宽/3 高，绘制整段圆角填充（主题色在绘制期读，主题切换自动重绘）。</summary>
