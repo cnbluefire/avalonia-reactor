@@ -143,8 +143,21 @@ public sealed class EditableDropdownAnchorNode : Node
     /// <summary>期望宽度（默认 200）。</summary>
     public double DesiredWidth { get; set; }
 
-    /// <summary>文本样式。</summary>
-    public TextStyle Style { get; set; }
+    private TextStyle _style;
+
+    /// <summary>文本样式（同步写入内嵌字段；修复主题切换重渲染时字段仍用旧样式的冻结问题）。</summary>
+    public TextStyle Style
+    {
+        get => _style;
+        set
+        {
+            if (_style == value)
+                return;
+            _style = value;
+            _field?.Style = value;
+            InvalidateMeasure();
+        }
+    }
 
     internal void Activate()
     {

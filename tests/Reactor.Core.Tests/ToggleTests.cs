@@ -93,7 +93,7 @@ public sealed class ToggleTests
         Layout(node, 20, 20);
 
         var before = DrawOps(node);
-        Assert.DoesNotContain(before, op => op is DrawTextOp);
+        Assert.DoesNotContain(before, op => op is FillPathOp);
 
         node.Checked = true;
         for (var i = 0; i < 600 && node.AnimValue < 1f; i++)
@@ -103,7 +103,43 @@ public sealed class ToggleTests
         }
 
         var after = DrawOps(node);
-        Assert.Contains(after, op => op is DrawTextOp);
+        // WinUI 对勾是路径多边形（AnimatedAccept），不再用字体 ✓。
+        Assert.Contains(after, op => op is FillPathOp);
+    }
+
+    [Fact]
+    public async Task Switch_Hover_Grows_Knob_And_Pressed_Widens()
+    {
+        var clock = new ManualFrameClock();
+        var node = new SwitchNode(false, _ => { }, clock);
+        Layout(node, 40, 20);
+        var processor = new PointerInputEventProcessor();
+
+        static Rect Knob(List<DrawOp> ops) => ops.OfType<FillRoundedRectOp>().Last().Rect;
+
+        Assert.Equal(new Rect(4, 4, 12, 12), Knob(DrawOps(node)));
+
+        // 悬停：滑块 12→14（167ms 补间）。处理器对 Move 合成 Enter（直接发 Enter 不走命中路径）。
+        Send(processor, node, PointerEventType.Move, new Point(6, 10));
+        for (var i = 0; i < 40 && node.HoverAnimValue < 1f; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(2);
+        }
+
+        Assert.Equal(1f, node.HoverAnimValue);
+        Assert.Equal(new Rect(3, 3, 14, 14), Knob(DrawOps(node)));
+
+        // 按下：滑块拉宽到 17×14。
+        Send(processor, node, PointerEventType.Press, new Point(6, 10));
+        for (var i = 0; i < 40 && node.HoverAnimValue < 2f; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(2);
+        }
+
+        Assert.Equal(2f, node.HoverAnimValue);
+        Assert.Equal(new Rect(1.5, 3, 17, 14), Knob(DrawOps(node)));
     }
 
     [Fact]

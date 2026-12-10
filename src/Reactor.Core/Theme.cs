@@ -42,6 +42,10 @@ public sealed class UiTheme : IEquatable<UiTheme>
         ControlFillColorDisabled = C(dark, 0x0BFFFFFF, 0x4DF9F9F9);
         ControlFillColorTransparent = C(dark, 0x00FFFFFF, 0x00FFFFFF);
         ControlFillColorInputActive = C(dark, 0xB31E1E1E, 0xFFFFFFFF);
+        ControlAltFillColorSecondary = C(dark, 0x19000000, 0x06000000);
+        ControlAltFillColorTertiary = C(dark, 0x0BFFFFFF, 0x0F000000);
+        ControlAltFillColorQuarternary = C(dark, 0x12FFFFFF, 0x18000000);
+        ControlAltFillColorDisabled = C(dark, 0x00FFFFFF, 0x00FFFFFF);
         ControlStrongFillColorDefault = C(dark, 0x8BFFFFFF, 0x72000000);
         ControlStrongFillColorDisabled = C(dark, 0x3FFFFFFF, 0x51000000);
         ControlStrongStrokeColorDefault = C(dark, 0x8BFFFFFF, 0x72000000);
@@ -134,6 +138,10 @@ public sealed class UiTheme : IEquatable<UiTheme>
     public Color ControlFillColorDisabled { get; }
     public Color ControlFillColorTransparent { get; }
     public Color ControlFillColorInputActive { get; }
+    public Color ControlAltFillColorSecondary { get; }
+    public Color ControlAltFillColorTertiary { get; }
+    public Color ControlAltFillColorQuarternary { get; }
+    public Color ControlAltFillColorDisabled { get; }
     public Color ControlStrongFillColorDefault { get; }
     public Color ControlStrongFillColorDisabled { get; }
     public Color ControlStrongStrokeColorDefault { get; }

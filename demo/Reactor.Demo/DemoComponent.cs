@@ -27,6 +27,9 @@ public sealed class DemoComponent(
     private static Color Foreground => ThemeAmbient.Peek.TextFillColorPrimary;
     private static Color Dim => ThemeAmbient.Peek.TextFillColorSecondary;
     private static Color Accent => ThemeAmbient.Peek.AccentFillColorDefault;
+
+    // 强调底（AccentButton/强调面板）上的文本色：WinUI TextOnAccentFillColorPrimary（Dark 黑 / Light 白）。
+    private static Color AccentForeground => ThemeAmbient.Peek.TextOnAccentFillColorPrimary;
     private static Color Button => ThemeAmbient.Peek.ControlFillColorDefault;
     private static Color Track => ThemeAmbient.Peek.ControlStrongStrokeColorDefault;
 
@@ -176,7 +179,7 @@ public sealed class DemoComponent(
         {
             IsDefault = true,
             OnClick = () => setShowDialog(false),
-            Children = new[] { Text("关闭", 14, Foreground) },
+            Children = new[] { Text("关闭", 14, AccentForeground) },
         };
 
         var cardChildren = new List<Element>
@@ -304,23 +307,32 @@ public sealed class DemoComponent(
                         Text("滚动列表（拖动内容）：", 12, Dim),
                         new ContainerElement
                         {
-                            Layout = LayoutKind.Box,
-                            Modifier = new SizeElement(320, 110).Then(Clip(8)).Then(Background(Card)),
+                            Layout = LayoutKind.Row,
+                            Modifier = new SizeElement(332, 110).Then(Clip(8)).Then(Background(Card)),
                             Children = new Element[]
                             {
-                                new ScrollElement
+                                new ContainerElement
                                 {
-                                    State = _scrollState,
+                                    Layout = LayoutKind.Box,
+                                    Modifier = new SizeElement(320, 110),
                                     Children = new Element[]
                                     {
-                                        new ContainerElement
+                                        new ScrollElement
                                         {
-                                            Layout = LayoutKind.Column,
-                                            Spacing = 6,
-                                            Children = ScrollRows(),
+                                            State = _scrollState,
+                                            Children = new Element[]
+                                            {
+                                                new ContainerElement
+                                                {
+                                                    Layout = LayoutKind.Column,
+                                                    Spacing = 6,
+                                                    Children = ScrollRows(),
+                                                },
+                                            },
                                         },
                                     },
                                 },
+                                new ScrollbarElement { State = _scrollState, Visibility = ScrollbarVisibility.Auto },
                             },
                         },
                         Text($"多行文本输入（点进框打字，Enter 换行，当前内容 {draft.Length} 字）：", 12, Dim),
@@ -397,47 +409,65 @@ public sealed class DemoComponent(
                         Text("虚拟网格（3 列，1000 格，格间隙 4px）：", 12, Dim),
                         new ContainerElement
                         {
-                            Layout = LayoutKind.Box,
-                            Modifier = new SizeElement(320, 110).Then(Clip(8)).Then(Background(Card)),
+                            Layout = LayoutKind.Row,
+                            Modifier = new SizeElement(332, 110).Then(Clip(8)).Then(Background(Card)),
                             Children = new Element[]
                             {
-                                new LazyGridElement
+                                new ContainerElement
                                 {
-                                    State = _gridState,
-                                    Cells = GridCells.Fixed(3),
-                                    Spacing = 4,
-                                    CrossSpacing = 4,
-                                    ItemCount = () => 1000,
-                                    ItemFactory = i => Text($"格 {i + 1}", 13, Foreground),
-                                    KeySelector = i => i,
+                                    Layout = LayoutKind.Box,
+                                    Modifier = new SizeElement(320, 110),
+                                    Children = new Element[]
+                                    {
+                                        new LazyGridElement
+                                        {
+                                            State = _gridState,
+                                            Cells = GridCells.Fixed(3),
+                                            Spacing = 4,
+                                            CrossSpacing = 4,
+                                            ItemCount = () => 1000,
+                                            ItemFactory = i => Text($"格 {i + 1}", 13, Foreground),
+                                            KeySelector = i => i,
+                                        },
+                                    },
                                 },
+                                new ScrollbarElement { State = _gridState, Visibility = ScrollbarVisibility.Auto },
                             },
                         },
                         Text("瀑布流（3 道不等高卡片，依次填最短道）：", 12, Dim),
                         new ContainerElement
                         {
-                            Layout = LayoutKind.Box,
-                            Modifier = new SizeElement(320, 130).Then(Clip(8)).Then(Background(Card)),
+                            Layout = LayoutKind.Row,
+                            Modifier = new SizeElement(332, 130).Then(Clip(8)).Then(Background(Card)),
                             Children = new Element[]
                             {
-                                new LazyStaggeredGridElement
+                                new ContainerElement
                                 {
-                                    State = _staggeredState,
-                                    Cells = GridCells.Fixed(3),
-                                    Spacing = 4,
-                                    CrossSpacing = 4,
-                                    ItemCount = () => 1000,
-                                    ItemFactory = i => new ContainerElement
+                                    Layout = LayoutKind.Box,
+                                    Modifier = new SizeElement(320, 130),
+                                    Children = new Element[]
                                     {
-                                        Layout = LayoutKind.Box,
-                                        Modifier = new SizeElement(100, 44 + i % 4 * 18).Then(Clip(6)).Then(Background(Button)),
-                                        Children = new Element[]
+                                        new LazyStaggeredGridElement
                                         {
-                                            Text($"瀑布 {i + 1}", 13, Foreground),
+                                            State = _staggeredState,
+                                            Cells = GridCells.Fixed(3),
+                                            Spacing = 4,
+                                            CrossSpacing = 4,
+                                            ItemCount = () => 1000,
+                                            ItemFactory = i => new ContainerElement
+                                            {
+                                                Layout = LayoutKind.Box,
+                                                Modifier = new SizeElement(100, 44 + i % 4 * 18).Then(Clip(6)).Then(Background(Button)),
+                                                Children = new Element[]
+                                                {
+                                                    Text($"瀑布 {i + 1}", 13, Foreground),
+                                                },
+                                            },
+                                            KeySelector = i => i,
                                         },
                                     },
-                                    KeySelector = i => i,
                                 },
+                                new ScrollbarElement { State = _staggeredState, Visibility = ScrollbarVisibility.Auto },
                             },
                         },
                         Text("菜单与对话框（Popup 叠层：外点或浮层内按 Escape 关闭；多窗口另开）：", 12, Dim),
@@ -500,26 +530,40 @@ public sealed class DemoComponent(
                         Text($"分页（20 页，松手吸附翻页）：当前页={_pagerState.CurrentPage + 1}/20 偏离={_pagerState.CurrentPageOffsetFraction:0.00}", 11, Dim),
                         new ContainerElement
                         {
-                            Layout = LayoutKind.Box,
-                            Modifier = new SizeElement(320, 120).Then(Clip(8)).Then(Background(Card)),
+                            Layout = LayoutKind.Column,
+                            Modifier = new SizeElement(320, 132).Then(Clip(8)).Then(Background(Card)),
                             Children = new Element[]
                             {
-                                new PagerElement
+                                new ContainerElement
                                 {
-                                    State = _pagerState,
-                                    PageCount = () => 20,
-                                    PageContent = i => new ContainerElement
+                                    Layout = LayoutKind.Box,
+                                    Modifier = new SizeElement(320, 120),
+                                    Children = new Element[]
                                     {
-                                        Layout = LayoutKind.Box,
-                                        HorizontalAlignment = HorizontalAlignment.Center,
-                                        VerticalAlignment = VerticalAlignment.Center,
-                                        Modifier = new SizeElement(320, 120),
-                                        Children = new Element[]
+                                        new PagerElement
                                         {
-                                            Text($"第 {i + 1} 页", 16, Foreground),
+                                            State = _pagerState,
+                                            PageCount = () => 20,
+                                            PageContent = i => new ContainerElement
+                                            {
+                                                Layout = LayoutKind.Box,
+                                                HorizontalAlignment = HorizontalAlignment.Center,
+                                                VerticalAlignment = VerticalAlignment.Center,
+                                                Modifier = new SizeElement(320, 120),
+                                                Children = new Element[]
+                                                {
+                                                    Text($"第 {i + 1} 页", 16, Foreground),
+                                                },
+                                            },
+                                            KeySelector = i => i,
                                         },
                                     },
-                                    KeySelector = i => i,
+                                },
+                                new ScrollbarElement
+                                {
+                                    State = _pagerState,
+                                    Orientation = ScrollOrientation.Horizontal,
+                                    Visibility = ScrollbarVisibility.Auto,
                                 },
                             },
                         },
@@ -681,10 +725,10 @@ public sealed class DemoComponent(
                             Spacing = 10,
                             Children = new Element[]
                             {
-                                new ButtonElement { Variant = ButtonVariant.Filled, OnClick = () => setButtonClicks(buttonClicks + 1), Children = new[] { Text("实心", 13, Foreground) } },
+                                new ButtonElement { Variant = ButtonVariant.Filled, OnClick = () => setButtonClicks(buttonClicks + 1), Children = new[] { Text("实心", 13, AccentForeground) } },
                                 new ButtonElement { Variant = ButtonVariant.Outlined, OnClick = () => setButtonClicks(buttonClicks + 1), Children = new[] { Text("描边", 13, Foreground) } },
                                 new ButtonElement { Variant = ButtonVariant.Text, OnClick = () => setButtonClicks(buttonClicks + 1), Children = new[] { Text("纯文本", 13, Foreground) } },
-                                new ButtonElement { Variant = ButtonVariant.Filled, Enabled = false, Children = new[] { Text("禁用", 13, Foreground) } },
+                                new ButtonElement { Variant = ButtonVariant.Filled, Enabled = false, Children = new[] { Text("禁用", 13, ThemeAmbient.Peek.TextOnAccentFillColorDisabled) } },
                                 Text($"已点 {buttonClicks} 次", 13, Dim),
                             },
                         },
@@ -805,42 +849,71 @@ public sealed class DemoComponent(
                         Text("TreeView（扁平化：父子共享一个滚动器，点根节点展开/收起）：", 12, Dim),
                         new ContainerElement
                         {
-                            Layout = LayoutKind.Box,
-                            Modifier = new SizeElement(320, 150).Then(Clip(8)).Then(Background(Card)),
+                            Layout = LayoutKind.Row,
+                            Modifier = new SizeElement(332, 150).Then(Clip(8)).Then(Background(Card)),
                             Children = new Element[]
                             {
-                                new LazyListElement
+                                new ContainerElement
                                 {
-                                    State = _treeState,
-                                    ItemCount = () => treeRows.Count,
-                                    ItemFactory = i => TreeRow(
-                                        treeRows[i],
-                                        () => setTreeExpanded(treeExpanded ^ (1 << treeRows[i].Root))),
-                                    KeySelector = i => treeRows[i].Label,
-                                    AnimateItems = true,
-                                    BeyondBoundsItemCount = 4,
+                                    Layout = LayoutKind.Box,
+                                    Modifier = new SizeElement(320, 150),
+                                    Children = new Element[]
+                                    {
+                                        new LazyListElement
+                                        {
+                                            State = _treeState,
+                                            ItemCount = () => treeRows.Count,
+                                            ItemFactory = i => TreeRow(
+                                                treeRows[i],
+                                                () => setTreeExpanded(treeExpanded ^ (1 << treeRows[i].Root))),
+                                            KeySelector = i => treeRows[i].Label,
+                                            AnimateItems = true,
+                                            BeyondBoundsItemCount = 4,
+                                        },
+                                    },
                                 },
+                                new ScrollbarElement { State = _treeState, Visibility = ScrollbarVisibility.Auto },
                             },
                         },
                         Text("嵌套列表（各自独立滚动器：外层根列表 + 内层限高子列表，滚轮/拖动内层优先、到顶让位外层）：", 12, Dim),
                         new ContainerElement
                         {
-                            Layout = LayoutKind.Box,
-                            Modifier = new SizeElement(320, 150).Then(Clip(8)).Then(Background(Card)),
+                            Layout = LayoutKind.Row,
+                            Modifier = new SizeElement(332, 150).Then(Clip(8)).Then(Background(Card)),
                             Children = new Element[]
                             {
-                                new LazyListElement
+                                new ContainerElement
                                 {
-                                    State = _nestedOuterState,
-                                    ItemCount = () => 5,
-                                    ItemFactory = NestedRoot,
-                                    KeySelector = i => i,
-                                    BeyondBoundsItemCount = 2,
+                                    Layout = LayoutKind.Box,
+                                    Modifier = new SizeElement(320, 150),
+                                    Children = new Element[]
+                                    {
+                                        new LazyListElement
+                                        {
+                                            State = _nestedOuterState,
+                                            ItemCount = () => 5,
+                                            ItemFactory = NestedRoot,
+                                            KeySelector = i => i,
+                                            BeyondBoundsItemCount = 2,
+                                        },
+                                    },
                                 },
+                                new ScrollbarElement { State = _nestedOuterState, Visibility = ScrollbarVisibility.Auto },
                             },
                         },
                             },
                         },
+                    },
+                },
+                // 页面滚动条：覆盖层贴窗口右缘（Auto 空闲仅细线，滚动/悬停展开带箭头）。
+                new ContainerElement
+                {
+                    Layout = LayoutKind.Box,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    Modifier = FillMax(),
+                    Children = new Element[]
+                    {
+                        new ScrollbarElement { State = _pageState, Visibility = ScrollbarVisibility.Auto },
                     },
                 },
             },
@@ -935,17 +1008,30 @@ public sealed class DemoComponent(
                 Text($"嵌套根 {index + 1}（展开）", 13, Foreground),
                 new ContainerElement
                 {
-                    Layout = LayoutKind.Box,
-                    Modifier = new SizeElement(280, 72).Then(Clip(6)).Then(Background(Button)),
+                    Layout = LayoutKind.Row,
+                    Modifier = new SizeElement(292, 72).Then(Clip(6)).Then(Background(Button)),
                     Children = new Element[]
                     {
-                        new LazyListElement
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Box,
+                            Modifier = new SizeElement(280, 72),
+                            Children = new Element[]
+                            {
+                                new LazyListElement
+                                {
+                                    State = _nestedInnerStates[index],
+                                    ItemCount = () => 20,
+                                    ItemFactory = j => Text($"嵌套子项 {index + 1}-{j + 1}", 12, Dim),
+                                    KeySelector = j => j,
+                                    BeyondBoundsItemCount = 3,
+                                },
+                            },
+                        },
+                        new ScrollbarElement
                         {
                             State = _nestedInnerStates[index],
-                            ItemCount = () => 20,
-                            ItemFactory = j => Text($"嵌套子项 {index + 1}-{j + 1}", 12, Dim),
-                            KeySelector = j => j,
-                            BeyondBoundsItemCount = 3,
+                            Visibility = ScrollbarVisibility.Auto,
                         },
                     },
                 },
@@ -970,7 +1056,7 @@ public sealed class DemoComponent(
     private static Element Progress(double value)
     {
         const double width = 220;
-        const double height = 8;
+        const double height = 3;
 
         // 填充不参与布局：固定全宽矩形，靠左轴心缩放表达进度，由组合层动画补间（布局零变化）。
         return new ContainerElement
@@ -997,7 +1083,7 @@ public sealed class DemoComponent(
     private static Element LayoutWidthBar(float value)
     {
         const double width = 220;
-        const double height = 8;
+        const double height = 3;
 
         return new ContainerElement
         {
@@ -1062,7 +1148,7 @@ public sealed class DemoComponent(
                     PanelTween))
                 .Then(Clip(6))
                 .Then(Background(Accent)),
-            Children = new Element[] { Text("过渡面板（淡入 + 上滑）", 13, Foreground) },
+            Children = new Element[] { Text("过渡面板（淡入 + 上滑）", 13, AccentForeground) },
         };
 
     private Element[] ScrollRows()

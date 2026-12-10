@@ -112,6 +112,34 @@ public sealed class ThemeTests
     }
 
     [Fact]
+    public void Switch_Off_Track_Uses_ControlAltFill()
+    {
+        ThemeAmbient.Set(UiTheme.Dark());
+        try
+        {
+            var node = new SwitchNode();
+            Layout(node, 40, 20);
+
+            var darkOps = DrawOps(node);
+            var darkFill = Assert.IsType<FillRoundedRectOp>(darkOps[0]);
+            Assert.Equal(UiTheme.Dark().ControlAltFillColorSecondary, SolidColorOf(darkFill.Fill));
+            var darkStroke = Assert.IsType<StrokeRoundedRectOp>(darkOps[1]);
+            Assert.Equal(UiTheme.Dark().ControlStrongStrokeColorDefault, SolidColorOf(darkStroke.Stroke));
+            Assert.Equal(1, darkStroke.Width);
+
+            // Light 关闭轨道近透明（ControlAltFillColorSecondary=#06000000），不再是误用的强填充灰。
+            ThemeAmbient.SetVariant(ThemeVariant.Light);
+            var lightOps = DrawOps(node);
+            var lightFill = Assert.IsType<FillRoundedRectOp>(lightOps[0]);
+            Assert.Equal(UiTheme.Light().ControlAltFillColorSecondary, SolidColorOf(lightFill.Fill));
+        }
+        finally
+        {
+            ThemeAmbient.Set(UiTheme.Dark());
+        }
+    }
+
+    [Fact]
     public void Winui_Control_Metrics()
     {
         // ToggleSwitch 轨道 40×20（拇指直径 12 由绘制比例保证，尺寸只断言轨道）。

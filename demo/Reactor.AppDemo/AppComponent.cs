@@ -99,7 +99,7 @@ public sealed class AppComponent : Component
                         .Then(Pad(10, 18)),
                     Children = new Element[]
                     {
-                        Text("登录", 14, Foreground),
+                        Text("登录", 14, ThemeAmbient.Peek.TextOnAccentFillColorPrimary),
                     },
                 },
             },

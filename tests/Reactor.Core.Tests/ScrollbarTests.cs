@@ -5,7 +5,10 @@ using Xunit;
 
 namespace Reactor.Core.Tests;
 
-/// <summary>滚动条契约：滑块几何（WinUI 尺寸）、绘制两层、滑块拖动比例、轨道翻页动画。</summary>
+/// <summary>
+/// 滚动条契约：滑块几何（WinUI 尺寸，展开态有效轴长扣除两端 12px 箭头按钮）、
+/// 绘制（轨道+双箭头+滑块）、滑块拖动比例、轨道翻页、箭头步进连发、Auto 收缩/展开。
+/// </summary>
 public sealed class ScrollbarTests
 {
     [Fact]
@@ -14,14 +17,15 @@ public sealed class ScrollbarTests
         var state = new ScrollState { MaxValue = 900 };
         var node = new ScrollbarNode(state);
 
-        // 轴长 100、总量 1000：长度 max(30, 100*100/1000=10)=30；偏移 450 → 起点 45；到底 900 → 起点钳 70。
-        Assert.Equal((0d, 30d), node.GetThumbGeometry(100));
+        // Visible 恒展开：有效轴长 76（100−24）、总量 976：长度 max(30, 76²/976≈5.9)=30；
+        // 偏移 0 → 起点 12（起始按钮后）；450 → 76*450/976+12 ≈ 47.04；到底 900 → 钳到 12+(76−30)=58。
+        Near((12d, 30d), node.GetThumbGeometry(100));
 
         state.ScrollTo(450);
-        Assert.Equal((45d, 30d), node.GetThumbGeometry(100));
+        Near((47.04d, 30d), node.GetThumbGeometry(100));
 
         state.ScrollTo(900);
-        Assert.Equal((70d, 30d), node.GetThumbGeometry(100));
+        Near((58d, 30d), node.GetThumbGeometry(100));
     }
 
     [Fact]
@@ -30,7 +34,8 @@ public sealed class ScrollbarTests
         var state = new ScrollState();
         var node = new ScrollbarNode(state);
 
-        Assert.Equal((0d, 100d), node.GetThumbGeometry(100));
+        // 展开态：铺满两按钮之间的有效轴长 (12, 76)。
+        Near((12d, 76d), node.GetThumbGeometry(100));
     }
 
     [Fact]
@@ -45,11 +50,17 @@ public sealed class ScrollbarTests
         var list = new DrawList();
         node.Draw(list, new DrawContext());
 
-        Assert.Equal(2, list.Ops.Count);
+        // 轨道 → 上箭头 → 下箭头 → 滑块。
+        Assert.Equal(4, list.Ops.Count);
         var track = Assert.IsType<FillRoundedRectOp>(list.Ops[0]);
-        var thumb = Assert.IsType<FillRoundedRectOp>(list.Ops[1]);
+        Assert.IsType<StrokePathOp>(list.Ops[1]);
+        Assert.IsType<StrokePathOp>(list.Ops[2]);
+        var thumb = Assert.IsType<FillRoundedRectOp>(list.Ops[3]);
         Assert.Equal(new Rect(0, 0, 12, 100), track.Rect);
-        Assert.Equal(new Rect(2, 45, 8, 30), thumb.Rect);
+        Assert.Equal(2, thumb.Rect.X);
+        Assert.Equal(8, thumb.Rect.Width);
+        Assert.Equal(30, thumb.Rect.Height);
+        Assert.True(Math.Abs(thumb.Rect.Y - 47.04) < 0.1, $"thumb.Y={thumb.Rect.Y}");
     }
 
     [Fact]
@@ -61,11 +72,11 @@ public sealed class ScrollbarTests
         Layout(node);
         var processor = new PointerInputEventProcessor();
 
-        // 滑块在 45..75，按住中心 60 下拖 10px：比例 总量/轴长=10 → 偏移 +100。
-        Send(processor, node, PointerEventType.Press, new Point(6, 60), pressed: true, previousPressed: false);
-        Send(processor, node, PointerEventType.Move, new Point(6, 70), pressed: true, previousPressed: true);
+        // 滑块在 ≈47..77，按住中心 62 下拖 10px：比例 总量/有效轴长=976/76≈12.84 → 偏移 +128.4。
+        Send(processor, node, PointerEventType.Press, new Point(6, 62), pressed: true, previousPressed: false);
+        Send(processor, node, PointerEventType.Move, new Point(6, 72), pressed: true, previousPressed: true);
 
-        Assert.Equal(550, state.Offset);
+        Assert.True(Math.Abs(state.Offset - 578.42) < 0.5, $"offset={state.Offset}");
     }
 
     [Fact]
@@ -78,8 +89,8 @@ public sealed class ScrollbarTests
         Layout(node);
         var processor = new PointerInputEventProcessor();
 
-        // 点滑块下方轨道（90 > 75）：朝下翻一页（+100 → 550，200ms 补间）。
-        Send(processor, node, PointerEventType.Press, new Point(6, 90), pressed: true, previousPressed: false);
+        // 点滑块下方轨道（82：滑块尾 77 与下箭头 88 之间）：朝下翻一页（+100 → 550，200ms 补间）。
+        Send(processor, node, PointerEventType.Press, new Point(6, 82), pressed: true, previousPressed: false);
 
         for (var i = 0; i < 40 && state.IsScrollInProgress; i++)
         {
@@ -89,8 +100,8 @@ public sealed class ScrollbarTests
 
         Assert.Equal(550, state.Offset);
 
-        // 再点滑块上方轨道（10 < 起点）：朝上翻一页回 450。
-        Send(processor, node, PointerEventType.Press, new Point(6, 10), pressed: true, previousPressed: false);
+        // 再点滑块上方轨道（20：上箭头 12 与滑块起点 ≈54.8 之间）：朝上翻一页回 450。
+        Send(processor, node, PointerEventType.Press, new Point(6, 20), pressed: true, previousPressed: false);
 
         for (var i = 0; i < 40 && state.IsScrollInProgress; i++)
         {
@@ -113,9 +124,12 @@ public sealed class ScrollbarTests
         var list = new DrawList();
         node.Draw(list, new DrawContext());
 
-        Assert.Equal(2, list.Ops.Count);
-        var thumb = Assert.IsType<FillRoundedRectOp>(list.Ops[1]);
-        Assert.Equal(new Rect(45, 2, 30, 8), thumb.Rect);
+        Assert.Equal(4, list.Ops.Count);
+        var thumb = Assert.IsType<FillRoundedRectOp>(list.Ops[3]);
+        Assert.Equal(2, thumb.Rect.Y);
+        Assert.Equal(8, thumb.Rect.Height);
+        Assert.Equal(30, thumb.Rect.Width);
+        Assert.True(Math.Abs(thumb.Rect.X - 47.04) < 0.1, $"thumb.X={thumb.Rect.X}");
     }
 
     [Fact]
@@ -146,44 +160,51 @@ public sealed class ScrollbarTests
     }
 
     [Fact]
-    public async Task Auto_Shows_While_Scrolling_And_Hides_After_Delay()
+    public async Task Auto_Contracts_When_Idle_And_Expands_While_Scrolling()
     {
         var clock = new ManualFrameClock();
         var state = new ScrollState { MaxValue = 900 };
         var node = new ScrollbarNode(state, clock: clock, visibility: ScrollbarVisibility.Auto);
         Layout(node);
 
+        // 空闲收缩态：只有贴边细线滑块（宽 3、靠右内缩 1：x=12−1−3=8），无轨道无箭头。
         var idle = new DrawList();
         node.Draw(idle, new DrawContext());
-        Assert.Empty(idle.Ops);
+        Assert.Equal(0f, node.ExpandFraction);
+        var idleThumb = Assert.Single(idle.Ops.OfType<FillRoundedRectOp>());
+        Assert.Equal(new Rect(8, 0, 3, 30), idleThumb.Rect);
+        Assert.DoesNotContain(idle.Ops, op => op is StrokePathOp);
 
         _ = state.Animatable.AnimateTo(450, new TweenSpec<float>(200), clock);
-        node.Draw(new DrawList(), new DrawContext()); // 观察到滚动中 → 进入显示窗口
-        for (var i = 0; i < 40 && node.IndicatorOpacity < 0.99f; i++)
+        node.Draw(new DrawList(), new DrawContext()); // 观察到滚动中 → 展开
+        for (var i = 0; i < 40 && node.ExpandFraction < 1f; i++)
         {
             clock.Advance(50_000_000);
             await Task.Delay(2);
         }
 
-        Assert.Equal(1f, node.IndicatorOpacity);
+        Assert.Equal(1f, node.ExpandFraction);
         var shown = new DrawList();
         node.Draw(shown, new DrawContext());
-        Assert.Equal(2, shown.Ops.Count);
+        Assert.Equal(4, shown.Ops.Count);
 
-        for (var i = 0; i < 300 && node.IndicatorOpacity > 0.01f; i++)
+        for (var i = 0; i < 300 && node.ExpandFraction > 0.01f; i++)
         {
             clock.Advance(50_000_000);
             await Task.Delay(2);
         }
 
-        Assert.True(node.IndicatorOpacity <= 0.01f, $"停滚 2 秒后应淡出，实际 {node.IndicatorOpacity}");
-        var hidden = new DrawList();
-        node.Draw(hidden, new DrawContext());
-        Assert.Empty(hidden.Ops);
+        // 停滚 2 秒后收缩（不是消失）：只剩细线滑块。
+        Assert.True(node.ExpandFraction <= 0.01f, $"停滚 2 秒后应收缩，实际 {node.ExpandFraction}");
+        var contracted = new DrawList();
+        node.Draw(contracted, new DrawContext());
+        var contractedThumb = Assert.Single(contracted.Ops.OfType<FillRoundedRectOp>());
+        Assert.True(Math.Abs(contractedThumb.Rect.Width - 3) < 0.1, $"收缩滑块宽={contractedThumb.Rect.Width}");
+        Assert.DoesNotContain(contracted.Ops, op => op is StrokePathOp);
     }
 
     [Fact]
-    public async Task Auto_Shows_On_Hover()
+    public async Task Auto_Expands_On_Hover_And_Contracts_After()
     {
         var clock = new ManualFrameClock();
         var state = new ScrollState { MaxValue = 900 };
@@ -191,22 +212,85 @@ public sealed class ScrollbarTests
         Layout(node);
 
         node.SetHovered(true);
-        for (var i = 0; i < 40 && node.IndicatorOpacity < 0.99f; i++)
+        for (var i = 0; i < 40 && node.ExpandFraction < 1f; i++)
         {
             clock.Advance(50_000_000);
             await Task.Delay(2);
         }
 
-        Assert.Equal(1f, node.IndicatorOpacity);
+        Assert.Equal(1f, node.ExpandFraction);
 
         node.SetHovered(false);
-        for (var i = 0; i < 300 && node.IndicatorOpacity > 0.01f; i++)
+        for (var i = 0; i < 300 && node.ExpandFraction > 0.01f; i++)
         {
             clock.Advance(50_000_000);
             await Task.Delay(2);
         }
 
-        Assert.True(node.IndicatorOpacity <= 0.01f, $"离开悬停 2 秒后应淡出，实际 {node.IndicatorOpacity}");
+        Assert.True(node.ExpandFraction <= 0.01f, $"离开悬停 2 秒后应收缩，实际 {node.ExpandFraction}");
+    }
+
+    [Fact]
+    public async Task Arrow_Button_Steps_Then_Repeats_When_Held()
+    {
+        var clock = new ManualFrameClock();
+        var state = new ScrollState { MaxValue = 900 };
+        state.ScrollTo(450);
+        var node = new ScrollbarNode(state, clock: clock);
+        Layout(node);
+        var processor = new PointerInputEventProcessor();
+
+        // 按下下箭头（y 88..100）：立即步进 +48 → 498（直接落点）。
+        Send(processor, node, PointerEventType.Press, new Point(6, 95), pressed: true, previousPressed: false);
+        Assert.Equal(498, state.Offset);
+
+        // 按住不放：400ms 后开始连发，再步进至少一次（→546）。
+        for (var i = 0; i < 60 && state.Offset < 545; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(2);
+        }
+
+        Assert.True(state.Offset >= 545, $"按住连发后 offset={state.Offset}（应 ≥546）");
+
+        // 松手停连发：此后偏移不再变化。
+        Send(processor, node, PointerEventType.Release, new Point(6, 95), pressed: false, previousPressed: true);
+        var settled = state.Offset;
+        for (var i = 0; i < 20; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(2);
+        }
+
+        Assert.Equal(settled, state.Offset);
+        Assert.Equal(-1, node.PressedButton);
+    }
+
+    [Fact]
+    public void Arrow_At_Limit_Draws_Disabled()
+    {
+        var state = new ScrollState { MaxValue = 900 };
+        var node = new ScrollbarNode(state);
+        Layout(node);
+
+        var list = new DrawList();
+        node.Draw(list, new DrawContext());
+        var chevrons = list.Ops.OfType<StrokePathOp>().ToList();
+        Assert.Equal(2, chevrons.Count);
+        // 偏移 0：上箭头禁用色；下箭头常态色。
+        var theme = ThemeAmbient.Peek;
+        Assert.Equal(
+            theme.ControlStrongFillColorDisabled,
+            Assert.IsType<SolidColor>(chevrons[0].Stroke).Color);
+        Assert.Equal(
+            theme.ControlStrongFillColorDefault,
+            Assert.IsType<SolidColor>(chevrons[1].Stroke).Color);
+    }
+
+    static void Near((double Start, double Length) expected, (double Start, double Length) actual)
+    {
+        Assert.True(Math.Abs(expected.Start - actual.Start) < 0.1, $"Start: 期望 {expected.Start}，实际 {actual.Start}");
+        Assert.True(Math.Abs(expected.Length - actual.Length) < 0.1, $"Length: 期望 {expected.Length}，实际 {actual.Length}");
     }
 
     static void Layout(ScrollbarNode node)
