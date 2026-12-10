@@ -482,7 +482,8 @@ internal class ScrollBehavior
             return false; // 已在边界：整数格不回弹，事件留给外层
 
         var immediate = logicalDelta * 0.35f;
-        PerformLogical(immediate);
+        // 即时一截经嵌套连接派发（此前直调 PerformLogical：整数格完全绕过连接，拦截连接挡不住滚轮）。
+        var consumedImmediate = DispatchRawDelta(immediate, NestedScrollSource.Wheel);
         _wheelVelocity = Math.Clamp(
             _wheelVelocity + (logicalDelta - immediate) / WheelTauSeconds,
             -20000f, 20000f);
@@ -493,7 +494,7 @@ internal class ScrollBehavior
         }
 
         EnsureWheelLoop();
-        return true;
+        return consumedImmediate != 0f || _wheelVelocity != 0f;
     }
 
     void EnsureWheelLoop()
@@ -527,7 +528,8 @@ internal class ScrollBehavior
                 // 解析积分步长（非 v·dt 左端点近似，后者会系统性高估总行程 ~dt/τ 量级）。
                 var decay = MathF.Exp(-dt / WheelTauSeconds);
                 var step = _wheelVelocity * WheelTauSeconds * (1f - decay);
-                var applied = PerformLogical(step);
+                // 续行步同样经嵌套连接（拦截连接逐帧吃下时子项不动、速度自然衰减走完）。
+                var applied = DispatchRawDelta(step, NestedScrollSource.Wheel);
                 if (ScrollDiagnostics.Enabled)
                 {
                     ScrollDiagnostics.Log(

@@ -14,7 +14,7 @@ namespace Reactor.Core;
 /// （现行 Compose 已改名，含拖动；其 Drag 旧名同义），Wheel 是本框架按来源拆出的滚轮值
 /// （Compose 把滚轮并入 UserInput），Fling 只出现在越界效果内部、连接回调收不到。
 /// 程序化滚动（ScrollTo/ScrollToItem/滚动条）不经连接（Compose 对应 SideEffect 来源，本框架不派发）。
-/// 鼠标整数格滚轮的速度脉冲路径不经连接（见 ScrollBehavior 说明）。
+/// 鼠标整数格滚轮的速度脉冲（即时一截+衰减续行）与分数增量统一经连接派发。
 /// </summary>
 public interface INestedScrollConnection
 {

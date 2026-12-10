@@ -538,6 +538,38 @@ public sealed class ScrollTests
     }
 
     [Fact]
+    public async Task NestedConnection_PreScroll_Blocks_Integer_Wheel()
+    {
+        // 整数格滚轮的速度脉冲路径此前直调 PerformLogical、完全绕过连接（拦截无效）——现统一经 DispatchRawDelta。
+        var connection = new RecordingConnection
+        {
+            PreScroll = (available, _) => available,
+        };
+        var clock = new ManualFrameClock();
+        var state = new ScrollState();
+        var node = BuildScrollNode(state, contentHeight: 1000, clock, nestedScrollConnection: connection);
+        Layout(node);
+        var processor = new PointerInputEventProcessor();
+
+        var change = SendWheel(processor, node, new Point(10, 50), new Point(0, -1));
+
+        // 即时一截被连接全吃：偏移不动、事件已消费（外层不接管）。
+        Assert.Equal(0, state.Offset);
+        Assert.True(change.IsConsumed);
+        Assert.NotEmpty(connection.PreScrollCalls);
+        Assert.All(connection.PreScrollCalls, call => Assert.Equal(NestedScrollSource.Wheel, call.Source));
+
+        // 速度续行同样逐帧经连接：推进时钟后偏移仍为 0。
+        for (var i = 0; i < 10; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(1);
+        }
+
+        Assert.Equal(0, state.Offset);
+    }
+
+    [Fact]
     public void NestedConnection_PostScroll_Consumes_Leftover_Prevents_Bounce()
     {
         var connection = new RecordingConnection

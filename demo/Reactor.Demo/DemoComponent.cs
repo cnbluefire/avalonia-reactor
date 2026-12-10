@@ -885,11 +885,13 @@ public sealed class DemoComponent(
         }.FillMax().Background(Page);
     }
 
-    /// <summary>演示用嵌套连接：前置全消费拖动增量（拖动不动；分数滚轮同样被拦截，整数格滚轮速度脉冲不经连接）。</summary>
+    /// <summary>演示用嵌套连接：前置全消费用户输入增量并拦截飞行（拖动/滚轮/松手飞行皆不动，外层页面也不接管）。</summary>
     private sealed class BlockLazyConnection : INestedScrollConnection
     {
         public float OnPreScroll(float availableDelta, NestedScrollSource source) =>
-            source == NestedScrollSource.UserInput ? availableDelta : 0f;
+            source == NestedScrollSource.UserInput || source == NestedScrollSource.Wheel ? availableDelta : 0f;
+
+        public float OnPreFling(float availableVelocity) => availableVelocity;
     }
 
     /// <summary>单个 Stretch 演示格：100×80 盒内放图片 + 下方标签。</summary>
