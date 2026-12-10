@@ -36,6 +36,10 @@ public sealed class TextFieldNode : Node
 
     private int _caret;
     private int _anchor;
+
+    // 待定光标：编辑回调先行时光标目标先记此处，由 Value 回写（可能是异步的）落位并钳制，
+    // 避免父级尚未回写时光标超过当前布局文本长度（绘制期查询会越界抛错）。
+    private int? _pendingCaret;
     private bool _singleLine = true;
     private bool _password;
     private float _scrollOffsetY;
@@ -87,7 +91,7 @@ public sealed class TextFieldNode : Node
         Modifiers.AddPinned(_semantics);
     }
 
-    /// <summary>受控文本：外部赋值（回写）时钳光标/选区到新长度并失效测量。</summary>
+    /// <summary>受控文本：外部赋值（回写）时钳光标/选区到新长度并失效测量；待定光标在此落位。</summary>
     public string Value
     {
         get => _value;
@@ -96,6 +100,12 @@ public sealed class TextFieldNode : Node
             ArgumentNullException.ThrowIfNull(value);
             _value = value;
             ClampSelection();
+            if (_pendingCaret is { } pending)
+            {
+                _caret = _anchor = Math.Clamp(pending, 0, value.Length);
+                _pendingCaret = null;
+            }
+
             UpdateSemanticsText();
             InvalidateMeasure();
         }
@@ -211,8 +221,15 @@ public sealed class TextFieldNode : Node
     /// <summary>当前是否处于 IME 组字中。</summary>
     public bool IsComposing => _preeditText is not null;
 
-    /// <summary>有效光标（组字时落在组字串内）。</summary>
-    internal int EffectiveCaret => _preeditText is not null ? SelectionStart + _preeditCursor : _caret;
+    /// <summary>有效光标（组字时落在组字串内；始终钳制在最近一次布局文本长度内）。</summary>
+    internal int EffectiveCaret
+    {
+        get
+        {
+            var effective = _preeditText is not null ? SelectionStart + _preeditCursor : _caret;
+            return Math.Clamp(effective, 0, _layoutText.Length);
+        }
+    }
 
     /// <summary>给 IME 的周围文本（密码模式返回掩码串，长度与真实值一致）。</summary>
     internal string SurroundingTextForIme => MaskedText(_value);
@@ -265,7 +282,7 @@ public sealed class TextFieldNode : Node
             return false;
 
         _preeditText = null;
-        _caret = _anchor = newText.Length;
+        _pendingCaret = newText.Length;
         OnValueChange?.Invoke(newText);
         ResetBlink();
         return true;
@@ -734,7 +751,7 @@ public sealed class TextFieldNode : Node
         _preeditText = null;
         var start = SelectionStart;
         var newValue = _value[..start] + text + _value[SelectionEnd..];
-        _caret = _anchor = start + text.Length;
+        _pendingCaret = start + text.Length;
         OnValueChange?.Invoke(newValue);
         ResetBlink();
     }

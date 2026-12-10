@@ -264,6 +264,50 @@ public sealed class TextFieldTests
     }
 
     [Fact]
+    public void Semantics_SetText_With_Rejecting_Parent_Keeps_Caret_In_Range_Until_Echo()
+    {
+        // 回归：SetText 先推进光标再回调时，父级未回写（拒绝/异步）期间绘制会越界抛错。
+        string? reported = null;
+        var node = new TextFieldNode(
+            new FixedTextShaper(), "abcd", v => reported = v, clock: new ManualFrameClock());
+        node.Measure(Constraints.Loose(200, 100), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+        var owner = new FocusOwner(node);
+        Assert.True(owner.RequestFocus(node.Modifiers.Find<Focusable>()!));
+
+        var semantics = node.Modifiers.Find<Semantics>()!;
+        Assert.True(semantics.SetText!("abcdef"));
+        Assert.Equal("abcdef", reported);
+        Assert.True(node.CaretOffset <= node.Value.Length);
+
+        var list = new DrawList();
+        node.Draw(list, new DrawContext());
+
+        node.Value = "abcdef";
+        Assert.Equal(6, node.CaretOffset);
+    }
+
+    [Fact]
+    public void Typing_With_Async_Echo_Does_Not_Advance_Caret_Past_Value()
+    {
+        string? reported = null;
+        var node = new TextFieldNode(
+            new FixedTextShaper(), "abcd", v => reported = v, clock: new ManualFrameClock());
+        node.Measure(Constraints.Loose(200, 100), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+        var owner = new FocusOwner(node);
+        Assert.True(owner.RequestFocus(node.Modifiers.Find<Focusable>()!));
+        node.FocusAndPlaceCaretAtEnd();
+
+        Assert.True(Type(owner, "x"));
+        Assert.Equal("abcdx", reported);
+        Assert.Equal(4, node.CaretOffset);
+
+        node.Value = "abcdx";
+        Assert.Equal(5, node.CaretOffset);
+    }
+
+    [Fact]
     public void Disabled_Removes_SetText_Action()
     {
         var (node, owner, changed) = Build("hi", enabled: false);
