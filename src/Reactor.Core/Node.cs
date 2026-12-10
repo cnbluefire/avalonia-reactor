@@ -310,6 +310,10 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
         _isSelfDrawValid = false;
         // 重量测意味着尺寸可能已变：视觉同步输入置脏（祖先链一并标，覆盖窗口缩放等无失效事件入口）。
         MarkSubtreeVisualDirty();
+        // 直接对子树量测（非根驱动）时祖先不会被失效冒泡波及：顺链清摆放合法位，
+        // 保证祖先 PlaceAt 不剪掉本节点的新量测结果。
+        for (Node? node = Parent; node is not null; node = node.Parent)
+            node.IsArrangeValid = false;
     }
 
     /// <summary>
@@ -361,12 +365,18 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
     /// <summary>Compose 的 Placeable.PlaceAt：设置相对父节点的位置，然后执行本节点的摆放闭包。</summary>
     public override void PlaceAt(double x, double y)
     {
-        // 摆放闭包在下面执行；闭包里读到的状态登记为 Arrange 阶段观察。
-        using var observationScope = StateObservationTracker.Begin(this, StateObservationPhase.Arrange);
-
         var changed = !_isPlaced ||
                       !_relativePosition.X.Equals(x) ||
                       !_relativePosition.Y.Equals(y);
+
+        // 子树摆放剪枝：位置未变且本子树摆放仍合法（期间无人沿本路径失效）时，
+        // 子节点相对位置必然不变，跳过闭包下钻。判定必须在建立观察作用域之前：
+        // 作用域释放时会以「本趟读集」提交观察差异，空读集会误删既有的摆放阶段观察。
+        if (!changed && IsArrangeValid)
+            return;
+
+        // 摆放闭包在下面执行；闭包里读到的状态登记为 Arrange 阶段观察。
+        using var observationScope = StateObservationTracker.Begin(this, StateObservationPhase.Arrange);
 
         _relativePosition = new Point(x, y);
         _isPlaced = true;

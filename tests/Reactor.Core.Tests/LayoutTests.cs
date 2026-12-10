@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Reactor.Core;
 using Xunit;
 
@@ -9,6 +10,48 @@ public sealed class LayoutTests
     {
         root.Measure(Constraints.Tight(width, height), new MeasureContext());
         root.Place(Point.Zero, new PlacementContext());
+    }
+
+    [Fact]
+    public void Place_At_Same_Position_Skips_Closure_Until_Arrange_Invalidated()
+    {
+        var policy = new CountingPlacePolicy();
+        var child = new FixedNode(new Size(40, 20));
+        var root = new ContainerNode(policy).Add(child);
+
+        root.Measure(Constraints.Loose(200, 200), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+        Assert.Equal(1, policy.PlaceCount);
+
+        // 位置未变且子树摆放合法：不重复执行摆放闭包。
+        root.Place(Point.Zero, new PlacementContext());
+        Assert.Equal(1, policy.PlaceCount);
+
+        // 后代摆放失效冒泡后，下一次摆放重新执行闭包。
+        child.InvalidateArrange();
+        root.Place(Point.Zero, new PlacementContext());
+        Assert.Equal(2, policy.PlaceCount);
+    }
+
+    private sealed class CountingPlacePolicy : MeasurePolicy
+    {
+        public int PlaceCount;
+
+        public override MeasureResult Measure(
+            MeasureScope scope,
+            IReadOnlyList<Measurable> measurables,
+            Constraints constraints)
+        {
+            var placeable = scope.Measure(
+                measurables[0],
+                Constraints.Loose(constraints.MaxWidth, constraints.MaxHeight));
+            var size = constraints.Constrain(new Size(placeable.Width, placeable.Height));
+            return scope.Layout(size.Width, size.Height, s =>
+            {
+                PlaceCount++;
+                s.Place(placeable, 0, 0);
+            });
+        }
     }
 
     [Fact]
