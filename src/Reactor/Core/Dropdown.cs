@@ -1,40 +1,7 @@
 using System;
+using Reactor.Declarative;
 
 namespace Reactor.Core;
-
-/// <summary>
-/// 菜单项状态持有者（纯状态对象，对应 WinUI3 <c>MenuFlyoutItem</c> 的参数面）：
-/// 工厂持有并在更新时写入启用/回调；底色规则在工厂的解析委托里。
-/// </summary>
-internal sealed class MenuItemState
-{
-    internal bool Enabled { get; set; } = true;
-
-    internal Action? OnClick { get; set; }
-
-    internal void Activate()
-    {
-        if (Enabled)
-            OnClick?.Invoke();
-    }
-}
-
-/// <summary>
-/// 组合式菜单项组装工厂（供声明层工厂与测试共用同一套接线，对应 Compose 菜单行组合方式）：
-/// 通用容器节点（RowLayout 横排居中、间距 8，种类 MenuItem）+ 通用件拼装——状态背景
-/// （悬停/聚焦 Secondary、按下 Tertiary 底）、Clickable（写交互快照）、Focusable、Semantics（Button）、
-/// 通用键盘激活、最小高 36 与内边距 12×8 布局节点。
-/// </summary>
-internal static class MenuItemControl
-{
-    // WinUI MenuFlyoutItem：Padding 12,8、MinHeight 36、项间间距 8。
-    internal static readonly Thickness ItemPadding = new(12, 8, 12, 8);
-    internal const double ItemMinHeight = 36;
-    private const double ItemSpacing = 8;
-
-    internal static MenuItemState StateOf(ContainerNode container) =>
-        (MenuItemState)container.Modifiers.Find<KeyActivateModifierNode>()!.Holder!;
-}
 
 /// <summary>
 /// 下拉菜单节点（对应 WinUI3 <c>MenuFlyout</c>）：子节点约定为
@@ -107,7 +74,7 @@ internal sealed class DropdownMenuNode : Node
     {
         foreach (var child in subtree.Children)
         {
-            if (child.Modifiers.Find<KeyActivateModifierNode>()?.Holder is MenuItemState)
+            if (child.Modifiers.Find<KeyActivateModifierNode>()?.Holder is MenuItemComponent)
             {
                 child.Modifiers.Find<Focusable>()!.RequestFocus();
                 return true;

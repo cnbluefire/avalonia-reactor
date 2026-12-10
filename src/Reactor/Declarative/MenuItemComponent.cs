@@ -11,37 +11,47 @@ public sealed record MenuItemProps(
     IReadOnlyList<Element> Children);
 
 /// <summary>
-/// 菜单项组件（对应 Compose Material3 <c>DropdownMenuItem</c>）：状态住自持的 <see cref="MenuItemState"/>，
-/// 组装声明为普通元素树（状态背景、点击、焦点、语义、键盘激活、最小高与内边距）。
+/// 菜单项组件（对应 Compose Material3 <c>DropdownMenuItem</c>）：底色绘制就在本组件
+/// （读交互快照决定三态底），参数全在 props 里，没有额外的状态对象。
 /// </summary>
 public class MenuItemComponent : Component<MenuItemProps>
 {
-    private MenuItemState? _state;
-    private InteractionSource? _source;
-    private Focusable? _focusable;
-    private Func<VisualState, Color?>? _backgroundResolver;
+    // WinUI MenuFlyoutItem：Padding 12,8、MinHeight 36、项间间距 8。
+    private static readonly Thickness ItemPadding = new(12, 8, 12, 8);
+    private const double ItemMinHeight = 36;
+
+    private readonly InteractionSource _source = new();
+    private readonly Focusable _focusable;
+    private Action<DrawScope>? _draw;
     private Action? _activate;
 
-    MenuItemState State => _state ??= CreateState();
-
-    MenuItemState CreateState()
+    public MenuItemComponent()
     {
-        _source = new InteractionSource();
         _focusable = new Focusable { InteractionSource = _source };
-        var state = new MenuItemState { Enabled = Props.Enabled, OnClick = Props.OnClick };
-        _activate = state.Activate;
-        _backgroundResolver = s => !s.Enabled ? null
-            : s.Pressed ? s.Theme.SubtleFillColorTertiary
-            : s.Hovered || s.Focused ? s.Theme.SubtleFillColorSecondary
+    }
+
+    internal void Activate()
+    {
+        if (Props.Enabled)
+            Props.OnClick?.Invoke();
+    }
+
+    void Draw(DrawScope scope)
+    {
+        var theme = ThemeAmbient.Current;
+        var state = _source.CaptureState(theme, Props.Enabled);
+        Color? background = !state.Enabled ? null
+            : state.Pressed ? theme.SubtleFillColorTertiary
+            : state.Hovered || state.Focused ? theme.SubtleFillColorSecondary
             : null;
-        return state;
+        if (background is { } color)
+            scope.Fill(scope.SpaceBounds, CornerRadius.All(UiTheme.ControlCornerRadius), color);
     }
 
     public override Element Render()
     {
-        var state = State;
-        state.Enabled = Props.Enabled;
-        state.OnClick = Props.OnClick;
+        _draw ??= Draw;
+        _activate ??= Activate;
 
         var semantics = new SemanticsConfiguration();
         semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
@@ -51,17 +61,13 @@ public class MenuItemComponent : Component<MenuItemProps>
             Layout = LayoutKind.Row,
             Spacing = 8,
             VerticalAlignment = VerticalAlignment.Center,
-            Modifier = new StatefulBackgroundElement(_backgroundResolver)
-                {
-                    Source = _source, Enabled = Props.Enabled,
-                    Radius = CornerRadius.All(UiTheme.ControlCornerRadius),
-                }
+            Modifier = Modifier.Empty.CustomDraw(this, _draw)
                 .Then(new ClickableElement(_activate) { Enabled = Props.Enabled, InteractionSource = _source })
                 .Then(new FocusableElement(existingNode: _focusable))
                 .Then(new SemanticsElement(semantics))
-                .Then(new KeyActivateElement(_activate) { Enabled = Props.Enabled, Holder = state })
-                .Then(new MinSizeElement(null, MenuItemControl.ItemMinHeight))
-                .Then(new PaddingElement(MenuItemControl.ItemPadding)),
+                .Then(new KeyActivateElement(_activate) { Enabled = Props.Enabled, Holder = this })
+                .Then(new MinSizeElement(null, ItemMinHeight))
+                .Then(new PaddingElement(ItemPadding)),
             Children = Props.Children,
         };
     }

@@ -77,7 +77,7 @@ public sealed class DropdownTests
 
     static ContainerNode FindMenuItem(Node root)
     {
-        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is MenuItemState)
+        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is MenuItemComponent)
             return (ContainerNode)root;
 
         foreach (var child in root.Children)

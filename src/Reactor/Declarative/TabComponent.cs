@@ -17,47 +17,66 @@ public sealed record TabRowProps(
     IReadOnlyList<Element> Children);
 
 /// <summary>
-/// 标签组件（对应 Compose Material3 <c>Tab</c>）：状态住自持的 <see cref="TabState"/>，
-/// 组装声明为普通元素树（双层状态背景含底部指示条、焦点环、点击、焦点、语义、键盘激活）。
+/// 标签组件（对应 Compose Material3 <c>Tab</c>）：绘制（底色 + 底部指示条 + 焦点环）就在本组件，
+/// 读交互快照直接画；参数全在 props 里，没有额外的状态对象。
 /// </summary>
 public class TabComponent : Component<TabProps>
 {
-    private TabState? _state;
-    private InteractionSource? _source;
-    private Focusable? _focusable;
-    private Func<VisualState, Color?>? _backgroundResolver;
-    private Func<VisualState, Color?>? _indicatorResolver;
+    // WinUI SelectorBarItem：Padding 16,12、MinHeight 32、指示条高 3。
+    private static readonly Thickness TabPadding = new(16, 12, 16, 12);
+    private const double TabMinHeight = 32;
+    private const double IndicatorHeight = 3;
+
+    private readonly InteractionSource _source = new();
+    private readonly Focusable _focusable;
+    private Action<DrawScope>? _draw;
     private Action? _activate;
 
-    TabState State => _state ??= CreateState();
-
-    TabState CreateState()
+    public TabComponent()
     {
-        _source = new InteractionSource();
         _focusable = new Focusable { InteractionSource = _source };
-        var state = new TabState
-        {
-            Selected = Props.Selected,
-            Enabled = Props.Enabled,
-            OnClick = Props.OnClick,
-        };
-        _activate = state.Activate;
-        _backgroundResolver = s => !s.Enabled ? null
-            : s.Pressed ? s.Theme.SubtleFillColorTertiary
-            : s.Hovered ? s.Theme.SubtleFillColorSecondary
+    }
+
+    internal void Activate()
+    {
+        if (Props.Enabled)
+            Props.OnClick?.Invoke();
+    }
+
+    void Draw(DrawScope scope)
+    {
+        var theme = ThemeAmbient.Current;
+        var state = _source.CaptureState(theme, Props.Enabled);
+        var bounds = scope.SpaceBounds;
+        var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
+
+        Color? background = !state.Enabled ? null
+            : state.Pressed ? theme.SubtleFillColorTertiary
+            : state.Hovered ? theme.SubtleFillColorSecondary
             : null;
-        _indicatorResolver = s => !state.Selected ? null
-            : s.Enabled ? s.Theme.AccentFillColorDefault
-            : s.Theme.AccentFillColorDisabled;
-        return state;
+        if (background is { } color)
+            scope.Fill(bounds, radius, color);
+
+        if (Props.Selected)
+        {
+            var indicator = new Rect(bounds.X, bounds.Bottom - IndicatorHeight, bounds.Width, IndicatorHeight);
+            scope.Fill(
+                indicator,
+                CornerRadius.All(IndicatorHeight / 2),
+                state.Enabled ? theme.AccentFillColorDefault : theme.AccentFillColorDisabled);
+        }
+
+        if (state.Focused)
+        {
+            scope.Stroke(bounds.Inflate(Thickness.All(1)), CornerRadius.All(UiTheme.ControlCornerRadius + 1), theme.FocusStrokeColorOuter, 1);
+            scope.Stroke(bounds, radius, theme.FocusStrokeColorInner, 1);
+        }
     }
 
     public override Element Render()
     {
-        var state = State;
-        state.Selected = Props.Selected;
-        state.Enabled = Props.Enabled;
-        state.OnClick = Props.OnClick;
+        _draw ??= Draw;
+        _activate ??= Activate;
 
         var semantics = new SemanticsConfiguration();
         semantics.Set(SemanticsProperties.Role, SemanticsRole.Tab);
@@ -68,30 +87,16 @@ public class TabComponent : Component<TabProps>
             Layout = LayoutKind.Box,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
-            Modifier = new StatefulBackgroundElement(_backgroundResolver)
-                {
-                    Source = _source, Enabled = Props.Enabled,
-                    Radius = CornerRadius.All(UiTheme.ControlCornerRadius),
-                }
-                .Then(new StatefulBackgroundElement(_indicatorResolver)
-                {
-                    Source = _source, Enabled = Props.Enabled,
-                    Radius = CornerRadius.All(TabControl.IndicatorHeight / 2),
-                    BoundsSelector = IndicatorBounds,
-                })
-                .Then(new FocusRingElement { Source = _source })
+            Modifier = Modifier.Empty.CustomDraw(this, _draw)
                 .Then(new ClickableElement(_activate) { Enabled = Props.Enabled, InteractionSource = _source })
                 .Then(new FocusableElement(existingNode: _focusable))
                 .Then(new SemanticsElement(semantics))
-                .Then(new KeyActivateElement(_activate) { Enabled = Props.Enabled, Holder = state })
-                .Then(new MinSizeElement(null, TabControl.TabMinHeight))
-                .Then(new PaddingElement(TabControl.TabPadding)),
+                .Then(new KeyActivateElement(_activate) { Enabled = Props.Enabled, Holder = this })
+                .Then(new MinSizeElement(null, TabMinHeight))
+                .Then(new PaddingElement(TabPadding)),
             Children = Props.Children,
         };
     }
-
-    static Rect IndicatorBounds(Rect bounds) =>
-        new(bounds.X, bounds.Bottom - TabControl.IndicatorHeight, bounds.Width, TabControl.IndicatorHeight);
 }
 
 /// <summary>
