@@ -25,6 +25,10 @@ internal sealed class Reconciler
     // 按索引复用同一实例避免每次合成新建记录（索引错位时实例无状态、props 仍以当次为准）。
     private readonly Dictionary<int, MenuItemComponent> _synthesizedMenuItems = new();
 
+    // 合成下拉面板的滚动状态按宿主节点身份缓存：面板是协调期合成的元素树，每次渲染都是新元素实例，
+    // 滚动状态却须长期持有（新实例会重置偏移）；键用下拉宿主的身份路径（树位置稳定即键稳定）。
+    private readonly Dictionary<NodeIdentity, ScrollState> _dropdownScrollStates = new();
+
     public Reconciler(
         NodeFactory factory,
         INodeMutator? mutator = null,
@@ -83,7 +87,7 @@ internal sealed class Reconciler
         if (element is EditableExposedDropdownAnchorElement or NumericUpDownElement or CalendarGridElement or TimePickerPanelElement)
             return;
 
-        var children = ChildrenOf(element);
+        var children = ChildrenOf(element, parentIdentity);
         ReconcileChildList(parent, children, i => SegmentOf(children[i], i), parentIdentity, mutator);
     }
 
@@ -256,14 +260,16 @@ internal sealed class Reconciler
         return new ComponentElement<MenuItemProps>(component, props);
     }
 
-    IReadOnlyList<Element> ChildrenOf(Element element) => element switch
+    IReadOnlyList<Element> ChildrenOf(Element element, NodeIdentity parentIdentity) => element switch
     {
         IComponentElementAccess component => new[] { _factory.Components.RenderedOf(component.ComponentCore) },
         ContainerElement container => container.Children,
         DropdownMenuElement dropdown => DropdownChildren(
+            parentIdentity,
             dropdown.Anchor, dropdown.Expanded, dropdown.Items, dropdown.OnDismissRequest,
             dropdown.PlacementMode, dropdown.CenterItemIndex, dropdown.MaxPopupHeight),
         ExposedDropdownElement exposed => DropdownChildren(
+            parentIdentity,
             new ExposedDropdownAnchorElement
             {
                 Text = exposed.Value,
@@ -283,21 +289,22 @@ internal sealed class Reconciler
             exposed.CenterItemIndex >= 0 ? exposed.CenterItemIndex : exposed.SelectedIndex,
             exposed.MaxPopupHeight),
         ScrollElement scroll => scroll.Children,
-        EditableExposedDropdownElement editable => EditableDropdownChildren(editable),
-        DatePickerElement datePicker => DatePickerChildren(datePicker),
-        TimePickerElement timePicker => TimePickerChildren(timePicker),
+        EditableExposedDropdownElement editable => EditableDropdownChildren(editable, parentIdentity),
+        DatePickerElement datePicker => DatePickerChildren(datePicker, parentIdentity),
+        TimePickerElement timePicker => TimePickerChildren(timePicker, parentIdentity),
         PopupElement popup => popup.IsOpen ? new[] { popup.Content } : Array.Empty<Element>(),
         _ => Array.Empty<Element>(),
     };
 
     /// <summary>日期选择器的合成子元素：只读选择头锚点 + 模态浮层月历面板。</summary>
-    static IReadOnlyList<Element> DatePickerChildren(DatePickerElement picker)
+    IReadOnlyList<Element> DatePickerChildren(DatePickerElement picker, NodeIdentity identity)
     {
         var headerText = picker.SelectedDate is { } date
             ? date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
             : picker.Placeholder;
 
         return DropdownChildren(
+            identity,
             new ExposedDropdownAnchorElement
             {
                 Text = headerText,
@@ -320,11 +327,12 @@ internal sealed class Reconciler
     }
 
     /// <summary>时间选择器的合成子元素：只读选择头锚点 + 模态浮层时分步进面板。</summary>
-    static IReadOnlyList<Element> TimePickerChildren(TimePickerElement picker)
+    IReadOnlyList<Element> TimePickerChildren(TimePickerElement picker, NodeIdentity identity)
     {
         var headerText = picker.Value.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
 
         return DropdownChildren(
+            identity,
             new ExposedDropdownAnchorElement
             {
                 Text = headerText,
@@ -347,7 +355,7 @@ internal sealed class Reconciler
     }
 
     /// <summary>可编辑下拉的合成子元素：锚点 + 模态浮层菜单（选项按输入子串过滤、忽略大小写）。</summary>
-    IReadOnlyList<Element> EditableDropdownChildren(EditableExposedDropdownElement editable)
+    IReadOnlyList<Element> EditableDropdownChildren(EditableExposedDropdownElement editable, NodeIdentity identity)
     {
         var filter = editable.Value;
         var matches = editable.Options
@@ -367,6 +375,7 @@ internal sealed class Reconciler
         // Enter 提交须经锚点的 OnDone 转发：锚点元素在工厂更新时把 OnDone 接到工厂闭包，
         // 这里把提交动作挂到更新路径里（EditableDropdownAnchor 元素的 OnDone 由工厂据此回填）。
         return DropdownChildren(
+            identity,
             new EditableExposedDropdownAnchorElement
             {
                 Value = editable.Value,
@@ -389,14 +398,23 @@ internal sealed class Reconciler
     /// 下拉类控件的合成子元素：锚点 + 模态浮层菜单（竖排面板），供 DropdownMenu 与 ExposedDropdown 共用。
     /// 面板底/边取当前主题语义色（CardBackgroundFillColorTertiary / CardStrokeColorDefault，Peek 读：
     /// 合成发生在协调期、无组合跟踪帧，主题切换经上层重组合重新合成即更新）。
+    /// 内容竖排外包一层滚动视口：高度超 MaxPopupHeight（已在 PopupNode 量测端封顶）时可滚，
+    /// 状态按宿主身份路径缓存在协调器上（合成元素每帧新建、状态必须同实例）。
     /// </summary>
-    static IReadOnlyList<Element> DropdownChildren(
+    IReadOnlyList<Element> DropdownChildren(
+        NodeIdentity identity,
         Element anchor, bool expanded, IReadOnlyList<Element> items, Action? onDismissRequest,
         FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top,
         int centerItemIndex = -1,
         double maxPopupHeight = double.PositiveInfinity)
     {
         var theme = ThemeAmbient.Peek;
+        if (!_dropdownScrollStates.TryGetValue(identity, out var scrollState))
+        {
+            scrollState = new ScrollState();
+            _dropdownScrollStates[identity] = scrollState;
+        }
+
         return new Element[]
         {
             anchor,
@@ -410,11 +428,26 @@ internal sealed class Reconciler
                 MaxPopupHeight = maxPopupHeight,
                 Content = new ContainerElement
                 {
-                    Layout = LayoutKind.Column,
+                    Layout = LayoutKind.Box,
                     Modifier = new ClipElement(radius: CornerRadius.All(UiTheme.ControlCornerRadius))
                         .Then(new BackgroundElement(theme.CardBackgroundFillColorTertiary))
                         .Then(new BorderElement(theme.CardStrokeColorDefault, 1)),
-                    Children = items,
+                    Children = new Element[]
+                    {
+                        new ScrollElement
+                        {
+                            State = scrollState,
+                            FillCrossAxis = false,
+                            Children = new Element[]
+                            {
+                                new ContainerElement
+                                {
+                                    Layout = LayoutKind.Column,
+                                    Children = items,
+                                },
+                            },
+                        },
+                    },
                 },
             },
         };

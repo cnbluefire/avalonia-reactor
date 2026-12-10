@@ -30,7 +30,8 @@ public sealed class ComboBoxTests
         var panel = popup.Children[0];
         // 选中项（第二项）中心压住锚点中心 116：面板顶 = 116 − (36 + 18) = 62。
         Assert.Equal(62, panel.Position.Y);
-        Assert.Equal(98, panel.Children[1].Position.Y);
+        var items = Find<ScrollNode>(root).Children[0].Children;
+        Assert.Equal(98, items[1].Position.Y);
     }
 
     [Fact]
@@ -114,6 +115,41 @@ public sealed class ComboBoxTests
         Assert.Empty(popup.Children);
     }
 
+    [Fact]
+    public void LongList_Panel_Caps_Height_And_Scrolls_Selected_To_Center()
+    {
+        Selected = null;
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new LongHost(), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var processor = new PointerInputEventProcessor();
+
+        // 锚点在 y=100、高 32（上方内边距），中心 116。
+        Click(processor, root, new Point(100, 116));
+        scheduler.RunFrame();
+        Layout(root);
+        // 打开沿居中滚置偏移后失效量测，摆放须再量一遍生效。
+        Layout(root);
+
+        var popup = Find<PopupNode>(root);
+        var panel = popup.Children[0];
+        // 可见 4 项 × 项高 36。
+        Assert.Equal(144, panel.MeasuredSize.Height);
+
+        var scroll = Find<ScrollNode>(root);
+        // 选中项（第 7 项）滚到视口中央：偏移 = 6×36 + 18 − 72 = 162。
+        Assert.Equal(162, scroll.State.Offset);
+
+        var items = scroll.Children[0].Children;
+        Assert.Equal(10, items.Count);
+        // 选中项中心仍压住锚点中心 116（面板顶 = 116 − 72 = 44，项顶 = 44 + 216 − 162 = 98）。
+        Assert.Equal(98, items[6].Position.Y);
+    }
+
     static void Layout(Node root)
     {
         root.Measure(Constraints.Loose(500, 500), new MeasureContext());
@@ -180,6 +216,29 @@ public sealed class ComboBoxTests
                     Children = new[] { combo },
                 }
                 : combo;
+        }
+    }
+
+    private sealed class LongHost : Component
+    {
+        public override Element Render()
+        {
+            var (selected, setSelected) = UseState(6);
+            Element combo = ComboBox(
+                new[] { "甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸" }, selected,
+                index =>
+                {
+                    Selected = index;
+                    setSelected(index);
+                },
+                maxVisibleItems: 4);
+
+            return new ContainerElement
+            {
+                Layout = LayoutKind.Box,
+                Modifier = new PaddingElement(new Thickness(0, 100, 0, 0)),
+                Children = new[] { combo },
+            };
         }
     }
 

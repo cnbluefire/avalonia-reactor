@@ -1169,6 +1169,9 @@ internal sealed class ScrollNode : Node, IScrollViewport
         }
     }
 
+    /// <summary>横轴是否填满有界约束（默认 true：空白区进命中路径可拖；菜单面板等内容自适应宽场景设 false）。</summary>
+    public bool FillCrossAxis { get; internal set; } = true;
+
     /// <summary>组合的滚动行为（同包节点与工厂接缝）。</summary>
     internal ScrollBehavior Behavior => _behavior;
 
@@ -1192,11 +1195,11 @@ internal sealed class ScrollNode : Node, IScrollViewport
         var measuredSize = placeable.MeasuredSize;
         var viewport = constraints.Constrain(new Size(
             Orientation == ScrollOrientation.Vertical
-                ? (double.IsInfinity(constraints.MaxWidth) ? measuredSize.Width : constraints.MaxWidth)
+                ? (FillCrossAxis && !double.IsInfinity(constraints.MaxWidth) ? constraints.MaxWidth : measuredSize.Width)
                 : measuredSize.Width,
             Orientation == ScrollOrientation.Vertical
                 ? measuredSize.Height
-                : (double.IsInfinity(constraints.MaxHeight) ? measuredSize.Height : constraints.MaxHeight)));
+                : (FillCrossAxis && !double.IsInfinity(constraints.MaxHeight) ? constraints.MaxHeight : measuredSize.Height)));
 
         _behavior.ContainerAxis = (float)AxisOf(viewport);
         State.MaxValue = Math.Max(0f, AxisOf(placeable.MeasuredSize) - AxisOf(viewport));

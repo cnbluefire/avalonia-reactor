@@ -71,11 +71,11 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         popup.PlacementTarget = _hostRoot;
         popup.Placement = PlacementMode.AnchorAndGravity;
         var anchor = node.AnchorBounds;
-        var (contentSize, itemHeights) = EstimateContent(state, node, anchor);
+        var (contentSize, itemHeights, scrollOffset) = EstimateContent(state, node, anchor);
         var rect = node.ComputePlacement(
             anchor,
             new Rect(0, 0, _hostRoot.Bounds.Width, _hostRoot.Bounds.Height),
-            contentSize, itemHeights);
+            contentSize, itemHeights, scrollOffset);
         // 摆放已在 Core 算好（含翻面/钳位/居中对齐）：以左上角点锚定、内容向右下展开，
         // Avalonia 自身只剩窗口边缘的最终兜底，不再让它重算模式。
         popup.PlacementRect = new global::Avalonia.Rect(rect.X, rect.Y, 1, 1);
@@ -194,7 +194,7 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
     /// 摆放计算的内容尺寸/逐项高估算：弹窗树量测完成后读根节点真实尺寸与每项高；
     /// 首开未量测时回落锚点尺寸、居中项高按菜单项最小高 36 估算（后续同步会自动修正）。
     /// </summary>
-    static (Size ContentSize, double[]? ItemHeights) EstimateContent(
+    static (Size ContentSize, double[]? ItemHeights, double ScrollOffset) EstimateContent(
         PopupState state, PopupNode node, Rect anchor)
     {
         var root = state.ContentRoot.Root;
@@ -203,16 +203,18 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
             var estimated = node.CenterItemIndex >= 0
                 ? Enumerable.Repeat(36.0, node.CenterItemIndex + 1).ToArray()
                 : null;
-            return (new Size(anchor.Width, anchor.Height), estimated);
+            return (new Size(anchor.Width, anchor.Height), estimated, 0);
         }
 
         double[]? heights = null;
+        double scrollOffset = 0;
         if (node.CenterItemIndex >= 0 && root.Children.Count > 0)
         {
-            var panel = root.Children[0];
+            var panel = PopupNode.ItemsPanelOf(root.Children[0]);
             heights = panel.Children.Select(c => c.MeasuredSize.Height).ToArray();
+            scrollOffset = PopupNode.FindScrollNode(root.Children[0])?.State.Offset ?? 0;
         }
 
-        return (root.Size, heights);
+        return (root.Size, heights, scrollOffset);
     }
 }

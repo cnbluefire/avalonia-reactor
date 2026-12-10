@@ -19,6 +19,7 @@ public sealed record ComboBoxProps(
     bool Enabled = true,
     double Width = 200,
     double MaxPopupHeight = double.PositiveInfinity,
+    int MaxVisibleItems = 0,
     string? PlaceholderText = null,
     TextStyle Style = default);
 
@@ -33,6 +34,12 @@ public class ComboBoxComponent : Component<ComboBoxProps>
     {
         var (expanded, setExpanded) = UseState(false);
         var options = Props.Options;
+        // 高度封顶：显式 MaxPopupHeight 优先；MaxVisibleItems>0 时按菜单项最小高 36 折算（面板内滚）。
+        var maxPopupHeight = double.IsFinite(Props.MaxPopupHeight)
+            ? Props.MaxPopupHeight
+            : Props.MaxVisibleItems > 0
+                ? Props.MaxVisibleItems * 36.0
+                : double.PositiveInfinity;
         var style = Props.Style.Equals(default(TextStyle)) ? TextStyle.Default : Props.Style;
         var valid = Props.SelectedIndex >= 0 && Props.SelectedIndex < options.Count;
 
@@ -73,7 +80,7 @@ public class ComboBoxComponent : Component<ComboBoxProps>
                 Width = Props.Width,
                 Enabled = Props.Enabled,
                 Style = style,
-                MaxPopupHeight = Props.MaxPopupHeight,
+                MaxPopupHeight = maxPopupHeight,
             };
         }
 
@@ -91,7 +98,7 @@ public class ComboBoxComponent : Component<ComboBoxProps>
             Width = Props.Width,
             Enabled = Props.Enabled,
             Style = style,
-            MaxPopupHeight = Props.MaxPopupHeight,
+            MaxPopupHeight = maxPopupHeight,
         };
     }
 }

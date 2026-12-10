@@ -529,6 +529,9 @@ public sealed record ScrollElement : Element
 
     public ScrollOrientation Orientation { get; init; } = ScrollOrientation.Vertical;
 
+    /// <summary>横轴是否填满有界约束（默认 true；菜单面板等内容自适应宽场景设 false）。</summary>
+    public bool FillCrossAxis { get; init; } = true;
+
     /// <summary>越界回弹效果；null 用内置弹簧效果，<c>IOverscrollEffect.None</c> 为硬钳制。</summary>
     public IOverscrollEffect? OverscrollEffect { get; init; }
 

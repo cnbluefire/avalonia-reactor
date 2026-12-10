@@ -349,7 +349,7 @@ internal sealed class PopupNode : Node
     /// 居中对齐时面板可溢出到锚点上方、不被本地原点误钳）。
     /// 返回矩形高已按 <see cref="MaxPopupHeight"/> 钳制（内容本身的裁剪/滚动由内容层负责）。
     /// </summary>
-    internal Rect ComputePlacement(Rect anchor, Rect hostRect, Size contentSize, IReadOnlyList<double>? itemHeights)
+    internal Rect ComputePlacement(Rect anchor, Rect hostRect, Size contentSize, IReadOnlyList<double>? itemHeights, double scrollOffset = 0)
     {
         var w = contentSize.Width;
         var h = double.IsFinite(MaxPopupHeight)
@@ -421,13 +421,16 @@ internal sealed class PopupNode : Node
         }
 
         // 居中项对齐（非编辑 ComboBox 原地展开）：该项中心压住锚点中心，纵向优先于模式结果。
+        // scrollOffset 为面板内滚动视口的当前偏移：项在面板中的可见位置 = 累计高 − 偏移，
+        // 打开沿由下拉节点把选中项滚到视口居中（偏移 = 项中心 − 视口半高），两项代入后
+        // 面板顶 = 锚中心 − 视口半高，与列表长度无关。
         if (CenterItemIndex >= 0 && itemHeights is not null && CenterItemIndex < itemHeights.Count)
         {
             var above = 0.0;
             for (var i = 0; i < CenterItemIndex; i++)
                 above += itemHeights[i];
 
-            y = anchor.Y + anchor.Height / 2 - (above + itemHeights[CenterItemIndex] / 2) + OffsetY;
+            y = anchor.Y + anchor.Height / 2 - (above + itemHeights[CenterItemIndex] / 2) + scrollOffset + OffsetY;
         }
 
         if (boundedW)
@@ -439,11 +442,70 @@ internal sealed class PopupNode : Node
         return new Rect(x, y, w, h);
     }
 
-    /// <summary>内容面板的逐项高度（居中项对齐用；量测完成后子节点尺寸已定）。</summary>
-    static List<double> ItemHeightsOf(Node contentPanel)
+    /// <summary>
+    /// 定位面板的逐项容器：面板直挂项时即面板本身；面板内层为滚动视口时下钻到其内容容器。
+    /// </summary>
+    internal static Node ItemsPanelOf(Node contentPanel) =>
+        contentPanel.Children.Count == 1 && contentPanel.Children[0] is ScrollNode scroll
+            ? scroll.Children[0]
+            : contentPanel;
+
+    private int _snappedCenterIndex = -2;
+    private int _snappedItemCount = -1;
+
+    /// <summary>
+    /// 打开居中滚：量测得内容尺寸后、摆放计算前，把居中项滚到滚动视口中央。
+    /// 仅在（居中项, 项数）组合变化时执行——用户手动滚动后的例行量测不回拉。
+    /// 无滚动视口或内容不足一屏时偏移钳为 0，退化为按累计高居中对齐。
+    /// </summary>
+    void SnapScrollToCenterItem(Node contentPanel)
     {
-        var heights = new List<double>(contentPanel.Children.Count);
-        foreach (var child in contentPanel.Children)
+        if (CenterItemIndex < 0)
+            return;
+
+        var scroll = FindScrollNode(contentPanel);
+        if (scroll is null || scroll.Children.Count == 0)
+            return;
+
+        var items = ItemsPanelOf(contentPanel).Children;
+        if (CenterItemIndex >= items.Count)
+            return;
+
+        if (_snappedCenterIndex == CenterItemIndex && _snappedItemCount == items.Count)
+            return;
+
+        _snappedCenterIndex = CenterItemIndex;
+        _snappedItemCount = items.Count;
+
+        var above = 0.0;
+        for (var i = 0; i < CenterItemIndex; i++)
+            above += items[i].MeasuredSize.Height;
+
+        var target = above + items[CenterItemIndex].MeasuredSize.Height / 2 - scroll.MeasuredSize.Height / 2;
+        scroll.State.ScrollTo((float)target);
+    }
+
+    /// <summary>在内容子树中找第一个滚动视口（居中对齐/打开居中滚用；无则 null）。</summary>
+    internal static ScrollNode? FindScrollNode(Node subtree)
+    {
+        if (subtree is ScrollNode scroll)
+            return scroll;
+
+        foreach (var child in subtree.Children)
+        {
+            if (FindScrollNode(child) is { } found)
+                return found;
+        }
+
+        return null;
+    }
+
+    /// <summary>内容面板的逐项高度（居中项对齐用；量测完成后子节点尺寸已定）。</summary>
+    internal static List<double> ItemHeightsOf(Node contentPanel)
+    {
+        var panel = ItemsPanelOf(contentPanel);
+        var heights = new List<double>(panel.Children.Count);
+        foreach (var child in panel.Children)
             heights.Add(child.MeasuredSize.Height);
 
         return heights;
@@ -470,8 +532,9 @@ internal sealed class PopupNode : Node
             // 弹窗树模式：尺寸取内容尺寸、内容置于原点（弹窗在屏幕上的位置由呈现层定位）。
             var popupPlaceable = scope.Measure(
                 Children[0],
-                Constraints.Loose(constraints.MaxWidth, constraints.MaxHeight));
+                Constraints.Loose(constraints.MaxWidth, Math.Min(constraints.MaxHeight, MaxPopupHeight)));
             var popupSize = constraints.Constrain(popupPlaceable.MeasuredSize);
+            SnapScrollToCenterItem(Children[0]);
             _contentBounds = new Rect(0, 0, popupSize.Width, popupSize.Height);
             var firstMeasure = OnFirstPopupMeasure;
             OnFirstPopupMeasure = null;
@@ -489,7 +552,7 @@ internal sealed class PopupNode : Node
 
         var placeable = scope.Measure(
             Children[0],
-            Constraints.Loose(constraints.MaxWidth, constraints.MaxHeight));
+            Constraints.Loose(constraints.MaxWidth, Math.Min(constraints.MaxHeight, MaxPopupHeight)));
         var contentW = placeable.MeasuredSize.Width;
         var contentH = placeable.MeasuredSize.Height;
 
@@ -513,9 +576,11 @@ internal sealed class PopupNode : Node
             -Position.Y,
             hasBoundedWidth ? hostW : double.PositiveInfinity,
             hasBoundedHeight ? hostH : double.PositiveInfinity);
+        SnapScrollToCenterItem(Children[0]);
         var itemHeights = CenterItemIndex >= 0 ? ItemHeightsOf(Children[0]) : null;
+        var scrollOffset = FindScrollNode(Children[0])?.State.Offset ?? 0;
         var rect = ComputePlacement(
-            anchorLocal, hostLocal, new Size(contentW, contentH), itemHeights);
+            anchorLocal, hostLocal, new Size(contentW, contentH), itemHeights, scrollOffset);
         var x = rect.X;
         var y = rect.Y;
 

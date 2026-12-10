@@ -342,11 +342,11 @@ public sealed class RenderContext
         IReadOnlyList<string> options, int selectedIndex, Action<int>? onSelectedIndexChange,
         bool isEditable = false, string? text = null, Action<string>? onTextChange = null,
         bool enabled = true, double width = 200,
-        double maxPopupHeight = double.PositiveInfinity, string? placeholderText = null,
-        TextStyle style = default) =>
+        double maxPopupHeight = double.PositiveInfinity, int maxVisibleItems = 0,
+        string? placeholderText = null, TextStyle style = default) =>
         new ComponentElement<ComboBoxProps>(UseMemo(() => ResolveControl<ComboBoxComponent>(ControlSlot.ComboBox)),
             new ComboBoxProps(options, selectedIndex, onSelectedIndexChange, isEditable, text,
-                onTextChange, enabled, width, maxPopupHeight, placeholderText, style));
+                onTextChange, enabled, width, maxPopupHeight, maxVisibleItems, placeholderText, style));
 
     /// <summary>右键菜单（对应 WinUI3 <c>MenuFlyout</c> 右键形；浮层能力件、开闭自管，不进控件注册表）。</summary>
     public Element ContextMenu(
@@ -525,10 +525,10 @@ public abstract class Component
         IReadOnlyList<string> options, int selectedIndex, Action<int>? onSelectedIndexChange,
         bool isEditable = false, string? text = null, Action<string>? onTextChange = null,
         bool enabled = true, double width = 200,
-        double maxPopupHeight = double.PositiveInfinity, string? placeholderText = null,
-        TextStyle style = default) =>
+        double maxPopupHeight = double.PositiveInfinity, int maxVisibleItems = 0,
+        string? placeholderText = null, TextStyle style = default) =>
         RequireContext().ComboBox(options, selectedIndex, onSelectedIndexChange, isEditable, text,
-            onTextChange, enabled, width, maxPopupHeight, placeholderText, style);
+            onTextChange, enabled, width, maxPopupHeight, maxVisibleItems, placeholderText, style);
 
     /// <summary>右键菜单，见 <see cref="RenderContext.ContextMenu"/>。</summary>
     protected Element ContextMenu(

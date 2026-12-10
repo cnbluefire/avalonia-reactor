@@ -57,7 +57,10 @@ internal sealed class NodeFactory
             CalendarGridElement calendar => new CalendarGridNode(_textShaper, calendar.SelectedDate, calendar.Today ?? DateOnly.FromDateTime(DateTime.Today), calendar.OnDateSelected, calendar.Enabled, calendar.Style),
             ExposedDropdownElement exposed => new DropdownMenuNode(),
             DropdownMenuElement dropdown => new DropdownMenuNode(),
-            ScrollElement scroll => new ScrollNode(scroll.State, scroll.Orientation, _frameClock, scroll.OverscrollEffect, scroll.NestedScrollConnection),
+            ScrollElement scroll => new ScrollNode(scroll.State, scroll.Orientation, _frameClock, scroll.OverscrollEffect, scroll.NestedScrollConnection)
+            {
+                FillCrossAxis = scroll.FillCrossAxis,
+            },
             LazyListElement lazy => new LazyListNode(
                 lazy.State,
                 new LazyListMaterializer(this, lazy),
@@ -336,6 +339,12 @@ internal sealed class NodeFactory
                 {
                     scrollNode.State = scroll.State;
                     scrollNode.Orientation = scroll.Orientation;
+                    scrollNode.InvalidateMeasure();
+                }
+
+                if (scrollNode.FillCrossAxis != scroll.FillCrossAxis)
+                {
+                    scrollNode.FillCrossAxis = scroll.FillCrossAxis;
                     scrollNode.InvalidateMeasure();
                 }
 
