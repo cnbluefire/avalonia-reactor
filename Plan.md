@@ -685,6 +685,16 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M46 日期选择器 DatePicker（2026-12-10 定）
+
+> 对齐 WinUI `CalendarDatePicker` / Compose Material3 DatePicker 的只读选择形（Compose 无同名只读选择头，以 ExposedDropdown 形态承载）：选择头显示当前日期 + 日历箭头，点击/Space/↓ 展开月历浮层（复用 Popup）；月历 7 列网格（周一起）、上下月补位灰显、今天圆点标记、方向键格间导航（跨月自动翻页选中）、点选回写并关闭；语义容器 CollectionInfo + SelectableGroup、每格 CollectionItemInfo + Selected。
+
+- [x] `DatePickerNode`（Core）：选择头、月历网格量测/绘制、翻月、方向键导航、语义集合接线
+- [x] `DatePickerElement`（Declarative）：合成选择头 + Popup 月历
+- [x] 测试：展开/点选日期、方向键跨月、翻月、今天标记、集合语义、禁用；Demo 日期区；全量 602（Core 438 / Declarative 45 / Rendering 107 / Pixel 12）
+
+---
+
 #### M31 文本框密码模式（2026-12-10 定）
 
 > TextField.Password：显示掩码为 •（换行符保留，多行行数不变），光标/选区按真实偏移绘制（掩码后查询同源）；复制/剪切禁用（粘贴照常）；语义 Text/EditableText 只暴露掩码长度，SetText 动作仍写真实值，UIA Value 因而读到掩码。
@@ -776,3 +786,4 @@ dotnet test
 | 2026-12-10 | 双端滑杆 RangeSlider（M43） | `SliderNode.ResolveValue` 抽为共用吸附（Slider 与 RangeSlider 同源）；`RangeSliderNode` 区间 (Start,End) 受控、不交叉钳制、Steps 吸附：按下按像素距离就近选拇指并跳到落点、拖动停在另一拇指处；每拇指独立可聚焦（各为内部子节点 + 独立键节点，焦点路径天然分流；同节点双语义配置曾致 Demo 启动崩溃，已拆分并加语义树构建回归测试），方向键/Page/Home/End 步进当前拇指且端点钳到对侧拇指；双拇指语义各自 RangeInfo/SetProgress（(Min..End)、(Start..Max)）；全量 581 个测试（Core 421 / Declarative 43 / Rendering 105 / Pixel 12） |
 | 2026-12-10 | 可编辑下拉选择器（M44） | `EditableDropdownAnchorNode` 选择头内嵌 `TextFieldNode`（受控回写、不自改值）：Initial 趟箭头区拦点击触发展开（释放须在左界..右界内）、↓ 收起时展开、Enter 经 OnDone 提交；语义 Role=DropDownList + EditableText/SetText + 方向化 OnExpand/OnCollapse（UIA ComboBox + ExpandCollapse/Value）；`EditableExposedDropdownElement` 经 ChildrenOf 合成为锚点 + Popup 菜单，选项按当前输入子串过滤（忽略大小写）、Enter 提交首项或原文；协调器跳过锚点自持子层防删（同虚拟列表）；全量 588 个测试（Core 426 / Declarative 44 / Rendering 106 / Pixel 12） |
 | 2026-12-10 | 数值步进框 NumericUpDown（M45） | `NumericUpDownNode` 选择头内嵌 `TextFieldNode`（受控文本、编辑中不钳值）+ 右侧上下双箭头（▴/▾ 字形、悬停/按下底色、到界箭头变淡）：↑/↓ 小步、PageUp/PageDown 大步（10×Step）、Home/End 到端、Enter 解析提交（非法文本回退当前值显示）；`ProgressBarRangeInfo` 增 `SmallStep` 字段，UIA RangeValue 的 SmallChange 与数值框 Step 同源；声明层 `NumericUpDownElement` 与工厂更新接线，协调器跳过自持子层；Demo 数值框区；全量 594 个测试（Core 431 / Declarative 44 / Rendering 107 / Pixel 12） |
+| 2026-12-10 | 日期选择器 DatePicker（M46） | `CalendarGridNode` 月历网格（7 列周一起、6 行 42 格、上下月补位灰显、今天圆点、‹ › 翻月钮）：每格为独立子节点持有焦点/语义（CollectionInfo(6,7) + SelectableGroup、每格 CollectionItemInfo + Selected + 日期文本）；方向键格间导航（←→±1、↑↓±7、Home/End 到月首尾），跨月时保存旧格 Owner 并延迟到摆放后借旧 Owner 请求新格、触发目标表重建；`DatePickerNode` 只占选择头尺寸、月历经 Popup 溢出展开并打开沿聚焦选中/今天格；声明层 `DatePickerElement` 合成选择头 + Popup 月历，协调器跳过月历自持格层；Demo 日期区；全量 602 个测试（Core 438 / Declarative 45 / Rendering 107 / Pixel 12） |

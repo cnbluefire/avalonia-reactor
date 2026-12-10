@@ -105,6 +105,44 @@ public sealed class DropdownTests
         Assert.Empty(Find<PopupNode>(root).Children);
     }
 
+    [Fact]
+    public void DatePicker_Click_Cell_Selects_Date_And_Closes()
+    {
+        PickedDate = null;
+        var scheduler = new ManualRecomposerScheduler();
+        var component = new DatePickerComponent();
+        using var engine = new ComponentEngine(
+            component, new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        root.Measure(Constraints.Loose(600, 600), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        // 点选择头展开月历（状态翻转后需再量测让浮层落位）。
+        var processor = new PointerInputEventProcessor();
+        Send(processor, root, PointerEventType.Press, new Point(100, 16));
+        Send(processor, root, PointerEventType.Release, new Point(100, 16));
+        scheduler.RunFrame();
+        root.Measure(Constraints.Loose(600, 600), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var popup = Find<PopupNode>(root);
+        Assert.Single(popup.Children);
+        var grid = Find<CalendarGridNode>(root);
+        Assert.Equal(42, grid.Children.Count);
+
+        // 选择头高 32；月历格区从 y=32+56 起。2026-12-20：列 6、行 2，
+        // 中心 x=6*36+18=234，y=32+56+2*36+18=178。
+        Send(processor, root, PointerEventType.Press, new Point(234, 178));
+        Send(processor, root, PointerEventType.Release, new Point(234, 178));
+        scheduler.RunFrame();
+
+        Assert.Equal(new DateOnly(2026, 12, 20), PickedDate);
+        Assert.Empty(popup.Children);
+        Assert.Equal("2026-12-20", Find<ExposedDropdownAnchorNode>(root).Text);
+    }
+
     static void Send(PointerInputEventProcessor processor, Node root, PointerEventType type, Point position) =>
         processor.Process(root, new PointerEvent(
             type,
@@ -133,6 +171,33 @@ public sealed class DropdownTests
         }
 
         throw new InvalidOperationException($"未找到 {typeof(T).Name}。");
+    }
+
+    private static DateOnly? PickedDate;
+
+    private sealed class DatePickerComponent : Component
+    {
+        public override Element Render()
+        {
+            var (open, setOpen) = UseState(false);
+            var (selected, setSelected) = UseState<DateOnly?>(new DateOnly(2026, 12, 15));
+
+            return new DatePickerElement
+            {
+                SelectedDate = selected,
+                Expanded = open,
+                OnToggleExpand = () => setOpen(!open),
+                OnDateSelected = date =>
+                {
+                    PickedDate = date;
+                    setSelected(date);
+                    setOpen(false);
+                },
+                OnDismissRequest = () => setOpen(false),
+                Today = new DateOnly(2026, 12, 10),
+                Placeholder = "选择日期",
+            };
+        }
     }
 
     private sealed class EditableComponent : Component

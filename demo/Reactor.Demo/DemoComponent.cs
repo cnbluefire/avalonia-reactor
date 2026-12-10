@@ -88,6 +88,10 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
         // 数值步进框值（与滑杆同值域，便于对照）。
         var (numericVal, setNumericVal) = UseState(40f);
 
+        // 日期选择器展开态与选中日期。
+        var (dateOpen, setDateOpen) = UseState(false);
+        var (pickedDate, setPickedDate) = UseState<DateOnly?>(DateOnly.FromDateTime(DateTime.Today));
+
         // 进度值离散写入：填充靠左轴心缩放，变化由组合层动画补间（见 Progress）。
         // 性能对比条：同一目标（点击奇偶切换 0/1）走布局宽度动画，量测其逐帧布局文本成本。
         var layoutProgress = AnimateValueAsState(
@@ -624,6 +628,21 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
                                 setEditComboOpen(false);
                             },
                             OnDismissRequest = () => setEditComboOpen(false),
+                            Style = TextStyle.Default with { FontSize = 13, Color = Foreground },
+                        },
+                        Text("日期选择器（点选择头展开月历，点日期回写并关闭；展开后方向键移动、Space 选定）：", 12, Dim),
+                        new DatePickerElement
+                        {
+                            SelectedDate = pickedDate,
+                            Expanded = dateOpen,
+                            OnToggleExpand = () => setDateOpen(!dateOpen),
+                            OnDateSelected = date =>
+                            {
+                                setPickedDate(date);
+                                setDateOpen(false);
+                            },
+                            OnDismissRequest = () => setDateOpen(false),
+                            Placeholder = "选择日期",
                             Style = TextStyle.Default with { FontSize = 13, Color = Foreground },
                         },
                         Text("TreeView（扁平化：父子共享一个滚动器，点根节点展开/收起）：", 12, Dim),

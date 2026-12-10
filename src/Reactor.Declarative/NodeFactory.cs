@@ -47,6 +47,8 @@ public sealed class NodeFactory
             EditableExposedDropdownAnchorElement editableAnchor => new EditableDropdownAnchorNode(_textShaper, editableAnchor.Value, editableAnchor.OnValueChange, editableAnchor.Expanded, editableAnchor.OnToggleExpand, editableAnchor.Enabled, editableAnchor.Width, editableAnchor.Style, _frameClock, _clipboardProvider) { OnDone = editableAnchor.OnDone },
             EditableExposedDropdownElement editable => new DropdownMenuNode(),
             NumericUpDownElement numeric => new NumericUpDownNode(_textShaper, numeric.Value, numeric.OnValueChange, numeric.Min, numeric.Max, numeric.Step, numeric.Enabled, numeric.Width, numeric.Style, _frameClock, _clipboardProvider),
+            DatePickerElement datePicker => new DatePickerNode(),
+            CalendarGridElement calendar => new CalendarGridNode(_textShaper, calendar.SelectedDate, calendar.Today ?? DateOnly.FromDateTime(DateTime.Today), calendar.OnDateSelected, calendar.Enabled, calendar.Style),
             ExposedDropdownElement exposed => new DropdownMenuNode(),
             DropdownMenuElement dropdown => new DropdownMenuNode(),
             ScrollElement scroll => new ScrollNode(scroll.State, scroll.Orientation, _frameClock, scroll.OverscrollEffect, scroll.NestedScrollConnection),
@@ -162,6 +164,8 @@ public sealed class NodeFactory
         ElementKind.EditableExposedDropdown => NodeKind.Custom,
         ElementKind.EditableExposedDropdownAnchor => NodeKind.Custom,
         ElementKind.NumericUpDown => NodeKind.Custom,
+        ElementKind.DatePicker => NodeKind.Custom,
+        ElementKind.CalendarGrid => NodeKind.Custom,
         ElementKind.Scroll => NodeKind.Custom,
         ElementKind.LazyList => NodeKind.Custom,
         ElementKind.Grid => NodeKind.Custom,
@@ -317,6 +321,19 @@ public sealed class NodeFactory
                 numericNode.DesiredWidth = numeric.Width;
                 numericNode.Style = numeric.Style;
                 numericNode.Value = numeric.Value;
+                break;
+
+            case DatePickerElement:
+                // 无标量属性：同 DropdownMenu，经 ChildrenOf 合成驱动。
+                break;
+
+            case CalendarGridElement calendar when node is CalendarGridNode calendarNode:
+                calendarNode.SelectedDate = calendar.SelectedDate;
+                calendarNode.Today = calendar.Today ?? DateOnly.FromDateTime(DateTime.Today);
+                calendarNode.OnDateSelected = calendar.OnDateSelected;
+                calendarNode.Enabled = calendar.Enabled;
+                calendarNode.Style = calendar.Style;
+                calendarNode.InvalidateMeasure();
                 break;
 
             case ScrollElement scroll when node is ScrollNode scrollNode:

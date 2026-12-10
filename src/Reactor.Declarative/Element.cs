@@ -28,6 +28,8 @@ public enum ElementKind
     EditableExposedDropdown,
     EditableExposedDropdownAnchor,
     NumericUpDown,
+    DatePicker,
+    CalendarGrid,
     Scroll,
     LazyList,
     Grid,
@@ -561,6 +563,70 @@ public sealed record NumericUpDownElement : Element
 
     /// <summary>期望宽度（默认 160）。</summary>
     public double Width { get; init; } = 160;
+
+    /// <summary>文本样式（默认 <see cref="TextStyle.Default"/>）。</summary>
+    public TextStyle Style { get; init; } = TextStyle.Default;
+}
+
+/// <summary>
+/// 日期选择器元素（对应 WinUI <c>CalendarDatePicker</c> 的只读选择形）：
+/// 协调器把它合成为只读选择头锚点 + Popup 月历；点选日期经 <see cref="OnDateSelected"/>
+/// 回写（通常同时收起），外点/Escape 经 <see cref="OnDismissRequest"/> 上报。
+/// </summary>
+public sealed record DatePickerElement : Element
+{
+    public override ElementKind Kind => ElementKind.DatePicker;
+
+    /// <summary>当前选中日期（受控；为空时选择头显示占位文本）。</summary>
+    public required DateOnly? SelectedDate { get; init; }
+
+    /// <summary>是否展开（受控）。</summary>
+    public required bool Expanded { get; init; }
+
+    /// <summary>选择头展开意图回调（点击/Space/↓ 触发，通常翻转 Expanded）。</summary>
+    public required Action OnToggleExpand { get; init; }
+
+    /// <summary>日期选定回调（参数为所选日期）。</summary>
+    public required Action<DateOnly> OnDateSelected { get; init; }
+
+    /// <summary>请求关闭回调（外点/Escape；通常置 Expanded 为 false）。</summary>
+    public Action? OnDismissRequest { get; init; }
+
+    /// <summary>今天（默认取系统当天；测试可注入固定值）。</summary>
+    public DateOnly? Today { get; init; }
+
+    /// <summary>选择头占位文本（无选中时显示；默认空）。</summary>
+    public string Placeholder { get; init; } = "";
+
+    /// <summary>期望宽度（默认 200）。</summary>
+    public double Width { get; init; } = 200;
+
+    /// <summary>是否可操作（默认是）。</summary>
+    public bool Enabled { get; init; } = true;
+
+    /// <summary>文本样式（默认 <see cref="TextStyle.Default"/>）。</summary>
+    public TextStyle Style { get; init; } = TextStyle.Default;
+}
+
+/// <summary>
+/// 月历网格元素（对应 WinUI <c>CalendarView</c> 单月视图）：42 格由节点自持生成，
+/// 协调器跳过其子层；一般经 <see cref="DatePickerElement"/> 的 Popup 内容使用。
+/// </summary>
+public sealed record CalendarGridElement : Element
+{
+    public override ElementKind Kind => ElementKind.CalendarGrid;
+
+    /// <summary>当前选中日期（受控）。</summary>
+    public required DateOnly? SelectedDate { get; init; }
+
+    /// <summary>今天（默认取系统当天）。</summary>
+    public DateOnly? Today { get; init; }
+
+    /// <summary>日期选定回调（参数为所选日期）。</summary>
+    public required Action<DateOnly> OnDateSelected { get; init; }
+
+    /// <summary>是否可操作（默认是）。</summary>
+    public bool Enabled { get; init; } = true;
 
     /// <summary>文本样式（默认 <see cref="TextStyle.Default"/>）。</summary>
     public TextStyle Style { get; init; } = TextStyle.Default;
