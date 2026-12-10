@@ -889,6 +889,7 @@ public sealed class SemanticsBridgeTests
         {
             captured = v;
             host.Checked = v;
+            host.Indeterminate = false;
             host.Refresh!();
             scheduler.RunFrame();
         };
@@ -1030,13 +1031,14 @@ public sealed class SemanticsBridgeTests
     private sealed class ToggleHost(Action<bool> onChange) : Component
     {
         public bool Checked;
+        public bool Indeterminate = true;
         public Action? Refresh;
 
         public override Element Render()
         {
             var (tick, setTick) = UseState(0);
             Refresh = () => setTick(tick + 1);
-            return Checkbox(Checked, onChange, indeterminate: true);
+            return Checkbox(Checked, onChange, indeterminate: Indeterminate);
         }
     }
 
