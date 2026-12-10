@@ -40,6 +40,9 @@ public enum NodeKind
 
     /// <summary>双端滑杆单拇指子容器节点（仅语义/焦点定位，由定位布局修饰符摆放）。</summary>
     RangeThumb,
+
+    /// <summary>组合式滚动条容器节点（ScrollbarControl 组装，防与普通容器跨型复用）。</summary>
+    Scrollbar,
 }
 
 /// <summary>节点失效的阶段（对应 Compose 的 measure/arrange/draw 三阶段失效）。</summary>

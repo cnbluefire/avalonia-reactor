@@ -22,8 +22,7 @@ public enum ScrollbarVisibility
 }
 
 /// <summary>
-/// <summary>
-/// 滚动条节点（对应 Compose Desktop 的 `VerticalScrollbar`/`HorizontalScrollbar`，样式取 WinUI ScrollBar）：
+/// 滚动条量测/绘制修饰符（对应 Compose Desktop 的 `VerticalScrollbar`/`HorizontalScrollbar`，样式取 WinUI ScrollBar）：
 /// 与滚动容器并排放置、共享同一份 <see cref="ScrollState"/>（适配器模式同 Compose 的 ScrollbarAdapter），
 /// 布局约定：滚动条的轴向长度等于容器视口长度（同高/同宽），滑块几何据此换算：
 /// 总量 = 有效轴长 + MaxValue，滑块长 = max(30, 有效轴长²/总量)，滑块起点 = 偏移/总量×有效轴长，
@@ -38,7 +37,7 @@ public enum ScrollbarVisibility
 /// 滚轮事件不在此消费（穿过落到下方容器）。默认尺寸/配色取 WinUI ScrollBar 主题资源：
 /// 轴宽 12、滑块最小长 30、圆角 3、轨道半透明、滑块 ControlStrongFillColorDefault（各状态同色）。
 /// </summary>
-public sealed class ScrollbarNode : Node
+internal sealed class ScrollbarDrawModifierNode : LayoutModifierNode
 {
     private const double DefaultThickness = 12;
     private const double MinThumbLength = 30;
@@ -79,7 +78,7 @@ public sealed class ScrollbarNode : Node
     private int _hoverButton = -1; // -1 无、0 起始端（上/左）、1 末端（下/右）
     private int _pressedButton = -1;
 
-    public ScrollbarNode(
+    internal ScrollbarDrawModifierNode(
         ScrollState state,
         ScrollOrientation orientation = ScrollOrientation.Vertical,
         MonotonicFrameClock? clock = null,
@@ -87,7 +86,6 @@ public sealed class ScrollbarNode : Node
         Color? thumbColor = null,
         Color? trackColor = null,
         ScrollbarVisibility visibility = ScrollbarVisibility.Visible)
-        : base(NodeKind.Custom)
     {
         State = state ?? throw new ArgumentNullException(nameof(state));
         Orientation = orientation;
@@ -101,17 +99,14 @@ public sealed class ScrollbarNode : Node
         Thickness = thickness > 0 ? thickness : DefaultThickness;
         _thumbColorOverride = thumbColor;
         _trackColorOverride = trackColor;
-
-        Modifiers.AddPinned(new ScrollbarDrawNode(this));
-        Modifiers.AddPinned(new ScrollbarPointerNode(this));
     }
 
-    public ScrollState State { get; internal set; }
+    internal ScrollState State { get; private set; }
 
-    public ScrollOrientation Orientation { get; internal set; }
+    internal ScrollOrientation Orientation { get; private set; }
 
     /// <summary>可见性模式（Auto/Visible/Hidden；默认 Visible 保持既有常显行为）。</summary>
-    public ScrollbarVisibility Visibility { get; internal set; }
+    internal ScrollbarVisibility Visibility { get; private set; }
 
     /// <summary>当前展开度（0 收缩细线、1 完全展开带箭头；Visible 恒 1）。</summary>
     internal float ExpandFraction => _expandAnim.Value;
@@ -190,7 +185,7 @@ public sealed class ScrollbarNode : Node
         if (_hoverButton == button)
             return;
         _hoverButton = button;
-        InvalidateDraw();
+        Host?.InvalidateDraw();
     }
 
     /// <summary>按下箭头按钮：立即步进一格（48px）并启动按住连发（400ms 后每 50ms 一格）。</summary>
@@ -199,7 +194,7 @@ public sealed class ScrollbarNode : Node
         _pressedButton = button;
         _lineTarget = State.Offset;
         StepLine(button);
-        InvalidateDraw();
+        Host?.InvalidateDraw();
         StartRepeat(button);
     }
 
@@ -210,7 +205,7 @@ public sealed class ScrollbarNode : Node
         if (_pressedButton == -1)
             return;
         _pressedButton = -1;
-        InvalidateDraw();
+        Host?.InvalidateDraw();
     }
 
     void StepLine(int button)
@@ -291,20 +286,21 @@ public sealed class ScrollbarNode : Node
             _expandAnim.SnapTo(visibility == ScrollbarVisibility.Visible ? 1f : 0f);
             _opacityAnim.SnapTo(visibility == ScrollbarVisibility.Visible ? 1f : 0f);
             _expandTarget = _expandAnim.Value;
-            InvalidateMeasure();
+            Host?.InvalidateMeasure();
         }
 
-        InvalidateDraw();
+        Host?.InvalidateDraw();
     }
 
-    protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
+    public override MeasureResult Measure(MeasureScope scope, Measurable content, Constraints constraints)
     {
         // Hidden 与 Auto-不可滚动折叠为零尺寸（WinUI ComputedVisibility Collapsed 口径；紧约束的下限除外）。
         if (Visibility == ScrollbarVisibility.Hidden ||
             (Visibility == ScrollbarVisibility.Auto && State.MaxValue <= 0f))
         {
+            var placeable = content.Measure(constraints);
             var collapsed = constraints.Constrain(Size.Zero);
-            return scope.Layout(collapsed.Width, collapsed.Height, _ => { });
+            return scope.Layout(collapsed.Width, collapsed.Height, s => s.Place(placeable, 0, 0));
         }
 
         UpdateAutoVisibility();
@@ -315,7 +311,8 @@ public sealed class ScrollbarNode : Node
         var size = constraints.Constrain(vertical
             ? new Size(Thickness, axis)
             : new Size(axis, Thickness));
-        return scope.Layout(size.Width, size.Height, _ => { });
+        var measured = content.Measure(constraints);
+        return scope.Layout(size.Width, size.Height, s => s.Place(measured, 0, 0));
     }
 
     /// <summary>轨道翻页（点轨道时）：动画补间一页；无时钟直接落点。</summary>
@@ -352,7 +349,7 @@ public sealed class ScrollbarNode : Node
 
         Hovered = hovered;
         UpdateAutoVisibility();
-        InvalidateDraw();
+        Host?.InvalidateDraw();
     }
 
     internal void SetDraggingThumb(bool dragging)
@@ -362,7 +359,7 @@ public sealed class ScrollbarNode : Node
 
         DraggingThumb = dragging;
         UpdateAutoVisibility();
-        InvalidateDraw();
+        Host?.InvalidateDraw();
     }
 
     /// <summary>
@@ -495,200 +492,234 @@ public sealed class ScrollbarNode : Node
             : theme.SolidBackgroundFillColorSecondary);
 
     /// <summary>
-    /// 滚动条绘制（钉住的 DrawModifierNode）：轨道（随展开度淡入）→ 两端箭头按钮 → 滑块。
+    /// 滚动条量测/绘制（轨道（随展开度淡入）→ 两端箭头按钮 → 滑块）。
     /// 收缩态只画 2px 细线滑块（距外侧边 2、行程两端让出按钮行）；展开态滑块宽 8（两侧内缩 2）、两头圆头、轨道圆角 6。
     /// </summary>
-    private sealed class ScrollbarDrawNode(ScrollbarNode owner) : DrawModifierNode
+    public override void Draw(DrawScope scope, DrawNext next)
     {
-        // 箭头字形见 IconGlyphs（SegoeIcons 提取，8px 组）；Pressed 时按 ScrollBarButtonArrowScalePressed=0.875 缩放。
-        private const double PressedArrowScale = 0.875;
-        public override void Draw(DrawScope scope, DrawNext next)
+        if (Visibility == ScrollbarVisibility.Hidden)
         {
-            if (owner.Visibility == ScrollbarVisibility.Hidden)
-            {
-                next(scope);
-                return;
-            }
-
-            owner.UpdateAutoVisibility();
-            var fraction = owner.ExpandFraction;
-            var opacityFraction = owner.OpacityFraction;
-            var theme = ThemeAmbient.Current;
-            var bounds = scope.SpaceBounds;
-            var vertical = owner.Orientation == ScrollOrientation.Vertical;
-            var axisLength = vertical ? bounds.Height : bounds.Width;
-            // 轨道圆角：模板 TrackRect 用 2x 转换器（ScrollBarCornerRadius=3 ×2 = 6，见 CornerRadiusFilterConverter.cpp:58）。
-            var radius = CornerRadius.All(6);
-
-            if (fraction > 0.01f)
-            {
-                scope.Fill(bounds, radius, WithOpacity(owner.EffectiveTrackColor(theme), opacityFraction));
-                DrawButton(scope, theme, bounds, vertical, axisLength, button: 0, opacityFraction);
-                DrawButton(scope, theme, bounds, vertical, axisLength, button: 1, opacityFraction);
-            }
-
-            var (start, length) = owner.GetThumbGeometry(axisLength);
-            if (length > 0)
-            {
-                var crossSize = vertical ? bounds.Width : bounds.Height;
-                // 收缩（TouchIndicator 的 PanningThumb）：宽 2、距外侧边 2（Margin 2,0,2,0），不贴边；
-                // 展开：宽 = 轴宽 − 两侧内缩 2（12 时为 8），两头圆头（半径 = 宽/2 的圆头胶囊形）。
-                var contractedCross = Math.Min(ContractedThumbWidth, crossSize);
-                var expandedCross = Math.Max(0, crossSize - (2 * ThumbInset));
-                var thumbCross = contractedCross + ((expandedCross - contractedCross) * fraction);
-                var contractedPos = crossSize - 2 - contractedCross;
-                var expandedPos = (crossSize - expandedCross) / 2;
-                var crossPos = contractedPos + ((expandedPos - contractedPos) * fraction);
-                var thumbRect = vertical
-                    ? new Rect(bounds.X + crossPos, bounds.Y + start, thumbCross, length)
-                    : new Rect(bounds.X + start, bounds.Y + crossPos, length, thumbCross);
-                scope.Fill(
-                    thumbRect,
-                    CornerRadius.All(thumbCross / 2),
-                    owner.EffectiveThumbColor(theme));
-            }
-
             next(scope);
+            return;
         }
 
-        void DrawButton(
-            DrawScope scope, UiTheme theme, Rect bounds, bool vertical, double axisLength, int button, float fraction)
+        UpdateAutoVisibility();
+        var fraction = ExpandFraction;
+        var opacityFraction = OpacityFraction;
+        var theme = ThemeAmbient.Current;
+        var bounds = scope.SpaceBounds;
+        var vertical = Orientation == ScrollOrientation.Vertical;
+        var axisLength = vertical ? bounds.Height : bounds.Width;
+        // 轨道圆角：模板 TrackRect 用 2x 转换器（ScrollBarCornerRadius=3 ×2 = 6，见 CornerRadiusFilterConverter.cpp:58）。
+        var radius = CornerRadius.All(6);
+
+        if (fraction > 0.01f)
         {
-            var size = owner.ButtonSize;
-            var rect = vertical
-                ? new Rect(bounds.X, button == 0 ? bounds.Y : bounds.Bottom - size, bounds.Width, size)
-                : new Rect(button == 0 ? bounds.X : bounds.Right - size, bounds.Y, size, bounds.Height);
-
-            // 模板按钮无背景填充：PointerOver/Pressed 只变箭头前景色，Pressed 另把箭头缩到 0.875。
-            var disabled = button == 0 ? owner.State.Offset <= 0f : owner.State.Offset >= owner.State.MaxValue;
-            var arrow = disabled ? theme.ControlStrongFillColorDisabled
-                : owner._hoverButton == button || owner._pressedButton == button
-                    ? theme.TextFillColorSecondary
-                    : theme.ControlStrongFillColorDefault;
-
-            // 箭头中心按模板 Padding 内缩 4 后的内容区中心（竖向 0,4,0,0 / 0,0,0,4，横向 4,0,0,0 / 0,0,4,0）。
-            const double glyphInset = 4;
-            var center = vertical
-                ? new Point(
-                    rect.X + (rect.Width / 2),
-                    rect.Y + (button == 0
-                        ? glyphInset + ((rect.Height - glyphInset) / 2)
-                        : (rect.Height - glyphInset) / 2))
-                : new Point(
-                    rect.X + (button == 0
-                        ? glyphInset + ((rect.Width - glyphInset) / 2)
-                        : (rect.Width - glyphInset) / 2),
-                    rect.Y + (rect.Height / 2));
-
-            var glyph = vertical
-                ? button == 0 ? IconGlyphs.ChevronUp8 : IconGlyphs.ChevronDown8
-                : button == 0 ? IconGlyphs.ChevronLeft8 : IconGlyphs.ChevronRight8;
-            var scale = owner._pressedButton == button ? PressedArrowScale : 1.0;
-            scope.FillGlyph(glyph, center, WithOpacity(arrow, fraction), scale);
+            scope.Fill(bounds, radius, WithOpacity(EffectiveTrackColor(theme), opacityFraction));
+            DrawButton(scope, theme, bounds, vertical, axisLength, button: 0, opacityFraction);
+            DrawButton(scope, theme, bounds, vertical, axisLength, button: 1, opacityFraction);
         }
+
+        var (start, length) = GetThumbGeometry(axisLength);
+        if (length > 0)
+        {
+            var crossSize = vertical ? bounds.Width : bounds.Height;
+            // 收缩（TouchIndicator 的 PanningThumb）：宽 2、距外侧边 2（Margin 2,0,2,0），不贴边；
+            // 展开：宽 = 轴宽 − 两侧内缩 2（12 时为 8），两头圆头（半径 = 宽/2 的圆头胶囊形）。
+            var contractedCross = Math.Min(ContractedThumbWidth, crossSize);
+            var expandedCross = Math.Max(0, crossSize - (2 * ThumbInset));
+            var thumbCross = contractedCross + ((expandedCross - contractedCross) * fraction);
+            var contractedPos = crossSize - 2 - contractedCross;
+            var expandedPos = (crossSize - expandedCross) / 2;
+            var crossPos = contractedPos + ((expandedPos - contractedPos) * fraction);
+            var thumbRect = vertical
+                ? new Rect(bounds.X + crossPos, bounds.Y + start, thumbCross, length)
+                : new Rect(bounds.X + start, bounds.Y + crossPos, length, thumbCross);
+            scope.Fill(
+                thumbRect,
+                CornerRadius.All(thumbCross / 2),
+                EffectiveThumbColor(theme));
+        }
+
+        next(scope);
     }
 
-    /// <summary>
-    /// 滚动条指针输入：箭头按钮（点按步进、按住连发）、滑块拖动（按 总量/有效轴长 比例换算像素位移）
-    /// 与轨道翻页；按下即停掉状态上的在途动画（飞行/滚轮补间由手指接管）。
-    /// </summary>
-    private sealed class ScrollbarPointerNode(ScrollbarNode owner) : PointerInputModifierNode
+    void DrawButton(
+        DrawScope scope, UiTheme theme, Rect bounds, bool vertical, double axisLength, int button, float fraction)
     {
-        private bool _draggingThumb;
-        private long _trackedId;
-        private double _lastAxisPos;
+        var size = ButtonSize;
+        var rect = vertical
+            ? new Rect(bounds.X, button == 0 ? bounds.Y : bounds.Bottom - size, bounds.Width, size)
+            : new Rect(button == 0 ? bounds.X : bounds.Right - size, bounds.Y, size, bounds.Height);
 
-        public override void OnPointerEvent(PointerEvent pointerEvent, PointerEventPass pass, Size size)
+        // 模板按钮无背景填充：PointerOver/Pressed 只变箭头前景色，Pressed 另把箭头缩到 0.875。
+        var disabled = button == 0 ? State.Offset <= 0f : State.Offset >= State.MaxValue;
+        var arrow = disabled ? theme.ControlStrongFillColorDisabled
+            : _hoverButton == button || _pressedButton == button
+                ? theme.TextFillColorSecondary
+                : theme.ControlStrongFillColorDefault;
+
+        // 箭头中心按模板 Padding 内缩 4 后的内容区中心（竖向 0,4,0,0 / 0,0,0,4，横向 4,0,0,0 / 0,0,4,0）。
+        const double glyphInset = 4;
+        var center = vertical
+            ? new Point(
+                rect.X + (rect.Width / 2),
+                rect.Y + (button == 0
+                    ? glyphInset + ((rect.Height - glyphInset) / 2)
+                    : (rect.Height - glyphInset) / 2))
+            : new Point(
+                rect.X + (button == 0
+                    ? glyphInset + ((rect.Width - glyphInset) / 2)
+                    : (rect.Width - glyphInset) / 2),
+                rect.Y + (rect.Height / 2));
+
+        var glyph = vertical
+            ? button == 0 ? IconGlyphs.ChevronUp8 : IconGlyphs.ChevronDown8
+            : button == 0 ? IconGlyphs.ChevronLeft8 : IconGlyphs.ChevronRight8;
+        // 按下时箭头缩放 0.875（ScrollBarButtonArrowScalePressed）。
+        const double pressedArrowScale = 0.875;
+        var scale = _pressedButton == button ? pressedArrowScale : 1.0;
+        scope.FillGlyph(glyph, center, WithOpacity(arrow, fraction), scale);
+    }
+}
+
+/// <summary>
+/// 滚动条指针输入：箭头按钮（点按步进、按住连发）、滑块拖动（按 总量/有效轴长 比例换算像素位移）
+/// 与轨道翻页；按下即停掉状态上的在途动画（飞行/滚轮补间由手指接管）。
+/// </summary>
+internal sealed class ScrollbarPointerModifierNode(ScrollbarDrawModifierNode draw) : PointerInputModifierNode
+{
+    private bool _draggingThumb;
+    private long _trackedId;
+    private double _lastAxisPos;
+
+    public override void OnPointerEvent(PointerEvent pointerEvent, PointerEventPass pass, Size size)
+    {
+        if (pass != PointerEventPass.Main || pointerEvent.Changes.Count == 0)
+            return;
+
+        var change = pointerEvent.Changes[0];
+        var vertical = draw.Orientation == ScrollOrientation.Vertical;
+        var axisPos = vertical ? change.Position.Y : change.Position.X;
+        var axisLength = vertical ? size.Height : size.Width;
+
+        switch (pointerEvent.Type)
         {
-            if (pass != PointerEventPass.Main || pointerEvent.Changes.Count == 0)
-                return;
+            case PointerEventType.Enter:
+                draw.SetHovered(true);
+                draw.SetHoverButton(draw.ButtonAt(axisPos, axisLength));
+                break;
 
-            var change = pointerEvent.Changes[0];
-            var vertical = owner.Orientation == ScrollOrientation.Vertical;
-            var axisPos = vertical ? change.Position.Y : change.Position.X;
-            var axisLength = vertical ? size.Height : size.Width;
+            case PointerEventType.Exit:
+                draw.SetHovered(false);
+                draw.SetHoverButton(-1);
+                break;
 
-            switch (pointerEvent.Type)
+            case PointerEventType.Press:
             {
-                case PointerEventType.Enter:
-                    owner.SetHovered(true);
-                    owner.SetHoverButton(owner.ButtonAt(axisPos, axisLength));
+                if (change.IsConsumed)
                     break;
 
-                case PointerEventType.Exit:
-                    owner.SetHovered(false);
-                    owner.SetHoverButton(-1);
-                    break;
-
-                case PointerEventType.Press:
+                var button = draw.ButtonAt(axisPos, axisLength);
+                if (button >= 0)
                 {
-                    if (change.IsConsumed)
-                        break;
-
-                    var button = owner.ButtonAt(axisPos, axisLength);
-                    if (button >= 0)
-                    {
-                        owner.State.Animatable.Stop();
-                        owner.PressButton(button);
-                        _trackedId = change.Id;
-                        change.Consume();
-                        break;
-                    }
-
-                    owner.State.Animatable.Stop();
-                    var (thumbStart, thumbLength) = owner.GetThumbGeometry(axisLength);
-                    if (axisPos >= thumbStart && axisPos <= thumbStart + thumbLength)
-                    {
-                        _draggingThumb = true;
-                        owner.SetDraggingThumb(true);
-                        _trackedId = change.Id;
-                        _lastAxisPos = axisPos;
-                    }
-                    else
-                    {
-                        owner.PageBy(axisPos < thumbStart ? -1 : 1, axisLength);
-                    }
-
+                    draw.State.Animatable.Stop();
+                    draw.PressButton(button);
+                    _trackedId = change.Id;
                     change.Consume();
                     break;
                 }
 
-                case PointerEventType.Move:
+                draw.State.Animatable.Stop();
+                var (thumbStart, thumbLength) = draw.GetThumbGeometry(axisLength);
+                if (axisPos >= thumbStart && axisPos <= thumbStart + thumbLength)
                 {
-                    if (_draggingThumb && change.Id == _trackedId)
-                    {
-                        var delta = axisPos - _lastAxisPos;
-                        _lastAxisPos = axisPos;
-
-                        var effective = owner.EffectiveAxisLength(axisLength);
-                        var total = effective + owner.State.MaxValue;
-                        if (effective > 0 && total > 0)
-                            owner.State.ScrollBy((float)(delta * total / effective));
-
-                        change.Consume();
-                    }
-                    else
-                    {
-                        owner.SetHoverButton(owner.ButtonAt(axisPos, axisLength));
-                    }
-
-                    break;
+                    _draggingThumb = true;
+                    draw.SetDraggingThumb(true);
+                    _trackedId = change.Id;
+                    _lastAxisPos = axisPos;
+                }
+                else
+                {
+                    draw.PageBy(axisPos < thumbStart ? -1 : 1, axisLength);
                 }
 
-                case PointerEventType.Release:
-                case PointerEventType.Cancel:
-                    _draggingThumb = false;
-                    owner.SetDraggingThumb(false);
-                    owner.ReleaseButton();
-                    break;
+                change.Consume();
+                break;
             }
-        }
 
-        public override void OnCancelPointerInput()
-        {
-            _draggingThumb = false;
-            owner.SetDraggingThumb(false);
-            owner.ReleaseButton();
+            case PointerEventType.Move:
+            {
+                if (_draggingThumb && change.Id == _trackedId)
+                {
+                    var delta = axisPos - _lastAxisPos;
+                    _lastAxisPos = axisPos;
+
+                    var effective = draw.EffectiveAxisLength(axisLength);
+                    var total = effective + draw.State.MaxValue;
+                    if (effective > 0 && total > 0)
+                        draw.State.ScrollBy((float)(delta * total / effective));
+
+                    change.Consume();
+                }
+                else
+                {
+                    draw.SetHoverButton(draw.ButtonAt(axisPos, axisLength));
+                }
+
+                break;
+            }
+
+            case PointerEventType.Release:
+            case PointerEventType.Cancel:
+                _draggingThumb = false;
+                draw.SetDraggingThumb(false);
+                draw.ReleaseButton();
+                break;
         }
+    }
+
+    public override void OnCancelPointerInput()
+    {
+        _draggingThumb = false;
+        draw.SetDraggingThumb(false);
+        draw.ReleaseButton();
+    }
+}
+
+/// <summary>
+/// 组合式滚动条组装工厂（供声明层工厂与测试共用同一套接线）：
+/// 通用容器节点（种类 Scrollbar）+ 钉住的量测/绘制节点与指针节点共享展开与连发状态。
+/// </summary>
+internal static class ScrollbarControl
+{
+    internal static ContainerNode Create(
+        ScrollState state,
+        ScrollOrientation orientation = ScrollOrientation.Vertical,
+        MonotonicFrameClock? clock = null,
+        double thickness = 12,
+        Color? thumbColor = null,
+        Color? trackColor = null,
+        ScrollbarVisibility visibility = ScrollbarVisibility.Visible)
+    {
+        var container = new ContainerNode(null, NodeKind.Scrollbar);
+        var draw = new ScrollbarDrawModifierNode(state, orientation, clock, thickness, thumbColor, trackColor, visibility);
+        container.Modifiers.AddPinned(draw);
+        container.Modifiers.AddPinned(new ScrollbarPointerModifierNode(draw));
+        return container;
+    }
+
+    /// <summary>声明层更新配置时调用：把新配置写入绘制节点（换状态/朝向/尺寸/配色/可见性）。</summary>
+    internal static void ApplyConfig(
+        ContainerNode container,
+        ScrollState state,
+        ScrollOrientation orientation,
+        double thickness,
+        Color? thumbColor,
+        Color? trackColor,
+        ScrollbarVisibility visibility = ScrollbarVisibility.Visible)
+    {
+        var draw = container.Modifiers.Find<ScrollbarDrawModifierNode>()!;
+        draw.ApplyConfig(state, orientation, thickness, thumbColor, trackColor, visibility);
     }
 }

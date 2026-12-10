@@ -15,27 +15,27 @@ public sealed class ScrollbarTests
     public void Thumb_Geometry_Follows_Offset_And_Min_Length()
     {
         var state = new ScrollState { MaxValue = 900 };
-        var node = new ScrollbarNode(state);
+        var node = ScrollbarControl.Create(state);
 
         // Visible 恒展开：有效轴长 72（100−24 按钮行−4 端部间隙）、总量 972：长度 max(30, 72²/972≈5.3)=30；
         // 偏移 0 → 起点 14（按钮 12+间隙 2）；450 → 72*450/972+14 ≈ 47.33；到底 900 → 钳到 14+(72−30)=56。
-        Near((14d, 30d), node.GetThumbGeometry(100));
+        Near((14d, 30d), DrawOf(node).GetThumbGeometry(100));
 
         state.ScrollTo(450);
-        Near((47.33d, 30d), node.GetThumbGeometry(100));
+        Near((47.33d, 30d), DrawOf(node).GetThumbGeometry(100));
 
         state.ScrollTo(900);
-        Near((56d, 30d), node.GetThumbGeometry(100));
+        Near((56d, 30d), DrawOf(node).GetThumbGeometry(100));
     }
 
     [Fact]
     public void No_Scrollable_Range_Thumb_Fills_Track()
     {
         var state = new ScrollState();
-        var node = new ScrollbarNode(state);
+        var node = ScrollbarControl.Create(state);
 
         // 展开态：铺满两按钮之间扣除端部间隙后的有效轴长 (14, 72)。
-        Near((14d, 72d), node.GetThumbGeometry(100));
+        Near((14d, 72d), DrawOf(node).GetThumbGeometry(100));
     }
 
     [Fact]
@@ -43,7 +43,7 @@ public sealed class ScrollbarTests
     {
         var state = new ScrollState { MaxValue = 900 };
         state.ScrollTo(450);
-        var node = new ScrollbarNode(state);
+        var node = ScrollbarControl.Create(state);
         node.Measure(Constraints.Tight(12, 100), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
 
@@ -69,7 +69,7 @@ public sealed class ScrollbarTests
     {
         var state = new ScrollState { MaxValue = 900 };
         state.ScrollTo(450);
-        var node = new ScrollbarNode(state);
+        var node = ScrollbarControl.Create(state);
         Layout(node);
         var processor = new PointerInputEventProcessor();
 
@@ -86,7 +86,7 @@ public sealed class ScrollbarTests
         var clock = new ManualFrameClock();
         var state = new ScrollState { MaxValue = 900 };
         state.ScrollTo(450);
-        var node = new ScrollbarNode(state, clock: clock);
+        var node = ScrollbarControl.Create(state, clock: clock);
         Layout(node);
         var processor = new PointerInputEventProcessor();
 
@@ -118,7 +118,7 @@ public sealed class ScrollbarTests
     {
         var state = new ScrollState { MaxValue = 900 };
         state.ScrollTo(450);
-        var node = new ScrollbarNode(state, ScrollOrientation.Horizontal);
+        var node = ScrollbarControl.Create(state, ScrollOrientation.Horizontal);
         node.Measure(Constraints.Tight(100, 12), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
 
@@ -136,11 +136,11 @@ public sealed class ScrollbarTests
     [Fact]
     public void Auto_Collapses_When_Not_Scrollable_Visible_Does_Not()
     {
-        var auto = new ScrollbarNode(new ScrollState(), visibility: ScrollbarVisibility.Auto);
+        var auto = ScrollbarControl.Create(new ScrollState(), visibility: ScrollbarVisibility.Auto);
         auto.Measure(Constraints.Loose(500, 500), new MeasureContext());
         Assert.Equal(new Size(0, 0), auto.MeasuredSize);
 
-        var visible = new ScrollbarNode(new ScrollState(), visibility: ScrollbarVisibility.Visible);
+        var visible = ScrollbarControl.Create(new ScrollState(), visibility: ScrollbarVisibility.Visible);
         visible.Measure(Constraints.Loose(500, 500), new MeasureContext());
         Assert.Equal(new Size(12, 500), visible.MeasuredSize);
     }
@@ -149,7 +149,7 @@ public sealed class ScrollbarTests
     public void Hidden_Collapses_And_Draws_Nothing()
     {
         var state = new ScrollState { MaxValue = 900 };
-        var node = new ScrollbarNode(state, visibility: ScrollbarVisibility.Hidden);
+        var node = ScrollbarControl.Create(state, visibility: ScrollbarVisibility.Hidden);
         node.Measure(Constraints.Loose(500, 500), new MeasureContext());
         Assert.Equal(new Size(0, 0), node.MeasuredSize);
 
@@ -165,14 +165,14 @@ public sealed class ScrollbarTests
     {
         var clock = new ManualFrameClock();
         var state = new ScrollState { MaxValue = 900 };
-        var node = new ScrollbarNode(state, clock: clock, visibility: ScrollbarVisibility.Auto);
+        var node = ScrollbarControl.Create(state, clock: clock, visibility: ScrollbarVisibility.Auto);
         Layout(node);
 
         // 空闲收缩态（TouchIndicator 的 PanningThumb）：2px 细线、距右边缘 2（x=12−2−2=8），
         // 轴向行程两端让出按钮行各 12（y 从 12 起、不顶头尾），无轨道无箭头。
         var idle = new DrawList();
         node.Draw(idle, new DrawContext());
-        Assert.Equal(0f, node.ExpandFraction);
+        Assert.Equal(0f, DrawOf(node).ExpandFraction);
         var idleThumb = Assert.Single(idle.Ops.OfType<FillRoundedRectOp>());
         Assert.Equal(new Rect(8, 12, 2, 30), idleThumb.Rect);
         Assert.DoesNotContain(idle.Ops, op => op is StrokePathOp);
@@ -186,34 +186,34 @@ public sealed class ScrollbarTests
         }
 
         Assert.Equal(450f, state.Offset);
-        Assert.Equal(0f, node.ExpandFraction);
+        Assert.Equal(0f, DrawOf(node).ExpandFraction);
         var scrolling = new DrawList();
         node.Draw(scrolling, new DrawContext());
         var scrollingThumb = Assert.Single(scrolling.Ops.OfType<FillRoundedRectOp>());
         Assert.Equal(2, scrollingThumb.Rect.Width);
 
         // 悬停才展开：轨道 + 双箭头（共 4 条指令）+ 满幅滑块。
-        node.SetHovered(true);
-        for (var i = 0; i < 40 && node.ExpandFraction < 1f; i++)
+        DrawOf(node).SetHovered(true);
+        for (var i = 0; i < 40 && DrawOf(node).ExpandFraction < 1f; i++)
         {
             clock.Advance(50_000_000);
             await Task.Delay(2);
         }
 
-        Assert.Equal(1f, node.ExpandFraction);
+        Assert.Equal(1f, DrawOf(node).ExpandFraction);
         var shown = new DrawList();
         node.Draw(shown, new DrawContext());
         Assert.Equal(4, shown.Ops.Count);
 
-        node.SetHovered(false);
-        for (var i = 0; i < 300 && node.ExpandFraction > 0.01f; i++)
+        DrawOf(node).SetHovered(false);
+        for (var i = 0; i < 300 && DrawOf(node).ExpandFraction > 0.01f; i++)
         {
             clock.Advance(50_000_000);
             await Task.Delay(2);
         }
 
         // 离开悬停 2 秒后收缩回细线（不是消失）。
-        Assert.True(node.ExpandFraction <= 0.01f, $"离开悬停 2 秒后应收缩，实际 {node.ExpandFraction}");
+        Assert.True(DrawOf(node).ExpandFraction <= 0.01f, $"离开悬停 2 秒后应收缩，实际 {DrawOf(node).ExpandFraction}");
         var contracted = new DrawList();
         node.Draw(contracted, new DrawContext());
         var contractedThumb = Assert.Single(contracted.Ops.OfType<FillRoundedRectOp>());
@@ -226,26 +226,26 @@ public sealed class ScrollbarTests
     {
         var clock = new ManualFrameClock();
         var state = new ScrollState { MaxValue = 900 };
-        var node = new ScrollbarNode(state, clock: clock, visibility: ScrollbarVisibility.Auto);
+        var node = ScrollbarControl.Create(state, clock: clock, visibility: ScrollbarVisibility.Auto);
         Layout(node);
 
-        node.SetHovered(true);
-        for (var i = 0; i < 40 && node.ExpandFraction < 1f; i++)
+        DrawOf(node).SetHovered(true);
+        for (var i = 0; i < 40 && DrawOf(node).ExpandFraction < 1f; i++)
         {
             clock.Advance(50_000_000);
             await Task.Delay(2);
         }
 
-        Assert.Equal(1f, node.ExpandFraction);
+        Assert.Equal(1f, DrawOf(node).ExpandFraction);
 
-        node.SetHovered(false);
-        for (var i = 0; i < 300 && node.ExpandFraction > 0.01f; i++)
+        DrawOf(node).SetHovered(false);
+        for (var i = 0; i < 300 && DrawOf(node).ExpandFraction > 0.01f; i++)
         {
             clock.Advance(50_000_000);
             await Task.Delay(2);
         }
 
-        Assert.True(node.ExpandFraction <= 0.01f, $"离开悬停 2 秒后应收缩，实际 {node.ExpandFraction}");
+        Assert.True(DrawOf(node).ExpandFraction <= 0.01f, $"离开悬停 2 秒后应收缩，实际 {DrawOf(node).ExpandFraction}");
     }
 
     [Fact]
@@ -254,7 +254,7 @@ public sealed class ScrollbarTests
         var clock = new ManualFrameClock();
         var state = new ScrollState { MaxValue = 900 };
         state.ScrollTo(450);
-        var node = new ScrollbarNode(state, clock: clock);
+        var node = ScrollbarControl.Create(state, clock: clock);
         Layout(node);
         var processor = new PointerInputEventProcessor();
 
@@ -281,14 +281,14 @@ public sealed class ScrollbarTests
         }
 
         Assert.Equal(settled, state.Offset);
-        Assert.Equal(-1, node.PressedButton);
+        Assert.Equal(-1, DrawOf(node).PressedButton);
     }
 
     [Fact]
     public void Arrow_At_Limit_Draws_Disabled()
     {
         var state = new ScrollState { MaxValue = 900 };
-        var node = new ScrollbarNode(state);
+        var node = ScrollbarControl.Create(state);
         Layout(node);
 
         var list = new DrawList();
@@ -311,7 +311,9 @@ public sealed class ScrollbarTests
         Assert.True(Math.Abs(expected.Length - actual.Length) < 0.1, $"Length: 期望 {expected.Length}，实际 {actual.Length}");
     }
 
-    static void Layout(ScrollbarNode node)
+    static ScrollbarDrawModifierNode DrawOf(Node node) => node.Modifiers.Find<ScrollbarDrawModifierNode>()!;
+
+    static void Layout(Node node)
     {
         node.Measure(Constraints.Tight(12, 100), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());

@@ -14,11 +14,12 @@ public sealed class ScrollbarTests
         var second = new ScrollState();
         var element = new ScrollbarElement { State = first };
 
-        var node = Assert.IsType<ScrollbarNode>(factory.Create(element));
-        Assert.Same(first, node.State);
+        var node = Assert.IsType<ContainerNode>(factory.Create(element));
+        var draw = node.Modifiers.Find<ScrollbarDrawModifierNode>()!;
+        Assert.Same(first, draw.State);
 
         factory.Update(node, element with { State = second });
 
-        Assert.Same(second, node.State);
+        Assert.Same(second, draw.State);
     }
 }

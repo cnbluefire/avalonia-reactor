@@ -107,7 +107,7 @@ public sealed class NodeFactory
                 pager.OverscrollEffect,
                 pager.NestedScrollConnection),
             PopupElement popup => CreatePopup(popup),
-            ScrollbarElement scrollbar => new ScrollbarNode(
+            ScrollbarElement scrollbar => ScrollbarControl.Create(
                 scrollbar.State,
                 scrollbar.Orientation,
                 _frameClock,
@@ -213,7 +213,7 @@ public sealed class NodeFactory
         ElementKind.StaggeredGrid => NodeKind.Custom,
         ElementKind.Pager => NodeKind.Custom,
         ElementKind.Popup => NodeKind.Custom,
-        ElementKind.Scrollbar => NodeKind.Custom,
+        ElementKind.Scrollbar => NodeKind.Scrollbar,
         _ => NodeKind.Container,
     };
 
@@ -471,8 +471,10 @@ public sealed class NodeFactory
                 popupNode.InvalidateMeasure();
                 break;
 
-            case ScrollbarElement scrollbar when node is ScrollbarNode scrollbarNode:
-                scrollbarNode.ApplyConfig(
+            case ScrollbarElement scrollbar when node is ContainerNode scrollbarContainer &&
+                scrollbarContainer.Modifiers.Find<ScrollbarDrawModifierNode>() is not null:
+                ScrollbarControl.ApplyConfig(
+                    scrollbarContainer,
                     scrollbar.State,
                     scrollbar.Orientation,
                     scrollbar.Thickness,
