@@ -47,8 +47,6 @@ internal sealed class NodeFactory
                 TintColor = vector.TintColor,
                 DesiredSize = vector.DesiredSize,
             },
-            SliderElement slider => SliderControl.Create(slider.Value, slider.OnValueChange, slider.Min, slider.Max, slider.Steps, slider.OnValueChangeFinished, slider.Enabled, _frameClock),
-            RangeSliderElement range => RangeSliderControl.Create(range.StartValue, range.EndValue, range.OnValueChange, range.Min, range.Max, range.Steps, range.OnValueChangeFinished, range.Enabled, _frameClock),
             TabElement tab => TabControl.Create(tab.Selected, tab.OnClick, tab.Enabled),
             TabRowElement tabRow => TabRowControl.Create(tabRow.Spacing),
             ButtonElement button => ButtonControl.Create(button.Variant, button.OnClick, button.Enabled, button.IsDefault),
@@ -214,8 +212,6 @@ internal sealed class NodeFactory
         ElementKind.TextField => NodeKind.Custom,
         ElementKind.Image => NodeKind.Image,
         ElementKind.VectorImage => NodeKind.Image,
-        ElementKind.Slider => NodeKind.Slider,
-        ElementKind.RangeSlider => NodeKind.RangeSlider,
         ElementKind.Tab => NodeKind.Tab,
         ElementKind.TabRow => NodeKind.TabRow,
         ElementKind.Button => NodeKind.Button,
@@ -281,16 +277,6 @@ internal sealed class NodeFactory
                 vectorNode.TintColor = vector.TintColor;
                 vectorNode.DesiredSize = vector.DesiredSize;
                 vectorNode.SetContentDescription(vector.ContentDescription);
-                break;
-
-            case SliderElement slider when node is ContainerNode sliderContainer &&
-                sliderContainer.Modifiers.Find<CustomDrawModifierNode>()?.Holder is SliderState:
-                SliderControl.Update(sliderContainer, slider.Value, slider.OnValueChange, slider.Min, slider.Max, slider.Steps, slider.OnValueChangeFinished, slider.Enabled);
-                break;
-
-            case RangeSliderElement range when node is ContainerNode rangeContainer &&
-                rangeContainer.Modifiers.Find<CustomDrawModifierNode>()?.Holder is RangeSliderState:
-                RangeSliderControl.Update(rangeContainer, range.StartValue, range.EndValue, range.OnValueChange, range.Min, range.Max, range.Steps, range.OnValueChangeFinished, range.Enabled);
                 break;
 
             case TabElement tab when node is ContainerNode tabContainer &&

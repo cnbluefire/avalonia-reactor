@@ -34,6 +34,9 @@ public sealed class DemoComponent(
     private readonly ProgressComponent _linearIndeterminate = new();
     private readonly ProgressComponent _circularDeterminate = new();
     private readonly ProgressComponent _circularIndeterminate = new();
+    private readonly SliderComponent _continuousSlider = new();
+    private readonly SliderComponent _steppedSlider = new();
+    private readonly RangeSliderComponent _rangeSlider = new();
 
     // 整页语义色全部经当前主题现算（Peek 不登记观察；重订阅靠 Render 首行读 ThemeAmbient.Current）：
     // 页首深色开关切换时 Render 重跑一轮，这里取到的就是新主题的值。
@@ -612,7 +615,8 @@ public sealed class DemoComponent(
                             Spacing = 10,
                             Children = new Element[]
                             {
-                                new SliderElement { Value = sliderVal, OnValueChange = v => setSliderVal(v), Min = 0f, Max = 100f },
+                                new ComponentElement<SliderProps>(_continuousSlider,
+                                    new SliderProps(sliderVal, v => setSliderVal(v), Min: 0f, Max: 100f)),
                                 Text($"连续 {sliderVal:0}", 13, Foreground),
                             },
                         },
@@ -622,7 +626,8 @@ public sealed class DemoComponent(
                             Spacing = 10,
                             Children = new Element[]
                             {
-                                new SliderElement { Value = stepVal, OnValueChange = v => setStepVal(v), Min = 0f, Max = 4f, Steps = 3 },
+                                new ComponentElement<SliderProps>(_steppedSlider,
+                                    new SliderProps(stepVal, v => setStepVal(v), Min: 0f, Max: 4f, Steps: 3)),
                                 Text($"四档 {stepVal:0}", 13, Foreground),
                             },
                         },
@@ -632,18 +637,14 @@ public sealed class DemoComponent(
                             Spacing = 10,
                             Children = new Element[]
                             {
-                                new RangeSliderElement
-                                {
-                                    StartValue = rangeStart,
-                                    EndValue = rangeEnd,
-                                    OnValueChange = (s, e) =>
+                                new ComponentElement<RangeSliderProps>(_rangeSlider, new RangeSliderProps(
+                                    rangeStart, rangeEnd,
+                                    (s, e) =>
                                     {
                                         setRangeStart(s);
                                         setRangeEnd(e);
                                     },
-                                    Min = 0f,
-                                    Max = 100f,
-                                },
+                                    Min: 0f, Max: 100f)),
                                 Text($"区间 {rangeStart:0}–{rangeEnd:0}", 13, Foreground),
                             },
                         },

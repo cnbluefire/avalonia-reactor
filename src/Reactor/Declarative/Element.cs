@@ -12,8 +12,6 @@ public enum ElementKind
     TextField,
     Image,
     VectorImage,
-    Slider,
-    RangeSlider,
     Tab,
     TabRow,
     Button,
@@ -186,69 +184,6 @@ public sealed record VectorImageElement : Element
 
     /// <summary>无障碍内容描述。</summary>
     public string? ContentDescription { get; init; }
-}
-
-/// <summary>
-/// 滑杆元素（对应 Compose Material3 <c>Slider</c>）：受控值 + 变化/完成回调，
-/// Steps 大于 0 时值吸附到等分档位。
-/// </summary>
-public sealed record SliderElement : Element
-{
-    public override ElementKind Kind => ElementKind.Slider;
-
-    /// <summary>当前值（受控）。</summary>
-    public required float Value { get; init; }
-
-    /// <summary>值变化回调（参数为期望的新值）。</summary>
-    public required Action<float> OnValueChange { get; init; }
-
-    /// <summary>最小值（默认 0）。</summary>
-    public float Min { get; init; }
-
-    /// <summary>最大值（默认 1；须大于 Min）。</summary>
-    public float Max { get; init; } = 1f;
-
-    /// <summary>内部离散档位数（默认 0=连续）。</summary>
-    public int Steps { get; init; }
-
-    /// <summary>拖动结束/步进后的完成回调（可空）。</summary>
-    public Action? OnValueChangeFinished { get; init; }
-
-    /// <summary>是否可操作（默认是）。</summary>
-    public bool Enabled { get; init; } = true;
-}
-
-/// <summary>
-/// 双端滑杆元素（对应 Compose Material3 <c>RangeSlider</c>）：受控区间两端 + 变化/完成回调，
-/// Steps 大于 0 时两端吸附等分档位、不得交叉。
-/// </summary>
-public sealed record RangeSliderElement : Element
-{
-    public override ElementKind Kind => ElementKind.RangeSlider;
-
-    /// <summary>区间起始值（受控）。</summary>
-    public required float StartValue { get; init; }
-
-    /// <summary>区间结束值（受控）。</summary>
-    public required float EndValue { get; init; }
-
-    /// <summary>区间变化回调（参数为期望的 (start, end)）。</summary>
-    public required Action<float, float> OnValueChange { get; init; }
-
-    /// <summary>最小值（默认 0）。</summary>
-    public float Min { get; init; }
-
-    /// <summary>最大值（默认 1；须大于 Min）。</summary>
-    public float Max { get; init; } = 1f;
-
-    /// <summary>内部离散档位数（默认 0=连续）。</summary>
-    public int Steps { get; init; }
-
-    /// <summary>拖动结束/步进后的完成回调（可空）。</summary>
-    public Action? OnValueChangeFinished { get; init; }
-
-    /// <summary>是否可操作（默认是）。</summary>
-    public bool Enabled { get; init; } = true;
 }
 
 /// <summary>
