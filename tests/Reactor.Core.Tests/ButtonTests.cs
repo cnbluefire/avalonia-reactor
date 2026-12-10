@@ -61,15 +61,15 @@ public sealed class ButtonTests
         var filled = MakeButton(variant: ButtonVariant.Filled);
         Layout(filled, 120, 40);
         var filledFill = Assert.Single(DrawOps(filled).OfType<FillRoundedRectOp>());
-        Assert.Equal(Color.FromRgb(0x00, 0x78, 0xD4), filledFill.Color);
+        Assert.Equal(Color.FromRgb(0x00, 0x78, 0xD4), SolidOf(filledFill.Fill));
         Assert.DoesNotContain(DrawOps(filled).OfType<StrokeRoundedRectOp>(), s => s.Width == 1);
 
         var outlined = MakeButton(variant: ButtonVariant.Outlined);
         Layout(outlined, 120, 40);
-        Assert.DoesNotContain(DrawOps(outlined).OfType<FillRoundedRectOp>(), f => f.Color.A == 255 && f.Color.R == 0);
+        Assert.DoesNotContain(DrawOps(outlined).OfType<FillRoundedRectOp>(), f => SolidOf(f.Fill) is { A: 255, R: 0 });
         var stroke = Assert.Single(DrawOps(outlined).OfType<StrokeRoundedRectOp>());
         Assert.Equal(1, stroke.Width);
-        Assert.Equal(Color.FromRgb(0x00, 0x78, 0xD4), stroke.Color);
+        Assert.Equal(Color.FromRgb(0x00, 0x78, 0xD4), SolidOf(stroke.Stroke));
 
         var text = MakeButton(variant: ButtonVariant.Text);
         Layout(text, 120, 40);
@@ -88,8 +88,8 @@ public sealed class ButtonTests
 
         var fill = Assert.Single(DrawOps(node).OfType<FillRoundedRectOp>());
         // accent 向黑色插值 15%：B = 212 * 0.85 ≈ 180。
-        Assert.Equal(180, fill.Color.B);
-        Assert.NotEqual(Color.FromRgb(0x00, 0x78, 0xD4), fill.Color);
+        Assert.Equal(180, SolidOf(fill.Fill).B);
+        Assert.NotEqual(Color.FromRgb(0x00, 0x78, 0xD4), SolidOf(fill.Fill));
     }
 
     [Fact]
@@ -109,6 +109,8 @@ public sealed class ButtonTests
         button.Add(new ContainerNode(new FixedSize(40, 16)));
         return button;
     }
+
+    static Color SolidOf(Brush brush) => Assert.IsType<SolidColor>(brush).Color;
 
     static List<DrawOp> DrawOps(Node node)
     {

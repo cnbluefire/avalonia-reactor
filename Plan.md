@@ -736,6 +736,17 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M51 Brush 画刷抽象（2026-12-10 定）
+
+> 对标 Compose 的 `Brush`：密封层次的不可变数据——纯色 `SolidColor`、线性/径向/扫掠渐变（颜色列 + 可选色标 + `TileMode`），工厂方法 `Brush.LinearGradient/HorizontalGradient/VerticalGradient/RadialGradient/SweepGradient/Solid`；梯形坐标为形状本地像素偏移（原点在被填形状 bounds 左上），哨兵值：分量 `+∞` 解析为 bounds 宽高、径向/扫掠中心 NaN 解析为中心、半径 `+∞` 解析为 min/2（同 Compose）。统一替换绘制指令的颜色载荷：`FillRoundedRectOp/StrokeRoundedRectOp/StrokeArcOp/DrawPathOp/FillPathOp/StrokePathOp` 改携 `Brush`，删 `FillLinearGradientOp` 特例（越界发光改走通用线性渐变）；`DrawScope` 保留 Color 重载内部转纯色。`VectorPath.Fill/Stroke` 升为 `Brush?`，组/路径透明度经 `Brush.WithAlpha` 连乘到各色标。文本仍携 `Color`（与 Compose `TextStyle.brush` 的差距单记）。后端映射：纯色走缓存的不可变画刷，渐变按形状 bounds 解析为相对分数构造 Avalonia `LinearGradientBrush/RadialGradientBrush/ConicGradientBrush`，`TileMode.Clamp→Pad、Repeated→Repeat、Mirror→Reflect、Decal→Pad`（Avalonia 无 Decal，近似差异记录在案）。扫掠以 Conic 的 Angle 对齐 Compose"3 点钟起扫"约定并像素验证。
+
+- [x] Core：`Brush` 层次（SolidColor/三渐变）+ 工厂与校验 + `WithAlpha`；绘制指令与 `DrawScope` 改携 Brush，老的 Color 重载保留
+- [x] 越界发光与全部调用方改走通用渐变；`VectorPath` 与构建器填充/描边升为 Brush
+- [x] Backend：bounds 解析 + 三类 Avalonia 渐变回放与缓存
+- [x] 测试：工厂默认与校验、alpha 连乘、既有指令断言迁移、像素（线性/径向/扫掠朝向/渐变图标）；Demo 渐变图标；全量 658（Core 480 / Declarative 49 / Rendering 107 / Pixel 22）
+
+---
+
 #### M31 文本框密码模式（2026-12-10 定）
 
 > TextField.Password：显示掩码为 •（换行符保留，多行行数不变），光标/选区按真实偏移绘制（掩码后查询同源）；复制/剪切禁用（粘贴照常）；语义 Text/EditableText 只暴露掩码长度，SetText 动作仍写真实值，UIA Value 因而读到掩码。
@@ -832,3 +843,4 @@ dotnet test
 | 2026-12-10 | 进程健康度检查（M48） | 新增共享 `ReactorHealth`（`demo/ReactorHealth.cs`，两 Demo 项目以链接复用）：`--health` 分支枚举同名进程、逐个报告 Responding/主窗口标题/启动时间，全部响应回 0、无响应回 2、未运行回 1；实测 Demo PID 10496 健康、AppDemo 检查进程健康，Release 构建被运行中进程锁定改走 Debug 验证；全量 608 个测试无回归 |
 | 2026-12-10 | 对话框真模态收尾（M49） | `ButtonNode.IsDefault` 默认按钮（双描边绘制、禁用灰显不激活）；`PopupNode.DefaultButton` 在陷阱开启时于 Initial 趟先行拦截 Enter 触发默认按钮（未设/禁用回退焦点按钮既有激活），Escape 仍优先关闭，打开沿优先聚焦默认按钮；声明层 `ButtonElement.IsDefault`/`PopupElement.DefaultButton` 透传，协调器在子树协调完成后按已同步 `IsDefault` 标记统一解析回填；Demo 对话框补默认按钮；全量 613 个测试（Core 447 / Declarative 47 / Rendering 107 / Pixel 12） |
 | 2026-12-10 | SVG 式路径数据能力（M50） | 对标 Compose 三层补全：`PathNode` 19 命令数据记录 + `PathParser`（SVG 文法：隐含重复、紧凑分隔、指数记数、弧标志单字符粘连、负半径取绝对、畸形抛 `FormatException`）；`VectorImage/VectorGroup/VectorPath` 容器（viewport、组变换/透明连乘/裁剪路径、填充/描边属性、`PathFillType`）+ `VectorImageBuilder` 单次构建；`FillPathOp/StrokePathOp/PushPathClipOp` 与 `DrawScope.FillPath/StrokePath/PushPathClip/DrawVector`；后端 `PathGeometryBuilder` 回放相对命令与反射控制点、弧走端点参数化 `ArcTo`（半径退化降线）、几何裁剪走 `PushGeometryClip`；`VectorImageNode`（固有尺寸/Stretch/Tint 整体染色）与 `VectorImageElement` 声明层；Demo 图标区（爱心/星/主页多尺寸、染色、EvenOdd 镂空、组裁剪环带）；动画路径裁剪（trimPath）与渐变刷填充未纳入；全量 647 个测试（Core 472 / Declarative 49 / Rendering 107 / Pixel 19） |
+| 2026-12-10 | Brush 画刷抽象（M51） | 对标 Compose 的 `Brush`：密封层次 `SolidColor`/线性/径向/扫掠渐变（颜色列 + 可选色标 + `TileMode`），工厂 `Brush.Solid/LinearGradient/HorizontalGradient/VerticalGradient/RadialGradient/SweepGradient` 与 `Color` 隐式转纯色；坐标为形状本地像素（`+∞`→bounds 尺寸、中心 NaN→中心、半径 `+∞`→短边半，同 Compose）。绘制指令 `FillRoundedRectOp` 等改携 `Brush`（`DrawScope` 保留 Color 重载转纯色），删 `FillLinearGradientOp` 特例（越界发光改走通用线性渐变）；`VectorPath.Fill/Stroke` 升 `Brush?`，组/路径透明度经 `WithAlpha` 连乘到各色标；后端按形状 bounds 解析为相对分数构造 `Linear/Radial/ConicGradientBrush` 并缓存，扫掠以 `Angle=90` 对齐 Compose 3 点钟起扫（像素验证），`TileMode.Decal` 近似 Pad（Avalonia 无此值）。Demo 图标区加渐变爱心与径向圆；文本仍携 Color；全量 658 个测试（Core 480 / Declarative 49 / Rendering 107 / Pixel 22） |

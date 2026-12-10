@@ -11,8 +11,12 @@ using AvaloniaRect = Avalonia.Rect;
 using AvaloniaCornerRadius = Avalonia.CornerRadius;
 using AvaloniaRoundedRect = Avalonia.RoundedRect;
 using CoreColor = Reactor.Core.Color;
+using CoreBrush = Reactor.Core.Brush;
 using CoreCornerRadius = Reactor.Core.CornerRadius;
 using CoreRect = Reactor.Core.Rect;
+using AvaloniaLinearGradientBrush = Avalonia.Media.LinearGradientBrush;
+using AvaloniaRadialGradientBrush = Avalonia.Media.RadialGradientBrush;
+using AvaloniaConicGradientBrush = Avalonia.Media.ConicGradientBrush;
 
 namespace Reactor.Rendering.Avalonia;
 
@@ -41,22 +45,15 @@ public sealed class DrawReplay
                 {
                     case FillRoundedRectOp fill:
                         context.DrawRectangle(
-                            Brush(fill.Color),
+                            ToAvaloniaBrush(fill.Fill, ToAvalonia(fill.Rect)),
                             null,
                             ToRoundedRect(fill.Rect, fill.Radius));
-                        break;
-
-                    case FillLinearGradientOp gradient:
-                        context.DrawRectangle(
-                            GradientBrush(gradient),
-                            null,
-                            ToRoundedRect(gradient.Rect, gradient.Radius));
                         break;
 
                     case StrokeRoundedRectOp stroke:
                         context.DrawRectangle(
                             null,
-                            new Pen(Brush(stroke.Color), stroke.Width),
+                            new Pen(ToAvaloniaBrush(stroke.Stroke, ToAvalonia(stroke.Rect)), stroke.Width),
                             ToRoundedRect(stroke.Rect, stroke.Radius));
                         break;
 
@@ -79,13 +76,20 @@ public sealed class DrawReplay
                     case DrawPathOp path:
                         if (path.Path is AvaloniaPath avaloniaPath)
                         {
-                            context.DrawGeometry(Brush(path.Color), null, avaloniaPath.Geometry);
+                            context.DrawGeometry(
+                                ToAvaloniaBrush(path.Fill, avaloniaPath.Geometry.Bounds),
+                                null,
+                                avaloniaPath.Geometry);
                             break;
                         }
 
                         if (path.Path is RectPath rectPath)
                         {
-                            context.DrawGeometry(Brush(path.Color), null, ToGeometry(rectPath));
+                            var rectGeometry = ToGeometry(rectPath);
+                            context.DrawGeometry(
+                                ToAvaloniaBrush(path.Fill, rectGeometry.Bounds),
+                                null,
+                                rectGeometry);
                             break;
                         }
 
@@ -94,14 +98,16 @@ public sealed class DrawReplay
                             "or a Core RectPath (for text selection).");
 
                     case FillPathOp fillPath:
+                        var fillGeometry = PathGeometryBuilder.Build(fillPath.PathData, ToFillRule(fillPath.FillType));
                         context.DrawGeometry(
-                            Brush(fillPath.Color),
+                            ToAvaloniaBrush(fillPath.Fill, fillGeometry.Bounds),
                             null,
-                            PathGeometryBuilder.Build(fillPath.PathData, ToFillRule(fillPath.FillType)));
+                            fillGeometry);
                         break;
 
                     case StrokePathOp strokePath:
-                        var pen = new Pen(Brush(strokePath.Color), strokePath.Width)
+                        var strokeGeometry = PathGeometryBuilder.Build(strokePath.PathData, FillRule.NonZero);
+                        var pen = new Pen(ToAvaloniaBrush(strokePath.Stroke, strokeGeometry.Bounds), strokePath.Width)
                         {
                             LineCap = strokePath.Cap switch
                             {
@@ -117,10 +123,7 @@ public sealed class DrawReplay
                             },
                             MiterLimit = strokePath.MiterLimit,
                         };
-                        context.DrawGeometry(
-                            null,
-                            pen,
-                            PathGeometryBuilder.Build(strokePath.PathData, FillRule.NonZero));
+                        context.DrawGeometry(null, pen, strokeGeometry);
                         break;
 
                     case PushPathClipOp pathClip:
@@ -169,8 +172,10 @@ public sealed class DrawReplay
         if (arc.Radius <= 0 || arc.SweepAngleDegrees == 0 || arc.Width <= 0)
             return;
 
-        var pen = new Pen(Brush(arc.Color), arc.Width);
         var center = ToAvalonia(arc.Center);
+        var arcBounds = new AvaloniaRect(
+            center.X - arc.Radius, center.Y - arc.Radius, arc.Radius * 2, arc.Radius * 2);
+        var pen = new Pen(ToAvaloniaBrush(arc.Stroke, arcBounds), arc.Width);
 
         if (Math.Abs(arc.SweepAngleDegrees) >= 360)
         {
@@ -252,7 +257,7 @@ public sealed class DrawReplay
         }
     }
 
-    private ImmutableSolidColorBrush Brush(CoreColor color)
+    private ImmutableSolidColorBrush SolidBrush(CoreColor color)
     {
         var key = ((uint)color.A << 24) | ((uint)color.R << 16) | ((uint)color.G << 8) | color.B;
 
@@ -265,30 +270,103 @@ public sealed class DrawReplay
         return brush;
     }
 
-    private readonly Dictionary<(uint From, uint To, Point Start, Point End), LinearGradientBrush> _gradientBrushes = new();
+    private readonly Dictionary<(CoreBrush Brush, double Width, double Height), IBrush> _gradientBrushes = new();
 
-    private LinearGradientBrush GradientBrush(FillLinearGradientOp gradient)
+    /// <summary>
+    /// Core 画刷 → Avalonia 画刷。渐变坐标按被填形状 bounds 解析（哨兵值规则见 Core <see cref="Brush"/>），
+    /// 再换算为相对分数构造渐变画刷；结果按 (画刷, bounds 尺寸) 缓存。
+    /// TileMode.Decal 在 Avalonia 没有对应值，近似为 Pad（已在 Plan 记录）。
+    /// 扫掠对齐：Compose 自 3 点钟起扫；Avalonia Conic 的 Angle 自正上方起计，
+    /// 取 90 使起点转到 3 点钟（像素测试覆盖朝向）。
+    /// </summary>
+    private IBrush ToAvaloniaBrush(CoreBrush brush, AvaloniaRect bounds)
     {
-        static uint Pack(CoreColor c) =>
-            ((uint)c.A << 24) | ((uint)c.R << 16) | ((uint)c.G << 8) | c.B;
-
-        var key = (Pack(gradient.From), Pack(gradient.To), gradient.Start, gradient.End);
-        if (!_gradientBrushes.TryGetValue(key, out var brush))
+        switch (brush)
         {
-            brush = new LinearGradientBrush
-            {
-                StartPoint = new global::Avalonia.RelativePoint(gradient.Start.X, gradient.Start.Y, global::Avalonia.RelativeUnit.Relative),
-                EndPoint = new global::Avalonia.RelativePoint(gradient.End.X, gradient.End.Y, global::Avalonia.RelativeUnit.Relative),
-                GradientStops = new GradientStops
+            case SolidColor solid:
+                return SolidBrush(solid.Color);
+            case global::Reactor.Core.LinearGradientBrush linear:
+                return CachedGradient(brush, bounds, () => new AvaloniaLinearGradientBrush
                 {
-                    new GradientStop(ToAvalonia(gradient.From), 0),
-                    new GradientStop(ToAvalonia(gradient.To), 1),
-                },
-            };
-            _gradientBrushes[key] = brush;
+                    StartPoint = RelativePointResolve(linear.Start, bounds, center: false),
+                    EndPoint = RelativePointResolve(linear.End, bounds, center: false),
+                    SpreadMethod = Spread(linear.TileMode),
+                    GradientStops = MakeStops(linear.Colors, linear.Stops),
+                });
+            case global::Reactor.Core.RadialGradientBrush radial:
+                return CachedGradient(brush, bounds, () =>
+                {
+                    var radiusPx = double.IsPositiveInfinity(radial.Radius)
+                        ? Math.Min(bounds.Width, bounds.Height) / 2
+                        : radial.Radius;
+                    var center = RelativePointResolve(radial.Center, bounds, center: true);
+                    return new AvaloniaRadialGradientBrush
+                    {
+                        Center = center,
+                        GradientOrigin = center,
+                        RadiusX = new global::Avalonia.RelativeScalar(
+                            bounds.Width == 0 ? 0 : radiusPx / bounds.Width, global::Avalonia.RelativeUnit.Relative),
+                        RadiusY = new global::Avalonia.RelativeScalar(
+                            bounds.Height == 0 ? 0 : radiusPx / bounds.Height, global::Avalonia.RelativeUnit.Relative),
+                        SpreadMethod = Spread(radial.TileMode),
+                        GradientStops = MakeStops(radial.Colors, radial.Stops),
+                    };
+                });
+            case global::Reactor.Core.SweepGradientBrush sweep:
+                return CachedGradient(brush, bounds, () => new AvaloniaConicGradientBrush
+                {
+                    Center = RelativePointResolve(sweep.Center, bounds, center: true),
+                    Angle = 90,
+                    SpreadMethod = GradientSpreadMethod.Pad,
+                    GradientStops = MakeStops(sweep.Colors, sweep.Stops),
+                });
+            default:
+                throw new NotSupportedException($"Unknown brush type: {brush.GetType().Name}");
+        }
+    }
+
+    private IBrush CachedGradient(CoreBrush brush, AvaloniaRect bounds, Func<IBrush> create)
+    {
+        var key = (brush, bounds.Width, bounds.Height);
+        if (!_gradientBrushes.TryGetValue(key, out var result))
+        {
+            result = create();
+            _gradientBrushes[key] = result;
         }
 
-        return brush;
+        return result;
+    }
+
+    static double ResolveComponent(double value, double extent, bool center) =>
+        double.IsNaN(value)
+            ? (center ? extent / 2 : 0)
+            : double.IsPositiveInfinity(value) ? extent
+            : double.IsNegativeInfinity(value) ? 0
+            : value;
+
+    static global::Avalonia.RelativePoint RelativePointResolve(Point point, AvaloniaRect bounds, bool center) =>
+        new(
+            bounds.Width == 0 ? 0 : ResolveComponent(point.X, bounds.Width, center) / bounds.Width,
+            bounds.Height == 0 ? 0 : ResolveComponent(point.Y, bounds.Height, center) / bounds.Height,
+            global::Avalonia.RelativeUnit.Relative);
+
+    static GradientSpreadMethod Spread(global::Reactor.Core.TileMode tileMode) => tileMode switch
+    {
+        global::Reactor.Core.TileMode.Repeated => GradientSpreadMethod.Repeat,
+        global::Reactor.Core.TileMode.Mirror => GradientSpreadMethod.Reflect,
+        _ => GradientSpreadMethod.Pad,
+    };
+
+    GradientStops MakeStops(IReadOnlyList<CoreColor> colors, IReadOnlyList<double>? stops)
+    {
+        var result = new GradientStops();
+        for (var i = 0; i < colors.Count; i++)
+        {
+            var offset = stops is not null ? stops[i] : colors.Count == 1 ? 0 : i / (double)(colors.Count - 1);
+            result.Add(new GradientStop(ToAvalonia(colors[i]), offset));
+        }
+
+        return result;
     }
 
     private static AvaloniaRoundedRect ToRoundedRect(CoreRect rect, CoreCornerRadius radius) =>

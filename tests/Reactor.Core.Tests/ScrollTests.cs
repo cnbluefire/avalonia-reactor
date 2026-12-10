@@ -768,14 +768,14 @@ public sealed class ScrollTests
         var node = BuildScrollNode(state, contentHeight: 1000);
         Layout(node);
 
-        FillLinearGradientOp? FindGlow()
+        FillRoundedRectOp? FindGlow()
         {
             var list = new DrawList();
             node.Draw(list, new DrawContext());
             foreach (var op in list.Ops)
             {
-                if (op is FillLinearGradientOp gradient)
-                    return gradient;
+                if (op is FillRoundedRectOp fill && fill.Fill is LinearGradientBrush)
+                    return fill;
             }
 
             return null;
@@ -786,20 +786,21 @@ public sealed class ScrollTests
         // 顶端拉出负越界：顶边发光带（下行渐变到透明），alpha 随量缩放（24/48 × 35%）。
         node.Behavior.OverscrollEffect.SetOverscroll(-24f);
         var top = FindGlow();
-        Assert.NotNull(top);
+        var topBrush = Assert.IsType<LinearGradientBrush>(top!.Fill);
         Assert.Equal(0, top!.Rect.Y);
         Assert.Equal(24, top.Rect.Height);
-        Assert.InRange(top.From.A, (byte)40, (byte)50);
-        Assert.Equal(0, top.To.A);
-        Assert.Equal(new Point(0.5, 0), top.Start);
+        Assert.InRange(topBrush.Colors[0].A, (byte)40, (byte)50);
+        Assert.Equal(0, topBrush.Colors[1].A);
+        Assert.Equal(top.Rect.Width / 2, topBrush.Start.X);
+        Assert.Equal(0, topBrush.Start.Y);
 
         // 底端正越界：底边发光带（上行渐变到透明）。
         node.Behavior.OverscrollEffect.SetOverscroll(24f);
         var bottom = FindGlow();
-        Assert.NotNull(bottom);
-        Assert.Equal(76, bottom!.Rect.Y);
-        Assert.Equal(0, bottom.From.A);
-        Assert.InRange(bottom.To.A, (byte)40, (byte)50);
+        var bottomBrush = Assert.IsType<LinearGradientBrush>(bottom!.Fill);
+        Assert.Equal(76, bottom.Rect.Y);
+        Assert.Equal(0, bottomBrush.Colors[0].A);
+        Assert.InRange(bottomBrush.Colors[1].A, (byte)40, (byte)50);
 
         node.Behavior.OverscrollEffect.SetOverscroll(0f);
         Assert.Null(FindGlow());

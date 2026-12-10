@@ -73,8 +73,7 @@ public sealed class VectorGroup : VectorNode
 }
 
 /// <summary>
-/// 一条矢量路径（对应 Compose 的 <c>VectorPath</c>）：路径数据 + 填充/描边属性。
-/// 填充与描边都是纯色（Compose 为 <c>Brush</c>，本框架渐变刷未抽象到路径层，暂缺）。
+/// 一条矢量路径（对应 Compose 的 <c>VectorPath</c>）：路径数据 + 填充/描边画刷与属性。
 /// </summary>
 public sealed class VectorPath : VectorNode
 {
@@ -82,9 +81,9 @@ public sealed class VectorPath : VectorNode
         IReadOnlyList<PathNode> pathData,
         string name = "",
         PathFillType pathFillType = PathFillType.NonZero,
-        Color? fill = null,
+        Brush? fill = null,
         double fillAlpha = 1,
-        Color? stroke = null,
+        Brush? stroke = null,
         double strokeAlpha = 1,
         double strokeLineWidth = 1,
         StrokeLineCap strokeLineCap = StrokeLineCap.Butt,
@@ -109,13 +108,13 @@ public sealed class VectorPath : VectorNode
 
     public PathFillType FillType { get; }
 
-    /// <summary>填充色（为空不填充）。</summary>
-    public Color? Fill { get; }
+    /// <summary>填充画刷（为空不填充）。</summary>
+    public Brush? Fill { get; }
 
     public double FillAlpha { get; }
 
-    /// <summary>描边色（为空不描边）。</summary>
-    public Color? Stroke { get; }
+    /// <summary>描边画刷（为空不描边）。</summary>
+    public Brush? Stroke { get; }
 
     public double StrokeAlpha { get; }
 
@@ -234,26 +233,29 @@ public sealed class VectorImage
 
     static void DrawPath(DrawScope scope, VectorPath path, double alpha, Color? tint)
     {
-        var fill = tint ?? path.Fill;
-        if (fill is { } fillColor)
+        var fill = tint is { } tintFill ? Brush.Solid(tintFill) : path.Fill;
+        if (fill is { } fillBrush)
         {
             var a = alpha * Clamp01(path.FillAlpha);
             if (a > 0)
-                scope.FillPath(path.PathData, WithAlpha(fillColor, a), path.FillType);
+                scope.FillPath(path.PathData, Scaled(fillBrush, a), path.FillType);
         }
 
-        var stroke = tint ?? path.Stroke;
-        if (stroke is { } strokeColor && path.StrokeLineWidth > 0)
+        var stroke = tint is { } tintStroke ? Brush.Solid(tintStroke) : path.Stroke;
+        if (stroke is { } strokeBrush && path.StrokeLineWidth > 0)
         {
             var a = alpha * Clamp01(path.StrokeAlpha);
             if (a > 0)
             {
                 scope.StrokePath(
-                    path.PathData, WithAlpha(strokeColor, a), path.StrokeLineWidth,
+                    path.PathData, Scaled(strokeBrush, a), path.StrokeLineWidth,
                     path.StrokeLineCap, path.StrokeLineJoin, path.StrokeLineMiter);
             }
         }
     }
+
+    /// <summary>透明度为 1 时原样用画刷（避免无谓复制），其余经 <see cref="Brush.WithAlpha"/> 连乘。</summary>
+    static Brush Scaled(Brush brush, double alpha) => alpha >= 1 ? brush : brush.WithAlpha(alpha);
 
     /// <summary>
     /// 组变换矩阵（行向量约定：作用顺序为平移负枢轴 → 缩放 → 旋转 → 平移枢轴 → 平移偏移）。
@@ -266,9 +268,6 @@ public sealed class VectorImage
         * Matrix3x2.CreateTranslation((float)group.TranslationX, (float)group.TranslationY);
 
     static double Clamp01(double value) => Math.Clamp(value, 0, 1);
-
-    static Color WithAlpha(Color color, double alpha) =>
-        color.WithAlpha((byte)Math.Round(Math.Clamp(color.A * alpha, 0, 255)));
 }
 
 /// <summary>
@@ -308,9 +307,9 @@ public sealed class VectorImageBuilder
         IReadOnlyList<PathNode> pathData,
         string name = "",
         PathFillType pathFillType = PathFillType.NonZero,
-        Color? fill = null,
+        Brush? fill = null,
         double fillAlpha = 1,
-        Color? stroke = null,
+        Brush? stroke = null,
         double strokeAlpha = 1,
         double strokeLineWidth = 1,
         StrokeLineCap strokeLineCap = StrokeLineCap.Butt,
@@ -329,9 +328,9 @@ public sealed class VectorImageBuilder
         string pathData,
         string name = "",
         PathFillType pathFillType = PathFillType.NonZero,
-        Color? fill = null,
+        Brush? fill = null,
         double fillAlpha = 1,
-        Color? stroke = null,
+        Brush? stroke = null,
         double strokeAlpha = 1,
         double strokeLineWidth = 1,
         StrokeLineCap strokeLineCap = StrokeLineCap.Butt,

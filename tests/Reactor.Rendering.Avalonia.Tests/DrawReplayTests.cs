@@ -94,10 +94,12 @@ public sealed class DrawReplayTests
         }
 
         protected override void DrawCore(DrawScope scope) =>
-            scope.FillLinearGradient(
+            scope.Fill(
                 new Rect(0, 0, 16, 16), CornerRadius.Zero,
-                Color.FromRgb(255, 0, 0), Color.FromRgb(0, 0, 255),
-                new Point(0.5, 0), new Point(0.5, 1));
+                Brush.LinearGradient(
+                    new[] { Color.FromRgb(255, 0, 0), Color.FromRgb(0, 0, 255) },
+                    start: new Point(8, 0),
+                    end: new Point(8, 16)));
     }
 
     private sealed class RectPathNode : Node

@@ -57,6 +57,21 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
         .EndGroup()
         .Build();
 
+    // 渐变填充示例：同形爱心换竖直线性渐变；圆点换径向渐变（中心白→边缘蓝）。
+    private static readonly VectorImage GradientHeartIcon = new VectorImageBuilder("heart-gradient")
+        .AddPath(
+            "M12 21.35l-1.45-1.32C5.4 15.12 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3" +
+            "c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5" +
+            "c0 3.78-3.4 6.62-8.55 11.54L12 21.35z",
+            fill: Brush.VerticalGradient(new[] { Color.Hex(0xE74856), Color.Hex(0xC586C0) }))
+        .Build();
+
+    private static readonly VectorImage RadialIcon = new VectorImageBuilder("radial")
+        .AddPath(
+            "M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z",
+            fill: Brush.RadialGradient(new[] { Color.Hex(0xFFFFFF), Accent }))
+        .Build();
+
     // 标题淡变的动画规格：共享同一实例（描述符相等性按引用，避免每次渲染重启动画）。
     private static readonly TweenSpec<float> FadeTween = new(600, easing: EasingFunctions.Linear);
 
@@ -720,6 +735,8 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
                                 new VectorImageElement { Image = HeartIcon, DesiredSize = new Size(24, 24), TintColor = Color.Hex(0xE74856), ContentDescription = "染色爱心" },
                                 new VectorImageElement { Image = RingIcon, DesiredSize = new Size(24, 24), ContentDescription = "镂空圆环" },
                                 new VectorImageElement { Image = ClippedIcon, DesiredSize = new Size(48, 48), ContentDescription = "组裁剪环带" },
+                                new VectorImageElement { Image = GradientHeartIcon, DesiredSize = new Size(24, 24), ContentDescription = "渐变爱心" },
+                                new VectorImageElement { Image = RadialIcon, DesiredSize = new Size(24, 24), ContentDescription = "径向渐变圆" },
                             },
                         },
                         Text("TreeView（扁平化：父子共享一个滚动器，点根节点展开/收起）：", 12, Dim),

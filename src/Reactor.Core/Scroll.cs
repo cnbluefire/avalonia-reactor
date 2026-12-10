@@ -1038,12 +1038,18 @@ internal sealed class OverscrollGlowDrawNode(ScrollBehavior behavior) : DrawModi
             if (overscroll < 0)
             {
                 var rect = new Rect(bounds.X, bounds.Y, bounds.Width, GlowHeightPx);
-                scope.FillLinearGradient(rect, radius, glow, transparent, new Point(0.5, 0), new Point(0.5, 1));
+                scope.Fill(rect, radius, Brush.LinearGradient(
+                    new[] { glow, transparent },
+                    start: new Point(rect.Width / 2, 0),
+                    end: new Point(rect.Width / 2, rect.Height)));
             }
             else
             {
                 var rect = new Rect(bounds.X, bounds.Bottom - GlowHeightPx, bounds.Width, GlowHeightPx);
-                scope.FillLinearGradient(rect, radius, transparent, glow, new Point(0.5, 1), new Point(0.5, 0));
+                scope.Fill(rect, radius, Brush.LinearGradient(
+                    new[] { transparent, glow },
+                    start: new Point(rect.Width / 2, rect.Height),
+                    end: new Point(rect.Width / 2, 0)));
             }
         }
         else
@@ -1051,12 +1057,18 @@ internal sealed class OverscrollGlowDrawNode(ScrollBehavior behavior) : DrawModi
             if (overscroll < 0)
             {
                 var rect = new Rect(bounds.X, bounds.Y, GlowHeightPx, bounds.Height);
-                scope.FillLinearGradient(rect, radius, glow, transparent, new Point(0, 0.5), new Point(1, 0.5));
+                scope.Fill(rect, radius, Brush.LinearGradient(
+                    new[] { glow, transparent },
+                    start: new Point(0, rect.Height / 2),
+                    end: new Point(rect.Width, rect.Height / 2)));
             }
             else
             {
                 var rect = new Rect(bounds.Right - GlowHeightPx, bounds.Y, GlowHeightPx, bounds.Height);
-                scope.FillLinearGradient(rect, radius, transparent, glow, new Point(1, 0.5), new Point(0, 0.5));
+                scope.Fill(rect, radius, Brush.LinearGradient(
+                    new[] { transparent, glow },
+                    start: new Point(rect.Width, rect.Height / 2),
+                    end: new Point(0, rect.Height / 2)));
             }
         }
     }

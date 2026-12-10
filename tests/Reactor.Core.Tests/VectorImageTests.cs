@@ -89,7 +89,7 @@ public sealed class VectorImageTests
         var ops = DrawOps(node);
         Assert.Contains(ops, op => op is PushTransformOp);
         var fill = Assert.Single(ops.OfType<FillPathOp>());
-        Assert.Equal(Accent, fill.Color);
+        Assert.Equal(Accent, SolidOf(fill.Fill));
         Assert.Equal(PathFillType.NonZero, fill.FillType);
     }
 
@@ -103,8 +103,8 @@ public sealed class VectorImageTests
         Layout(node, 24, 24);
 
         var ops = DrawOps(node);
-        Assert.Equal(Color.FromRgb(0xFF, 0x00, 0x00), Assert.Single(ops.OfType<FillPathOp>()).Color);
-        Assert.Equal(Color.FromRgb(0xFF, 0x00, 0x00), Assert.Single(ops.OfType<StrokePathOp>()).Color);
+        Assert.Equal(Color.FromRgb(0xFF, 0x00, 0x00), SolidOf(Assert.Single(ops.OfType<FillPathOp>()).Fill));
+        Assert.Equal(Color.FromRgb(0xFF, 0x00, 0x00), SolidOf(Assert.Single(ops.OfType<StrokePathOp>()).Stroke));
     }
 
     [Fact]
@@ -119,7 +119,7 @@ public sealed class VectorImageTests
         Layout(node, 24, 24);
 
         var fill = Assert.Single(DrawOps(node).OfType<FillPathOp>());
-        Assert.Equal(50, fill.Color.A); // 200 * 0.5(组) * 0.5(路径)
+        Assert.Equal(50, SolidOf(fill.Fill).A); // 200 * 0.5(组) * 0.5(路径)
     }
 
     [Fact]
@@ -151,6 +151,8 @@ public sealed class VectorImageTests
         Assert.Equal(48, node.Size.Width);
         Assert.Equal(12, node.Size.Height);
     }
+
+    static Color SolidOf(Brush brush) => Assert.IsType<SolidColor>(brush).Color;
 
     static List<DrawOp> DrawOps(Node node)
     {

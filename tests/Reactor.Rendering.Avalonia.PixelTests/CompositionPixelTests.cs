@@ -608,6 +608,103 @@ public sealed class CompositionPixelTests
         });
     }
 
+    [Fact]
+    public void Vector_LinearGradient_Fills_Horizontally()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var image = new VectorImageBuilder()
+                .AddPath(
+                    "M0 0H24V24H0Z",
+                    fill: Brush.HorizontalGradient(
+                        new[] { Color.FromRgb(255, 0, 0), Color.FromRgb(0, 0, 255) }))
+                .Build();
+            var node = new VectorImageNode(image) { DesiredSize = new Size(48, 48) };
+            var (frame, window) = RenderVector(node, 48);
+            try
+            {
+                using (frame)
+                {
+                    var left = PixelReader.Read(frame, 4, 24);
+                    var right = PixelReader.Read(frame, 44, 24);
+                    Assert.True(left.R > left.B + 100, $"左端应偏红：{left}");
+                    Assert.True(right.B > right.R + 100, $"右端应偏蓝：{right}");
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Vector_RadialGradient_Centers_White_To_Dark_Edge()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var image = new VectorImageBuilder()
+                .AddPath(
+                    "M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z",
+                    fill: Brush.RadialGradient(
+                        new[] { Color.FromRgb(255, 255, 255), Color.FromRgb(0, 0, 0) }))
+                .Build();
+            var node = new VectorImageNode(image) { DesiredSize = new Size(48, 48) };
+            var (frame, window) = RenderVector(node, 48);
+            try
+            {
+                using (frame)
+                {
+                    var center = PixelReader.Read(frame, 24, 24);
+                    var edge = PixelReader.Read(frame, 24, 6);
+                    Assert.True(center.R > 200 && center.G > 200 && center.B > 200, $"中心应近白：{center}");
+                    Assert.True(edge.R < 80 && edge.G < 80 && edge.B < 80, $"边缘应近黑：{edge}");
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Vector_SweepGradient_Starts_At_Three_Oclock()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            // 自 3 点钟顺时针：右=红(0)、下=0.25(红绿间)、左=0.5(绿)。
+            var image = new VectorImageBuilder()
+                .AddPath(
+                    "M0 0H24V24H0Z",
+                    fill: Brush.SweepGradient(new[]
+                    {
+                        Color.FromRgb(255, 0, 0),
+                        Color.FromRgb(0, 255, 0),
+                        Color.FromRgb(0, 0, 255),
+                    }))
+                .Build();
+            var node = new VectorImageNode(image) { DesiredSize = new Size(48, 48) };
+            var (frame, window) = RenderVector(node, 48);
+            try
+            {
+                using (frame)
+                {
+                    var right = PixelReader.Read(frame, 44, 24);
+                    var left = PixelReader.Read(frame, 4, 24);
+                    var bottom = PixelReader.Read(frame, 24, 44);
+                    Assert.True(right.R > 150 && right.G < 100, $"3 点钟应近红（扫掠起点）：{right}");
+                    Assert.True(left.G > 150 && left.R < 100, $"9 点钟应近绿（半周）：{left}");
+                    Assert.True(bottom.R > 80 && bottom.G > 80 && bottom.B < 100, $"6 点钟应在红绿之间：{bottom}");
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     static (WriteableBitmap Frame, global::Avalonia.Controls.Window Window) RenderVector(VectorImageNode node, int size)
     {
         var root = new ContainerNode(new BoxLayout());

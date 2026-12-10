@@ -72,20 +72,16 @@ public enum LayerCachePolicy
 /// <summary>一条绘制指令。Draw 阶段只追加指令，不碰任何绘图 API。</summary>
 public abstract record DrawOp;
 
-public sealed record FillRoundedRectOp(Rect Rect, CornerRadius Radius, Color Color) : DrawOp;
+public sealed record FillRoundedRectOp(Rect Rect, CornerRadius Radius, Brush Fill) : DrawOp;
 
-/// <summary>线性渐变填充：Start/End 为相对矩形的比例点（0..1，如 (0.5, 0) → (0.5, 1) 为竖直向下）。</summary>
-public sealed record FillLinearGradientOp(
-    Rect Rect, CornerRadius Radius, Color From, Color To, Point Start, Point End) : DrawOp;
-
-public sealed record StrokeRoundedRectOp(Rect Rect, CornerRadius Radius, Color Color, double Width) : DrawOp;
+public sealed record StrokeRoundedRectOp(Rect Rect, CornerRadius Radius, Brush Stroke, double Width) : DrawOp;
 
 /// <summary>
 /// 弧线描边（对应 Compose 的 <c>DrawArc(useCenter=false)</c>）：圆心 + 半径 + 起始角/扫掠角（度）。
 /// 角度约定与 Compose 画布一致：0° 在 3 点钟方向，正值顺时针（屏幕 y 向下）。
 /// </summary>
 public sealed record StrokeArcOp(
-    Point Center, double Radius, double StartAngleDegrees, double SweepAngleDegrees, double Width, Color Color)
+    Point Center, double Radius, double StartAngleDegrees, double SweepAngleDegrees, double Width, Brush Stroke)
     : DrawOp;
 
 /// <summary>画一段已经整形好的文本。绝不携带字形，Core 不负责整形。</summary>
@@ -93,14 +89,14 @@ public sealed record DrawTextOp(ITextLayout Layout, Point Origin, Color Color) :
 
 public sealed record DrawImageOp(IImage Image, Rect Rect) : DrawOp;
 
-public sealed record DrawPathOp(IPath Path, Color Color) : DrawOp;
+public sealed record DrawPathOp(IPath Path, Brush Fill) : DrawOp;
 
 /// <summary>填充一段路径数据（命令序列，坐标由回放层在当前变换下解释）。</summary>
-public sealed record FillPathOp(IReadOnlyList<PathNode> PathData, Color Color, PathFillType FillType) : DrawOp;
+public sealed record FillPathOp(IReadOnlyList<PathNode> PathData, Brush Fill, PathFillType FillType) : DrawOp;
 
 /// <summary>描边一段路径数据。</summary>
 public sealed record StrokePathOp(
-    IReadOnlyList<PathNode> PathData, Color Color, double Width,
+    IReadOnlyList<PathNode> PathData, Brush Stroke, double Width,
     StrokeLineCap Cap, StrokeLineJoin Join, double MiterLimit) : DrawOp;
 
 /// <summary>以路径区域为裁剪（与 <see cref="PushClipOp"/> 的矩形裁剪并列的几何裁剪）。</summary>
@@ -243,19 +239,35 @@ public sealed class DrawScope
     }
 
     public void Fill(Rect rect, CornerRadius radius, Color color) =>
-        _list.Add(new FillRoundedRectOp(rect, radius, color));
+        Fill(rect, radius, Brush.Solid(color));
 
-    /// <summary>线性渐变填充（起止为相对矩形的比例点）。</summary>
-    public void FillLinearGradient(
-        Rect rect, CornerRadius radius, Color from, Color to, Point start, Point end) =>
-        _list.Add(new FillLinearGradientOp(rect, radius, from, to, start, end));
+    /// <summary>以画刷填充圆角矩形（渐变坐标相对矩形左上）。</summary>
+    public void Fill(Rect rect, CornerRadius radius, Brush brush)
+    {
+        ArgumentNullException.ThrowIfNull(brush);
+        _list.Add(new FillRoundedRectOp(rect, radius, brush));
+    }
 
     public void Stroke(Rect rect, CornerRadius radius, Color color, double width) =>
-        _list.Add(new StrokeRoundedRectOp(rect, radius, color, width));
+        Stroke(rect, radius, Brush.Solid(color), width);
+
+    /// <summary>以画刷描边圆角矩形。</summary>
+    public void Stroke(Rect rect, CornerRadius radius, Brush brush, double width)
+    {
+        ArgumentNullException.ThrowIfNull(brush);
+        _list.Add(new StrokeRoundedRectOp(rect, radius, brush, width));
+    }
 
     /// <summary>弧线描边：角度为度数，0° 在 3 点钟、正值顺时针（同 Compose DrawArc）。</summary>
     public void StrokeArc(Point center, double radius, double startAngleDegrees, double sweepAngleDegrees, double width, Color color) =>
-        _list.Add(new StrokeArcOp(center, radius, startAngleDegrees, sweepAngleDegrees, width, color));
+        StrokeArc(center, radius, startAngleDegrees, sweepAngleDegrees, width, Brush.Solid(color));
+
+    /// <summary>以画刷弧线描边。</summary>
+    public void StrokeArc(Point center, double radius, double startAngleDegrees, double sweepAngleDegrees, double width, Brush brush)
+    {
+        ArgumentNullException.ThrowIfNull(brush);
+        _list.Add(new StrokeArcOp(center, radius, startAngleDegrees, sweepAngleDegrees, width, brush));
+    }
 
     public void Text(ITextLayout layout, Point origin, Color color) =>
         _list.Add(new DrawTextOp(layout, origin, color));
@@ -264,22 +276,42 @@ public sealed class DrawScope
         _list.Add(new DrawImageOp(image, rect));
 
     public void Path(IPath path, Color color) =>
-        _list.Add(new DrawPathOp(path, color));
+        Path(path, Brush.Solid(color));
+
+    /// <summary>以画刷填充后端路径句柄。</summary>
+    public void Path(IPath path, Brush brush)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(brush);
+        _list.Add(new DrawPathOp(path, brush));
+    }
 
     /// <summary>填充路径数据（坐标为当前空间坐标系中的绝对/相对混合命令序列）。</summary>
-    public void FillPath(IReadOnlyList<PathNode> pathData, Color color, PathFillType fillType = PathFillType.NonZero)
+    public void FillPath(IReadOnlyList<PathNode> pathData, Color color, PathFillType fillType = PathFillType.NonZero) =>
+        FillPath(pathData, Brush.Solid(color), fillType);
+
+    /// <summary>以画刷填充路径数据（渐变坐标相对路径 bounds 左上）。</summary>
+    public void FillPath(IReadOnlyList<PathNode> pathData, Brush brush, PathFillType fillType = PathFillType.NonZero)
     {
         ArgumentNullException.ThrowIfNull(pathData);
-        _list.Add(new FillPathOp(pathData, color, fillType));
+        ArgumentNullException.ThrowIfNull(brush);
+        _list.Add(new FillPathOp(pathData, brush, fillType));
     }
 
     /// <summary>描边路径数据。</summary>
     public void StrokePath(
         IReadOnlyList<PathNode> pathData, Color color, double width,
+        StrokeLineCap cap = StrokeLineCap.Butt, StrokeLineJoin join = StrokeLineJoin.Miter, double miterLimit = 4) =>
+        StrokePath(pathData, Brush.Solid(color), width, cap, join, miterLimit);
+
+    /// <summary>以画刷描边路径数据。</summary>
+    public void StrokePath(
+        IReadOnlyList<PathNode> pathData, Brush brush, double width,
         StrokeLineCap cap = StrokeLineCap.Butt, StrokeLineJoin join = StrokeLineJoin.Miter, double miterLimit = 4)
     {
         ArgumentNullException.ThrowIfNull(pathData);
-        _list.Add(new StrokePathOp(pathData, color, width, cap, join, miterLimit));
+        ArgumentNullException.ThrowIfNull(brush);
+        _list.Add(new StrokePathOp(pathData, brush, width, cap, join, miterLimit));
     }
 
     /// <summary>把矢量图按目标矩形映射绘制（viewport 等比放缩到 <paramref name="dest"/>）。</summary>
