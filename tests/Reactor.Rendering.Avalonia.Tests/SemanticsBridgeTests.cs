@@ -759,7 +759,7 @@ public sealed class SemanticsBridgeTests
     public void Button_Invoke_Provider_Fires_OnClick()
     {
         var clicks = 0;
-        var button = new ButtonNode(ButtonVariant.Filled, () => clicks++);
+        var button = ButtonControl.Create(ButtonVariant.Filled, () => clicks++, true, false);
         button.Add(new ContainerNode(new FixedSize(60, 20)));
         var root = new ContainerNode(new BoxLayout());
         root.Add(button);

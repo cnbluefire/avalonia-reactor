@@ -85,7 +85,7 @@ public sealed class ThemeTests
         ThemeAmbient.Set(UiTheme.Dark());
         try
         {
-            var button = new ButtonNode(ButtonVariant.Filled);
+            var button = ButtonControl.Create(ButtonVariant.Filled, null, true, false);
             button.Add(new ContainerNode(new FixedSize(40, 16)));
             Layout(button, 120, 40);
 
@@ -149,7 +149,7 @@ public sealed class ThemeTests
         Assert.Equal(20, sw.Size.Height);
 
         // Button：内边距 11,5,11,6 + 最小高 32（内容 40×16 → 62×32）。
-        var button = new ButtonNode();
+        var button = ButtonControl.Create(ButtonVariant.Filled, null, true, false);
         button.Add(new ContainerNode(new FixedSize(40, 16)));
         button.Measure(Constraints.Loose(200, 100), new MeasureContext());
         Assert.Equal(62, button.Size.Width);

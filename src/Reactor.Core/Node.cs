@@ -16,6 +16,9 @@ public enum NodeKind
 
     /// <summary>组合式开关类控件的容器节点（Switch/Checkbox/RadioButton 共用，与普通容器区分复用）。</summary>
     Toggle,
+
+    /// <summary>组合式按钮容器节点（ButtonControl 组装，防与普通容器跨型复用）。</summary>
+    Button,
 }
 
 /// <summary>节点失效的阶段（对应 Compose 的 measure/arrange/draw 三阶段失效）。</summary>

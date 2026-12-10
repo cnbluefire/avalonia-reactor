@@ -692,6 +692,72 @@ public sealed class SizeModifierNode : LayoutModifierNode
 }
 
 /// <summary>
+/// 最小尺寸 modifier。对应 Compose 的 <c>Modifier.defaultMinSize</c>：
+/// 把内容约束的最小尺寸抬到指定值（不超过父最大约束），内容不足时自身尺寸补到下限。
+/// </summary>
+public sealed class MinSizeModifierNode : LayoutModifierNode
+{
+    public MinSizeModifierNode(double? minWidth, double? minHeight)
+    {
+        MinWidth = minWidth;
+        MinHeight = minHeight;
+    }
+
+    public double? MinWidth { get; set; }
+
+    public double? MinHeight { get; set; }
+
+    static double RaisedMin(double? min, double currentMin, double max)
+    {
+        var raised = Math.Max(currentMin, min ?? 0);
+        return double.IsInfinity(max) ? raised : Math.Min(raised, max);
+    }
+
+    public override MeasureResult Measure(
+        MeasureScope scope,
+        Measurable content,
+        Constraints constraints)
+    {
+        var contentConstraints = new Constraints(
+            RaisedMin(MinWidth, constraints.MinWidth, constraints.MaxWidth),
+            constraints.MaxWidth,
+            RaisedMin(MinHeight, constraints.MinHeight, constraints.MaxHeight),
+            constraints.MaxHeight);
+
+        var placeable = content.Measure(contentConstraints);
+        var size = constraints.Constrain(new Size(
+            Math.Max(placeable.Width, contentConstraints.MinWidth),
+            Math.Max(placeable.Height, contentConstraints.MinHeight)));
+
+        return scope.Layout(size.Width, size.Height, s => s.Place(placeable, 0, 0));
+    }
+
+    public override double MinIntrinsicWidth(
+        MeasureScope scope,
+        IntrinsicMeasurable content,
+        double height) =>
+        Math.Max(MinWidth ?? 0, content.MinIntrinsicWidth(height));
+
+    public override double MaxIntrinsicWidth(
+        MeasureScope scope,
+        IntrinsicMeasurable content,
+        double height) =>
+        Math.Max(MinWidth ?? 0, content.MaxIntrinsicWidth(height));
+
+    public override double MinIntrinsicHeight(
+        MeasureScope scope,
+        IntrinsicMeasurable content,
+        double width) =>
+        Math.Max(MinHeight ?? 0, content.MinIntrinsicHeight(width));
+
+    public override double MaxIntrinsicHeight(
+        MeasureScope scope,
+        IntrinsicMeasurable content,
+        double width) =>
+        Math.Max(MinHeight ?? 0, content.MaxIntrinsicHeight(width));
+}
+
+/// <summary>
 /// 尽量填满父约束的 modifier。对应 Compose 的 <c>Modifier.fillMaxSize</c>：
 /// 用最大尺寸的紧约束测量内容，自身也取这个尺寸；无穷大时退回最小尺寸。
 /// </summary>

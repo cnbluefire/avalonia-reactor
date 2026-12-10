@@ -80,10 +80,10 @@ public sealed class FocusTrapTests
         var owner = new FocusOwner(root);
         var clicksA = 0;
         var clicksB = 0;
-        buttonA.OnClick = () => clicksA++;
-        buttonB.OnClick = () => clicksB++;
-        buttonB.IsDefault = true;
-        popup.DefaultButton = buttonB;
+        DrawOf(buttonA).OnClick = () => clicksA++;
+        DrawOf(buttonB).OnClick = () => clicksB++;
+        DrawOf(buttonB).IsDefault = true;
+        popup.DefaultButton = DrawOf(buttonB);
 
         Assert.True(owner.RequestFocus(FocusOf(buttonA)));
         Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Enter, KeyEventType.KeyDown)));
@@ -99,11 +99,11 @@ public sealed class FocusTrapTests
         var owner = new FocusOwner(root);
         var clicksA = 0;
         var clicksB = 0;
-        buttonA.OnClick = () => clicksA++;
-        buttonB.OnClick = () => clicksB++;
-        buttonB.IsDefault = true;
-        buttonB.Enabled = false;
-        popup.DefaultButton = buttonB;
+        DrawOf(buttonA).OnClick = () => clicksA++;
+        DrawOf(buttonB).OnClick = () => clicksB++;
+        DrawOf(buttonB).IsDefault = true;
+        DrawOf(buttonB).Enabled = false;
+        popup.DefaultButton = DrawOf(buttonB);
 
         Assert.True(owner.RequestFocus(FocusOf(buttonA)));
         Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Enter, KeyEventType.KeyDown)));
@@ -119,9 +119,9 @@ public sealed class FocusTrapTests
         var owner = new FocusOwner(root);
         var clicksB = 0;
         var dismissed = false;
-        buttonB.OnClick = () => clicksB++;
-        buttonB.IsDefault = true;
-        popup.DefaultButton = buttonB;
+        DrawOf(buttonB).OnClick = () => clicksB++;
+        DrawOf(buttonB).IsDefault = true;
+        popup.DefaultButton = DrawOf(buttonB);
         popup.OnDismissRequest = () => dismissed = true;
 
         Assert.True(owner.RequestFocus(FocusOf(buttonA)));
@@ -136,8 +136,8 @@ public sealed class FocusTrapTests
     {
         var (root, popup, buttonA, buttonB, buttonC) = Build(trapping: true, open: false);
         var owner = new FocusOwner(root);
-        buttonB.IsDefault = true;
-        popup.DefaultButton = buttonB;
+        DrawOf(buttonB).IsDefault = true;
+        popup.DefaultButton = DrawOf(buttonB);
 
         // 先把焦点放到浮层外（没有先前焦点时新目标无 Owner 可借，请求必然失败）。
         Assert.True(owner.RequestFocus(FocusOf(buttonC)));
@@ -149,7 +149,7 @@ public sealed class FocusTrapTests
         Assert.False(FocusOf(buttonA).IsFocused);
     }
 
-    static (ContainerNode Root, PopupNode Popup, ButtonNode A, ButtonNode B, ButtonNode C) Build(bool trapping, bool open)
+    static (ContainerNode Root, PopupNode Popup, ContainerNode A, ContainerNode B, ContainerNode C) Build(bool trapping, bool open)
     {
         var buttonA = MakeButton();
         var buttonB = MakeButton();
@@ -164,19 +164,21 @@ public sealed class FocusTrapTests
         return (root, popup, buttonA, buttonB, buttonC);
     }
 
-    static ContainerNode MakeContent(ButtonNode a, ButtonNode b)
+    static ContainerNode MakeContent(ContainerNode a, ContainerNode b)
     {
         var content = new ContainerNode(new ColumnLayout());
         content.Add(a, b);
         return content;
     }
 
-    static ButtonNode MakeButton()
+    static ContainerNode MakeButton()
     {
-        var button = new ButtonNode();
+        var button = ButtonControl.Create(ButtonVariant.Filled, null, true, false);
         button.Add(new ContainerNode(new FixedSize(60, 20)));
         return button;
     }
+
+    static ButtonDrawModifierNode DrawOf(Node node) => node.Modifiers.Find<ButtonDrawModifierNode>()!;
 
     static Focusable FocusOf(Node node) => node.Modifiers.Find<Focusable>()!;
 

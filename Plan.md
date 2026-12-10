@@ -788,7 +788,7 @@ Reactor.Rendering.Avalonia
 
 - [ ] Node 内部化：`Node` 及其子类、`NodeFactory`/`Reconciler`/`ComponentEngine`/`INodeMutator` 改 internal（程序集间经 `InternalsVisibleTo`），公开面收敛为 `ReactorHost` + Declarative 元素/组件 + Core 数据类型（Color/Brush/TextStyle/状态对象/修饰符描述符）；`ReactorHost.Root`/`ComponentEngine.Root` 的 Node 返回一并隐藏
 - [x] Toggle 家族去 Node 化（试点）：删除 `ToggleNode`/`SwitchNode`/`CheckboxNode`/`RadioButtonNode`，改为容器节点（新 `NodeKind.Toggle` 防跨型复用）+ 开关绘制修饰符（持有弹簧/悬停动画值）+ Clickable/Focusable/Semantics/键盘触发/观察节点组合，工厂组装更新（`ToggleControl.Create/Update`）；行为与测试迁移（指针/键盘/三态/悬停动画/语义不变），全量 683 个测试无回归
-- [ ] Button 去 Node 化：容器 Box 居中 + 内边距/最小高布局修饰符 + 绘制修饰符（变体状态色/默认按钮双描边）+ 观察/键盘节点组合
+- [x] Button 去 Node 化：容器 Box 居中 + 内边距/最小高布局修饰符 + 绘制修饰符（变体状态色/默认按钮双描边）+ 观察/键盘节点组合（新增通用 MinSizeModifierNode 对应 Compose defaultMinSize；PopupNode.DefaultButton 改为绘制节点类型）
 - [ ] Tab/TabRow、MenuItem 去 Node 化：行排容器 + 内边距/最小高 + 绘制修饰符（指示条/Subtle 底色）组合
 - [ ] Progress 去 Node 化：固定尺寸容器 + 绘制修饰符（相位动画值由绘制节点持有）
 - [ ] Slider/RangeSlider 去 Node 化：指针拖动修饰符 + 绘制修饰符 + 双拇指子容器定位布局修饰符
@@ -913,3 +913,4 @@ dotnet test
 | 2026-12-10 | Popup 呈现修正：默认走叠层（窗口模式实测不稳定） | 独立弹窗窗在当前会话下建窗失败/白窗（开窗延后到布局后仍现：内容不绘制入新窗面），改默认 `ShouldUseOverlayLayer=true` 走窗口内叠层（与单窗口平台同一路径、同一复合器，弹窗位置仍由 ManagedPopupPositioner 按锚点计算钳位）；新增 `Node.IsTreeRoot` 让 Position/坐标链在弹窗树根截断（同实例双树共用、否则位置被宿主父链偏移污染）；锚点改取父节点矩形（独立浮层以父容器为准）。菜单/对话框开关、条目点击、焦点陷阱路径实测正常；全量 692 测试通过 |
 | 2026-12-10 | Popup 窗口模式修复：Popup 挂逻辑树恢复主题与非激活弹窗窗 | 白窗根因是脱离视觉树创建的 `Popup` 无样式父链，PopupRoot 拿不到 Fluent 主题、背景为默认白色（`PopupRoot.cs:43`）致深色内容白字白底不可见；改为经 `ISetLogicalParent` 挂到宿主根逻辑树（关闭时摘除），主题（透明背景）随之生效。同步：开窗仍延后到布局后、建窗失败回退叠层 `catch` 保留；`CompositionRoot` 抽 `EnsureTree` 并在量测/排列入口重试（弹窗窗附加时机下 ElementVisual 未就绪时补建合成树）。恢复窗口模式为默认（ShouldUseOverlayLayer=false，单窗口平台仍自动回退叠层）；菜单/对话框开关、条目点击、关闭路径实测正常；全量 692 测试通过 |
 | 2026-12-10 | Popup 第二次打开无窗修复：关窗清弹窗树标记、宿主树每次排列都同步呈现器 | 根因：`IsPopupRoot`/`IsTreeRoot` 只在创建时置位、`Hide` 关窗不清，`CompositionNodeTree` 拦截又以 `!IsPopupRoot` 跳过已打开节点，第二次打开时宿主树既不进 `SyncPopup` 也不建窗（语义显示展开但无弹窗窗格），宿主量测也一直走弹窗树分支。修复：拦截条件改为`本树根不是浮层节点`（打开期间宿主同步照常跑，锚点滚动跟随）；`Hide` 同步关窗后清两标记、`SyncPopup` 每次打开重assert；每次打开先重置 `ShouldUseOverlayLayer=false` 防回退标志粘连。实测：可编辑下拉贴窗下缘连续开关三次（箭头开关、点项关闭）弹窗窗每次都出现且溢出窗界；全量 692 测试通过 |
+| 2026-12-10 | Button 去 Node 化（M55） | 删除 `ButtonNode`，改为通用容器（新 `NodeKind.Button`，Box 居中）+ 钉住修饰符：`ButtonDrawModifierNode` 持有变体/启用/默认态与悬停按下自跟踪（观察节点写入）、焦点环读同节点 Focusable（订阅失效）；新增通用 `MinSizeModifierNode`（对应 Compose `defaultMinSize`）承担最小高 32、`PaddingModifierNode` 承担 11,5,11,6，绘制/Clickable/Focusable/Semantics 钉在布局节点之前取整块边界；`PopupNode.DefaultButton` 改为绘制节点类型（内部），`NodeFactory.ResolveDefaultButton` 按子树绘制节点 IsDefault 解析；组装收敛 `ButtonControl.Create/Update`；测试迁移，全量 692 通过，Demo 目视按钮尺寸/点击/焦点环正常 |

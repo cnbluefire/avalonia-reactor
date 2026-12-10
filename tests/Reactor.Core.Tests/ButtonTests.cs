@@ -107,12 +107,12 @@ public sealed class ButtonTests
         Assert.Equal(SemanticsRole.Button, semantics.Role);
     }
 
-    static ButtonNode MakeButton(
+    static ContainerNode MakeButton(
         ButtonVariant variant = ButtonVariant.Filled,
         System.Action? onClick = null,
         bool enabled = true)
     {
-        var button = new ButtonNode(variant, onClick, enabled);
+        var button = ButtonControl.Create(variant, onClick, enabled, isDefault: false);
         button.Add(new ContainerNode(new FixedSize(40, 16)));
         return button;
     }
