@@ -19,7 +19,7 @@ public sealed record ScrollbarProps(
 /// 滚动条组件：组装与更新走自组装面（见 <see cref="IAssembledControl"/>），
 /// 状态住组装节点侧的 <see cref="ScrollbarState"/>（其内嵌共享同一份滚动状态）。
 /// </summary>
-public sealed class ScrollbarComponent : Component<ScrollbarProps>, IAssembledControl
+public class ScrollbarComponent : Component<ScrollbarProps>, IAssembledControl
 {
     public override Element Render() =>
         new AssembledControlElement(this, NodeKind.Scrollbar, Array.Empty<Element>());

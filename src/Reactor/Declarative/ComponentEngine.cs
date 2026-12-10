@@ -21,6 +21,7 @@ internal sealed class ComponentEngine : IDisposable
     private readonly CompositionObservationScope _compositionScope;
     private readonly INodeMutator _mutator;
     private readonly MonotonicFrameClock? _frameClock;
+    private readonly ControlRegistry _controls;
     private readonly ComponentRegistry _components;
     private readonly Dictionary<Node, CancellationTokenSource> _exits = new();
     private bool _rootDirty;
@@ -31,17 +32,20 @@ internal sealed class ComponentEngine : IDisposable
         INodeMutator? mutator = null,
         IRecomposerScheduler? scheduler = null,
         MonotonicFrameClock? frameClock = null,
-        Func<IClipboard?>? clipboardProvider = null)
+        Func<IClipboard?>? clipboardProvider = null,
+        ControlRegistry? controls = null)
     {
         _rootComponent = rootComponent ?? throw new ArgumentNullException(nameof(rootComponent));
         _mutator = mutator ?? new NodeMutator();
-        _components = new ComponentRegistry(frameClock, MarkComponentDirty);
+        _controls = controls ?? new ControlRegistry();
+        _components = new ComponentRegistry(frameClock, MarkComponentDirty, _controls);
         _reconciler = new Reconciler(
             new NodeFactory(textShaper, frameClock, clipboardProvider, _components),
             onNodeExiting: OnNodeExiting,
             onNodeExitCancelled: OnNodeExitCancelled);
         _context = new RenderContext(RequestRootRender);
         _context.FrameClock = frameClock;
+        _context.Registry = _controls;
         _rootComponent.Context = _context;
         _frameClock = frameClock;
 

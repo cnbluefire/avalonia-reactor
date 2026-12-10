@@ -323,9 +323,6 @@ public sealed class DropdownTests
 
     private sealed class DropdownComponent : Component
     {
-        private readonly MenuItemComponent _item1 = new();
-        private readonly MenuItemComponent _item2 = new();
-
         public static string? Choice;
 
         public override Element Render()
@@ -350,12 +347,12 @@ public sealed class DropdownTests
                 },
                 Items = new Element[]
                 {
-                    new ComponentElement<MenuItemProps>(_item1, new MenuItemProps(
+                    MenuItem(
                         () => Pick("甲"), true,
-                        new Element[] { new TextElement { Text = "甲" } })),
-                    new ComponentElement<MenuItemProps>(_item2, new MenuItemProps(
+                        new TextElement { Text = "甲" }),
+                    MenuItem(
                         () => Pick("乙"), true,
-                        new Element[] { new TextElement { Text = "乙" } })),
+                        new TextElement { Text = "乙" }),
                 },
             };
         }

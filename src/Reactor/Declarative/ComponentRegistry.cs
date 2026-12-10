@@ -48,11 +48,13 @@ internal sealed class ComponentRegistry
     private readonly Dictionary<Component, ComponentRecord> _records = new(ReferenceEqualityComparer.Instance);
     private readonly MonotonicFrameClock? _frameClock;
     private readonly Action<ComponentRecord> _onDirty;
+    private readonly ControlRegistry? _controls;
 
-    internal ComponentRegistry(MonotonicFrameClock? frameClock, Action<ComponentRecord> onDirty)
+    internal ComponentRegistry(MonotonicFrameClock? frameClock, Action<ComponentRecord> onDirty, ControlRegistry? controls = null)
     {
         _frameClock = frameClock;
         _onDirty = onDirty ?? throw new ArgumentNullException(nameof(onDirty));
+        _controls = controls;
     }
 
     internal IEnumerable<ComponentRecord> Records => _records.Values;
@@ -67,6 +69,9 @@ internal sealed class ComponentRegistry
             MarkDirtyRequested = _onDirty,
         };
         record.Context.FrameClock = _frameClock;
+        if (_controls is not null)
+            record.Context.Registry = _controls;
+
         component.Context = record.Context;
         _records.Add(component, record);
         return record;

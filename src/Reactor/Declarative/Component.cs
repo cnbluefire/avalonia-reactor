@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Reactor.Core;
@@ -254,6 +254,97 @@ public sealed class RenderContext
         return (CompositionRef)slot.Value!;
     }
 
+    /// <summary>控件注册表（引擎注入；未注入时为内置默认表）。换肤在宿主创建时传入覆盖表。</summary>
+    internal ControlRegistry Registry { get; set; } = new();
+
+    /// <summary>按槽位从注册表取组件（类型不符时明确报错：注册的组件必须与槽位承诺的参数类型一致）。</summary>
+    T ResolveControl<T>(ControlSlot slot) where T : Component =>
+        Registry.Create(slot) as T
+        ?? throw new InvalidOperationException(
+            $"控件注册表槽位 {slot} 注册的组件不是 {typeof(T).Name}（参数类型不匹配）。");
+
+    // 第一方简单控件入口（对应 Compose 的可组合函数）：每次调用按钩子槽位记住组件实例
+    // （等效 Compose remember 的位置记忆），调用方只拿到元素、不需要持有实例字段。
+    // 实例由注册表工厂创建（可换肤），每次调用占一个槽位，调用顺序须跨渲染稳定（与全部钩子同一规则）。
+
+    /// <summary>开关（对应 Compose Material3 <c>Switch</c>）。</summary>
+    public Element Switch(bool @checked, Action<bool>? onCheckedChange, bool enabled = true) =>
+        new ComponentElement<ToggleProps>(UseMemo(() => ResolveControl<ToggleComponent>(ControlSlot.Switch)),
+            new ToggleProps(ToggleKind.Switch, @checked, false, enabled, onCheckedChange));
+
+    /// <summary>复选框（对应 Compose Material3 <c>Checkbox</c>）。</summary>
+    public Element Checkbox(bool @checked, Action<bool>? onCheckedChange, bool indeterminate = false, bool enabled = true) =>
+        new ComponentElement<ToggleProps>(UseMemo(() => ResolveControl<ToggleComponent>(ControlSlot.Checkbox)),
+            new ToggleProps(ToggleKind.Checkbox, @checked, indeterminate, enabled, onCheckedChange));
+
+    /// <summary>单选按钮（对应 Compose Material3 <c>RadioButton</c>）。</summary>
+    public Element RadioButton(bool selected, Action<bool>? onSelectedChange, bool enabled = true) =>
+        new ComponentElement<ToggleProps>(UseMemo(() => ResolveControl<ToggleComponent>(ControlSlot.RadioButton)),
+            new ToggleProps(ToggleKind.RadioButton, selected, false, enabled, onSelectedChange));
+
+    /// <summary>滑杆（对应 Compose Material3 <c>Slider</c>）。</summary>
+    public Element Slider(
+        float value, Action<float>? onValueChange,
+        float min = 0f, float max = 1f, int steps = 0,
+        Action? onValueChangeFinished = null, bool enabled = true) =>
+        new ComponentElement<SliderProps>(UseMemo(() => ResolveControl<SliderComponent>(ControlSlot.Slider)),
+            new SliderProps(value, onValueChange, min, max, steps, onValueChangeFinished, enabled));
+
+    /// <summary>双端滑杆（对应 Compose Material3 <c>RangeSlider</c>）。</summary>
+    public Element RangeSlider(
+        float startValue, float endValue, Action<float, float>? onValueChange,
+        float min = 0f, float max = 1f, int steps = 0,
+        Action? onValueChangeFinished = null, bool enabled = true) =>
+        new ComponentElement<RangeSliderProps>(UseMemo(() => ResolveControl<RangeSliderComponent>(ControlSlot.RangeSlider)),
+            new RangeSliderProps(startValue, endValue, onValueChange, min, max, steps, onValueChangeFinished, enabled));
+
+    /// <summary>线性进度指示器（对应 Compose Material3 <c>LinearProgressIndicator</c>；null 为不确定型）。</summary>
+    public Element LinearProgress(float? progress) =>
+        new ComponentElement<ProgressProps>(UseMemo(() => ResolveControl<ProgressComponent>(ControlSlot.LinearProgress)),
+            new ProgressProps(ProgressKind.Linear, progress));
+
+    /// <summary>圆形进度指示器（对应 Compose Material3 <c>CircularProgressIndicator</c>；null 为不确定型）。</summary>
+    public Element CircularProgress(float? progress) =>
+        new ComponentElement<ProgressProps>(UseMemo(() => ResolveControl<ProgressComponent>(ControlSlot.CircularProgress)),
+            new ProgressProps(ProgressKind.Circular, progress));
+
+    /// <summary>按钮（对应 Compose Material3 <c>Button</c>，默认实心变体）。</summary>
+    public Element Button(Action? onClick, params Element[] content) =>
+        Button(ButtonVariant.Filled, onClick, true, false, content);
+
+    /// <summary>按钮（对应 Compose Material3 <c>Button</c>）。</summary>
+    public Element Button(
+        ButtonVariant variant, Action? onClick, bool enabled = true, bool isDefault = false,
+        params Element[] content) =>
+        new ComponentElement<ButtonProps>(UseMemo(() => ResolveControl<ButtonComponent>(ControlSlot.Button)),
+            new ButtonProps(variant, onClick, enabled, isDefault, content));
+
+    /// <summary>标签（对应 Compose Material3 <c>Tab</c>）。</summary>
+    public Element Tab(bool selected, Action? onClick, bool enabled = true, params Element[] content) =>
+        new ComponentElement<TabProps>(UseMemo(() => ResolveControl<TabComponent>(ControlSlot.Tab)),
+            new TabProps(selected, onClick, enabled, content));
+
+    /// <summary>标签行（对应 Compose Material3 <c>TabRow</c>）。</summary>
+    public Element TabRow(params Element[] children) => TabRow(0, children);
+
+    /// <summary>标签行（对应 Compose Material3 <c>TabRow</c>）。</summary>
+    public Element TabRow(double spacing, params Element[] children) =>
+        new ComponentElement<TabRowProps>(UseMemo(() => ResolveControl<TabRowComponent>(ControlSlot.TabRow)),
+            new TabRowProps(spacing, children));
+
+    /// <summary>菜单项（对应 Compose Material3 <c>DropdownMenuItem</c>）。</summary>
+    public Element MenuItem(Action? onClick, bool enabled = true, params Element[] content) =>
+        new ComponentElement<MenuItemProps>(UseMemo(() => ResolveControl<MenuItemComponent>(ControlSlot.MenuItem)),
+            new MenuItemProps(onClick, enabled, content));
+
+    /// <summary>滚动条（对应 Compose Desktop 的 <c>VerticalScrollbar</c>/<c>HorizontalScrollbar</c>）。</summary>
+    public Element Scrollbar(
+        ScrollState state, ScrollOrientation orientation = ScrollOrientation.Vertical,
+        double thickness = 12, Color? thumbColor = null, Color? trackColor = null,
+        ScrollbarVisibility visibility = ScrollbarVisibility.Visible) =>
+        new ComponentElement<ScrollbarProps>(UseMemo(() => ResolveControl<ScrollbarComponent>(ControlSlot.Scrollbar)),
+            new ScrollbarProps(state, orientation, thickness, thumbColor, trackColor, visibility));
+
     /// <summary>组件卸载时调用所有已注册的清理函数�?/summary>
     public void DisposeEffects()
     {
@@ -336,6 +427,72 @@ public abstract class Component
     protected CompositionRef UseCompositionRef(
         Action<CompositionRefChange>? onChange = null) =>
         RequireContext().UseCompositionRef(onChange);
+
+    // 第一方简单控件入口转发（见 RenderContext 同名方法；内部按槽位记住组件实例）。
+
+    /// <summary>开关，见 <see cref="RenderContext.Switch"/>。</summary>
+    protected Element Switch(bool @checked, Action<bool>? onCheckedChange, bool enabled = true) =>
+        RequireContext().Switch(@checked, onCheckedChange, enabled);
+
+    /// <summary>复选框，见 <see cref="RenderContext.Checkbox"/>。</summary>
+    protected Element Checkbox(bool @checked, Action<bool>? onCheckedChange, bool indeterminate = false, bool enabled = true) =>
+        RequireContext().Checkbox(@checked, onCheckedChange, indeterminate, enabled);
+
+    /// <summary>单选按钮，见 <see cref="RenderContext.RadioButton"/>。</summary>
+    protected Element RadioButton(bool selected, Action<bool>? onSelectedChange, bool enabled = true) =>
+        RequireContext().RadioButton(selected, onSelectedChange, enabled);
+
+    /// <summary>滑杆，见 <see cref="RenderContext.Slider"/>。</summary>
+    protected Element Slider(
+        float value, Action<float>? onValueChange,
+        float min = 0f, float max = 1f, int steps = 0,
+        Action? onValueChangeFinished = null, bool enabled = true) =>
+        RequireContext().Slider(value, onValueChange, min, max, steps, onValueChangeFinished, enabled);
+
+    /// <summary>双端滑杆，见 <see cref="RenderContext.RangeSlider"/>。</summary>
+    protected Element RangeSlider(
+        float startValue, float endValue, Action<float, float>? onValueChange,
+        float min = 0f, float max = 1f, int steps = 0,
+        Action? onValueChangeFinished = null, bool enabled = true) =>
+        RequireContext().RangeSlider(startValue, endValue, onValueChange, min, max, steps, onValueChangeFinished, enabled);
+
+    /// <summary>线性进度指示器，见 <see cref="RenderContext.LinearProgress"/>。</summary>
+    protected Element LinearProgress(float? progress) => RequireContext().LinearProgress(progress);
+
+    /// <summary>圆形进度指示器，见 <see cref="RenderContext.CircularProgress"/>。</summary>
+    protected Element CircularProgress(float? progress) => RequireContext().CircularProgress(progress);
+
+    /// <summary>按钮，见 <see cref="RenderContext.Button(Action, Element[])"/>。</summary>
+    protected Element Button(Action? onClick, params Element[] content) =>
+        RequireContext().Button(onClick, content);
+
+    /// <summary>按钮，见 <see cref="RenderContext.Button(ButtonVariant, Action, bool, bool, Element[])"/>。</summary>
+    protected Element Button(
+        ButtonVariant variant, Action? onClick, bool enabled = true, bool isDefault = false,
+        params Element[] content) =>
+        RequireContext().Button(variant, onClick, enabled, isDefault, content);
+
+    /// <summary>标签，见 <see cref="RenderContext.Tab"/>。</summary>
+    protected Element Tab(bool selected, Action? onClick, bool enabled = true, params Element[] content) =>
+        RequireContext().Tab(selected, onClick, enabled, content);
+
+    /// <summary>标签行，见 <see cref="RenderContext.TabRow(Element[])"/>。</summary>
+    protected Element TabRow(params Element[] children) => RequireContext().TabRow(children);
+
+    /// <summary>标签行，见 <see cref="RenderContext.TabRow(double, Element[])"/>。</summary>
+    protected Element TabRow(double spacing, params Element[] children) =>
+        RequireContext().TabRow(spacing, children);
+
+    /// <summary>菜单项，见 <see cref="RenderContext.MenuItem"/>。</summary>
+    protected Element MenuItem(Action? onClick, bool enabled = true, params Element[] content) =>
+        RequireContext().MenuItem(onClick, enabled, content);
+
+    /// <summary>滚动条，见 <see cref="RenderContext.Scrollbar"/>。</summary>
+    protected Element Scrollbar(
+        ScrollState state, ScrollOrientation orientation = ScrollOrientation.Vertical,
+        double thickness = 12, Color? thumbColor = null, Color? trackColor = null,
+        ScrollbarVisibility visibility = ScrollbarVisibility.Visible) =>
+        RequireContext().Scrollbar(state, orientation, thickness, thumbColor, trackColor, visibility);
 
     private RenderContext RequireContext() =>
         Context ?? throw new InvalidOperationException(

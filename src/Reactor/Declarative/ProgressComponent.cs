@@ -10,7 +10,7 @@ public sealed record ProgressProps(ProgressKind Kind, float? Progress);
 /// 进度指示器组件（线性/圆形共用，Kind 区分）：组装与更新走自组装面（见 <see cref="IAssembledControl"/>），
 /// 组装根下的指示器/前景弧是自持子层（不归元素树协调）。动画状态住组装节点侧的 <see cref="ProgressState"/>。
 /// </summary>
-public sealed class ProgressComponent : Component<ProgressProps>, IAssembledControl
+public class ProgressComponent : Component<ProgressProps>, IAssembledControl
 {
     public override Element Render() =>
         new AssembledControlElement(this, NodeKind.Progress, Array.Empty<Element>(), ownsChildNodes: true);

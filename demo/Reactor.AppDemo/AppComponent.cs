@@ -21,9 +21,7 @@ public sealed class AppComponent : Component
         Enumerable.Range(0, 200).Select(i => $"条目 {i + 1:D3}").ToArray();
 
     private readonly LazyListState _listState = new();
-    private readonly ButtonComponent _loginButton = new();
-    private readonly ButtonComponent _logoutButton = new();
-    private readonly ScrollbarComponent _listScrollbar = new();
+
 
     public override Element Render()
     {
@@ -88,12 +86,8 @@ public sealed class AppComponent : Component
                 error.Length > 0
                     ? Text(error, 13, Danger)
                     : new ContainerElement(),
-                new ComponentElement<ButtonProps>(_loginButton, new ButtonProps(
-                    ButtonVariant.Filled, tryLogin, canSubmit, false,
-                    new Element[]
-                    {
-                        Text("登录", 14, ThemeAmbient.Peek.TextOnAccentFillColorPrimary),
-                    })),
+                Button(ButtonVariant.Filled, tryLogin, canSubmit, false,
+                    Text("登录", 14, ThemeAmbient.Peek.TextOnAccentFillColorPrimary)),
             },
         }.Padding(24);
     }
@@ -121,9 +115,8 @@ public sealed class AppComponent : Component
                     Children = new Element[]
                     {
                         Text($"欢迎，{user}", 16, Foreground),
-                        new ComponentElement<ButtonProps>(_logoutButton, new ButtonProps(
-                            ButtonVariant.Outlined, logout, true, false,
-                            new Element[] { Text("登出", 13, Foreground) })),
+                        Button(ButtonVariant.Outlined, logout, true, false,
+                            Text("登出", 13, Foreground)),
                     },
                 },
                 new TextFieldElement
@@ -161,8 +154,7 @@ public sealed class AppComponent : Component
                                 },
                             },
                         }.Size(400, 300).Clip(8).Background(Card),
-                        new ComponentElement<ScrollbarProps>(_listScrollbar,
-                            new ScrollbarProps(_listState, Visibility: ScrollbarVisibility.Auto)),
+                        Scrollbar(_listState, visibility: ScrollbarVisibility.Auto),
                     },
                 },
                 Text(selected is null ? "尚未选中条目" : $"详情：{selected}（第 {Array.IndexOf(AllItems, selected) + 1} 条）", 13, Dim),

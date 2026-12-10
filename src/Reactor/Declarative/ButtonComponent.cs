@@ -16,7 +16,7 @@ public sealed record ButtonProps(
 /// 按钮组件（对应 Compose Material3 <c>Button</c>）：组装与更新走自组装面（见 <see cref="IAssembledControl"/>），
 /// 内容子元素由协调器照常管理。句柄状态住组装节点侧。
 /// </summary>
-public sealed class ButtonComponent : Component<ButtonProps>, IAssembledControl
+public class ButtonComponent : Component<ButtonProps>, IAssembledControl
 {
     public override Element Render() =>
         new AssembledControlElement(this, NodeKind.Button, Props.Children);

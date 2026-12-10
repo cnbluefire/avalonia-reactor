@@ -19,62 +19,6 @@ public sealed class DemoComponent(
     private readonly Action? _openSecondWindow = openSecondWindow;
     private readonly IImage? _demoImage = demoImage;
 
-    // 开关三件套组件实例（身份即实例，须稳定持有；各自一份状态在各自组装子树里）：
-    private readonly ToggleComponent _frameStatsSwitch = new();
-    private readonly ToggleComponent _themeSwitch = new();
-    private readonly ToggleComponent _demoSwitch = new();
-    private readonly ToggleComponent _demoCheckbox = new();
-    private readonly ToggleComponent _parentCheckbox = new();
-    private readonly ToggleComponent _childACheckbox = new();
-    private readonly ToggleComponent _childBCheckbox = new();
-    private readonly ToggleComponent _radio0 = new();
-    private readonly ToggleComponent _radio1 = new();
-    private readonly ToggleComponent _radio2 = new();
-    private readonly ProgressComponent _linearDeterminate = new();
-    private readonly ProgressComponent _linearIndeterminate = new();
-    private readonly ProgressComponent _circularDeterminate = new();
-    private readonly ProgressComponent _circularIndeterminate = new();
-    private readonly SliderComponent _continuousSlider = new();
-    private readonly SliderComponent _steppedSlider = new();
-    private readonly RangeSliderComponent _rangeSlider = new();
-
-    // 按钮/标签/菜单项组件实例（同样须稳定持有，各 site 一份）：
-    private readonly ButtonComponent _clickButton = new();
-    private readonly ButtonComponent _resetButton = new();
-    private readonly ButtonComponent _togglePanelButton = new();
-    private readonly ButtonComponent _bringIntoViewButton = new();
-    private readonly ButtonComponent _scrollTo500Button = new();
-    private readonly ButtonComponent _animateTo800Button = new();
-    private readonly ButtonComponent _backToTopButton = new();
-    private readonly ButtonComponent _blockLazyButton = new();
-    private readonly ButtonComponent _menuButton = new();
-    private readonly ButtonComponent _openDialogButton = new();
-    private readonly ButtonComponent _openSecondWindowButton = new();
-    private readonly ButtonComponent _popupItemButton1 = new();
-    private readonly ButtonComponent _popupItemButton2 = new();
-    private readonly ButtonComponent _popupItemButton3 = new();
-    private readonly ButtonComponent _dialogConfirmButton = new();
-    private readonly ButtonComponent _filledButton = new();
-    private readonly ButtonComponent _outlinedButton = new();
-    private readonly ButtonComponent _textButton = new();
-    private readonly ButtonComponent _disabledButton = new();
-    private readonly ButtonComponent _dropdownAnchorButton = new();
-    private readonly MenuItemComponent _menuChoice1 = new();
-    private readonly MenuItemComponent _menuChoice2 = new();
-    private readonly MenuItemComponent _menuChoice3 = new();
-    private readonly TabRowComponent _tabRow = new();
-    private readonly TabComponent _tab0 = new();
-    private readonly TabComponent _tab1 = new();
-    private readonly TabComponent _tab2 = new();
-    private readonly ScrollbarComponent _scrollScrollbar = new();
-    private readonly ScrollbarComponent _lazyScrollbar = new();
-    private readonly ScrollbarComponent _gridScrollbar = new();
-    private readonly ScrollbarComponent _staggeredScrollbar = new();
-    private readonly ScrollbarComponent _treeScrollbar = new();
-    private readonly ScrollbarComponent _nestedOuterScrollbar = new();
-    private readonly ScrollbarComponent _pageScrollbar = new();
-    private readonly Dictionary<int, ScrollbarComponent> _nestedInnerScrollbars = new();
-
     // 整页语义色全部经当前主题现算（Peek 不登记观察；重订阅靠 Render 首行读 ThemeAmbient.Current）：
     // 页首深色开关切换时 Render 重跑一轮，这里取到的就是新主题的值。
     private static Color Page => ThemeAmbient.Peek.SolidBackgroundFillColorBase;
@@ -86,7 +30,7 @@ public sealed class DemoComponent(
 
     // 强调底（AccentButton/强调面板）上的文本色：WinUI TextOnAccentFillColorPrimary（Dark 黑 / Light 白）。
     private static Color AccentForeground => ThemeAmbient.Peek.TextOnAccentFillColorPrimary;
-    private static Color Button => ThemeAmbient.Peek.ControlFillColorDefault;
+    private static Color ButtonColor => ThemeAmbient.Peek.ControlFillColorDefault;
     private static Color Track => ThemeAmbient.Peek.ControlStrongStrokeColorDefault;
 
     // 矢量图标（SVG 路径数据，静态共享一次构建）：填充/描边/镂空/组裁剪各一例。
@@ -224,16 +168,15 @@ public sealed class DemoComponent(
             new TweenSpec<float>(durationMillis: 600, easing: EasingFunctions.Linear),
             TwoWayConverters.Float);
 
-        var click = OutlinedButton(_clickButton, "点我 +1", () => setClicks(clicks + 1));
-        var reset = OutlinedButton(_resetButton, "重置", () => setClicks(0));
-        var togglePanel = OutlinedButton(_togglePanelButton,
-            showPanel ? "隐藏面板" : "显示面板",
+        var click = OutlinedButton("点我 +1", () => setClicks(clicks + 1));
+        var reset = OutlinedButton("重置", () => setClicks(0));
+        var togglePanel = OutlinedButton(showPanel ? "隐藏面板" : "显示面板",
             () => setShowPanel(!showPanel));
 
         // 对话框默认按钮：同一元素引用既是内容子节点，也挂到 PopupElement.DefaultButton。
-        var dialogConfirm = new ComponentElement<ButtonProps>(_dialogConfirmButton, new ButtonProps(
+        var dialogConfirm = Button(
             ButtonVariant.Filled, () => setShowDialog(false), true, true,
-            new[] { Text("关闭", 14, AccentForeground) }));
+            Text("关闭", 14, AccentForeground));
 
         var cardChildren = new List<Element>
         {
@@ -308,13 +251,11 @@ public sealed class DemoComponent(
                             Spacing = 10,
                             Children = new Element[]
                             {
-                                new ComponentElement<ToggleProps>(_frameStatsSwitch, new ToggleProps(
-                                    ToggleKind.Switch, frameStats, false, true,
-                                    value =>
-                                    {
-                                        setFrameStats(value);
-                                        onFrameStatsToggle?.Invoke(value);
-                                    })),
+                                Switch(frameStats, value =>
+                                {
+                                    setFrameStats(value);
+                                    onFrameStatsToggle?.Invoke(value);
+                                }),
                                 Text("帧统计浮层（底部热力图 + 左上角 FPS；关掉更跟手）", 12, Dim),
                             },
                         },
@@ -324,13 +265,11 @@ public sealed class DemoComponent(
                             Spacing = 10,
                             Children = new Element[]
                             {
-                                new ComponentElement<ToggleProps>(_themeSwitch, new ToggleProps(
-                                    ToggleKind.Switch, isDarkTheme, false, true,
-                                    value =>
-                                    {
-                                        setIsDarkTheme(value);
-                                        onThemeToggle?.Invoke(value);
-                                    })),
+                                Switch(isDarkTheme, value =>
+                                {
+                                    setIsDarkTheme(value);
+                                    onThemeToggle?.Invoke(value);
+                                }),
                                 Text("深色主题（关闭切浅色：页面底色与全部控件语义色同步切换）", 12, Dim),
                             },
                         },
@@ -373,8 +312,7 @@ public sealed class DemoComponent(
                                         },
                                     },
                                 }.Size(320, 110),
-                                new ComponentElement<ScrollbarProps>(_scrollScrollbar,
-                                    new ScrollbarProps(_scrollState, Visibility: ScrollbarVisibility.Auto)),
+                                Scrollbar(_scrollState, visibility: ScrollbarVisibility.Auto),
                             },
                         }.Size(332, 110).Clip(8).Background(Card),
                         Text($"多行文本输入（点进框打字，Enter 换行，当前内容 {draft.Length} 字）：", 12, Dim),
@@ -384,7 +322,7 @@ public sealed class DemoComponent(
                             OnValueChange = v => setDraft(v),
                             Placeholder = "点击输入…",
                             SingleLine = false,
-                        }.Size(320, 72).Clip(6).Background(Button),
+                        }.Size(320, 72).Clip(6).Background(ButtonColor),
                         Text($"密码框（显示掩码 {password.Length} 字，复制/剪切禁用，粘贴可用）：", 12, Dim),
                         new TextFieldElement
                         {
@@ -392,8 +330,8 @@ public sealed class DemoComponent(
                             OnValueChange = v => setPassword(v),
                             Placeholder = "输入密码…",
                             Password = true,
-                        }.Size(320, 32).Clip(6).Background(Button),
-                        OutlinedButton(_bringIntoViewButton, "滚到标记行（BringIntoView）", () => _markerRequester.BringIntoView()),
+                        }.Size(320, 32).Clip(6).Background(ButtonColor),
+                        OutlinedButton("滚到标记行（BringIntoView）", () => _markerRequester.BringIntoView()),
                         Text("图片 Stretch（同一 96×96 位图）：", 12, Dim),
                         new ContainerElement
                         {
@@ -414,10 +352,10 @@ public sealed class DemoComponent(
                             Spacing = 8,
                             Children = new Element[]
                             {
-                                OutlinedButton(_scrollTo500Button, "跳到第 500 项", () => _lazyState.ScrollToItem(499)),
-                                OutlinedButton(_animateTo800Button, "动画跳到第 800 项", () => _ = _lazyState.AnimateScrollToItem(799)),
-                                OutlinedButton(_backToTopButton, "回到顶部", () => _lazyState.ScrollToItem(0)),
-                                OutlinedButton(_blockLazyButton, $"拦截拖动: {(blockLazy ? "开" : "关")}", () => setBlockLazy(!blockLazy)),
+                                OutlinedButton("跳到第 500 项", () => _lazyState.ScrollToItem(499)),
+                                OutlinedButton("动画跳到第 800 项", () => _ = _lazyState.AnimateScrollToItem(799)),
+                                OutlinedButton("回到顶部", () => _lazyState.ScrollToItem(0)),
+                                OutlinedButton($"拦截拖动: {(blockLazy ? "开" : "关")}", () => setBlockLazy(!blockLazy)),
                             },
                         },
                         new ContainerElement
@@ -441,8 +379,7 @@ public sealed class DemoComponent(
                                         },
                                     },
                                 }.Size(320, 110),
-                                new ComponentElement<ScrollbarProps>(_lazyScrollbar,
-                                    new ScrollbarProps(_lazyState, Visibility: ScrollbarVisibility.Auto)),
+                                Scrollbar(_lazyState, visibility: ScrollbarVisibility.Auto),
                             },
                         }.Size(332, 110).Clip(8).Background(Card),
                         Text("虚拟网格（3 列，1000 格，格间隙 4px）：", 12, Dim),
@@ -468,8 +405,7 @@ public sealed class DemoComponent(
                                         },
                                     },
                                 }.Size(320, 110),
-                                new ComponentElement<ScrollbarProps>(_gridScrollbar,
-                                    new ScrollbarProps(_gridState, Visibility: ScrollbarVisibility.Auto)),
+                                Scrollbar(_gridState, visibility: ScrollbarVisibility.Auto),
                             },
                         }.Size(332, 110).Clip(8).Background(Card),
                         Text("瀑布流（3 道不等高卡片，依次填最短道）：", 12, Dim),
@@ -497,13 +433,12 @@ public sealed class DemoComponent(
                                                 {
                                                     Text($"瀑布 {i + 1}", 13, Foreground),
                                                 },
-                                            }.Size(100, 44 + i % 4 * 18).Clip(6).Background(Button),
+                                            }.Size(100, 44 + i % 4 * 18).Clip(6).Background(ButtonColor),
                                             KeySelector = i => i,
                                         },
                                     },
                                 }.Size(320, 130),
-                                new ComponentElement<ScrollbarProps>(_staggeredScrollbar,
-                                    new ScrollbarProps(_staggeredState, Visibility: ScrollbarVisibility.Auto)),
+                                Scrollbar(_staggeredState, visibility: ScrollbarVisibility.Auto),
                             },
                         }.Size(332, 130).Clip(8).Background(Card),
                         Text("菜单与对话框（Popup 叠层：外点或浮层内按 Escape 关闭；多窗口另开）：", 12, Dim),
@@ -518,9 +453,9 @@ public sealed class DemoComponent(
                                     Spacing = 8,
                                     Children = new Element[]
                                     {
-                                        OutlinedButton(_menuButton, "菜单", () => setShowMenu(!showMenu)),
-                                        OutlinedButton(_openDialogButton, "打开对话框", () => setShowDialog(true)),
-                                        OutlinedButton(_openSecondWindowButton, "打开第二窗口", () => _openSecondWindow?.Invoke()),
+                                        OutlinedButton("菜单", () => setShowMenu(!showMenu)),
+                                        OutlinedButton("打开对话框", () => setShowDialog(true)),
+                                        OutlinedButton("打开第二窗口", () => _openSecondWindow?.Invoke()),
                                     },
                                 },
                                 new PopupElement
@@ -534,11 +469,11 @@ public sealed class DemoComponent(
                                         Spacing = 4,
                                         Children = new Element[]
                                         {
-                                            OutlinedButton(_popupItemButton1, "条目一", () => setShowMenu(false)),
-                                            OutlinedButton(_popupItemButton2, "条目二", () => setShowMenu(false)),
-                                            OutlinedButton(_popupItemButton3, "条目三", () => setShowMenu(false)),
+                                            OutlinedButton("条目一", () => setShowMenu(false)),
+                                            OutlinedButton("条目二", () => setShowMenu(false)),
+                                            OutlinedButton("条目三", () => setShowMenu(false)),
                                         },
-                                    }.Size(150, 140).Clip(6).Background(Button).Padding(6),
+                                    }.Size(150, 140).Clip(6).Background(ButtonColor).Padding(6),
                                 },
                                 new PopupElement
                                 {
@@ -556,7 +491,7 @@ public sealed class DemoComponent(
                                             Text("这是对话框：外点或浮层内 Escape 关闭，Tab 循环在框内，Enter 触发默认按钮。", 13, Foreground),
                                             dialogConfirm,
                                         },
-                                    }.Size(240, 110).Clip(8).Background(Button).Padding(14),
+                                    }.Size(240, 110).Clip(8).Background(ButtonColor).Padding(14),
                                 },
                             },
                         }.Size(320, 190).Background(Card),
@@ -591,8 +526,7 @@ public sealed class DemoComponent(
                             Spacing = 10,
                             Children = new Element[]
                             {
-                                new ComponentElement<ToggleProps>(_demoSwitch,
-                                    new ToggleProps(ToggleKind.Switch, switchOn, false, true, v => setSwitchOn(v))),
+                                Switch(switchOn, v => setSwitchOn(v)),
                                 Text($"开关 {(switchOn ? "开" : "关")}", 13, Foreground),
                             },
                         },
@@ -602,8 +536,7 @@ public sealed class DemoComponent(
                             Spacing = 10,
                             Children = new Element[]
                             {
-                                new ComponentElement<ToggleProps>(_demoCheckbox,
-                                    new ToggleProps(ToggleKind.Checkbox, checkOn, false, true, v => setCheckOn(v))),
+                                Checkbox(checkOn, v => setCheckOn(v)),
                                 Text($"复选 {(checkOn ? "选中" : "未选")}", 13, Foreground),
                             },
                         },
@@ -613,19 +546,15 @@ public sealed class DemoComponent(
                             Spacing = 10,
                             Children = new Element[]
                             {
-                                new ComponentElement<ToggleProps>(_parentCheckbox, new ToggleProps(
-                                    ToggleKind.Checkbox, childA && childB, childA ^ childB, true,
-                                    v =>
-                                    {
-                                        setChildA(v);
-                                        setChildB(v);
-                                    })),
+                                Checkbox(childA && childB, v =>
+                                {
+                                    setChildA(v);
+                                    setChildB(v);
+                                }, indeterminate: childA ^ childB),
                                 Text("父项（全选三态）", 13, Foreground),
-                                new ComponentElement<ToggleProps>(_childACheckbox,
-                                    new ToggleProps(ToggleKind.Checkbox, childA, false, true, v => setChildA(v))),
+                                Checkbox(childA, v => setChildA(v)),
                                 Text("子甲", 13, Foreground),
-                                new ComponentElement<ToggleProps>(_childBCheckbox,
-                                    new ToggleProps(ToggleKind.Checkbox, childB, false, true, v => setChildB(v))),
+                                Checkbox(childB, v => setChildB(v)),
                                 Text("子乙", 13, Foreground),
                             },
                         },
@@ -635,14 +564,11 @@ public sealed class DemoComponent(
                             Spacing = 10,
                             Children = new Element[]
                             {
-                                new ComponentElement<ToggleProps>(_radio0,
-                                    new ToggleProps(ToggleKind.RadioButton, radioSel == 0, false, true, _ => setRadioSel(0))),
+                                RadioButton(radioSel == 0, _ => setRadioSel(0)),
                                 Text("选项甲", 13, Foreground),
-                                new ComponentElement<ToggleProps>(_radio1,
-                                    new ToggleProps(ToggleKind.RadioButton, radioSel == 1, false, true, _ => setRadioSel(1))),
+                                RadioButton(radioSel == 1, _ => setRadioSel(1)),
                                 Text("选项乙", 13, Foreground),
-                                new ComponentElement<ToggleProps>(_radio2,
-                                    new ToggleProps(ToggleKind.RadioButton, radioSel == 2, false, true, _ => setRadioSel(2))),
+                                RadioButton(radioSel == 2, _ => setRadioSel(2)),
                                 Text("选项丙", 13, Foreground),
                             },
                         },
@@ -653,8 +579,7 @@ public sealed class DemoComponent(
                             Spacing = 10,
                             Children = new Element[]
                             {
-                                new ComponentElement<SliderProps>(_continuousSlider,
-                                    new SliderProps(sliderVal, v => setSliderVal(v), Min: 0f, Max: 100f)),
+                                Slider(sliderVal, v => setSliderVal(v), min: 0f, max: 100f),
                                 Text($"连续 {sliderVal:0}", 13, Foreground),
                             },
                         },
@@ -664,8 +589,7 @@ public sealed class DemoComponent(
                             Spacing = 10,
                             Children = new Element[]
                             {
-                                new ComponentElement<SliderProps>(_steppedSlider,
-                                    new SliderProps(stepVal, v => setStepVal(v), Min: 0f, Max: 4f, Steps: 3)),
+                                Slider(stepVal, v => setStepVal(v), min: 0f, max: 4f, steps: 3),
                                 Text($"四档 {stepVal:0}", 13, Foreground),
                             },
                         },
@@ -675,14 +599,13 @@ public sealed class DemoComponent(
                             Spacing = 10,
                             Children = new Element[]
                             {
-                                new ComponentElement<RangeSliderProps>(_rangeSlider, new RangeSliderProps(
-                                    rangeStart, rangeEnd,
+                                RangeSlider(rangeStart, rangeEnd,
                                     (s, e) =>
                                     {
                                         setRangeStart(s);
                                         setRangeEnd(e);
                                     },
-                                    Min: 0f, Max: 100f)),
+                                    min: 0f, max: 100f),
                                 Text($"区间 {rangeStart:0}–{rangeEnd:0}", 13, Foreground),
                             },
                         },
@@ -712,10 +635,8 @@ public sealed class DemoComponent(
                             Spacing = 10,
                             Children = new Element[]
                             {
-                                new ComponentElement<ProgressProps>(_linearDeterminate,
-                                    new ProgressProps(ProgressKind.Linear, sliderVal / 100f)),
-                                new ComponentElement<ProgressProps>(_linearIndeterminate,
-                                    new ProgressProps(ProgressKind.Linear, null)),
+                                LinearProgress(sliderVal / 100f),
+                                LinearProgress(null),
                             },
                         },
                         new ContainerElement
@@ -724,22 +645,15 @@ public sealed class DemoComponent(
                             Spacing = 10,
                             Children = new Element[]
                             {
-                                new ComponentElement<ProgressProps>(_circularDeterminate,
-                                    new ProgressProps(ProgressKind.Circular, stepVal / 4f)),
-                                new ComponentElement<ProgressProps>(_circularIndeterminate,
-                                    new ProgressProps(ProgressKind.Circular, null)),
+                                CircularProgress(stepVal / 4f),
+                                CircularProgress(null),
                             },
                         },
                         Text("标签页（点选或聚焦后 Space/方向键切换焦点）：", 12, Dim),
-                        new ComponentElement<TabRowProps>(_tabRow, new TabRowProps(0, new Element[]
-                        {
-                            new ComponentElement<TabProps>(_tab0,
-                                new TabProps(tabSel == 0, () => setTabSel(0), true, new[] { Text("甲页", 13, Foreground) })),
-                            new ComponentElement<TabProps>(_tab1,
-                                new TabProps(tabSel == 1, () => setTabSel(1), true, new[] { Text("乙页", 13, Foreground) })),
-                            new ComponentElement<TabProps>(_tab2,
-                                new TabProps(tabSel == 2, () => setTabSel(2), true, new[] { Text("丙页", 13, Foreground) })),
-                        })),
+                        TabRow(
+                            Tab(tabSel == 0, () => setTabSel(0), content: Text("甲页", 13, Foreground)),
+                            Tab(tabSel == 1, () => setTabSel(1), content: Text("乙页", 13, Foreground)),
+                            Tab(tabSel == 2, () => setTabSel(2), content: Text("丙页", 13, Foreground))),
                         Text($"面板内容：{new[] { "甲", "乙", "丙" }[tabSel]} 页正文", 13, Dim),
                         Text("按钮三变体（悬停/按下变色，禁用不响应；聚焦后 Space 触发）：", 12, Dim),
                         new ContainerElement
@@ -748,18 +662,14 @@ public sealed class DemoComponent(
                             Spacing = 10,
                             Children = new Element[]
                             {
-                                new ComponentElement<ButtonProps>(_filledButton, new ButtonProps(
-                                    ButtonVariant.Filled, () => setButtonClicks(buttonClicks + 1), true, false,
-                                    new[] { Text("实心", 13, AccentForeground) })),
-                                new ComponentElement<ButtonProps>(_outlinedButton, new ButtonProps(
-                                    ButtonVariant.Outlined, () => setButtonClicks(buttonClicks + 1), true, false,
-                                    new[] { Text("描边", 13, Foreground) })),
-                                new ComponentElement<ButtonProps>(_textButton, new ButtonProps(
-                                    ButtonVariant.Text, () => setButtonClicks(buttonClicks + 1), true, false,
-                                    new[] { Text("纯文本", 13, Foreground) })),
-                                new ComponentElement<ButtonProps>(_disabledButton, new ButtonProps(
-                                    ButtonVariant.Filled, null, false, false,
-                                    new[] { Text("禁用", 13, ThemeAmbient.Peek.TextOnAccentFillColorDisabled) })),
+                                Button(ButtonVariant.Filled, () => setButtonClicks(buttonClicks + 1), true, false,
+                                    Text("实心", 13, AccentForeground)),
+                                Button(ButtonVariant.Outlined, () => setButtonClicks(buttonClicks + 1), true, false,
+                                    Text("描边", 13, Foreground)),
+                                Button(ButtonVariant.Text, () => setButtonClicks(buttonClicks + 1), true, false,
+                                    Text("纯文本", 13, Foreground)),
+                                Button(ButtonVariant.Filled, null, false, false,
+                                    Text("禁用", 13, ThemeAmbient.Peek.TextOnAccentFillColorDisabled)),
                                 Text($"已点 {buttonClicks} 次", 13, Dim),
                             },
                         },
@@ -768,20 +678,16 @@ public sealed class DemoComponent(
                         {
                             Expanded = menuOpen,
                             OnDismissRequest = () => setMenuOpen(false),
-                            Anchor = new ComponentElement<ButtonProps>(_dropdownAnchorButton, new ButtonProps(
-                                ButtonVariant.Outlined, () => setMenuOpen(!menuOpen), true, false,
-                                new[] { Text(menuChoice, 13, Foreground) })),
+                            Anchor = Button(ButtonVariant.Outlined, () => setMenuOpen(!menuOpen), true, false,
+                                Text(menuChoice, 13, Foreground)),
                             Items = new Element[]
                             {
-                                new ComponentElement<MenuItemProps>(_menuChoice1, new MenuItemProps(
-                                    () => { setMenuChoice("选项甲"); setMenuOpen(false); }, true,
-                                    new[] { Text("选项甲", 13, Foreground) })),
-                                new ComponentElement<MenuItemProps>(_menuChoice2, new MenuItemProps(
-                                    () => { setMenuChoice("选项乙"); setMenuOpen(false); }, true,
-                                    new[] { Text("选项乙", 13, Foreground) })),
-                                new ComponentElement<MenuItemProps>(_menuChoice3, new MenuItemProps(
-                                    () => { setMenuChoice("选项丙"); setMenuOpen(false); }, true,
-                                    new[] { Text("选项丙", 13, Foreground) })),
+                                MenuItem(() => { setMenuChoice("选项甲"); setMenuOpen(false); },
+                                    content: Text("选项甲", 13, Foreground)),
+                                MenuItem(() => { setMenuChoice("选项乙"); setMenuOpen(false); },
+                                    content: Text("选项乙", 13, Foreground)),
+                                MenuItem(() => { setMenuChoice("选项丙"); setMenuOpen(false); },
+                                    content: Text("选项丙", 13, Foreground)),
                             },
                         },
                         Text("只读下拉选择器（点选择头或聚焦后 Space/↓ 展开，点选项回写）：", 12, Dim),
@@ -904,8 +810,7 @@ public sealed class DemoComponent(
                                         },
                                     },
                                 }.Size(320, 150),
-                                new ComponentElement<ScrollbarProps>(_treeScrollbar,
-                                    new ScrollbarProps(_treeState, Visibility: ScrollbarVisibility.Auto)),
+                                Scrollbar(_treeState, visibility: ScrollbarVisibility.Auto),
                             },
                         }.Size(332, 150).Clip(8).Background(Card),
                         Text("嵌套列表（各自独立滚动器：外层根列表 + 内层限高子列表，滚轮/拖动内层优先、到顶让位外层）：", 12, Dim),
@@ -929,8 +834,7 @@ public sealed class DemoComponent(
                                         },
                                     },
                                 }.Size(320, 150),
-                                new ComponentElement<ScrollbarProps>(_nestedOuterScrollbar,
-                            new ScrollbarProps(_nestedOuterState, Visibility: ScrollbarVisibility.Auto)),
+                                Scrollbar(_nestedOuterState, visibility: ScrollbarVisibility.Auto),
                             },
                         }.Size(332, 150).Clip(8).Background(Card),
                             },
@@ -944,8 +848,7 @@ public sealed class DemoComponent(
                     HorizontalAlignment = HorizontalAlignment.Right,
                     Children = new Element[]
                     {
-                        new ComponentElement<ScrollbarProps>(_pageScrollbar,
-                            new ScrollbarProps(_pageState, Visibility: ScrollbarVisibility.Auto)),
+                        Scrollbar(_pageState, visibility: ScrollbarVisibility.Auto),
                     },
                 }.FillMax(),
             },
@@ -981,28 +884,14 @@ public sealed class DemoComponent(
                                 ContentDescription = label,
                             },
                     },
-                }.Size(100, 80).Clip(6).Background(Button),
+                }.Size(100, 80).Clip(6).Background(ButtonColor),
                 Text(label, 11, Dim),
             },
         };
 
-    // 嵌套行滚动条组件按行索引缓存（实例须稳定，与行状态列表一一对应）。
-    private ScrollbarComponent NestedInnerScrollbar(int index)
-    {
-        if (!_nestedInnerScrollbars.TryGetValue(index, out var scrollbar))
-        {
-            scrollbar = new ScrollbarComponent();
-            _nestedInnerScrollbars[index] = scrollbar;
-        }
-
-        return scrollbar;
-    }
-
-    // 标准按钮一律走真按钮组件（描边变体），不再用容器手拼；实例由调用点以字段传入保持稳定。
-    private Element OutlinedButton(ButtonComponent button, string label, Action onClick) =>
-        new ComponentElement<ButtonProps>(button, new ButtonProps(
-            ButtonVariant.Outlined, onClick, true, false,
-            new Element[] { Text(label, 14, Foreground) }));
+    // 标准按钮一律走真按钮组件（描边变体），不再用容器手拼。
+    private Element OutlinedButton(string label, Action onClick) =>
+        Button(ButtonVariant.Outlined, onClick, true, false, Text(label, 14, Foreground));
 
     // 进度填充动画规格：共享同一实例（描述符相等性按引用）。
     private static readonly TweenSpec<float> ProgressTween = new(300, easing: EasingFunctions.Linear);
@@ -1062,10 +951,9 @@ public sealed class DemoComponent(
                                 },
                             },
                         }.Size(280, 72),
-                        new ComponentElement<ScrollbarProps>(NestedInnerScrollbar(index),
-                            new ScrollbarProps(_nestedInnerStates[index], Visibility: ScrollbarVisibility.Auto)),
+                        Scrollbar(_nestedInnerStates[index], visibility: ScrollbarVisibility.Auto),
                     },
-                }.Size(292, 72).Clip(6).Background(Button),
+                }.Size(292, 72).Clip(6).Background(ButtonColor),
             },
         };
 
@@ -1154,7 +1042,7 @@ public sealed class DemoComponent(
                     },
                 }.Size(Math.Clamp(value, 0f, 1f) * width, height),
             },
-        }.Size(width, height).Clip(4).Background(Button);
+        }.Size(width, height).Clip(4).Background(ButtonColor);
     }
 
     // 进/出过渡面板：固定 Key 让它在离场保留期间能被同一身份复活；淡入 + 从下方上滑（对称）。

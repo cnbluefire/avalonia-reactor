@@ -51,6 +51,53 @@ public sealed class AssembledControlTests
         Assert.True(ProgressControl.StateOf((ContainerNode)after).IsIndeterminate);
     }
 
+    [Fact]
+    public void Registry_Swap_Changes_Control_Implementation()
+    {
+        // 换肤路径：注册表按槽位换掉实现，入口调用点（Slider(...)) 不变。
+        var registry = new ControlRegistry()
+            .Register(ControlSlot.Slider, () => new CustomSlider());
+        var hostComponent = new SliderHost();
+        using var host = new ComponentEngine(
+            hostComponent, new FixedTextShaper(),
+            scheduler: new ManualRecomposerScheduler(), controls: registry);
+
+        host.Mount();
+
+        Assert.Contains("custom-slider", TextsOf(host.Root!));
+    }
+
+    static System.Collections.Generic.List<string> TextsOf(Node root)
+    {
+        var texts = new System.Collections.Generic.List<string>();
+        CollectTexts(root, texts);
+        return texts;
+    }
+
+    static void CollectTexts(Node node, System.Collections.Generic.List<string> texts)
+    {
+        if (node is TextNode text)
+            texts.Add(text.Text);
+
+        foreach (var child in node.Children)
+            CollectTexts(child, texts);
+    }
+
+    private sealed class CustomSlider : SliderComponent
+    {
+        public override Element Render() => new TextElement { Text = "custom-slider" };
+    }
+
+    private sealed class SliderHost : Component
+    {
+        public override Element Render()
+        {
+            var (value, setValue) = UseState(0.5f);
+            _ = setValue;
+            return Slider(value, v => { });
+        }
+    }
+
     static Node AssemblyRootOf(Node? root)
     {
         // 根组件输出即控件元素：根节点是组件包装节点，组装根是其唯一子节点。

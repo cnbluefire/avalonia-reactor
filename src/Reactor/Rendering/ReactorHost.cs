@@ -17,7 +17,7 @@ public sealed class ReactorHost : IDisposable
     private readonly ComponentEngine _engine;
     private readonly CompositionRoot _surface;
 
-    public ReactorHost(Component rootComponent)
+    public ReactorHost(Component rootComponent, ControlRegistry? controls = null)
     {
         ArgumentNullException.ThrowIfNull(rootComponent);
 
@@ -26,7 +26,8 @@ public sealed class ReactorHost : IDisposable
             rootComponent,
             scheduler: _surface.CreateRecomposerScheduler(),
             frameClock: _surface.FrameClock,
-            clipboardProvider: _surface.GetClipboard);
+            clipboardProvider: _surface.GetClipboard,
+            controls: controls);
         _engine.Committed += OnEngineCommitted;
         _engine.Mount();
         SyncRoot();

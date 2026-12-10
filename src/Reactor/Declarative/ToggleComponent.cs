@@ -16,7 +16,7 @@ public sealed record ToggleProps(
 /// Checked/Indeterminate 由外部持有，激活只上报期望值。组装与更新走自组装面（见 <see cref="IAssembledControl"/>），
 /// 绘制/动画状态住组装节点侧的 <see cref="ToggleState"/>，本类不持控件状态。
 /// </summary>
-public sealed class ToggleComponent : Component<ToggleProps>, IAssembledControl
+public class ToggleComponent : Component<ToggleProps>, IAssembledControl
 {
     public override Element Render() =>
         new AssembledControlElement(this, NodeKind.Toggle, Array.Empty<Element>());

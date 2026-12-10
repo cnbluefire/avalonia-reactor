@@ -28,7 +28,7 @@ public sealed record RangeSliderProps(
 /// 滑杆组件（对应 Compose Material3 <c>Slider</c>）：组装与更新走自组装面（见 <see cref="IAssembledControl"/>），
 /// 状态住组装节点侧的 <see cref="SliderState"/>。
 /// </summary>
-public sealed class SliderComponent : Component<SliderProps>, IAssembledControl
+public class SliderComponent : Component<SliderProps>, IAssembledControl
 {
     public override Element Render() =>
         new AssembledControlElement(this, NodeKind.Slider, Array.Empty<Element>());
@@ -47,7 +47,7 @@ public sealed class SliderComponent : Component<SliderProps>, IAssembledControl
 /// <summary>
 /// 双端滑杆组件（对应 Compose Material3 <c>RangeSlider</c>）：拇指子容器是组装自持子层（不归元素树协调）。
 /// </summary>
-public sealed class RangeSliderComponent : Component<RangeSliderProps>, IAssembledControl
+public class RangeSliderComponent : Component<RangeSliderProps>, IAssembledControl
 {
     public override Element Render() =>
         new AssembledControlElement(this, NodeKind.RangeSlider, Array.Empty<Element>(), ownsChildNodes: true);
