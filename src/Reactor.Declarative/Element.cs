@@ -22,6 +22,8 @@ public enum ElementKind
     Button,
     DropdownMenu,
     MenuItem,
+    ExposedDropdown,
+    ExposedDropdownAnchor,
     Scroll,
     LazyList,
     Grid,
@@ -351,6 +353,70 @@ public sealed record DropdownMenuElement : Element
 
     /// <summary>请求关闭回调（外点/Escape；通常置 Expanded 为 false）。</summary>
     public Action? OnDismissRequest { get; init; }
+}
+
+/// <summary>
+/// 下拉锚点元素（对应 Compose Material3 <c>ExposedDropdownMenuBox</c> 的选择头）：
+/// 显示当前值与展开箭头，点击触发展开意图；一般经 <see cref="ExposedDropdownElement"/> 使用。
+/// </summary>
+public sealed record ExposedDropdownAnchorElement : Element
+{
+    public override ElementKind Kind => ElementKind.ExposedDropdownAnchor;
+
+    /// <summary>当前显示文本。</summary>
+    public required string Text { get; init; }
+
+    /// <summary>是否展开（受控）。</summary>
+    public required bool Expanded { get; init; }
+
+    /// <summary>展开意图回调（可空）。</summary>
+    public Action? OnClick { get; init; }
+
+    /// <summary>是否可操作（默认是）。</summary>
+    public bool Enabled { get; init; } = true;
+
+    /// <summary>期望宽度（默认 200）。</summary>
+    public double Width { get; init; } = 200;
+
+    /// <summary>文本样式（默认 <see cref="TextStyle.Default"/>）。</summary>
+    public TextStyle Style { get; init; } = TextStyle.Default;
+}
+
+/// <summary>
+/// 只读下拉选择器元素（对应 Compose Material3 <c>ExposedDropdownMenuBox</c> 只读形）：
+/// 协调器把它合成为选择头锚点 + Popup 菜单（选项点击经 <see cref="OnSelect"/> 回写，
+/// 通常同时收起），外点/Escape 经 <see cref="OnDismissRequest"/> 上报。
+/// </summary>
+public sealed record ExposedDropdownElement : Element
+{
+    public override ElementKind Kind => ElementKind.ExposedDropdown;
+
+    /// <summary>当前显示文本（已选值或占位）。</summary>
+    public required string Value { get; init; }
+
+    /// <summary>是否展开（受控）。</summary>
+    public required bool Expanded { get; init; }
+
+    /// <summary>锚点展开意图回调（点击/键盘/语义动作触发，通常翻转 Expanded）。</summary>
+    public required Action OnToggleExpand { get; init; }
+
+    /// <summary>选项列表（字符串，点选后原样经 OnSelect 返回）。</summary>
+    public required IReadOnlyList<string> Options { get; init; }
+
+    /// <summary>选项选中回调（参数为所选字符串）。</summary>
+    public required Action<string> OnSelect { get; init; }
+
+    /// <summary>请求关闭回调（外点/Escape；通常置 Expanded 为 false）。</summary>
+    public Action? OnDismissRequest { get; init; }
+
+    /// <summary>期望宽度（默认 200）。</summary>
+    public double Width { get; init; } = 200;
+
+    /// <summary>是否可操作（默认是）。</summary>
+    public bool Enabled { get; init; } = true;
+
+    /// <summary>文本样式（默认 <see cref="TextStyle.Default"/>）。</summary>
+    public TextStyle Style { get; init; } = TextStyle.Default;
 }
 
 /// <summary>

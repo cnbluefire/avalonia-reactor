@@ -42,6 +42,8 @@ public sealed class NodeFactory
             TabRowElement tabRow => new TabRowNode(tabRow.Spacing),
             ButtonElement button => new ButtonNode(button.Variant, button.OnClick, button.Enabled),
             MenuItemElement item => new MenuItemNode(item.OnClick, item.Enabled),
+            ExposedDropdownAnchorElement anchor => new ExposedDropdownAnchorNode(_textShaper, anchor.Text, anchor.Expanded, anchor.OnClick, anchor.Enabled, anchor.Width, anchor.Style),
+            ExposedDropdownElement exposed => new DropdownMenuNode(),
             DropdownMenuElement dropdown => new DropdownMenuNode(),
             ScrollElement scroll => new ScrollNode(scroll.State, scroll.Orientation, _frameClock, scroll.OverscrollEffect, scroll.NestedScrollConnection),
             LazyListElement lazy => new LazyListNode(
@@ -150,6 +152,8 @@ public sealed class NodeFactory
         ElementKind.Button => NodeKind.Custom,
         ElementKind.DropdownMenu => NodeKind.Custom,
         ElementKind.MenuItem => NodeKind.Custom,
+        ElementKind.ExposedDropdown => NodeKind.Custom,
+        ElementKind.ExposedDropdownAnchor => NodeKind.Custom,
         ElementKind.Scroll => NodeKind.Custom,
         ElementKind.LazyList => NodeKind.Custom,
         ElementKind.Grid => NodeKind.Custom,
@@ -253,6 +257,20 @@ public sealed class NodeFactory
 
             case DropdownMenuElement:
                 // 无标量属性：展开与否经 ChildrenOf 合成的 PopupElement 子元素驱动。
+                break;
+
+            case ExposedDropdownAnchorElement anchor when node is ExposedDropdownAnchorNode anchorNode:
+                anchorNode.Text = anchor.Text;
+                anchorNode.Expanded = anchor.Expanded;
+                anchorNode.OnToggleExpand = anchor.OnClick;
+                anchorNode.Enabled = anchor.Enabled;
+                anchorNode.DesiredWidth = anchor.Width;
+                anchorNode.Style = anchor.Style;
+                anchorNode.InvalidateMeasure();
+                break;
+
+            case ExposedDropdownElement:
+                // 无标量属性：同 DropdownMenu，经 ChildrenOf 合成驱动。
                 break;
 
             case ScrollElement scroll when node is ScrollNode scrollNode:

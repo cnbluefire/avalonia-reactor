@@ -69,6 +69,10 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
         var (menuOpen, setMenuOpen) = UseState(false);
         var (menuChoice, setMenuChoice) = UseState("未选择");
 
+        // 只读下拉选择器展开态与选中值。
+        var (comboOpen, setComboOpen) = UseState(false);
+        var (comboValue, setComboValue) = UseState("香蕉");
+
         // 进度值离散写入：填充靠左轴心缩放，变化由组合层动画补间（见 Progress）。
         // 性能对比条：同一目标（点击奇偶切换 0/1）走布局宽度动画，量测其逐帧布局文本成本。
         var layoutProgress = AnimateValueAsState(
@@ -508,6 +512,21 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
                                 new MenuItemElement { OnClick = () => { setMenuChoice("选项乙"); setMenuOpen(false); }, Children = new[] { Text("选项乙", 13, Foreground) } },
                                 new MenuItemElement { OnClick = () => { setMenuChoice("选项丙"); setMenuOpen(false); }, Children = new[] { Text("选项丙", 13, Foreground) } },
                             },
+                        },
+                        Text("只读下拉选择器（点选择头或聚焦后 Space/↓ 展开，点选项回写）：", 12, Dim),
+                        new ExposedDropdownElement
+                        {
+                            Value = comboValue,
+                            Expanded = comboOpen,
+                            OnToggleExpand = () => setComboOpen(!comboOpen),
+                            Options = new[] { "香蕉", "苹果", "樱桃" },
+                            OnSelect = v =>
+                            {
+                                setComboValue(v);
+                                setComboOpen(false);
+                            },
+                            OnDismissRequest = () => setComboOpen(false),
+                            Style = TextStyle.Default with { FontSize = 13, Color = Foreground },
                         },
                         Text("TreeView（扁平化：父子共享一个滚动器，点根节点展开/收起）：", 12, Dim),
                         new ContainerElement

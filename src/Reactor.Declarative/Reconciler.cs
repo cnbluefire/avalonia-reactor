@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Reactor.Core;
 
 namespace Reactor.Declarative;
@@ -219,26 +220,49 @@ public sealed class Reconciler
         TabRowElement tabRow => tabRow.Children,
         ButtonElement button => button.Children,
         MenuItemElement item => item.Children,
-        DropdownMenuElement dropdown => new Element[]
+        DropdownMenuElement dropdown => DropdownChildren(dropdown.Anchor, dropdown.Expanded, dropdown.Items, dropdown.OnDismissRequest),
+        ExposedDropdownElement exposed => DropdownChildren(
+            new ExposedDropdownAnchorElement
+            {
+                Text = exposed.Value,
+                Expanded = exposed.Expanded,
+                OnClick = exposed.OnToggleExpand,
+                Enabled = exposed.Enabled,
+                Width = exposed.Width,
+                Style = exposed.Style,
+            },
+            exposed.Expanded,
+            exposed.Options.Select(option => (Element)new MenuItemElement
+            {
+                OnClick = () => exposed.OnSelect(option),
+                Enabled = exposed.Enabled,
+                Children = new Element[] { new TextElement { Text = option, Style = exposed.Style } },
+            }).ToArray(),
+            exposed.OnDismissRequest),
+        ScrollElement scroll => scroll.Children,
+        PopupElement popup => popup.IsOpen ? new[] { popup.Content } : Array.Empty<Element>(),
+        _ => Array.Empty<Element>(),
+    };
+
+    /// <summary>下拉类控件的合成子元素：锚点 + 模态浮层菜单（竖排面板），供 DropdownMenu 与 ExposedDropdown 共用。</summary>
+    static IReadOnlyList<Element> DropdownChildren(
+        Element anchor, bool expanded, IReadOnlyList<Element> items, Action? onDismissRequest) =>
+        new Element[]
         {
-            dropdown.Anchor,
+            anchor,
             new PopupElement
             {
-                IsOpen = dropdown.Expanded,
+                IsOpen = expanded,
                 DismissOnOutsideClick = true,
-                OnDismissRequest = dropdown.OnDismissRequest,
+                OnDismissRequest = onDismissRequest,
                 Content = new ContainerElement
                 {
                     Layout = LayoutKind.Column,
                     Modifier = new ClipElement(radius: CornerRadius.All(4))
                         .Then(new BackgroundElement(Color.FromRgb(0x2D, 0x2D, 0x30)))
                         .Then(new BorderElement(Color.FromRgb(0x3F, 0x3F, 0x46), 1)),
-                    Children = dropdown.Items,
+                    Children = items,
                 },
             },
-        },
-        ScrollElement scroll => scroll.Children,
-        PopupElement popup => popup.IsOpen ? new[] { popup.Content } : Array.Empty<Element>(),
-        _ => Array.Empty<Element>(),
-    };
+        };
 }

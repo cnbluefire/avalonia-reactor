@@ -9,6 +9,7 @@ namespace Reactor.Declarative.Tests;
 /// <summary>声明层下拉菜单：合成浮层、菜单项点击选值并关闭。</summary>
 public sealed class DropdownTests
 {
+    private static string? Choice;
     [Fact]
     public void Menu_Item_Click_Selects_And_Closes_Menu()
     {
@@ -36,6 +37,41 @@ public sealed class DropdownTests
 
         Assert.Equal("甲", DropdownComponent.Choice);
         Assert.Empty(popup.Children);
+    }
+
+    [Fact]
+    public void Exposed_Item_Click_Selects_Value_And_Closes()
+    {
+        Choice = null;
+        var scheduler = new ManualRecomposerScheduler();
+        var component = new ExposedComponent();
+        using var engine = new ComponentEngine(
+            component, new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        root.Measure(Constraints.Loose(500, 500), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        // 点锚点展开（状态翻转后需再量测让浮层落位）。
+        var processor = new PointerInputEventProcessor();
+        Send(processor, root, PointerEventType.Press, new Point(100, 16));
+        Send(processor, root, PointerEventType.Release, new Point(100, 16));
+        scheduler.RunFrame();
+        root.Measure(Constraints.Loose(500, 500), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var popup = Find<PopupNode>(root);
+        Assert.Single(popup.Children);
+
+        // 第二项中心：锚点高 32 + 第一项 36 + 半项 18 = (10, 86)。
+        Send(processor, root, PointerEventType.Press, new Point(10, 86));
+        Send(processor, root, PointerEventType.Release, new Point(10, 86));
+        scheduler.RunFrame();
+
+        Assert.Equal("乙", Choice);
+        Assert.Empty(popup.Children);
+        Assert.Equal("乙", Find<ExposedDropdownAnchorNode>(root).Text);
     }
 
     static void Send(PointerInputEventProcessor processor, Node root, PointerEventType type, Point position) =>
@@ -66,6 +102,30 @@ public sealed class DropdownTests
         }
 
         throw new InvalidOperationException($"未找到 {typeof(T).Name}。");
+    }
+
+    private sealed class ExposedComponent : Component
+    {
+        public override Element Render()
+        {
+            var (open, setOpen) = UseState(false);
+            var (value, setValue) = UseState("未选择");
+
+            return new ExposedDropdownElement
+            {
+                Value = value,
+                Expanded = open,
+                OnToggleExpand = () => setOpen(!open),
+                Options = new[] { "甲", "乙" },
+                OnSelect = option =>
+                {
+                    Choice = option;
+                    setValue(option);
+                    setOpen(false);
+                },
+                OnDismissRequest = () => setOpen(false),
+            };
+        }
     }
 
     private sealed class DropdownComponent : Component

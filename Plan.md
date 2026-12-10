@@ -635,6 +635,16 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M41 只读下拉选择器 ExposedDropdown（2026-12-10 定）
+
+> 对齐 Compose Material3 ExposedDropdownMenuBox 的只读形：锚点为输入框样选择头（当前值文本 + ▾/▴ 箭头），点击/Space/↓ 展开、选项点选回写并关闭（复用 M39 菜单合成）；锚点语义 Role=DropDownList + Expanded + OnExpand/OnCollapse（UIA ComboBox + ExpandCollapse）。可编辑过滤形（输入过滤选项）不在本期。
+
+- [x] `ExposedDropdownAnchorNode`（Core）：绘制框/值/箭头、点击与键盘展开意图、语义接线
+- [x] `ExposedDropdownElement` + 锚点元素（Declarative，合成锚点 + Popup 菜单）+ ChildrenOf
+- [x] 测试：锚点量测/激活/方向键、Expanded 语义与 ExpandCollapse、UIA ComboBox、集成点选回写；Demo 选择器区；全量 571（Core 412 / Declarative 43 / Rendering 104 / Pixel 12）
+
+---
+
 #### M31 文本框密码模式（2026-12-10 定）
 
 > TextField.Password：显示掩码为 •（换行符保留，多行行数不变），光标/选区按真实偏移绘制（掩码后查询同源）；复制/剪切禁用（粘贴照常）；语义 Text/EditableText 只暴露掩码长度，SetText 动作仍写真实值，UIA Value 因而读到掩码。
@@ -721,3 +731,4 @@ dotnet test
 | 2026-12-10 | 按钮 Button（M38） | `ButtonNode` 三变体（Filled 实心/Outlined 描边/Text 纯文本）：内容居中量测（24×8 内边距、最小 64×40），Clickable 激活 + Space/Enter；悬停/按下底色由专用观察节点在指针状态变化时触发重绘（填充变亮、按下变暗；描边/文本为白色低透明底），聚焦描边、禁用灰显；语义 Role=Button（OnClick 由 Clickable 抄入，UIA Button+Invoke 通）；全量 555 个测试（Core 401 / Declarative 40 / Rendering 102 / Pixel 12） |
 | 2026-12-10 | 下拉菜单 DropdownMenu（M39） | `DropdownMenuNode` 只占锚点尺寸、菜单浮层从锚点下方溢出展开（命中测试递归越界子节点使其可点），打开沿自动聚焦首项；`MenuItemNode` 横排内容量测、悬停/按下底色、Space/Enter 激活；声明层经 ChildrenOf 合成 PopupElement（模态/外点关闭/Escape 全复用 PopupNode），菜单面板为竖排容器（Clip+底+边）；已知限制：位于无限高滚动内容内时外点监听范围受 PopupNode 宿主尺寸限制（有界宿主正常）；全量 560 个测试（Core 404 / Declarative 41 / Rendering 103 / Pixel 12） |
 | 2026-12-10 | 对话框焦点陷阱（M40） | `PopupNode.FocusTrapping`（默认关，菜单不受影响）：打开沿记住此前焦点并聚焦首个可聚焦后代（经已知 Owner 发起请求以触发目标表重建、量测重试兜底），Tab/Shift+Tab 在浮层内按 TabIndex+文档序循环消费，关闭沿恢复原焦点；`PopupElement.FocusTrapping` 透传，Demo 对话框开启；全量 564 个测试（Core 407 / Declarative 42 / Rendering 103 / Pixel 12） |
+| 2026-12-10 | 只读下拉选择器 ExposedDropdown（M41） | `ExposedDropdownAnchorNode` 输入框样选择头（当前值 + ▴/▾ 箭头字形绘制、按下态底色），点击/Space/↓ 触发展开意图（↓ 展开时放行焦点搜索），语义 Role=DropDownList + Expanded + 方向化 OnExpand/OnCollapse；声明层 `ExposedDropdownElement` 经 ChildrenOf 与 DropdownMenu 共用合成（锚点 + Popup 菜单，选项由字符串列表合成 MenuItem 并回写 OnSelect）；UIA ComboBox + ExpandCollapse 已通；全量 571 个测试（Core 412 / Declarative 43 / Rendering 104 / Pixel 12） |

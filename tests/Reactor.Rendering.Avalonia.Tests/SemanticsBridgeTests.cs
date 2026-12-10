@@ -792,6 +792,37 @@ public sealed class SemanticsBridgeTests
     }
 
     [Fact]
+    public void Exposed_Dropdown_ExpandCollapse_Provider_Follows_State()
+    {
+        var toggles = 0;
+        var anchor = new ExposedDropdownAnchorNode(
+            new FixedTextShaper(), "值", onToggleExpand: () => toggles++);
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(anchor);
+
+        var control = Arrange(root, 300, 100);
+        var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
+        var anchorPeer = Assert.Single(peer.GetChildren());
+
+        Assert.Equal(AutomationControlType.ComboBox, anchorPeer.GetAutomationControlType());
+        var provider = anchorPeer.GetProvider<IExpandCollapseProvider>()!;
+        Assert.NotNull(provider);
+        Assert.Equal(AvaloniaExpandCollapseState.Collapsed, provider.ExpandCollapseState);
+
+        provider.Expand();
+        Assert.Equal(1, toggles);
+
+        anchor.Expanded = true;
+        Rearrange(control, 300, 100);
+        Assert.Equal(
+            AvaloniaExpandCollapseState.Expanded,
+            anchorPeer.GetProvider<IExpandCollapseProvider>()!.ExpandCollapseState);
+
+        anchorPeer.GetProvider<IExpandCollapseProvider>()!.Collapse();
+        Assert.Equal(2, toggles);
+    }
+
+    [Fact]
     public void Static_Text_Has_No_Value_Provider()
     {
         var label = new ContainerNode(new FixedSize(40, 40));
