@@ -117,7 +117,7 @@ public sealed class ThemeTests
         ThemeAmbient.Set(UiTheme.Dark());
         try
         {
-            var node = new SwitchNode();
+            var node = ToggleControl.Create(ToggleKind.Switch, false, false, true, null, null);
             Layout(node, 40, 20);
 
             var darkOps = DrawOps(node);
@@ -143,7 +143,7 @@ public sealed class ThemeTests
     public void Winui_Control_Metrics()
     {
         // ToggleSwitch 轨道 40×20（拇指直径 12 由绘制比例保证，尺寸只断言轨道）。
-        var sw = new SwitchNode();
+        var sw = ToggleControl.Create(ToggleKind.Switch, false, false, true, null, null);
         sw.Measure(Constraints.Loose(200, 100), new MeasureContext());
         Assert.Equal(40, sw.Size.Width);
         Assert.Equal(20, sw.Size.Height);

@@ -38,9 +38,9 @@ public sealed class NodeFactory
                 TintColor = vector.TintColor,
                 DesiredSize = vector.DesiredSize,
             },
-            SwitchElement sw => new SwitchNode(sw.Checked, sw.OnCheckedChange, _frameClock) { Enabled = sw.Enabled },
-            CheckboxElement cb => new CheckboxNode(_textShaper, cb.Checked, cb.OnCheckedChange, _frameClock) { Enabled = cb.Enabled, Indeterminate = cb.Indeterminate },
-            RadioButtonElement radio => new RadioButtonNode(radio.Selected, radio.OnSelectedChange, _frameClock) { Enabled = radio.Enabled },
+            SwitchElement sw => ToggleControl.Create(ToggleKind.Switch, sw.Checked, false, sw.Enabled, sw.OnCheckedChange, _frameClock),
+            CheckboxElement cb => ToggleControl.Create(ToggleKind.Checkbox, cb.Checked, cb.Indeterminate, cb.Enabled, cb.OnCheckedChange, _frameClock),
+            RadioButtonElement radio => ToggleControl.Create(ToggleKind.RadioButton, radio.Selected, false, radio.Enabled, radio.OnSelectedChange, _frameClock),
             SliderElement slider => new SliderNode(slider.Value, slider.OnValueChange, slider.Min, slider.Max, slider.Steps, slider.OnValueChangeFinished, slider.Enabled),
             RangeSliderElement range => new RangeSliderNode(range.StartValue, range.EndValue, range.OnValueChange, range.Min, range.Max, range.Steps, range.OnValueChangeFinished, range.Enabled),
             LinearProgressElement linear => new LinearProgressNode(linear.Progress, _frameClock),
@@ -186,9 +186,9 @@ public sealed class NodeFactory
         ElementKind.TextField => NodeKind.Custom,
         ElementKind.Image => NodeKind.Image,
         ElementKind.VectorImage => NodeKind.Image,
-        ElementKind.Switch => NodeKind.Custom,
-        ElementKind.Checkbox => NodeKind.Custom,
-        ElementKind.RadioButton => NodeKind.Custom,
+        ElementKind.Switch => NodeKind.Toggle,
+        ElementKind.Checkbox => NodeKind.Toggle,
+        ElementKind.RadioButton => NodeKind.Toggle,
         ElementKind.Slider => NodeKind.Custom,
         ElementKind.RangeSlider => NodeKind.Custom,
         ElementKind.LinearProgress => NodeKind.Custom,
@@ -259,23 +259,19 @@ public sealed class NodeFactory
                 vectorNode.SetContentDescription(vector.ContentDescription);
                 break;
 
-            case SwitchElement sw when node is SwitchNode switchNode:
-                switchNode.Checked = sw.Checked;
-                switchNode.OnCheckedChange = sw.OnCheckedChange;
-                switchNode.Enabled = sw.Enabled;
+            case SwitchElement sw when node is ContainerNode toggle
+                && toggle.Modifiers.Find<ToggleDrawModifierNode>() is not null:
+                ToggleControl.Update(toggle, ToggleKind.Switch, sw.Checked, false, sw.Enabled, sw.OnCheckedChange);
                 break;
 
-            case CheckboxElement cb when node is CheckboxNode checkboxNode:
-                checkboxNode.Checked = cb.Checked;
-                checkboxNode.OnCheckedChange = cb.OnCheckedChange;
-                checkboxNode.Enabled = cb.Enabled;
-                checkboxNode.Indeterminate = cb.Indeterminate;
+            case CheckboxElement cb when node is ContainerNode toggle
+                && toggle.Modifiers.Find<ToggleDrawModifierNode>() is not null:
+                ToggleControl.Update(toggle, ToggleKind.Checkbox, cb.Checked, cb.Indeterminate, cb.Enabled, cb.OnCheckedChange);
                 break;
 
-            case RadioButtonElement radio when node is RadioButtonNode radioNode:
-                radioNode.Checked = radio.Selected;
-                radioNode.OnCheckedChange = radio.OnSelectedChange;
-                radioNode.Enabled = radio.Enabled;
+            case RadioButtonElement radio when node is ContainerNode toggle
+                && toggle.Modifiers.Find<ToggleDrawModifierNode>() is not null:
+                ToggleControl.Update(toggle, ToggleKind.RadioButton, radio.Selected, false, radio.Enabled, radio.OnSelectedChange);
                 break;
 
             case SliderElement slider when node is SliderNode sliderNode:

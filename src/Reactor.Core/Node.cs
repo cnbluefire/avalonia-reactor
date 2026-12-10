@@ -13,6 +13,9 @@ public enum NodeKind
     Image,
     Path,
     Custom,
+
+    /// <summary>组合式开关类控件的容器节点（Switch/Checkbox/RadioButton 共用，与普通容器区分复用）。</summary>
+    Toggle,
 }
 
 /// <summary>节点失效的阶段（对应 Compose 的 measure/arrange/draw 三阶段失效）。</summary>
@@ -1154,6 +1157,12 @@ public sealed class NodeList : IReadOnlyList<Node>
 public sealed class ContainerNode : Node
 {
     public ContainerNode(MeasurePolicy? measurePolicy = null) : base(NodeKind.Container)
+    {
+        MeasurePolicy = measurePolicy ?? LeafMeasurePolicy.Instance;
+    }
+
+    /// <summary>指定种类的容器（组合式简单控件专用，防与普通容器跨型复用）。</summary>
+    internal ContainerNode(MeasurePolicy? measurePolicy, NodeKind kind) : base(kind)
     {
         MeasurePolicy = measurePolicy ?? LeafMeasurePolicy.Instance;
     }

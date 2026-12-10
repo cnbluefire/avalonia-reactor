@@ -7,7 +7,11 @@ using Xunit;
 
 namespace Reactor.Core.Tests;
 
-/// <summary>开关控件契约：指针/键盘触发、受控回调、动画终点、禁用、语义状态。</summary>
+/// <summary>
+/// 开关控件契约（组合式开关：容器节点 + 绘制/键盘修饰符，M55 试点）：
+/// 指针/键盘触发、受控回调、动画终点、禁用、语义状态、悬停滑块动画。
+/// 受控回写经 <see cref="ToggleControl.Update"/> 模拟父级写值。
+/// </summary>
 public sealed class ToggleTests
 {
     [Fact]
@@ -15,40 +19,43 @@ public sealed class ToggleTests
     {
         var clock = new ManualFrameClock();
         bool? captured = null;
-        SwitchNode node = null!;
-        node = new SwitchNode(false, v =>
+        ContainerNode node = null!;
+        Action<bool> onChange = null!;
+        onChange = v =>
         {
             captured = v;
-            node.Checked = v;
-        }, clock);
-        Layout(node, 52, 32);
+            ToggleControl.Update(node, ToggleKind.Switch, v, false, true, onChange);
+        };
+        node = ToggleControl.Create(ToggleKind.Switch, false, false, true, onChange, clock);
+        var draw = node.Modifiers.Find<ToggleDrawModifierNode>()!;
+        Layout(node, 40, 20);
         var processor = new PointerInputEventProcessor();
 
-        Send(processor, node, PointerEventType.Press, new Point(26, 16));
-        Send(processor, node, PointerEventType.Release, new Point(26, 16));
+        Send(processor, node, PointerEventType.Press, new Point(20, 10));
+        Send(processor, node, PointerEventType.Release, new Point(20, 10));
 
         Assert.True(captured);
-        Assert.True(node.Checked);
+        Assert.True(draw.Checked);
 
-        for (var i = 0; i < 600 && node.AnimValue < 1f; i++)
+        for (var i = 0; i < 600 && draw.AnimValue < 1f; i++)
         {
             clock.Advance(50_000_000);
             await Task.Delay(2);
         }
 
-        Assert.Equal(1f, node.AnimValue);
+        Assert.Equal(1f, draw.AnimValue);
     }
 
     [Fact]
     public void Release_Outside_Does_Not_Toggle()
     {
         bool? captured = null;
-        var node = new SwitchNode(false, v => captured = v);
-        Layout(node, 52, 32);
+        var node = ToggleControl.Create(ToggleKind.Switch, false, false, true, v => captured = v, null);
+        Layout(node, 40, 20);
         var processor = new PointerInputEventProcessor();
 
-        Send(processor, node, PointerEventType.Press, new Point(26, 16));
-        Send(processor, node, PointerEventType.Release, new Point(200, 16));
+        Send(processor, node, PointerEventType.Press, new Point(20, 10));
+        Send(processor, node, PointerEventType.Release, new Point(200, 10));
 
         Assert.Null(captured);
     }
@@ -57,7 +64,7 @@ public sealed class ToggleTests
     public void Keyboard_Space_Toggles_When_Focused()
     {
         bool? captured = null;
-        var node = new CheckboxNode(new FixedTextShaper(), false, v => captured = v);
+        var node = ToggleControl.Create(ToggleKind.Checkbox, false, false, true, v => captured = v, null);
         Layout(node, 20, 20);
 
         var owner = new FocusOwner(node);
@@ -70,12 +77,12 @@ public sealed class ToggleTests
     public void Disabled_Ignores_Pointer_And_Keyboard()
     {
         bool? captured = null;
-        var node = new SwitchNode(false, v => captured = v) { Enabled = false };
-        Layout(node, 52, 32);
+        var node = ToggleControl.Create(ToggleKind.Switch, false, false, false, v => captured = v, null);
+        Layout(node, 40, 20);
         var processor = new PointerInputEventProcessor();
 
-        Send(processor, node, PointerEventType.Press, new Point(26, 16));
-        Send(processor, node, PointerEventType.Release, new Point(26, 16));
+        Send(processor, node, PointerEventType.Press, new Point(20, 10));
+        Send(processor, node, PointerEventType.Release, new Point(20, 10));
         Assert.Null(captured);
 
         var owner = new FocusOwner(node);
@@ -88,15 +95,18 @@ public sealed class ToggleTests
     public async Task Checkbox_Checkmark_Appears_After_Check_Animates()
     {
         var clock = new ManualFrameClock();
-        CheckboxNode node = null!;
-        node = new CheckboxNode(new FixedTextShaper(), false, v => node.Checked = v, clock);
+        ContainerNode node = null!;
+        Action<bool> onChange = null!;
+        onChange = v => ToggleControl.Update(node, ToggleKind.Checkbox, v, false, true, onChange);
+        node = ToggleControl.Create(ToggleKind.Checkbox, false, false, true, onChange, clock);
+        var draw = node.Modifiers.Find<ToggleDrawModifierNode>()!;
         Layout(node, 20, 20);
 
         var before = DrawOps(node);
         Assert.DoesNotContain(before, op => op is FillPathOp);
 
-        node.Checked = true;
-        for (var i = 0; i < 600 && node.AnimValue < 1f; i++)
+        ToggleControl.Update(node, ToggleKind.Checkbox, true, false, true, onChange);
+        for (var i = 0; i < 600 && draw.AnimValue < 1f; i++)
         {
             clock.Advance(50_000_000);
             await Task.Delay(2);
@@ -111,7 +121,8 @@ public sealed class ToggleTests
     public async Task Switch_Hover_Grows_Knob_And_Pressed_Widens()
     {
         var clock = new ManualFrameClock();
-        var node = new SwitchNode(false, _ => { }, clock);
+        var node = ToggleControl.Create(ToggleKind.Switch, false, false, true, _ => { }, clock);
+        var draw = node.Modifiers.Find<ToggleDrawModifierNode>()!;
         Layout(node, 40, 20);
         var processor = new PointerInputEventProcessor();
 
@@ -121,52 +132,53 @@ public sealed class ToggleTests
 
         // 悬停：滑块 12→14（167ms 补间）。处理器对 Move 合成 Enter（直接发 Enter 不走命中路径）。
         Send(processor, node, PointerEventType.Move, new Point(6, 10));
-        for (var i = 0; i < 40 && node.HoverAnimValue < 1f; i++)
+        for (var i = 0; i < 40 && draw.HoverAnimValue < 1f; i++)
         {
             clock.Advance(50_000_000);
             await Task.Delay(2);
         }
 
-        Assert.Equal(1f, node.HoverAnimValue);
+        Assert.Equal(1f, draw.HoverAnimValue);
         Assert.Equal(new Rect(3, 3, 14, 14), Knob(DrawOps(node)));
 
         // 按下：滑块拉宽到 17×14。
         Send(processor, node, PointerEventType.Press, new Point(6, 10));
-        for (var i = 0; i < 40 && node.HoverAnimValue < 2f; i++)
+        for (var i = 0; i < 40 && draw.HoverAnimValue < 2f; i++)
         {
             clock.Advance(50_000_000);
             await Task.Delay(2);
         }
 
-        Assert.Equal(2f, node.HoverAnimValue);
+        Assert.Equal(2f, draw.HoverAnimValue);
         Assert.Equal(new Rect(1.5, 3, 17, 14), Knob(DrawOps(node)));
     }
 
     [Fact]
     public void Semantics_ToggleState_Follows_Checked()
     {
-        var node = new RadioButtonNode(false, _ => { });
+        var node = ToggleControl.Create(ToggleKind.RadioButton, false, false, true, _ => { }, null);
         var semantics = node.Modifiers.Find<Semantics>();
         Assert.NotNull(semantics);
         Assert.Equal(ToggleableState.Off, semantics!.ToggleableState);
         Assert.Equal(SemanticsRole.RadioButton, semantics.Role);
 
-        node.Checked = true;
+        ToggleControl.Update(node, ToggleKind.RadioButton, true, false, true, _ => { });
         Assert.Equal(ToggleableState.On, semantics.ToggleableState);
-        Assert.Equal(1f, node.AnimValue); // 无时钟时直接落终值（构造后切换无时钟）
+        Assert.Equal(1f, node.Modifiers.Find<ToggleDrawModifierNode>()!.AnimValue); // 无时钟时直接落终值
     }
 
     [Fact]
     public void Checkbox_Indeterminate_Semantics_Animation_Dash_And_Activation()
     {
         bool? captured = null;
-        var node = new CheckboxNode(new FixedTextShaper(), false, v => captured = v);
+        var node = ToggleControl.Create(ToggleKind.Checkbox, false, false, true, v => captured = v, null);
+        var draw = node.Modifiers.Find<ToggleDrawModifierNode>()!;
         Layout(node, 20, 20);
         var semantics = node.Modifiers.Find<Semantics>()!;
 
-        node.Indeterminate = true;
+        ToggleControl.Update(node, ToggleKind.Checkbox, false, true, true, v => captured = v);
         Assert.Equal(ToggleableState.Indeterminate, semantics.ToggleableState);
-        Assert.Equal(0.5f, node.AnimValue);
+        Assert.Equal(0.5f, draw.AnimValue);
         Assert.Contains(DrawOps(node).OfType<FillRoundedRectOp>(), f => f.Rect.Height == 3);
 
         var processor = new PointerInputEventProcessor();
@@ -174,12 +186,12 @@ public sealed class ToggleTests
         Send(processor, node, PointerEventType.Release, new Point(10, 10));
         Assert.True(captured);
 
-        node.Checked = true;
+        ToggleControl.Update(node, ToggleKind.Checkbox, true, true, true, v => captured = v);
         Assert.Equal(ToggleableState.Indeterminate, semantics.ToggleableState);
 
-        node.Indeterminate = false;
+        ToggleControl.Update(node, ToggleKind.Checkbox, true, false, true, v => captured = v);
         Assert.Equal(ToggleableState.On, semantics.ToggleableState);
-        Assert.Equal(1f, node.AnimValue);
+        Assert.Equal(1f, draw.AnimValue);
     }
 
     static List<DrawOp> DrawOps(Node node)

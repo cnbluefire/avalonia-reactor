@@ -881,13 +881,14 @@ public sealed class SemanticsBridgeTests
     public void Toggle_Provider_On_Indeterminate_Checkbox_Reports_True_On_Toggle()
     {
         bool? captured = null;
-        CheckboxNode node = null!;
-        node = new CheckboxNode(new FixedTextShaper(), false, v =>
+        ContainerNode node = null!;
+        Action<bool> onChange = null!;
+        onChange = v =>
         {
             captured = v;
-            node.Checked = v;
-            node.Indeterminate = false;
-        }) { Indeterminate = true };
+            ToggleControl.Update(node, ToggleKind.Checkbox, v, false, true, onChange);
+        };
+        node = ToggleControl.Create(ToggleKind.Checkbox, false, true, true, onChange, null);
         var root = new ContainerNode(new BoxLayout());
         root.Add(node);
 
