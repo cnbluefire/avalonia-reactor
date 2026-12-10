@@ -659,6 +659,7 @@ internal sealed class PointerInputEventProcessor
     private readonly IHitTester _hitTester;
     private readonly HitPathTracker _tracker = new();
     private readonly List<HitTestEntry> _hovered = new();
+    private Point? _lastPointerPosition;
 
     public PointerInputEventProcessor(IHitTester? hitTester = null)
     {
@@ -672,6 +673,13 @@ internal sealed class PointerInputEventProcessor
 
     public bool Process(Node root, PointerEvent pointerEvent)
     {
+        // 记住最后指针位置：静止光标下内容滚动/布局变化时靠 RefreshHover 重合成 hover（见方法注释）。
+        if (pointerEvent.Changes.Count > 0 &&
+            pointerEvent.Type is PointerEventType.Move or PointerEventType.Press or PointerEventType.Release or PointerEventType.Scroll)
+        {
+            _lastPointerPosition = pointerEvent.Position;
+        }
+
         switch (pointerEvent.Type)
         {
             case PointerEventType.Press:
@@ -744,7 +752,24 @@ internal sealed class PointerInputEventProcessor
         foreach (var path in result.Paths)
             tracker.AddHitPath(path, PointerIds(pointerEvent));
 
-        return tracker.Dispatch(pointerEvent, root);
+        var dispatched = tracker.Dispatch(pointerEvent, root);
+        // 滚轮改了滚动偏移：静止光标下的悬停项可能换了人，立即重合成（位置未变也按新命中路径纠正）。
+        UpdateHover(root, pointerEvent);
+        return dispatched;
+    }
+
+    /// <summary>
+    /// 按最后已知指针位置重合成 hover（Enter/Exit 差分）：布局/滚动动画期间光标不动、内容在光标下流过时，
+    /// 没有 Move 事件就永远不会再合成——宿主在每次布局（Arrange）后调用本方法纠正。
+    /// 按下捕获路径进行中、触摸、位置未知时跳过。
+    /// </summary>
+    public void RefreshHover(Node root)
+    {
+        if (_lastPointerPosition is not { } position || !_tracker.IsEmpty || Context.IsTouchEvent)
+            return;
+
+        var change = new PointerInputChange(1, position, position, pressed: false, previousPressed: false);
+        UpdateHover(root, new PointerEvent(PointerEventType.Move, new[] { change }));
     }
 
     private HitTestResult UpdateHover(Node root, PointerEvent pointerEvent)
@@ -790,6 +815,7 @@ internal sealed class PointerInputEventProcessor
     /// </summary>
     public bool ProcessExit(Node root, PointerEvent pointerEvent)
     {
+        _lastPointerPosition = null;
         var hadHover = _hovered.Count > 0;
         ClearHover(root, pointerEvent);
         return hadHover;

@@ -94,7 +94,7 @@ public class ContextMenuComponent : Component<ContextMenuProps>
                     {
                         Layout = LayoutKind.Column,
                         Modifier = new CustomDrawElement(null, PopupShadow.Draw)
-                            .Then(new ClipElement(radius: CornerRadius.All(UiTheme.ControlCornerRadius)))
+                            .Then(new ClipElement(radius: CornerRadius.All(8)))
                             .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary))
                             .Then(new BorderElement(theme.CardStrokeColorDefault, 1))
                             .Then(new TransitionElement(Transition.Fade + Transition.Scale(0.9f), PanelAnimationSpec)),

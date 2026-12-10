@@ -92,6 +92,39 @@ public sealed class InteractionSourceTests
         Assert.Equal(2, activations);
     }
 
+    [Fact]
+    public void RefreshHover_Moves_Hover_With_Content_Under_Stationary_Cursor()
+    {
+        var sourceA = new InteractionSource();
+        var sourceB = new InteractionSource();
+        var itemA = new FixedNode(new Size(100, 36));
+        itemA.Modifiers.AddPinned(new Clickable { InteractionSource = sourceA });
+        var itemB = new FixedNode(new Size(100, 36));
+        itemB.Modifiers.AddPinned(new Clickable { InteractionSource = sourceB });
+        var column = new ContainerNode(new ColumnLayout());
+        column.Add(itemA, itemB);
+        var state = new ScrollState();
+        var scroll = new ScrollNode(state);
+        scroll.Add(column);
+
+        scroll.Measure(Constraints.Tight(100, 36), new MeasureContext());
+        scroll.Place(Point.Zero, new PlacementContext());
+        var processor = new PointerInputEventProcessor();
+
+        Send(processor, scroll, PointerEventType.Move, new Point(10, 10));
+        Assert.True(sourceA.IsHovered);
+        Assert.False(sourceB.IsHovered);
+
+        // 内容在静止光标下滚动（无 Move 事件）：布局后 RefreshHover 须把悬停纠正到现在位于光标下的项。
+        state.ScrollTo(36f);
+        scroll.Measure(Constraints.Tight(100, 36), new MeasureContext());
+        scroll.Place(Point.Zero, new PlacementContext());
+        processor.RefreshHover(scroll);
+
+        Assert.False(sourceA.IsHovered);
+        Assert.True(sourceB.IsHovered);
+    }
+
     static ContainerNode MakeContainer(InteractionSource source, params ModifierNode[] extra)
     {
         var container = new ContainerNode(new BoxLayout(), NodeKind.Container);

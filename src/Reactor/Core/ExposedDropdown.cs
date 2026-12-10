@@ -180,12 +180,13 @@ internal sealed class ExposedDropdownAnchorNode : Node
         var bounds = scope.SpaceBounds;
         var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
 
-        scope.Fill(
-            bounds,
-            radius,
-            _enabled ? theme.ControlFillColorInputActive : theme.ControlFillColorDisabled);
-        if (_enabled && _source.IsPressed)
-            scope.Fill(bounds, radius, theme.SubtleFillColorSecondary);
+        // 折叠态按 WinUI ComboBox（按钮样实底，非 TextBox 输入底）：
+        // Normal=AltMediumLow≈SolidBackgroundBase，PointerOver=Tertiary，Pressed=Secondary 的令牌映射。
+        var fill = !_enabled ? theme.ControlFillColorDisabled
+            : _source.IsPressed ? theme.SolidBackgroundFillColorSecondary
+            : _source.IsHovered ? theme.SolidBackgroundFillColorTertiary
+            : theme.SolidBackgroundFillColorBase;
+        scope.Fill(bounds, radius, fill);
         scope.Stroke(
             bounds,
             radius,
@@ -209,10 +210,10 @@ internal sealed class ExposedDropdownAnchorNode : Node
             bounds.Y + (bounds.Height - _textLayout.Size.Height) / 2);
         scope.Text(_textLayout, textOrigin, textColor);
 
-        // 下拉箭头为图标字形轮廓（模板 12×12 字形盒、距右 14）：收起朝下（E70D）、展开朝上（E70E），色取 TextFillColorSecondary。
+        // 下拉箭头为图标字形轮廓（模板箭头列宽 32 居中）：收起朝下（E70D）、展开朝上（E70E），色取 TextFillColorSecondary。
         scope.FillGlyph(
             _expanded ? IconGlyphs.ChevronUp12 : IconGlyphs.ChevronDown12,
-            new Point(bounds.Right - 14 - ChevronWidth / 2, bounds.Y + bounds.Height / 2),
+            new Point(bounds.Right - 16, bounds.Y + bounds.Height / 2),
             _enabled ? theme.TextFillColorSecondary : theme.TextFillColorDisabled);
     }
 }

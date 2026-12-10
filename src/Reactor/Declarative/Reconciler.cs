@@ -449,7 +449,8 @@ internal sealed class Reconciler
         if (splitState is not null)
             panelModifier = panelModifier.Then(new CustomDrawElement(splitState, splitState.SyncClip));
         panelModifier = panelModifier
-            .Then(new ClipElement(radius: CornerRadius.All(UiTheme.ControlCornerRadius)))
+            // Win11 浮层圆角 8（Flyout/ComboBox 弹出层一致），非控件圆角 4。
+            .Then(new ClipElement(radius: CornerRadius.All(8)))
             .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary))
             .Then(new BorderElement(theme.CardStrokeColorDefault, 1));
         Modifier? columnModifier = null;
