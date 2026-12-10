@@ -1,0 +1,171 @@
+using System;
+using System.Threading.Tasks;
+using Reactor.Core;
+using Xunit;
+
+namespace Reactor.Declarative.Tests;
+
+/// <summary>通用浮层与工具提示契约：锚点点击开关浮层、外点关闭；工具提示悬停延迟显示、离开隐藏。</summary>
+public sealed class FlyoutTooltipTests
+{
+    [Fact]
+    public void Flyout_AnchorClick_Toggles_And_OutsidePress_Closes()
+    {
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(new FlyoutHost(), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var processor = new PointerInputEventProcessor();
+        var popup = Find<PopupNode>(root);
+        Assert.Empty(popup.Children);
+
+        Click(processor, root, new Point(50, 16));
+        scheduler.RunFrame();
+        Layout(root);
+        Assert.Single(popup.Children);
+        // Top 模式：面板贴锚点下沿（y=32）。
+        Assert.Equal(32, popup.Children[0].Position.Y);
+
+        Click(processor, root, new Point(50, 16));
+        scheduler.RunFrame();
+        Layout(root);
+        Assert.Empty(popup.Children);
+
+        Click(processor, root, new Point(50, 16));
+        scheduler.RunFrame();
+        Layout(root);
+        Assert.Single(popup.Children);
+
+        Send(processor, root, PointerEventType.Press, new Point(400, 400), PointerButtons.Primary);
+        scheduler.RunFrame();
+        Assert.Empty(popup.Children);
+    }
+
+    [Fact]
+    public async Task Tooltip_Shows_After_Hover_Delay_And_Hides_On_Leave()
+    {
+        var clock = new ManualFrameClock();
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new TooltipHost(), new FixedTextShaper(), scheduler: scheduler, frameClock: clock);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var processor = new PointerInputEventProcessor();
+        var popup = Find<PopupNode>(root);
+        Assert.Empty(popup.Children);
+
+        // 悬停进入（Move 合成 Enter）。
+        Send(processor, root, PointerEventType.Move, new Point(50, 16), PointerButtons.None);
+
+        // 延迟未满（150ms < 300ms）：不显示。
+        for (var i = 0; i < 3; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(1);
+        }
+        scheduler.RunFrame();
+        Assert.Empty(popup.Children);
+
+        // 延迟满后显示。
+        await AdvanceClockUntil(clock, () =>
+        {
+            scheduler.RunFrame();
+            return popup.Children.Count > 0;
+        });
+        Assert.Single(popup.Children);
+
+        // 离开隐藏。
+        Send(processor, root, PointerEventType.Move, new Point(300, 300), PointerButtons.None);
+        scheduler.RunFrame();
+        Assert.Empty(popup.Children);
+    }
+
+    static async Task AdvanceClockUntil(ManualFrameClock clock, Func<bool> isDone)
+    {
+        for (var i = 0; i < 40 && !isDone(); i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(1);
+        }
+    }
+
+    static void Layout(Node root)
+    {
+        root.Measure(Constraints.Loose(500, 500), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+    }
+
+    static void Click(PointerInputEventProcessor processor, Node root, Point position)
+    {
+        Send(processor, root, PointerEventType.Press, position, PointerButtons.Primary);
+        Send(processor, root, PointerEventType.Release, position, PointerButtons.Primary);
+    }
+
+    static void Send(
+        PointerInputEventProcessor processor, Node root, PointerEventType type, Point position, PointerButtons buttons) =>
+        processor.Process(root, new PointerEvent(
+            type,
+            new[]
+            {
+                new PointerInputChange(
+                    1, position, position,
+                    pressed: type == PointerEventType.Press,
+                    previousPressed: type == PointerEventType.Release),
+            },
+            buttons));
+
+    private static T Find<T>(Node node) where T : Node
+    {
+        if (node is T match)
+            return match;
+
+        foreach (var child in node.Children)
+        {
+            try
+            {
+                return Find<T>(child);
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        }
+
+        throw new InvalidOperationException($"未找到 {typeof(T).Name}。");
+    }
+
+    private sealed class FlyoutHost : Component
+    {
+        public override Element Render() =>
+            Flyout(
+                new ContainerElement
+                {
+                    Layout = LayoutKind.Box,
+                    Modifier = new SizeElement(100, 32),
+                    Children = new Element[] { new TextElement { Text = "锚点" } },
+                },
+                new ContainerElement
+                {
+                    Layout = LayoutKind.Box,
+                    Modifier = new SizeElement(80, 40),
+                    Children = new Element[] { new TextElement { Text = "浮层内容" } },
+                });
+    }
+
+    private sealed class TooltipHost : Component
+    {
+        public override Element Render() =>
+            Tooltip(
+                new ContainerElement
+                {
+                    Layout = LayoutKind.Box,
+                    Modifier = new SizeElement(100, 32),
+                    Children = new Element[] { new TextElement { Text = "悬停此处" } },
+                },
+                "提示文本",
+                initialDelayMillis: 300);
+    }
+}

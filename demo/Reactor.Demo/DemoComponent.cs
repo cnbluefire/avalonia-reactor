@@ -731,6 +731,29 @@ public sealed class DemoComponent(
                                 MenuItem(() => setCtxClicks(ctxClicks + 1), content: Text("计数 +1", 13, Foreground)),
                                 MenuItem(() => setCtxClicks(0), content: Text("清零", 13, Foreground)),
                             }),
+                        Text("通用浮层 Flyout（点按钮开关，面板在锚点下方展开，外点关闭）：", 12, Dim),
+                        Flyout(
+                            Button(ButtonVariant.Outlined, null, true, false, Text("浮层锚点", 13, Foreground)),
+                            new ContainerElement
+                            {
+                                Layout = LayoutKind.Box,
+                                Modifier = new SizeElement(180, 64)
+                                    .Then(new BackgroundElement(ThemeAmbient.Peek.CardBackgroundFillColorTertiary))
+                                    .Then(new BorderElement(ThemeAmbient.Peek.CardStrokeColorDefault, 1))
+                                    .Then(new PaddingElement(new Thickness(12, 12, 12, 12))),
+                                Children = new Element[] { Text("浮层内容（点外关闭）", 13, Foreground) },
+                            }),
+                        Text("工具提示 Tooltip（悬停下框约半秒显示提示）：", 12, Dim),
+                        Tooltip(
+                            new ContainerElement
+                            {
+                                Layout = LayoutKind.Box,
+                                Modifier = new SizeElement(160, 36)
+                                    .Then(new BackgroundElement(ThemeAmbient.Peek.SubtleFillColorSecondary))
+                                    .Then(new PaddingElement(new Thickness(12, 10, 12, 10))),
+                                Children = new Element[] { Text("悬停此处", 13, Foreground) },
+                            },
+                            "这是一个工具提示"),
                         Text("日期选择器（点选择头展开月历，点日期回写并关闭；展开后方向键移动、Space 选定）：", 12, Dim),
                         new DatePickerElement
                         {

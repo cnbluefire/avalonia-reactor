@@ -355,6 +355,21 @@ public sealed class RenderContext
         new ComponentElement<ContextMenuProps>(UseMemo(() => new ContextMenuComponent()),
             new ContextMenuProps(content, items, placementMode, enabled));
 
+    /// <summary>通用浮层（对应 WinUI3 <c>Flyout</c>；浮层能力件、开闭自管，不进控件注册表）。</summary>
+    public Element Flyout(
+        Element anchor, Element content,
+        FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top,
+        double offsetX = 0, double offsetY = 0, bool enabled = true) =>
+        new ComponentElement<FlyoutProps>(UseMemo(() => new FlyoutComponent()),
+            new FlyoutProps(anchor, content, placementMode, offsetX, offsetY, enabled));
+
+    /// <summary>工具提示（对应 WinUI3 <c>ToolTip</c>；浮层能力件、悬停延迟自管，不进控件注册表）。</summary>
+    public Element Tooltip(
+        Element content, string text, int initialDelayMillis = 500,
+        FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top, bool enabled = true) =>
+        new ComponentElement<TooltipProps>(UseMemo(() => new TooltipComponent()),
+            new TooltipProps(content, text, initialDelayMillis, placementMode, enabled));
+
     /// <summary>滚动条（对应 Compose Desktop 的 <c>VerticalScrollbar</c>/<c>HorizontalScrollbar</c>）。</summary>
     public Element Scrollbar(
         ScrollState state, ScrollOrientation orientation = ScrollOrientation.Vertical,
@@ -520,6 +535,19 @@ public abstract class Component
         Element content, IReadOnlyList<Element> items,
         FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top, bool enabled = true) =>
         RequireContext().ContextMenu(content, items, placementMode, enabled);
+
+    /// <summary>通用浮层，见 <see cref="RenderContext.Flyout"/>。</summary>
+    protected Element Flyout(
+        Element anchor, Element content,
+        FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top,
+        double offsetX = 0, double offsetY = 0, bool enabled = true) =>
+        RequireContext().Flyout(anchor, content, placementMode, offsetX, offsetY, enabled);
+
+    /// <summary>工具提示，见 <see cref="RenderContext.Tooltip"/>。</summary>
+    protected Element Tooltip(
+        Element content, string text, int initialDelayMillis = 500,
+        FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top, bool enabled = true) =>
+        RequireContext().Tooltip(content, text, initialDelayMillis, placementMode, enabled);
 
     /// <summary>滚动条，见 <see cref="RenderContext.Scrollbar"/>。</summary>
     protected Element Scrollbar(
