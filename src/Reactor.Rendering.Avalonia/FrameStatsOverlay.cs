@@ -114,7 +114,6 @@ internal sealed class FrameStatsOverlayHandler : CompositionCustomVisualHandler
 
     private static readonly object StartMessage = new();
 
-    private static readonly ImmutableSolidColorBrush StripBrush = new(Color.FromArgb(0xB3, 0, 0, 0));
     private static readonly ImmutableSolidColorBrush GreenBrush = new(Color.FromRgb(0x4C, 0xAF, 0x50));
     private static readonly ImmutableSolidColorBrush YellowBrush = new(Color.FromRgb(0xFF, 0xC1, 0x07));
     private static readonly ImmutableSolidColorBrush RedBrush = new(Color.FromRgb(0xE5, 0x39, 0x35));
@@ -213,10 +212,8 @@ internal sealed class FrameStatsOverlayHandler : CompositionCustomVisualHandler
         if (size.X <= 0 || size.Y <= 0)
             return;
 
-        // 底部条带背景（全宽）。
+        // 底部条带（无底色，条形直接浮在内容上）。
         var stripHeight = Math.Min(StripHeight, size.Y);
-        var stripTop = size.Y - stripHeight;
-        context.DrawRectangle(StripBrush, null, new AvaloniaRect(0, stripTop, size.X, stripHeight));
 
         // 帧间隔条形图：单条宽固定（3px 槽），窗口越宽条数越多，最新帧贴右缘（旧→新自左向右）。
         // 颜色阈值随实测刷新周期走（对标 FrameTimeline 的期限语义）：周期取最近间隔的最小正值（稳态即显示周期），
