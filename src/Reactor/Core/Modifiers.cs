@@ -782,6 +782,35 @@ public sealed class MinSizeModifierNode : LayoutModifierNode
         Math.Max(MinHeight ?? 0, content.MaxIntrinsicHeight(width));
 }
 
+/// <summary><see cref="MinSizeModifierNode"/> 的不可变描述符，对应 Compose 的 <c>Modifier.defaultMinSize</c>。</summary>
+public sealed class MinSizeElement : ModifierNodeElement<MinSizeModifierNode>
+{
+    public MinSizeElement(double? minWidth, double? minHeight)
+    {
+        MinWidth = minWidth;
+        MinHeight = minHeight;
+    }
+
+    public double? MinWidth { get; }
+
+    public double? MinHeight { get; }
+
+    protected override MinSizeModifierNode Create() => new(MinWidth, MinHeight);
+
+    protected override void Update(MinSizeModifierNode node)
+    {
+        node.MinWidth = MinWidth;
+        node.MinHeight = MinHeight;
+    }
+
+    public override bool Equals(object? obj) =>
+        obj is MinSizeElement other &&
+        other.MinWidth.Equals(MinWidth) &&
+        other.MinHeight.Equals(MinHeight);
+
+    public override int GetHashCode() => HashCode.Combine(MinWidth, MinHeight);
+}
+
 /// <summary>
 /// 尽量填满父约束的 modifier。对应 Compose 的 <c>Modifier.fillMaxSize</c>：
 /// 用最大尺寸的紧约束测量内容，自身也取这个尺寸；无穷大时退回最小尺寸。
@@ -1060,6 +1089,45 @@ public sealed class Focusable : FocusModifierNode
         InteractionSource?.SetFocused(IsFocused);
         FocusStateChanged?.Invoke(state);
     }
+}
+
+/// <summary><see cref="Focusable"/> 的不可变描述符，对应 Compose 的 <c>Modifier.focusable</c>。</summary>
+public sealed class FocusableElement : ModifierNodeElement<Focusable>
+{
+    public FocusableElement(InteractionSource? interactionSource = null, bool canFocus = true, int tabIndex = 0)
+    {
+        InteractionSource = interactionSource;
+        CanFocus = canFocus;
+        TabIndex = tabIndex;
+    }
+
+    public InteractionSource? InteractionSource { get; }
+
+    public bool CanFocus { get; }
+
+    public int TabIndex { get; }
+
+    protected override Focusable Create() => new()
+    {
+        InteractionSource = InteractionSource,
+        CanFocus = CanFocus,
+        TabIndex = TabIndex,
+    };
+
+    protected override void Update(Focusable node)
+    {
+        node.InteractionSource = InteractionSource;
+        node.CanFocus = CanFocus;
+        node.TabIndex = TabIndex;
+    }
+
+    public override bool Equals(object? obj) =>
+        obj is FocusableElement other &&
+        ReferenceEquals(other.InteractionSource, InteractionSource) &&
+        other.CanFocus == CanFocus &&
+        other.TabIndex == TabIndex;
+
+    public override int GetHashCode() => HashCode.Combine(InteractionSource, CanFocus, TabIndex);
 }
 
 /// <summary>
@@ -1512,6 +1580,34 @@ public sealed class Semantics : SemanticsModifierNode
         else
             Configuration.Set(key, value);
     }
+}
+
+/// <summary>
+/// <see cref="Semantics"/> 的不可变描述符，对应 Compose 的 <c>Modifier.semantics { }</c>。
+/// 描述符持有配置快照（按值相等判复用），同步时把内容整体拷贝进既有节点的配置。
+/// </summary>
+public sealed class SemanticsElement : ModifierNodeElement<Semantics>
+{
+    public SemanticsElement(SemanticsConfiguration configuration)
+    {
+        Configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
+    }
+
+    public SemanticsConfiguration Configuration { get; }
+
+    protected override Semantics Create()
+    {
+        var node = new Semantics();
+        node.Configuration.CopyFrom(Configuration);
+        return node;
+    }
+
+    protected override void Update(Semantics node) => node.Configuration.CopyFrom(Configuration);
+
+    public override bool Equals(object? obj) =>
+        obj is SemanticsElement other && Configuration.Equals(other.Configuration);
+
+    public override int GetHashCode() => Configuration.GetHashCode();
 }
 
 /// <summary>

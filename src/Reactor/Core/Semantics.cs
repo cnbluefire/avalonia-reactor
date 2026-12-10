@@ -239,6 +239,18 @@ public sealed class SemanticsConfiguration
         return _values.Remove(key);
     }
 
+    /// <summary>把另一份配置的内容整体覆盖进本配置（声明层描述符同步到既有语义节点时用）。</summary>
+    internal void CopyFrom(SemanticsConfiguration other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        _values.Clear();
+        foreach (var pair in other._values)
+            _values[pair.Key] = pair.Value;
+
+        IsMergingSemanticsOfDescendants = other.IsMergingSemanticsOfDescendants;
+        ClearAndSetSemantics = other.ClearAndSetSemantics;
+    }
+
     /// <summary>复制一份配置；语义树构建时不会改动 modifier 上的原配置。</summary>
     public SemanticsConfiguration Copy()
     {

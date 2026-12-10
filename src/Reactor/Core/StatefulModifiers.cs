@@ -410,3 +410,63 @@ internal sealed class CustomDrawModifierNode : LayoutModifierNode
         DrawAfterAction?.Invoke(scope);
     }
 }
+
+/// <summary>
+/// <see cref="CustomDrawModifierNode"/> 的不可变描述符：携带状态持有者与绘制/量测委托，
+/// 供声明层组件把自绘控件拼成普通元素树（状态对象须稳定、委托须稳定引用，相等性按引用与委托相等判定）。
+/// </summary>
+internal sealed class CustomDrawElement : ModifierNodeElement<CustomDrawModifierNode>
+{
+    public CustomDrawElement(
+        object? holder,
+        Action<DrawScope>? drawAction = null,
+        Func<MeasureScope, Measurable, Constraints, MeasureResult>? measureAction = null,
+        Action<DrawScope>? drawAfterAction = null)
+    {
+        Holder = holder;
+        DrawAction = drawAction;
+        MeasureAction = measureAction;
+        DrawAfterAction = drawAfterAction;
+    }
+
+    public object? Holder { get; }
+
+    public Action<DrawScope>? DrawAction { get; }
+
+    public Func<MeasureScope, Measurable, Constraints, MeasureResult>? MeasureAction { get; }
+
+    public Action<DrawScope>? DrawAfterAction { get; }
+
+    protected override CustomDrawModifierNode Create() => new()
+    {
+        Holder = Holder,
+        DrawAction = DrawAction,
+        MeasureAction = MeasureAction,
+        DrawAfterAction = DrawAfterAction,
+    };
+
+    protected override void Update(CustomDrawModifierNode node)
+    {
+        node.Holder = Holder;
+        node.DrawAction = DrawAction;
+        node.MeasureAction = MeasureAction;
+        node.DrawAfterAction = DrawAfterAction;
+    }
+
+    public override bool Equals(object? obj) =>
+        obj is CustomDrawElement other &&
+        ReferenceEquals(other.Holder, Holder) &&
+        Equals(other.DrawAction, DrawAction) &&
+        Equals(other.MeasureAction, MeasureAction) &&
+        Equals(other.DrawAfterAction, DrawAfterAction);
+
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(Holder, EqualityComparer<object>.Default);
+        hash.Add(DrawAction);
+        hash.Add(MeasureAction);
+        hash.Add(DrawAfterAction);
+        return hash.ToHashCode();
+    }
+}
