@@ -739,6 +739,20 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
                                 new VectorImageElement { Image = RadialIcon, DesiredSize = new Size(24, 24), ContentDescription = "径向渐变圆" },
                             },
                         },
+                        Text("渐变文本（TextStyle.Brush 压过 Color，水平红→蓝）：", 12, Dim),
+                        new TextElement
+                        {
+                            Text = "Gradient Text 渐变文本",
+                            Style = TextStyle.Default with
+                            {
+                                FontSize = 26,
+                                Weight = FontWeight.Bold,
+                                Brush = Brush.HorizontalGradient(new[]
+                                {
+                                    Color.Hex(0xE74856), Color.Hex(0x0078D4),
+                                }),
+                            },
+                        },
                         Text("TreeView（扁平化：父子共享一个滚动器，点根节点展开/收起）：", 12, Dim),
                         new ContainerElement
                         {

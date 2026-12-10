@@ -220,14 +220,20 @@ public sealed class DrawReplay
     {
         if (op.Layout is AvaloniaTextLayout layout)
         {
-            // 纯文本在颜色变化时复用内嵌画刷；带 span 的文本颜色已烘进 run。
-            layout.DrawTo(context, ToAvalonia(op.Origin), op.Color);
+            // 纯色复用内嵌画刷路径；渐变走 DrawToBrush 的新鲜整形回放。
+            if (op.Brush is SolidColor solid)
+                layout.DrawTo(context, ToAvalonia(op.Origin), solid.Color);
+            else
+                layout.DrawToBrush(context, ToAvalonia(op.Origin), op.Brush, (b, bounds) => ToAvaloniaBrush(b, bounds));
             return;
         }
 
         // 多段文本等 Core 侧布局只认 ITextDrawingContext；
         // 用一个薄适配器把它转回 DrawingContext，避免 Core 认识 Avalonia 类型。
-        op.Layout.Draw(new TextDrawingContext(context), op.Origin, op.Color);
+        op.Layout.Draw(
+            new TextDrawingContext(context, (b, bounds) => ToAvaloniaBrush(b, bounds)),
+            op.Origin,
+            op.Brush);
     }
 
     /// <summary>
@@ -238,8 +244,13 @@ public sealed class DrawReplay
     private sealed class TextDrawingContext : ITextDrawingContext
     {
         private readonly DrawingContext _context;
+        private readonly Func<CoreBrush, AvaloniaRect, IBrush>? _resolveBrush;
 
-        public TextDrawingContext(DrawingContext context) => _context = context;
+        public TextDrawingContext(DrawingContext context, Func<CoreBrush, AvaloniaRect, IBrush>? resolveBrush = null)
+        {
+            _context = context;
+            _resolveBrush = resolveBrush;
+        }
 
         public void DrawTextLayout(ITextLayout layout, Point origin, CoreColor color)
         {
@@ -254,6 +265,31 @@ public sealed class DrawReplay
                 _context,
                 new AvaloniaPoint(origin.X, origin.Y),
                 color);
+        }
+
+        public void DrawTextLayout(ITextLayout layout, Point origin, CoreBrush brush)
+        {
+            if (brush is SolidColor solid)
+            {
+                DrawTextLayout(layout, origin, solid.Color);
+                return;
+            }
+
+            if (layout is not AvaloniaTextLayout avaloniaLayout)
+            {
+                throw new NotSupportedException(
+                    "渐变画刷绘制需要 AvaloniaTextLayout；" +
+                    $"收到 {layout.GetType().Name}。");
+            }
+
+            if (_resolveBrush is null)
+                throw new NotSupportedException("渐变画刷绘制缺少画刷解析器（TextDrawingContext 未注入 resolveBrush）。");
+
+            avaloniaLayout.DrawToBrush(
+                _context,
+                new AvaloniaPoint(origin.X, origin.Y),
+                brush,
+                _resolveBrush);
         }
     }
 

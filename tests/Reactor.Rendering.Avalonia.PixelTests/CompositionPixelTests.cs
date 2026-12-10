@@ -705,6 +705,51 @@ public sealed class CompositionPixelTests
         });
     }
 
+    [Fact]
+    public void Text_With_Gradient_Brush_Paints_Left_Red_Right_Blue()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var style = new TextStyle(
+                "Segoe UI", 28,
+                Color: Color.FromRgb(255, 255, 255),
+                Brush: Brush.HorizontalGradient(
+                    new[] { Color.FromRgb(255, 0, 0), Color.FromRgb(0, 0, 255) }));
+            var text = new TextNode(new AvaloniaTextShaper(), "EEEE", style);
+            var root = new ContainerNode(new BoxLayout());
+            root.Add(text);
+
+            var control = new CompositionRoot(new AvaloniaTextShaper());
+            control.SetRoot(root);
+
+            var window = HeadlessComposition.Show(control, 160, 48);
+            try
+            {
+                using var frame = HeadlessComposition.Render(window);
+
+                (byte B, byte G, byte R, byte A)? first = null;
+                (byte B, byte G, byte R, byte A)? last = null;
+                for (var x = 0; x < 160; x++)
+                {
+                    var pixel = PixelReader.Read(frame, x, 24);
+                    if (first is null && pixel.R > 120)
+                        first = pixel;
+                    if (pixel.B > 120)
+                        last = pixel;
+                }
+
+                Assert.NotNull(first);
+                Assert.NotNull(last);
+                Assert.True(first!.Value.R > first.Value.B + 40, $"首字应偏红：{first}");
+                Assert.True(last!.Value.B > last.Value.R + 40, $"末字应偏蓝：{last}");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     static (WriteableBitmap Frame, global::Avalonia.Controls.Window Window) RenderVector(VectorImageNode node, int size)
     {
         var root = new ContainerNode(new BoxLayout());

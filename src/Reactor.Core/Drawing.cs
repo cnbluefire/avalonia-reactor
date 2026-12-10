@@ -85,7 +85,7 @@ public sealed record StrokeArcOp(
     : DrawOp;
 
 /// <summary>画一段已经整形好的文本。绝不携带字形，Core 不负责整形。</summary>
-public sealed record DrawTextOp(ITextLayout Layout, Point Origin, Color Color) : DrawOp;
+public sealed record DrawTextOp(ITextLayout Layout, Point Origin, Brush Brush) : DrawOp;
 
 public sealed record DrawImageOp(IImage Image, Rect Rect) : DrawOp;
 
@@ -270,7 +270,15 @@ public sealed class DrawScope
     }
 
     public void Text(ITextLayout layout, Point origin, Color color) =>
-        _list.Add(new DrawTextOp(layout, origin, color));
+        Text(layout, origin, Brush.Solid(color));
+
+    /// <summary>以画刷绘制已整形文本（渐变坐标相对文本布局 bounds 左上）。</summary>
+    public void Text(ITextLayout layout, Point origin, Brush brush)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(brush);
+        _list.Add(new DrawTextOp(layout, origin, brush));
+    }
 
     public void Image(IImage image, Rect rect) =>
         _list.Add(new DrawImageOp(image, rect));

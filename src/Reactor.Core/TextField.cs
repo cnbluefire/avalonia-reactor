@@ -426,8 +426,10 @@ public sealed class TextFieldNode : Node
             }
         }
 
-        var textColor = !_enabled ? DisabledColor : showingPlaceholder ? PlaceholderColor : _style.Color;
-        scope.Text(_layout, origin, textColor);
+        var textBrush = !_enabled || showingPlaceholder
+            ? Brush.Solid(!_enabled ? DisabledColor : PlaceholderColor)
+            : _style.EffectiveBrush;
+        scope.Text(_layout, origin, textBrush);
 
         // 组字下划线：选区起点到组字末尾的单行线段（多行组字按查询行定位）。
         if (_preeditText is not null && _preeditText.Length > 0)

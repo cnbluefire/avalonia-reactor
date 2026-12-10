@@ -747,6 +747,16 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M52 文本 Brush（2026-12-10 定）
+
+> 对标 Compose 的 `TextStyle.brush`：`TextStyle` 新增可空 `Brush`（非空时压过 `Color`，经 `EffectiveBrush` 解析），`DrawTextOp` 改携 `Brush`，`DrawScope.Text` 加 Brush 重载（Color 重载内部转纯色保留）；`ITextLayout.Draw` / `ITextDrawingContext.DrawTextLayout` 加 Brush 默认实现（纯色回退颜色路径，渐变由后端覆盖否则明确抛错）。后端：纯文本布局在绘制阶段以新鲜 `FormattedText` 挂解析后的渐变刷（bounds 取布局尺寸，单条缓存避免逐帧整形；绝不先测宽再画，避开已实测的已测量 FormattedText 丢字坑）；带 span 的 AnnotatedString 与字距/基线位移路径仍在绘制阶段抛 `NotSupportedException`（与既有 span 颜色覆盖限制同级，样式应在整形时设定）。`TextNode`/`TextFieldNode` 绘制改用有效画刷；chip 类内部小字（勾选标记/箭头字形）保持 `Color` 路径。
+
+- [x] Core：`TextStyle.Brush` + `EffectiveBrush`；`DrawTextOp`/`DrawScope.Text` 改携 Brush；`ITextLayout`/`ITextDrawingContext` Brush 默认实现；TextNode/TextField 改用有效画刷
+- [x] Backend：`AvaloniaTextLayout.DrawToBrush`（新鲜 FormattedText + 单条缓存）与 `DrawReplay`/`TextDrawingContext` 接线
+- [x] 测试：样式解析、绘制指令携带、像素渐变文本（左右端色偏）；Demo 渐变文本行；全量 661（Core 482 / Declarative 49 / Rendering 107 / Pixel 23）
+
+---
+
 #### M31 文本框密码模式（2026-12-10 定）
 
 > TextField.Password：显示掩码为 •（换行符保留，多行行数不变），光标/选区按真实偏移绘制（掩码后查询同源）；复制/剪切禁用（粘贴照常）；语义 Text/EditableText 只暴露掩码长度，SetText 动作仍写真实值，UIA Value 因而读到掩码。
@@ -844,3 +854,4 @@ dotnet test
 | 2026-12-10 | 对话框真模态收尾（M49） | `ButtonNode.IsDefault` 默认按钮（双描边绘制、禁用灰显不激活）；`PopupNode.DefaultButton` 在陷阱开启时于 Initial 趟先行拦截 Enter 触发默认按钮（未设/禁用回退焦点按钮既有激活），Escape 仍优先关闭，打开沿优先聚焦默认按钮；声明层 `ButtonElement.IsDefault`/`PopupElement.DefaultButton` 透传，协调器在子树协调完成后按已同步 `IsDefault` 标记统一解析回填；Demo 对话框补默认按钮；全量 613 个测试（Core 447 / Declarative 47 / Rendering 107 / Pixel 12） |
 | 2026-12-10 | SVG 式路径数据能力（M50） | 对标 Compose 三层补全：`PathNode` 19 命令数据记录 + `PathParser`（SVG 文法：隐含重复、紧凑分隔、指数记数、弧标志单字符粘连、负半径取绝对、畸形抛 `FormatException`）；`VectorImage/VectorGroup/VectorPath` 容器（viewport、组变换/透明连乘/裁剪路径、填充/描边属性、`PathFillType`）+ `VectorImageBuilder` 单次构建；`FillPathOp/StrokePathOp/PushPathClipOp` 与 `DrawScope.FillPath/StrokePath/PushPathClip/DrawVector`；后端 `PathGeometryBuilder` 回放相对命令与反射控制点、弧走端点参数化 `ArcTo`（半径退化降线）、几何裁剪走 `PushGeometryClip`；`VectorImageNode`（固有尺寸/Stretch/Tint 整体染色）与 `VectorImageElement` 声明层；Demo 图标区（爱心/星/主页多尺寸、染色、EvenOdd 镂空、组裁剪环带）；动画路径裁剪（trimPath）与渐变刷填充未纳入；全量 647 个测试（Core 472 / Declarative 49 / Rendering 107 / Pixel 19） |
 | 2026-12-10 | Brush 画刷抽象（M51） | 对标 Compose 的 `Brush`：密封层次 `SolidColor`/线性/径向/扫掠渐变（颜色列 + 可选色标 + `TileMode`），工厂 `Brush.Solid/LinearGradient/HorizontalGradient/VerticalGradient/RadialGradient/SweepGradient` 与 `Color` 隐式转纯色；坐标为形状本地像素（`+∞`→bounds 尺寸、中心 NaN→中心、半径 `+∞`→短边半，同 Compose）。绘制指令 `FillRoundedRectOp` 等改携 `Brush`（`DrawScope` 保留 Color 重载转纯色），删 `FillLinearGradientOp` 特例（越界发光改走通用线性渐变）；`VectorPath.Fill/Stroke` 升 `Brush?`，组/路径透明度经 `WithAlpha` 连乘到各色标；后端按形状 bounds 解析为相对分数构造 `Linear/Radial/ConicGradientBrush` 并缓存，扫掠以 `Angle=90` 对齐 Compose 3 点钟起扫（像素验证），`TileMode.Decal` 近似 Pad（Avalonia 无此值）。Demo 图标区加渐变爱心与径向圆；文本仍携 Color；全量 658 个测试（Core 480 / Declarative 49 / Rendering 107 / Pixel 22） |
+| 2026-12-10 | 文本 Brush（M52） | 对标 Compose `TextStyle.brush`：`TextStyle` 新增可空 `Brush`（非空压过 Color，`EffectiveBrush` 解析，位于参数尾部保兼容），`DrawTextOp` 改携 `Brush`、`DrawScope.Text` 加 Brush 重载（Color 重载转纯色保留）；`ITextLayout.Draw` / `ITextDrawingContext.DrawTextLayout` 加 Brush 默认接口方法（纯色回退颜色路径，渐变须后端覆盖否则明确抛错）；TextNode/TextField 改用有效画刷（占位符/禁用态仍固定色）。后端：纯文本在绘制阶段以新鲜 `FormattedText` 挂解析后的渐变刷（bounds 取布局已测尺寸、单条缓存，绝不先测宽再画——避开已实测的已测量 FormattedText 桌面丢字坑；foreground 走 `SetForegroundBrush`），带 span/字距文本绘制阶段覆盖渐变明确抛 `NotSupportedException`。Demo 加渐变文本行（水平红→蓝粗体）；全量 661 个测试（Core 482 / Declarative 49 / Rendering 107 / Pixel 23） |

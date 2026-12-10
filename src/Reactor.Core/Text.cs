@@ -44,11 +44,15 @@ public readonly record struct TextStyle(
     TextWrapping Wrapping = TextWrapping.NoWrap,
     double LineHeight = 0,
     double LetterSpacing = 0,
-    double BaselineShift = 0)
+    double BaselineShift = 0,
+    Brush? Brush = null)
 {
     public static TextStyle Default => new("Segoe UI", 14, Color: Color.Hex(0xFFFFFFFF));
 
     public TextStyle WithColor(Color color) => this with { Color = color };
+
+    /// <summary>实际生效的画刷：显式 <see cref="Brush"/> 优先，否则由 <see cref="Color"/> 转的纯色。</summary>
+    public Brush EffectiveBrush => Brush ?? global::Reactor.Core.Brush.Solid(Color);
 }
 
 /// <summary>
@@ -65,6 +69,19 @@ public interface ITextLayout
     /// 把自己画到后端。Core 不解释字形，只把后端上下文传进来。
     /// </summary>
     void Draw(ITextDrawingContext context, Point origin, Color color);
+
+    /// <summary>
+    /// 以画刷绘制（渐变文本）。默认实现只支持纯色画刷（回退到颜色路径）；
+    /// 渐变画刷需要后端覆盖本方法或在绘制上下文里覆盖其 Brush 重载，否则明确抛错。
+    /// </summary>
+    void Draw(ITextDrawingContext context, Point origin, Brush brush)
+    {
+        if (brush is SolidColor solid)
+            Draw(context, origin, solid.Color);
+        else
+            throw new NotSupportedException(
+                $"文本后端 {GetType().Name} 不支持渐变画刷绘制；请覆盖 Draw(ITextDrawingContext, Point, Brush)。");
+    }
 }
 
 /// <summary>
@@ -188,6 +205,19 @@ public interface ITextLayoutRangeQuery : ITextLayoutQuery
 public interface ITextDrawingContext
 {
     void DrawTextLayout(ITextLayout layout, Point origin, Color color);
+
+    /// <summary>
+    /// 以画刷绘制文本布局。默认实现只支持纯色画刷（回退到颜色重载）；
+    /// 渐变画刷需要具体后端上下文覆盖本方法。
+    /// </summary>
+    void DrawTextLayout(ITextLayout layout, Point origin, Brush brush)
+    {
+        if (brush is SolidColor solid)
+            DrawTextLayout(layout, origin, solid.Color);
+        else
+            throw new NotSupportedException(
+                $"文本后端上下文 {GetType().Name} 不支持渐变画刷绘制；请覆盖 DrawTextLayout(ITextLayout, Point, Brush)。");
+    }
 }
 
 /// <summary>

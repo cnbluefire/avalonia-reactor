@@ -109,6 +109,34 @@ public sealed class BrushTests
         Assert.Same(brush, fill.Fill);
     }
 
+    [Fact]
+    public void TextStyle_EffectiveBrush_Prefers_Explicit_Brush()
+    {
+        var gradient = Brush.HorizontalGradient(new[] { Red, Blue });
+        var styled = TextStyle.Default with { Brush = gradient };
+
+        Assert.Same(gradient, styled.EffectiveBrush);
+        Assert.Equal(
+            Brush.Solid(TextStyle.Default.Color),
+            TextStyle.Default.EffectiveBrush);
+    }
+
+    [Fact]
+    public void TextNode_Draws_With_Style_Brush()
+    {
+        var gradient = Brush.HorizontalGradient(new[] { Red, Blue });
+        var shaper = new FixedTextShaper();
+        var text = new TextNode(shaper, "hi", TextStyle.Default with { Brush = gradient });
+        text.Measure(Constraints.Loose(200, 100), new MeasureContext { TextShaper = shaper });
+        text.Place(Point.Zero, new PlacementContext());
+
+        var list = new DrawList();
+        text.Draw(list, new DrawContext());
+
+        var op = Assert.IsType<DrawTextOp>(Assert.Single(list.Ops));
+        Assert.Same(gradient, op.Brush);
+    }
+
     sealed class BrushNode(Brush brush) : Node(NodeKind.Custom)
     {
         protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope) =>

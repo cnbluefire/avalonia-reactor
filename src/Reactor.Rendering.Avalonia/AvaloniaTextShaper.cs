@@ -7,6 +7,7 @@ using Avalonia.Media.TextFormatting;
 using Avalonia.Utilities;
 using Reactor.Core;
 using CoreColor = Reactor.Core.Color;
+using CoreBrush = Reactor.Core.Brush;
 using CoreFontStyle = Reactor.Core.FontStyle;
 using CoreFontWeight = Reactor.Core.FontWeight;
 using CoreTextAlignment = Reactor.Core.TextAlignment;
@@ -729,6 +730,69 @@ public sealed class AvaloniaTextLayout : ITextLayout, ITextLayoutRangeQuery
 
     public void Draw(ITextDrawingContext context, Point origin, CoreColor color) =>
         context.DrawTextLayout(this, origin, color);
+
+    public void Draw(ITextDrawingContext context, Point origin, CoreBrush brush) =>
+        context.DrawTextLayout(this, origin, brush);
+
+    // 渐变绘制的单条缓存：同一布局同一画刷重复绘制不重建整形结果。
+    private CoreBrush? _gradientBrush;
+    private FormattedText? _gradientText;
+
+    /// <summary>
+    /// 以画刷绘制。纯色画刷走 <see cref="DrawTo"/> 的既有路径；渐变画刷仅支持纯文本布局
+    /// （新建 <see cref="FormattedText"/> 挂渐变刷，bounds 取本布局的已测尺寸，绝不先测宽再画——
+    /// 已测量过的 FormattedText 在桌面 Skia 上会丢字）。带 span/字距的布局不支持绘制阶段覆盖。
+    /// </summary>
+    internal void DrawToBrush(
+        DrawingContext context,
+        global::Avalonia.Point origin,
+        CoreBrush brush,
+        Func<CoreBrush, global::Avalonia.Rect, IBrush> resolveBrush)
+    {
+        if (brush is SolidColor solid)
+        {
+            DrawTo(context, origin, solid.Color);
+            return;
+        }
+
+        if (_formattedText is not { } formatted)
+        {
+            throw new NotSupportedException(
+                "带 span 样式/字距/基线位移的文本不支持在绘制阶段覆盖为渐变画刷；" +
+                "请使用纯文本并在 TextStyle.Brush 里设定画刷（整形时生效）。");
+        }
+
+        if (_gradientBrush == brush && _gradientText is not null)
+        {
+            context.DrawText(_gradientText, origin);
+            return;
+        }
+
+        var fresh = new FormattedText(
+            _text,
+            CultureInfo.CurrentCulture,
+            formatted.FlowDirection,
+            _typeface!.Value,
+            _fontSize,
+            new SolidColorBrush(Colors.Black))
+        {
+            TextAlignment = formatted.TextAlignment,
+        };
+
+        if (!double.IsInfinity(formatted.MaxTextWidth) && formatted.MaxTextWidth > 0)
+            fresh.MaxTextWidth = formatted.MaxTextWidth;
+
+        if (formatted.LineHeight > 0)
+            fresh.LineHeight = formatted.LineHeight;
+
+        fresh.SetForegroundBrush(resolveBrush(
+            brush,
+            new global::Avalonia.Rect(0, 0, Size.Width, Size.Height)));
+
+        _gradientBrush = brush;
+        _gradientText = fresh;
+        context.DrawText(fresh, origin);
+    }
 
     internal void DrawTo(DrawingContext context, global::Avalonia.Point origin, CoreColor color)
     {

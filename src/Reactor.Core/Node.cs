@@ -1294,7 +1294,7 @@ public sealed class TextNode : Node
             GetLayout(Constraints.Loose(_maxWidth, double.PositiveInfinity), _layoutDirection);
 
         if (_result != null)
-            scope.Text(_result.Layout, scope.SpaceOrigin, _style.Color);
+            scope.Text(_result.Layout, scope.SpaceOrigin, _style.EffectiveBrush);
     }
 }
 
