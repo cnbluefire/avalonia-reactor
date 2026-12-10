@@ -16,19 +16,46 @@ public sealed record ScrollbarProps(
     ScrollbarVisibility Visibility = ScrollbarVisibility.Visible);
 
 /// <summary>
-/// 滚动条组件：组装与更新走自组装面（见 <see cref="IAssembledControl"/>），
-/// 状态住组装节点侧的 <see cref="ScrollbarState"/>（其内嵌共享同一份滚动状态）。
+/// 滚动条组件：状态住自持的 <see cref="ScrollbarState"/>（内嵌共享同一份滚动状态），
+/// 组装声明为普通元素树（绘制/量测与指针拖动全走通用描述符）。
 /// </summary>
-public class ScrollbarComponent : Component<ScrollbarProps>, IAssembledControl
+public class ScrollbarComponent : Component<ScrollbarProps>
 {
-    public override Element Render() =>
-        new AssembledControlElement(this, NodeKind.Scrollbar, Array.Empty<Element>());
+    private ScrollbarState? _state;
+    private Node? _host;
+    private Action<DrawScope>? _draw;
+    private Func<MeasureScope, Measurable, Constraints, MeasureResult>? _measure;
 
-    ContainerNode IAssembledControl.CreateNode(Func<Element, Node> createChild, MonotonicFrameClock? clock) =>
-        ScrollbarControl.Create(
-            Props.State, Props.Orientation, clock, Props.Thickness, Props.ThumbColor, Props.TrackColor, Props.Visibility);
+    ScrollbarState State => _state ??= CreateState();
 
-    void IAssembledControl.UpdateNode(ContainerNode node) =>
-        ScrollbarControl.ApplyConfig(
-            node, Props.State, Props.Orientation, Props.Thickness, Props.ThumbColor, Props.TrackColor, Props.Visibility);
+    ScrollbarState CreateState()
+    {
+        var state = new ScrollbarState(
+            Props.State, Props.Orientation, Context?.FrameClock,
+            Props.Thickness, Props.ThumbColor, Props.TrackColor, Props.Visibility);
+        _draw = scope =>
+        {
+            _host = scope.Node;
+            state.Draw(scope);
+        };
+        _measure = state.Measure;
+        state.InvalidateDraw = () => _host?.InvalidateDraw();
+        state.InvalidateMeasure = () => _host?.InvalidateMeasure();
+        return state;
+    }
+
+    public override Element Render()
+    {
+        var state = State;
+        state.ApplyConfig(
+            Props.State, Props.Orientation, Props.Thickness,
+            Props.ThumbColor, Props.TrackColor, Props.Visibility);
+
+        return new ContainerElement
+        {
+            Layout = LayoutKind.None,
+            Modifier = new CustomDrawElement(state, _draw, _measure)
+                .Then(new PointerHandlerElement(state.OnPointer) { Cancelled = state.OnPointerCancelled }),
+        };
+    }
 }

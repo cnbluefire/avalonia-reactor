@@ -674,48 +674,6 @@ internal sealed class ScrollbarState
 /// </summary>
 internal static class ScrollbarControl
 {
-    internal static ContainerNode Create(
-        ScrollState state,
-        ScrollOrientation orientation = ScrollOrientation.Vertical,
-        MonotonicFrameClock? clock = null,
-        double thickness = 12,
-        Color? thumbColor = null,
-        Color? trackColor = null,
-        ScrollbarVisibility visibility = ScrollbarVisibility.Visible)
-    {
-        var container = new ContainerNode(null, NodeKind.Scrollbar);
-        var holder = new ScrollbarState(state, orientation, clock, thickness, thumbColor, trackColor, visibility);
-        var custom = new CustomDrawModifierNode
-        {
-            Holder = holder,
-            DrawAction = holder.Draw,
-            MeasureAction = holder.Measure,
-        };
-        holder.InvalidateDraw = () => custom.Host?.InvalidateDraw();
-        holder.InvalidateMeasure = () => custom.Host?.InvalidateMeasure();
-
-        container.Modifiers.AddPinned(custom);
-        container.Modifiers.AddPinned(new PointerHandlerModifierNode
-        {
-            Handler = holder.OnPointer,
-            Cancelled = holder.OnPointerCancelled,
-        });
-        return container;
-    }
-
-    /// <summary>声明层更新配置时调用：把新配置写入状态对象（换状态/朝向/尺寸/配色/可见性）。</summary>
-    internal static void ApplyConfig(
-        ContainerNode container,
-        ScrollState state,
-        ScrollOrientation orientation,
-        double thickness,
-        Color? thumbColor,
-        Color? trackColor,
-        ScrollbarVisibility visibility = ScrollbarVisibility.Visible)
-    {
-        StateOf(container).ApplyConfig(state, orientation, thickness, thumbColor, trackColor, visibility);
-    }
-
     internal static ScrollbarState StateOf(ContainerNode container) =>
         (ScrollbarState)container.Modifiers.Find<CustomDrawModifierNode>()!.Holder!;
 }

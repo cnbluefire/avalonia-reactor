@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using Reactor.Core;
+using Reactor.Declarative;
 using Xunit;
 
 namespace Reactor.Core.Tests;
@@ -15,7 +16,8 @@ public sealed class ScrollbarTests
     public void Thumb_Geometry_Follows_Offset_And_Min_Length()
     {
         var state = new ScrollState { MaxValue = 900 };
-        var node = ScrollbarControl.Create(state);
+        var (engine, node) = MountScrollbar(state);
+        using var _ = engine;
 
         // Visible 恒展开：有效轴长 72（100−24 按钮行−4 端部间隙）、总量 972：长度 max(30, 72²/972≈5.3)=30；
         // 偏移 0 → 起点 14（按钮 12+间隙 2）；450 → 72*450/972+14 ≈ 47.33；到底 900 → 钳到 14+(72−30)=56。
@@ -32,7 +34,8 @@ public sealed class ScrollbarTests
     public void No_Scrollable_Range_Thumb_Fills_Track()
     {
         var state = new ScrollState();
-        var node = ScrollbarControl.Create(state);
+        var (engine, node) = MountScrollbar(state);
+        using var _ = engine;
 
         // 展开态：铺满两按钮之间扣除端部间隙后的有效轴长 (14, 72)。
         Near((14d, 72d), DrawOf(node).GetThumbGeometry(100));
@@ -43,7 +46,8 @@ public sealed class ScrollbarTests
     {
         var state = new ScrollState { MaxValue = 900 };
         state.ScrollTo(450);
-        var node = ScrollbarControl.Create(state);
+        var (engine, node) = MountScrollbar(state);
+        using var _ = engine;
         node.Measure(Constraints.Tight(12, 100), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
 
@@ -69,7 +73,8 @@ public sealed class ScrollbarTests
     {
         var state = new ScrollState { MaxValue = 900 };
         state.ScrollTo(450);
-        var node = ScrollbarControl.Create(state);
+        var (engine, node) = MountScrollbar(state);
+        using var _ = engine;
         Layout(node);
         var processor = new PointerInputEventProcessor();
 
@@ -87,7 +92,8 @@ public sealed class ScrollbarTests
         // 否则指针段为 0 尺寸、命中不到滚动条（悬停不展开、拖不动）。
         var state = new ScrollState { MaxValue = 900 };
         state.ScrollTo(450);
-        var node = ScrollbarControl.Create(state);
+        var (engine, node) = MountScrollbar(state);
+        using var _ = engine;
         node.Measure(Constraints.Loose(500, 100), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
         Assert.Equal(new Size(12, 100), node.Size);
@@ -105,7 +111,8 @@ public sealed class ScrollbarTests
         var clock = new ManualFrameClock();
         var state = new ScrollState { MaxValue = 900 };
         state.ScrollTo(450);
-        var node = ScrollbarControl.Create(state, clock: clock);
+        var (engine, node) = MountScrollbar(state, clock: clock);
+        using var _ = engine;
         Layout(node);
         var processor = new PointerInputEventProcessor();
 
@@ -137,7 +144,8 @@ public sealed class ScrollbarTests
     {
         var state = new ScrollState { MaxValue = 900 };
         state.ScrollTo(450);
-        var node = ScrollbarControl.Create(state, ScrollOrientation.Horizontal);
+        var (engine, node) = MountScrollbar(state, ScrollOrientation.Horizontal);
+        using var _ = engine;
         node.Measure(Constraints.Tight(100, 12), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
 
@@ -155,11 +163,13 @@ public sealed class ScrollbarTests
     [Fact]
     public void Auto_Collapses_When_Not_Scrollable_Visible_Does_Not()
     {
-        var auto = ScrollbarControl.Create(new ScrollState(), visibility: ScrollbarVisibility.Auto);
+        var (e1, auto) = MountScrollbar(new ScrollState(), visibility: ScrollbarVisibility.Auto);
+        using var _1 = e1;
         auto.Measure(Constraints.Loose(500, 500), new MeasureContext());
         Assert.Equal(new Size(0, 0), auto.MeasuredSize);
 
-        var visible = ScrollbarControl.Create(new ScrollState(), visibility: ScrollbarVisibility.Visible);
+        var (e2, visible) = MountScrollbar(new ScrollState(), visibility: ScrollbarVisibility.Visible);
+        using var _2 = e2;
         visible.Measure(Constraints.Loose(500, 500), new MeasureContext());
         Assert.Equal(new Size(12, 500), visible.MeasuredSize);
     }
@@ -168,7 +178,8 @@ public sealed class ScrollbarTests
     public void Hidden_Collapses_And_Draws_Nothing()
     {
         var state = new ScrollState { MaxValue = 900 };
-        var node = ScrollbarControl.Create(state, visibility: ScrollbarVisibility.Hidden);
+        var (engine, node) = MountScrollbar(state, visibility: ScrollbarVisibility.Hidden);
+        using var _ = engine;
         node.Measure(Constraints.Loose(500, 500), new MeasureContext());
         Assert.Equal(new Size(0, 0), node.MeasuredSize);
 
@@ -184,7 +195,8 @@ public sealed class ScrollbarTests
     {
         var clock = new ManualFrameClock();
         var state = new ScrollState { MaxValue = 900 };
-        var node = ScrollbarControl.Create(state, clock: clock, visibility: ScrollbarVisibility.Auto);
+        var (engine, node) = MountScrollbar(state, clock: clock, visibility: ScrollbarVisibility.Auto);
+        using var engineOwner = engine;
         Layout(node);
 
         // 空闲收缩态（TouchIndicator 的 PanningThumb）：2px 细线、距右边缘 2（x=12−2−2=8），
@@ -245,7 +257,8 @@ public sealed class ScrollbarTests
     {
         var clock = new ManualFrameClock();
         var state = new ScrollState { MaxValue = 900 };
-        var node = ScrollbarControl.Create(state, clock: clock, visibility: ScrollbarVisibility.Auto);
+        var (engine, node) = MountScrollbar(state, clock: clock, visibility: ScrollbarVisibility.Auto);
+        using var _ = engine;
         Layout(node);
 
         DrawOf(node).SetHovered(true);
@@ -273,7 +286,8 @@ public sealed class ScrollbarTests
         var clock = new ManualFrameClock();
         var state = new ScrollState { MaxValue = 900 };
         state.ScrollTo(450);
-        var node = ScrollbarControl.Create(state, clock: clock);
+        var (engine, node) = MountScrollbar(state, clock: clock);
+        using var _ = engine;
         Layout(node);
         var processor = new PointerInputEventProcessor();
 
@@ -307,7 +321,8 @@ public sealed class ScrollbarTests
     public void Arrow_At_Limit_Draws_Disabled()
     {
         var state = new ScrollState { MaxValue = 900 };
-        var node = ScrollbarControl.Create(state);
+        var (engine, node) = MountScrollbar(state);
+        using var _ = engine;
         Layout(node);
 
         var list = new DrawList();
@@ -322,6 +337,39 @@ public sealed class ScrollbarTests
         Assert.Equal(
             theme.ControlStrongFillColorDefault,
             Assert.IsType<SolidColor>(chevrons[1].Fill).Color);
+    }
+
+    static (ComponentEngine Engine, ContainerNode Node) MountScrollbar(
+        ScrollState state,
+        ScrollOrientation orientation = ScrollOrientation.Vertical,
+        ManualFrameClock? clock = null,
+        ScrollbarVisibility visibility = ScrollbarVisibility.Visible)
+    {
+        var engine = new ComponentEngine(
+            new ScrollbarHost(state, orientation, visibility), new FixedTextShaper(),
+            scheduler: new ManualRecomposerScheduler(), frameClock: clock);
+        engine.Mount();
+        return (engine, FindScrollbar(engine.Root!));
+    }
+
+    static ContainerNode FindScrollbar(Node root)
+    {
+        if (root.Modifiers.Find<CustomDrawModifierNode>()?.Holder is ScrollbarState)
+            return (ContainerNode)root;
+
+        foreach (var child in root.Children)
+        {
+            try { return FindScrollbar(child); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException("滚动条组装根未找到。");
+    }
+
+    private sealed class ScrollbarHost(
+        ScrollState state, ScrollOrientation orientation, ScrollbarVisibility visibility) : Component
+    {
+        public override Element Render() => Scrollbar(state, orientation, visibility: visibility);
     }
 
     static void Near((double Start, double Length) expected, (double Start, double Length) actual)
@@ -351,6 +399,9 @@ public sealed class ScrollbarTests
                 type,
                 new[]
                 {
-                    new PointerInputChange(1, position, position, pressed, previousPressed),
+                    new PointerInputChange(
+                        1, position, position,
+                        pressed: pressed,
+                        previousPressed: previousPressed),
                 }));
 }
