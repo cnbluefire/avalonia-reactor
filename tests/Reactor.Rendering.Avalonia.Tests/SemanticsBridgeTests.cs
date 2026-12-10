@@ -823,6 +823,33 @@ public sealed class SemanticsBridgeTests
     }
 
     [Fact]
+    public void Toggle_Provider_On_Indeterminate_Checkbox_Reports_True_On_Toggle()
+    {
+        bool? captured = null;
+        CheckboxNode node = null!;
+        node = new CheckboxNode(new FixedTextShaper(), false, v =>
+        {
+            captured = v;
+            node.Checked = v;
+            node.Indeterminate = false;
+        }) { Indeterminate = true };
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(node);
+
+        var control = Arrange(root, 200, 100);
+        var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
+        var checkboxPeer = Assert.Single(peer.GetChildren());
+        var provider = checkboxPeer.GetProvider<IToggleProvider>()!;
+
+        Assert.NotNull(provider);
+        Assert.Equal(AvaloniaToggleState.Indeterminate, provider.ToggleState);
+
+        provider.Toggle();
+        Assert.True(captured);
+        Assert.Equal(ToggleableState.On, node.Modifiers.Find<Semantics>()!.ToggleableState);
+    }
+
+    [Fact]
     public void Static_Text_Has_No_Value_Provider()
     {
         var label = new ContainerNode(new FixedSize(40, 40));

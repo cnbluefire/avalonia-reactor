@@ -55,6 +55,10 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
         var (checkOn, setCheckOn) = UseState(false);
         var (radioSel, setRadioSel) = UseState(0);
 
+        // 父子全选三态：子项各持一态，父项由子项推导（全选中/全未选/中间横杠）。
+        var (childA, setChildA) = UseState(true);
+        var (childB, setChildB) = UseState(false);
+
         // 滑杆状态：连续 0..100 与四档离散各一。
         var (sliderVal, setSliderVal) = UseState(40f);
         var (stepVal, setStepVal) = UseState(2f);
@@ -412,6 +416,29 @@ public sealed class DemoComponent(Action? openSecondWindow = null, IImage? demoI
                             {
                                 new CheckboxElement { Checked = checkOn, OnCheckedChange = v => setCheckOn(v) },
                                 Text($"复选 {(checkOn ? "选中" : "未选")}", 13, Foreground),
+                            },
+                        },
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Row,
+                            Spacing = 10,
+                            Children = new Element[]
+                            {
+                                new CheckboxElement
+                                {
+                                    Checked = childA && childB,
+                                    Indeterminate = childA ^ childB,
+                                    OnCheckedChange = v =>
+                                    {
+                                        setChildA(v);
+                                        setChildB(v);
+                                    },
+                                },
+                                Text("父项（全选三态）", 13, Foreground),
+                                new CheckboxElement { Checked = childA, OnCheckedChange = v => setChildA(v) },
+                                Text("子甲", 13, Foreground),
+                                new CheckboxElement { Checked = childB, OnCheckedChange = v => setChildB(v) },
+                                Text("子乙", 13, Foreground),
                             },
                         },
                         new ContainerElement

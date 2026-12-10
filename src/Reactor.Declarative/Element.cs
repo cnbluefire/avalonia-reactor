@@ -186,6 +186,9 @@ public sealed record CheckboxElement : Element
 
     /// <summary>是否可操作（默认是）。</summary>
     public bool Enabled { get; init; } = true;
+
+    /// <summary>中间态（部分选中；默认否，激活时报告 true）。</summary>
+    public bool Indeterminate { get; init; }
 }
 
 /// <summary>

@@ -51,10 +51,23 @@ public abstract class ToggleNode : Node
                 return;
 
             _checked = value;
-            _semantics.ToggleableState = value ? ToggleableState.On : ToggleableState.Off;
-            AnimateTo(value ? 1f : 0f);
-            InvalidateDraw();
+            RefreshToggleState();
         }
+    }
+
+    /// <summary>当前语义开关状态（子类可覆写，如复选框中间态）。</summary>
+    protected virtual ToggleableState CurrentToggleState =>
+        _checked ? ToggleableState.On : ToggleableState.Off;
+
+    /// <summary>动画目标值（子类可覆写，如中间态停在 0.5）。</summary>
+    protected virtual float ToggleAnimationTarget => _checked ? 1f : 0f;
+
+    /// <summary>同步语义状态并按目标值动画（Checked 变化与子类中间态变化共用）。</summary>
+    protected void RefreshToggleState()
+    {
+        _semantics.ToggleableState = CurrentToggleState;
+        AnimateTo(ToggleAnimationTarget);
+        InvalidateDraw();
     }
 
     /// <summary>切换意图回调（参数为期望的新状态；调用方据此更新 Checked）。</summary>
@@ -193,6 +206,7 @@ public sealed class CheckboxNode : ToggleNode
 
     private readonly TextMeasurer? _measurer;
     private ITextLayout? _checkLayout;
+    private bool _indeterminate;
 
     public CheckboxNode(
         ITextShaper? shaper = null,
@@ -203,6 +217,29 @@ public sealed class CheckboxNode : ToggleNode
     {
         _measurer = shaper is null ? null : new TextMeasurer(shaper);
     }
+
+    /// <summary>
+    /// 中间态（部分选中，对应 Compose 的 <c>ToggleableState.Indeterminate</c>）：
+    /// 语义为 Indeterminate、动画停在 0.5、绘制横杠；此时激活报告 true（同 Compose）。
+    /// </summary>
+    public bool Indeterminate
+    {
+        get => _indeterminate;
+        set
+        {
+            if (_indeterminate == value)
+                return;
+
+            _indeterminate = value;
+            RefreshToggleState();
+        }
+    }
+
+    protected override ToggleableState CurrentToggleState =>
+        _indeterminate ? ToggleableState.Indeterminate : base.CurrentToggleState;
+
+    protected override float ToggleAnimationTarget =>
+        _indeterminate ? 0.5f : base.ToggleAnimationTarget;
 
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
@@ -227,13 +264,28 @@ public sealed class CheckboxNode : ToggleNode
 
         scope.Stroke(bounds, radius, Dim(LerpColor(BorderOff, Accent, t)), 1.5);
 
-        if (t > 0.01f && _checkLayout is not null)
+        if (t > 0.01f && !_indeterminate && _checkLayout is not null)
         {
             var color = Dim(Color.FromArgb((byte)Math.Round(255 * t), 255, 255, 255));
             var origin = new Point(
                 bounds.X + (bounds.Width - _checkLayout.Size.Width) / 2,
                 bounds.Y + (bounds.Height - _checkLayout.Size.Height) / 2);
             scope.Text(_checkLayout, origin, color);
+        }
+
+        if (_indeterminate)
+        {
+            var dashWidth = bounds.Width * 0.6;
+            var dashHeight = 3.0;
+            var dashAlpha = (byte)Math.Round(255 * Math.Clamp(t * 2, 0, 1));
+            scope.Fill(
+                new Rect(
+                    bounds.X + (bounds.Width - dashWidth) / 2,
+                    bounds.Y + (bounds.Height - dashHeight) / 2,
+                    dashWidth,
+                    dashHeight),
+                CornerRadius.All(dashHeight / 2),
+                Dim(Color.FromArgb(dashAlpha, 255, 255, 255)));
         }
     }
 }

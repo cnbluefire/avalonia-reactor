@@ -120,6 +120,32 @@ public sealed class ToggleTests
         Assert.Equal(1f, node.AnimValue); // 无时钟时直接落终值（构造后切换无时钟）
     }
 
+    [Fact]
+    public void Checkbox_Indeterminate_Semantics_Animation_Dash_And_Activation()
+    {
+        bool? captured = null;
+        var node = new CheckboxNode(new FixedTextShaper(), false, v => captured = v);
+        Layout(node, 20, 20);
+        var semantics = node.Modifiers.Find<Semantics>()!;
+
+        node.Indeterminate = true;
+        Assert.Equal(ToggleableState.Indeterminate, semantics.ToggleableState);
+        Assert.Equal(0.5f, node.AnimValue);
+        Assert.Contains(DrawOps(node).OfType<FillRoundedRectOp>(), f => f.Rect.Height == 3);
+
+        var processor = new PointerInputEventProcessor();
+        Send(processor, node, PointerEventType.Press, new Point(10, 10));
+        Send(processor, node, PointerEventType.Release, new Point(10, 10));
+        Assert.True(captured);
+
+        node.Checked = true;
+        Assert.Equal(ToggleableState.Indeterminate, semantics.ToggleableState);
+
+        node.Indeterminate = false;
+        Assert.Equal(ToggleableState.On, semantics.ToggleableState);
+        Assert.Equal(1f, node.AnimValue);
+    }
+
     static List<DrawOp> DrawOps(Node node)
     {
         var list = new DrawList();

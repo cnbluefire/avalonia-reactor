@@ -33,7 +33,7 @@ public sealed class NodeFactory
                 DesiredSize = image.DesiredSize,
             },
             SwitchElement sw => new SwitchNode(sw.Checked, sw.OnCheckedChange, _frameClock) { Enabled = sw.Enabled },
-            CheckboxElement cb => new CheckboxNode(_textShaper, cb.Checked, cb.OnCheckedChange, _frameClock) { Enabled = cb.Enabled },
+            CheckboxElement cb => new CheckboxNode(_textShaper, cb.Checked, cb.OnCheckedChange, _frameClock) { Enabled = cb.Enabled, Indeterminate = cb.Indeterminate },
             RadioButtonElement radio => new RadioButtonNode(radio.Selected, radio.OnSelectedChange, _frameClock) { Enabled = radio.Enabled },
             SliderElement slider => new SliderNode(slider.Value, slider.OnValueChange, slider.Min, slider.Max, slider.Steps, slider.OnValueChangeFinished, slider.Enabled),
             LinearProgressElement linear => new LinearProgressNode(linear.Progress, _frameClock),
@@ -208,6 +208,7 @@ public sealed class NodeFactory
                 checkboxNode.Checked = cb.Checked;
                 checkboxNode.OnCheckedChange = cb.OnCheckedChange;
                 checkboxNode.Enabled = cb.Enabled;
+                checkboxNode.Indeterminate = cb.Indeterminate;
                 break;
 
             case RadioButtonElement radio when node is RadioButtonNode radioNode:

@@ -645,6 +645,16 @@ Reactor.Rendering.Avalonia
 
 ---
 
+#### M42 复选框三态 Indeterminate（2026-12-10 定）
+
+> 对齐 Compose Material3 Checkbox 的 ToggleableState 中间态：`CheckboxNode.Indeterminate` 时语义为 Indeterminate、动画值停在 0.5、绘制 accent 半透填充 + 白色横杠；从中间态激活报告 true（同 Compose）。ToggleNode 抽出状态/动画目标虚方法供子类覆写，Switch/Radio 不变。
+
+- [x] `ToggleNode` 虚方法抽出 + `CheckboxNode.Indeterminate`（Core）
+- [x] `CheckboxElement.Indeterminate`（Declarative）
+- [x] 测试：中间态语义/动画值/横杠绘制、激活报告、UIA Toggle Indeterminate；Demo 父子全选三态演示；全量 573（Core 413 / Declarative 43 / Rendering 105 / Pixel 12）
+
+---
+
 #### M31 文本框密码模式（2026-12-10 定）
 
 > TextField.Password：显示掩码为 •（换行符保留，多行行数不变），光标/选区按真实偏移绘制（掩码后查询同源）；复制/剪切禁用（粘贴照常）；语义 Text/EditableText 只暴露掩码长度，SetText 动作仍写真实值，UIA Value 因而读到掩码。
@@ -732,3 +742,4 @@ dotnet test
 | 2026-12-10 | 下拉菜单 DropdownMenu（M39） | `DropdownMenuNode` 只占锚点尺寸、菜单浮层从锚点下方溢出展开（命中测试递归越界子节点使其可点），打开沿自动聚焦首项；`MenuItemNode` 横排内容量测、悬停/按下底色、Space/Enter 激活；声明层经 ChildrenOf 合成 PopupElement（模态/外点关闭/Escape 全复用 PopupNode），菜单面板为竖排容器（Clip+底+边）；已知限制：位于无限高滚动内容内时外点监听范围受 PopupNode 宿主尺寸限制（有界宿主正常）；全量 560 个测试（Core 404 / Declarative 41 / Rendering 103 / Pixel 12） |
 | 2026-12-10 | 对话框焦点陷阱（M40） | `PopupNode.FocusTrapping`（默认关，菜单不受影响）：打开沿记住此前焦点并聚焦首个可聚焦后代（经已知 Owner 发起请求以触发目标表重建、量测重试兜底），Tab/Shift+Tab 在浮层内按 TabIndex+文档序循环消费，关闭沿恢复原焦点；`PopupElement.FocusTrapping` 透传，Demo 对话框开启；全量 564 个测试（Core 407 / Declarative 42 / Rendering 103 / Pixel 12） |
 | 2026-12-10 | 只读下拉选择器 ExposedDropdown（M41） | `ExposedDropdownAnchorNode` 输入框样选择头（当前值 + ▴/▾ 箭头字形绘制、按下态底色），点击/Space/↓ 触发展开意图（↓ 展开时放行焦点搜索），语义 Role=DropDownList + Expanded + 方向化 OnExpand/OnCollapse；声明层 `ExposedDropdownElement` 经 ChildrenOf 与 DropdownMenu 共用合成（锚点 + Popup 菜单，选项由字符串列表合成 MenuItem 并回写 OnSelect）；UIA ComboBox + ExpandCollapse 已通；全量 571 个测试（Core 412 / Declarative 43 / Rendering 104 / Pixel 12） |
+| 2026-12-10 | 复选框三态（M42） | `ToggleNode` 抽出 `CurrentToggleState`/`ToggleAnimationTarget` 虚方法 + `RefreshToggleState`；`CheckboxNode.Indeterminate` 中间态语义 Indeterminate、动画停 0.5、accent 半透填充 + 白色横杠绘制，激活报告 true（同 Compose）、中间态期间 Checked 赋值不覆盖语义；`CheckboxElement.Indeterminate` 透传；Demo 父子全选三态行（父项状态由子项推导）；全量 573 个测试（Core 413 / Declarative 43 / Rendering 105 / Pixel 12） |
