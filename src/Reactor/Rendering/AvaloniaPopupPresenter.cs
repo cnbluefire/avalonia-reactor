@@ -32,6 +32,7 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
     private readonly AvaloniaTextShaper _shaper;
     private readonly Dictionary<PopupNode, PopupState> _states = new();
     private bool _syncing;
+    private string? _lastPlacementDiag;
 
     public AvaloniaPopupPresenter(CompositionRoot hostRoot, AvaloniaTextShaper shaper)
     {
@@ -81,6 +82,15 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         // 内容含阴影预留边距时窗口左上角须后退一个边距，让窗口内 (边距,边距) 处的内容正落计算位置。
         var margin = node.ShadowMargin;
         popup.PlacementRect = new global::Avalonia.Rect(rect.X - margin, rect.Y - margin, 1, 1);
+        if (ScrollDiagnostics.Enabled)
+        {
+            var diag = $"[popup] present center={node.CenterItemIndex} rect=({rect.X:F0},{rect.Y:F0} {rect.Width:F0}x{rect.Height:F0}) frozenCenterY={(node.PlacementItemCenterY?.ToString("F0") ?? "null")} content={contentSize.Width:F0}x{contentSize.Height:F0}";
+            if (diag != _lastPlacementDiag)
+            {
+                _lastPlacementDiag = diag;
+                ScrollDiagnostics.Log(diag);
+            }
+        }
         popup.PlacementAnchor = PopupAnchor.TopLeft;
         popup.PlacementGravity = PopupGravity.BottomRight;
         popup.HorizontalOffset = 0;

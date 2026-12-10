@@ -480,7 +480,16 @@ internal sealed class PopupNode : Node
         // 滚动位置原样收拢（瞬移一个居中偏移再收缩就是肉眼可见的“先跳再缩”）。
         // 注意离场的是内容子节点（面板）、不是本浮层节点，须查子节点（两条呈现路径同理）。
         if (CenterItemIndex < 0 || Exiting || (Children.Count > 0 && Children[0].Exiting))
+        {
+            if (ScrollDiagnostics.Enabled && CenterItemIndex >= 0 &&
+                (_snappedCenterIndex != CenterItemIndex || Exiting || (Children.Count > 0 && Children[0].Exiting)))
+            {
+                ScrollDiagnostics.Log(
+                    $"[popup] snap BLOCKED center={CenterItemIndex} selfExiting={Exiting} childExiting={(Children.Count > 0 && Children[0].Exiting)} snappedPair=({_snappedCenterIndex},{_snappedItemCount}) isPopupRoot={IsPopupRoot}");
+            }
+
             return;
+        }
 
         var scroll = FindScrollNode(contentPanel);
         if (scroll is null || scroll.Children.Count == 0)
@@ -501,8 +510,14 @@ internal sealed class PopupNode : Node
             above += items[i].MeasuredSize.Height;
 
         var target = above + items[CenterItemIndex].MeasuredSize.Height / 2 - scroll.MeasuredSize.Height / 2;
+        var offsetBefore = scroll.State.Offset;
         scroll.State.ScrollTo((float)target);
         PlacementItemCenterY = above + items[CenterItemIndex].MeasuredSize.Height / 2 - scroll.State.Offset;
+        if (ScrollDiagnostics.Enabled)
+        {
+            ScrollDiagnostics.Log(
+                $"[popup] snap FIRED center={CenterItemIndex} offset {offsetBefore:F0}->{scroll.State.Offset:F0} frozenCenterY={PlacementItemCenterY:F0} isPopupRoot={IsPopupRoot}");
+        }
     }
 
     /// <summary>在内容子树中找第一个滚动视口（居中对齐/打开居中滚用；无则 null）。</summary>
