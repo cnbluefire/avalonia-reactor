@@ -19,6 +19,18 @@ public sealed class DemoComponent(
     private readonly Action? _openSecondWindow = openSecondWindow;
     private readonly IImage? _demoImage = demoImage;
 
+    // 开关三件套组件实例（身份即实例，须稳定持有；各自一份状态在各自组装子树里）：
+    private readonly ToggleComponent _frameStatsSwitch = new();
+    private readonly ToggleComponent _themeSwitch = new();
+    private readonly ToggleComponent _demoSwitch = new();
+    private readonly ToggleComponent _demoCheckbox = new();
+    private readonly ToggleComponent _parentCheckbox = new();
+    private readonly ToggleComponent _childACheckbox = new();
+    private readonly ToggleComponent _childBCheckbox = new();
+    private readonly ToggleComponent _radio0 = new();
+    private readonly ToggleComponent _radio1 = new();
+    private readonly ToggleComponent _radio2 = new();
+
     // 整页语义色全部经当前主题现算（Peek 不登记观察；重订阅靠 Render 首行读 ThemeAmbient.Current）：
     // 页首深色开关切换时 Render 重跑一轮，这里取到的就是新主题的值。
     private static Color Page => ThemeAmbient.Peek.SolidBackgroundFillColorBase;
@@ -255,15 +267,13 @@ public sealed class DemoComponent(
                             Spacing = 10,
                             Children = new Element[]
                             {
-                                new SwitchElement
-                                {
-                                    Checked = frameStats,
-                                    OnCheckedChange = value =>
+                                new ComponentElement<ToggleProps>(_frameStatsSwitch, new ToggleProps(
+                                    ToggleKind.Switch, frameStats, false, true,
+                                    value =>
                                     {
                                         setFrameStats(value);
                                         onFrameStatsToggle?.Invoke(value);
-                                    },
-                                },
+                                    })),
                                 Text("帧统计浮层（底部热力图 + 左上角 FPS；关掉更跟手）", 12, Dim),
                             },
                         },
@@ -273,15 +283,13 @@ public sealed class DemoComponent(
                             Spacing = 10,
                             Children = new Element[]
                             {
-                                new SwitchElement
-                                {
-                                    Checked = isDarkTheme,
-                                    OnCheckedChange = value =>
+                                new ComponentElement<ToggleProps>(_themeSwitch, new ToggleProps(
+                                    ToggleKind.Switch, isDarkTheme, false, true,
+                                    value =>
                                     {
                                         setIsDarkTheme(value);
                                         onThemeToggle?.Invoke(value);
-                                    },
-                                },
+                                    })),
                                 Text("深色主题（关闭切浅色：页面底色与全部控件语义色同步切换）", 12, Dim),
                             },
                         },
@@ -538,7 +546,8 @@ public sealed class DemoComponent(
                             Spacing = 10,
                             Children = new Element[]
                             {
-                                new SwitchElement { Checked = switchOn, OnCheckedChange = v => setSwitchOn(v) },
+                                new ComponentElement<ToggleProps>(_demoSwitch,
+                                    new ToggleProps(ToggleKind.Switch, switchOn, false, true, v => setSwitchOn(v))),
                                 Text($"开关 {(switchOn ? "开" : "关")}", 13, Foreground),
                             },
                         },
@@ -548,7 +557,8 @@ public sealed class DemoComponent(
                             Spacing = 10,
                             Children = new Element[]
                             {
-                                new CheckboxElement { Checked = checkOn, OnCheckedChange = v => setCheckOn(v) },
+                                new ComponentElement<ToggleProps>(_demoCheckbox,
+                                    new ToggleProps(ToggleKind.Checkbox, checkOn, false, true, v => setCheckOn(v))),
                                 Text($"复选 {(checkOn ? "选中" : "未选")}", 13, Foreground),
                             },
                         },
@@ -558,20 +568,19 @@ public sealed class DemoComponent(
                             Spacing = 10,
                             Children = new Element[]
                             {
-                                new CheckboxElement
-                                {
-                                    Checked = childA && childB,
-                                    Indeterminate = childA ^ childB,
-                                    OnCheckedChange = v =>
+                                new ComponentElement<ToggleProps>(_parentCheckbox, new ToggleProps(
+                                    ToggleKind.Checkbox, childA && childB, childA ^ childB, true,
+                                    v =>
                                     {
                                         setChildA(v);
                                         setChildB(v);
-                                    },
-                                },
+                                    })),
                                 Text("父项（全选三态）", 13, Foreground),
-                                new CheckboxElement { Checked = childA, OnCheckedChange = v => setChildA(v) },
+                                new ComponentElement<ToggleProps>(_childACheckbox,
+                                    new ToggleProps(ToggleKind.Checkbox, childA, false, true, v => setChildA(v))),
                                 Text("子甲", 13, Foreground),
-                                new CheckboxElement { Checked = childB, OnCheckedChange = v => setChildB(v) },
+                                new ComponentElement<ToggleProps>(_childBCheckbox,
+                                    new ToggleProps(ToggleKind.Checkbox, childB, false, true, v => setChildB(v))),
                                 Text("子乙", 13, Foreground),
                             },
                         },
@@ -581,11 +590,14 @@ public sealed class DemoComponent(
                             Spacing = 10,
                             Children = new Element[]
                             {
-                                new RadioButtonElement { Selected = radioSel == 0, OnSelectedChange = _ => setRadioSel(0) },
+                                new ComponentElement<ToggleProps>(_radio0,
+                                    new ToggleProps(ToggleKind.RadioButton, radioSel == 0, false, true, _ => setRadioSel(0))),
                                 Text("选项甲", 13, Foreground),
-                                new RadioButtonElement { Selected = radioSel == 1, OnSelectedChange = _ => setRadioSel(1) },
+                                new ComponentElement<ToggleProps>(_radio1,
+                                    new ToggleProps(ToggleKind.RadioButton, radioSel == 1, false, true, _ => setRadioSel(1))),
                                 Text("选项乙", 13, Foreground),
-                                new RadioButtonElement { Selected = radioSel == 2, OnSelectedChange = _ => setRadioSel(2) },
+                                new ComponentElement<ToggleProps>(_radio2,
+                                    new ToggleProps(ToggleKind.RadioButton, radioSel == 2, false, true, _ => setRadioSel(2))),
                                 Text("选项丙", 13, Foreground),
                             },
                         },

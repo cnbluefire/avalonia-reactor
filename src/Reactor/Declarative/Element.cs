@@ -12,9 +12,6 @@ public enum ElementKind
     TextField,
     Image,
     VectorImage,
-    Switch,
-    Checkbox,
-    RadioButton,
     Slider,
     RangeSlider,
     LinearProgress,
@@ -43,6 +40,9 @@ public enum ElementKind
 
     /// <summary>有状态组件元素（子树边界：状态写只重渲染该组件子树，不触发整树重组合）。</summary>
     Component,
+
+    /// <summary>自组装控件标记元素（组件 Render 产物，工厂经组装面通用处理，不按控件分发）。</summary>
+    Assembled,
 }
 
 /// <summary>容器排列方式的声明式描述。</summary>
@@ -188,61 +188,6 @@ public sealed record VectorImageElement : Element
 
     /// <summary>无障碍内容描述。</summary>
     public string? ContentDescription { get; init; }
-}
-
-/// <summary>
-/// 开关元素（对应 Compose Material3 <c>Switch</c>）：受控选中态 + 切换回调。
-/// </summary>
-public sealed record SwitchElement : Element
-{
-    public override ElementKind Kind => ElementKind.Switch;
-
-    /// <summary>当前选中状态（受控）。</summary>
-    public required bool Checked { get; init; }
-
-    /// <summary>切换回调（参数为期望的新状态）。</summary>
-    public required Action<bool> OnCheckedChange { get; init; }
-
-    /// <summary>是否可操作（默认是）。</summary>
-    public bool Enabled { get; init; } = true;
-}
-
-/// <summary>
-/// 复选框元素（对应 Compose Material3 <c>Checkbox</c>）：受控选中态 + 切换回调。
-/// </summary>
-public sealed record CheckboxElement : Element
-{
-    public override ElementKind Kind => ElementKind.Checkbox;
-
-    /// <summary>当前选中状态（受控）。</summary>
-    public required bool Checked { get; init; }
-
-    /// <summary>切换回调（参数为期望的新状态）。</summary>
-    public required Action<bool> OnCheckedChange { get; init; }
-
-    /// <summary>是否可操作（默认是）。</summary>
-    public bool Enabled { get; init; } = true;
-
-    /// <summary>中间态（部分选中；默认否，激活时报告 true）。</summary>
-    public bool Indeterminate { get; init; }
-}
-
-/// <summary>
-/// 单选按钮元素（对应 Compose Material3 <c>RadioButton</c>）：受控选中态 + 选择回调；
-/// 分组互斥由调用方状态管理（同 Compose）。
-/// </summary>
-public sealed record RadioButtonElement : Element
-{
-    public override ElementKind Kind => ElementKind.RadioButton;
-
-    /// <summary>当前是否选中（受控）。</summary>
-    public required bool Selected { get; init; }
-
-    /// <summary>选择回调（点中时报告切换后状态；分组互斥由调用方据此切换）。</summary>
-    public required Action<bool> OnSelectedChange { get; init; }
-
-    /// <summary>是否可操作（默认是）。</summary>
-    public bool Enabled { get; init; } = true;
 }
 
 /// <summary>

@@ -47,9 +47,6 @@ internal sealed class NodeFactory
                 TintColor = vector.TintColor,
                 DesiredSize = vector.DesiredSize,
             },
-            SwitchElement sw => ToggleControl.Create(ToggleKind.Switch, sw.Checked, false, sw.Enabled, sw.OnCheckedChange, _frameClock),
-            CheckboxElement cb => ToggleControl.Create(ToggleKind.Checkbox, cb.Checked, cb.Indeterminate, cb.Enabled, cb.OnCheckedChange, _frameClock),
-            RadioButtonElement radio => ToggleControl.Create(ToggleKind.RadioButton, radio.Selected, false, radio.Enabled, radio.OnSelectedChange, _frameClock),
             SliderElement slider => SliderControl.Create(slider.Value, slider.OnValueChange, slider.Min, slider.Max, slider.Steps, slider.OnValueChangeFinished, slider.Enabled, _frameClock),
             RangeSliderElement range => RangeSliderControl.Create(range.StartValue, range.EndValue, range.OnValueChange, range.Min, range.Max, range.Steps, range.OnValueChangeFinished, range.Enabled, _frameClock),
             LinearProgressElement linear => ProgressControl.Create(ProgressKind.Linear, linear.Progress),
@@ -125,6 +122,7 @@ internal sealed class NodeFactory
                 scrollbar.TrackColor,
                 scrollbar.Visibility),
             ContainerElement container => new ContainerNode(CreateLayout(container)),
+            AssembledControlElement assembled => assembled.Owner.CreateNode(Create, _frameClock),
             IComponentElementAccess componentElement => CreateComponentWrapper(componentElement),
             _ => throw new NotSupportedException($"Unsupported element type: {element.GetType().Name}"),
         };
@@ -208,7 +206,9 @@ internal sealed class NodeFactory
     /// 本方法只回答“种类对不对”。
     /// </summary>
     public bool CanReuse(Node node, Element element) =>
-        node.Kind == ExpectedKind(element.Kind);
+        element is AssembledControlElement assembled
+            ? node.Kind == assembled.NodeKind
+            : node.Kind == ExpectedKind(element.Kind);
 
     internal static NodeKind ExpectedKind(ElementKind kind) => kind switch
     {
@@ -216,9 +216,6 @@ internal sealed class NodeFactory
         ElementKind.TextField => NodeKind.Custom,
         ElementKind.Image => NodeKind.Image,
         ElementKind.VectorImage => NodeKind.Image,
-        ElementKind.Switch => NodeKind.Toggle,
-        ElementKind.Checkbox => NodeKind.Toggle,
-        ElementKind.RadioButton => NodeKind.Toggle,
         ElementKind.Slider => NodeKind.Slider,
         ElementKind.RangeSlider => NodeKind.RangeSlider,
         ElementKind.LinearProgress => NodeKind.Progress,
@@ -288,21 +285,6 @@ internal sealed class NodeFactory
                 vectorNode.TintColor = vector.TintColor;
                 vectorNode.DesiredSize = vector.DesiredSize;
                 vectorNode.SetContentDescription(vector.ContentDescription);
-                break;
-
-            case SwitchElement sw when node is ContainerNode toggle
-                && toggle.Modifiers.Find<CustomDrawModifierNode>()?.Holder is ToggleState:
-                ToggleControl.Update(toggle, ToggleKind.Switch, sw.Checked, false, sw.Enabled, sw.OnCheckedChange);
-                break;
-
-            case CheckboxElement cb when node is ContainerNode toggle
-                && toggle.Modifiers.Find<CustomDrawModifierNode>()?.Holder is ToggleState:
-                ToggleControl.Update(toggle, ToggleKind.Checkbox, cb.Checked, cb.Indeterminate, cb.Enabled, cb.OnCheckedChange);
-                break;
-
-            case RadioButtonElement radio when node is ContainerNode toggle
-                && toggle.Modifiers.Find<CustomDrawModifierNode>()?.Holder is ToggleState:
-                ToggleControl.Update(toggle, ToggleKind.RadioButton, radio.Selected, false, radio.Enabled, radio.OnSelectedChange);
                 break;
 
             case SliderElement slider when node is ContainerNode sliderContainer &&
@@ -512,6 +494,10 @@ internal sealed class NodeFactory
                     scrollbar.ThumbColor,
                     scrollbar.TrackColor,
                     scrollbar.Visibility);
+                break;
+
+            case AssembledControlElement assembled when node is ContainerNode assembledNode:
+                assembled.Owner.UpdateNode(assembledNode);
                 break;
 
             case IComponentElementAccess componentElement when node is ContainerNode componentWrapper:

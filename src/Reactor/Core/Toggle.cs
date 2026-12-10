@@ -8,7 +8,7 @@ namespace Reactor.Core;
 /// 开关类控件种类（组合式开关的尺寸/角色参数）。对应 WinUI 的 ToggleSwitch/CheckBox/RadioButton，
 /// 三者共用同一组通用件，仅尺寸、绘制与中间态不同——不再为每个开关维护专属节点类（M55 试点、M56 收敛）。
 /// </summary>
-internal enum ToggleKind
+public enum ToggleKind
 {
     Switch,
     Checkbox,

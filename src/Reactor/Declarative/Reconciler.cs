@@ -239,6 +239,7 @@ internal sealed class Reconciler
     IReadOnlyList<Element> ChildrenOf(Element element) => element switch
     {
         IComponentElementAccess component => new[] { _factory.Components.RenderedOf(component.ComponentCore) },
+        AssembledControlElement assembled => assembled.Children,
         ContainerElement container => container.Children,
         TabElement tab => tab.Children,
         TabRowElement tabRow => tabRow.Children,

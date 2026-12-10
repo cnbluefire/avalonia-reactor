@@ -1045,3 +1045,5 @@ dotnet test
 | 2026-12-10 | 圆形进度环改 ModernWpf 结构 | 前景弧拆为自持子节点经 `CompositionRef` 服务端旋转（160° 固定扫掠、1600ms 一圈），包装快照只画静态轨道；未绑定走相位弧兜底、确定型快照不变；协调器跳过圆形自持子层；全量通过，Demo 目视前景弧原地旋转 |
 | 2026-12-10 | 三库合并 + CompositionRef 直连 | Core/Declarative/Rendering 三工程合为单 `Reactor` 库（命名空间/文件夹不变，测试工程保持拆分）；新约定：允许引用 Avalonia 包但只用 Base 原语、禁控件（边界测试改为控件类型扫描）；`CompositionRef` 回到 Core 直持 `CompositionVisual`（mount/unmount 回调直拿原始对象），删接口与适配器两层，进度环方向修正为顺时针；全量 720 通过 |
 | 2026-12-10 | TextShaper 反转纠正 | `AvaloniaTextShaper`/`AvaloniaTextLayout` 搬入 Core（仅用 Avalonia.Base），删 `ITextShaper`/`IAnnotatedTextShaper` 接口，节点与工厂直持具体类（方法虚化供测试替身子类以固定宽度替代），引擎/工厂/宿主构造不再强制传整形器；全量 720 通过 |
+
+| 2026-12-10 | M61 决策：简单控件改 Component（去 NodeFactory 特殊分支） | 审计结论：Compose 第一方控件是 @Composable 函数（Component 层）而非 Element 种类；我们的去节点化停在组装层（专用 Node 子类→工厂组装 ContainerNode），声明层 Element 种类与 NodeFactory 的 12 条 Create/12 条 Update（带 Holder 类型匹配）/12 条 ExpectedKind 特殊分支原样保留。改法：12 个去节点化控件（Toggle 三件/Slider/RangeSlider/Progress 两件/Tab/TabRow/Button/MenuItem/Scrollbar）改为 Component 子类，Render 返回通用自组装标记元素，NodeFactory 只留一条通用分支（组装逻辑归控件自己的工厂方法，现有组装代码不动）；控件状态仍住组装节点侧（与现行一致），组件实例按既有约定由父稳定持有。分阶段迁移（Toggle/Progress/Slider/Button 系/Scrollbar），每阶段全量绿 |
