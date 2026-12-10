@@ -946,3 +946,4 @@ dotnet test
 | 2026-12-10 | M56 Tier2-Slider：状态对象 + 通用处理器 | 删除 `SliderDrawModifierNode`/`SliderPointerNode`/`SliderKeyNode`：值/档位/吸附/上报/双动画/绘制进纯状态对象 `SliderState`；指针走通用 `PointerHandlerModifierNode` 委托、键盘走通用 `KeyHandlerModifierNode`（新增，方向键类非激活键）、绘制走通用 `CustomDrawModifierNode`；全量绿 |
 | 2026-12-10 | M56 Tier2-RangeSlider：状态对象 + 通用件 | 删除 `RangeSliderDraw/Pointer/ThumbKey/ThumbLayout` 四类：状态/绘制/指针/单拇指键盘进纯状态对象 `RangeSliderState`，绘制与拇指定位量测走通用 `CustomDraw` 委托、指针走通用处理器、拇指键盘走通用键盘处理器、整控件焦点环走通用 `FocusRing`（探针=任一拇指聚焦）；全量绿 |
 | 2026-12-10 | M56 Tier2-Scrollbar：状态对象 + 通用件 | 删除 `ScrollbarDrawModifierNode`/`ScrollbarPointerNode`：展开/不透明动画、收缩倒计时、箭头连发、拖动翻页进纯状态对象 `ScrollbarState`，量测（含松约束紧测修复）与绘制走通用 `CustomDraw` 委托、指针走通用处理器；全量绿 |
+| 2026-12-10 | M56 Tier2-Progress：状态对象 + 通用件 | 删除 `ProgressDrawModifierNode`：进度/相位循环/绘制进纯状态对象 `ProgressState`，量测与绘制走通用 `CustomDraw` 委托，语义同步仍在工厂；全量绿 |

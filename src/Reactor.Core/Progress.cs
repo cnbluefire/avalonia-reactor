@@ -3,7 +3,7 @@ using System.Threading.Tasks;
 
 namespace Reactor.Core;
 
-/// <summary>进度指示器种类（线性/圆形，共用同一进度绘制节点，仅尺寸与绘制不同）。</summary>
+/// <summary>进度指示器种类（线性/圆形，共用同一进度状态与绘制委托，仅尺寸与绘制不同）。</summary>
 internal enum ProgressKind
 {
     Linear,
@@ -11,14 +11,14 @@ internal enum ProgressKind
 }
 
 /// <summary>
-/// 进度量测/绘制修饰符（对应 WinUI3 <c>ProgressBar</c>/<c>ProgressRing</c>）：
-/// 持有进度分数与不确定型相位动画值；量测时按种类给期望尺寸（线性 200×3、圆形 40×40，
-/// 最小边长源于模板常量）并启动相位循环，绘制时按种类画轨道/弧。
+/// 进度状态持有者（纯状态对象，对应 WinUI3 <c>ProgressBar</c>/<c>ProgressRing</c>）：
+/// 持有进度分数与不确定型相位动画；量测时按种类给期望尺寸（线性 200×3、圆形 40×40）并启动相位循环，
+/// 绘制时按种类画轨道/弧（执行由通用 CustomDraw 委托承载）。转回确定型立即停循环。
 /// 不确定型循环周期 2000ms：ProgressBar 模板两指示器故事板总时长 2s（ProgressBar.xaml:100-110），
 /// ProgressRing 动画视觉时长 20000000 ticks = 2s（ProgressRingIndeterminate.cpp:51）。
 /// 语义范围信息由 <see cref="ProgressControl"/> 同步到同链语义节点。
 /// </summary>
-internal sealed class ProgressDrawModifierNode : LayoutModifierNode
+internal sealed class ProgressState
 {
     private static readonly InfiniteRepeatableSpec<float> IndeterminateSpec = new(
         new TweenSpec<float>(2000, easing: EasingFunctions.Linear),
@@ -31,7 +31,7 @@ internal sealed class ProgressDrawModifierNode : LayoutModifierNode
     private float? _progress;
     private bool _loopRunning;
 
-    internal ProgressDrawModifierNode(ProgressKind kind, float? progress, MonotonicFrameClock? clock)
+    internal ProgressState(ProgressKind kind, float? progress, MonotonicFrameClock? clock)
     {
         Kind = kind;
         Clock = clock;
@@ -41,6 +41,9 @@ internal sealed class ProgressDrawModifierNode : LayoutModifierNode
     internal ProgressKind Kind { get; }
 
     internal MonotonicFrameClock? Clock { get; set; }
+
+    /// <summary>宿主绘制失效回调（工厂在挂载后接线）。</summary>
+    internal Action? InvalidateDraw { get; set; }
 
     /// <summary>进度分数 0..1（null=不确定型；NaN 视为不确定型，越界值钳到 [0,1]）。</summary>
     internal float? Progress
@@ -56,7 +59,7 @@ internal sealed class ProgressDrawModifierNode : LayoutModifierNode
             if (normalized is not null)
                 StopLoop();
 
-            Host?.InvalidateDraw();
+            InvalidateDraw?.Invoke();
         }
     }
 
@@ -100,7 +103,7 @@ internal sealed class ProgressDrawModifierNode : LayoutModifierNode
     /// <summary>期望尺寸（对应模板默认尺寸：线性 200×3、圆形 40×40）。</summary>
     Size DesiredSize => Kind == ProgressKind.Linear ? new Size(200, 3) : new Size(40, 40);
 
-    public override MeasureResult Measure(MeasureScope scope, Measurable content, Constraints constraints)
+    internal MeasureResult Measure(MeasureScope scope, Measurable content, Constraints constraints)
     {
         EnsureIndeterminateLoop();
         var placeable = content.Measure(constraints);
@@ -108,34 +111,12 @@ internal sealed class ProgressDrawModifierNode : LayoutModifierNode
         return scope.Layout(size.Width, size.Height, s => s.Place(placeable, 0, 0));
     }
 
-    public override double MinIntrinsicWidth(
-        MeasureScope scope,
-        IntrinsicMeasurable content,
-        double height) => Math.Max(DesiredSize.Width, content.MinIntrinsicWidth(height));
-
-    public override double MaxIntrinsicWidth(
-        MeasureScope scope,
-        IntrinsicMeasurable content,
-        double height) => Math.Max(DesiredSize.Width, content.MaxIntrinsicWidth(height));
-
-    public override double MinIntrinsicHeight(
-        MeasureScope scope,
-        IntrinsicMeasurable content,
-        double width) => Math.Max(DesiredSize.Height, content.MinIntrinsicHeight(width));
-
-    public override double MaxIntrinsicHeight(
-        MeasureScope scope,
-        IntrinsicMeasurable content,
-        double width) => Math.Max(DesiredSize.Height, content.MaxIntrinsicHeight(width));
-
-    public override void Draw(DrawScope scope, DrawNext next)
+    internal void Draw(DrawScope scope)
     {
         if (Kind == ProgressKind.Linear)
             DrawLinear(scope);
         else
             DrawCircular(scope);
-
-        next(scope);
     }
 
     void DrawLinear(DrawScope scope)
@@ -214,7 +195,7 @@ internal sealed class ProgressDrawModifierNode : LayoutModifierNode
 
 /// <summary>
 /// 组合式进度指示器组装工厂（供声明层工厂与测试共用同一套接线）：
-/// 通用容器节点（叶子量测，种类 Progress）+ 钉住的语义节点与进度量测/绘制节点。
+/// 通用容器节点（叶子量测，种类 Progress）+ 钉住的语义节点与通用绘制节点（量测/绘制委托）。
 /// 确定型暴露 <c>ProgressBarRangeInfo(值, 0, 1)</c>（只读，无 SetProgress），
 /// 不确定型语义范围信息为空。
 /// </summary>
@@ -224,23 +205,34 @@ internal static class ProgressControl
     {
         var container = new ContainerNode(null, NodeKind.Progress);
         var semantics = new Semantics();
-        var draw = new ProgressDrawModifierNode(kind, progress, clock);
-        RefreshSemantics(semantics, draw.Progress);
+        var state = new ProgressState(kind, progress, clock);
+        RefreshSemantics(semantics, state.Progress);
+
+        var custom = new CustomDrawModifierNode
+        {
+            Holder = state,
+            DrawAction = state.Draw,
+            MeasureAction = state.Measure,
+        };
+        state.InvalidateDraw = () => custom.Host?.InvalidateDraw();
 
         container.Modifiers.AddPinned(semantics);
-        container.Modifiers.AddPinned(draw);
+        container.Modifiers.AddPinned(custom);
         return container;
     }
 
-    /// <summary>声明层更新路径：同步进度分数与语义范围信息（转回确定型由绘制节点停相位循环）。</summary>
+    /// <summary>声明层更新路径：同步进度分数与语义范围信息（转回确定型由状态对象停相位循环）。</summary>
     internal static void Update(ContainerNode container, float? progress)
     {
-        var draw = container.Modifiers.Find<ProgressDrawModifierNode>()!;
-        draw.Progress = progress;
+        var state = StateOf(container);
+        state.Progress = progress;
 
         var semantics = container.Modifiers.Find<Semantics>()!;
-        RefreshSemantics(semantics, draw.Progress);
+        RefreshSemantics(semantics, state.Progress);
     }
+
+    internal static ProgressState StateOf(ContainerNode container) =>
+        (ProgressState)container.Modifiers.Find<CustomDrawModifierNode>()!.Holder!;
 
     static void RefreshSemantics(Semantics semantics, float? progress)
     {

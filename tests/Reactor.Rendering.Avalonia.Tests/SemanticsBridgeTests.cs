@@ -704,7 +704,7 @@ public sealed class SemanticsBridgeTests
         Assert.True(provider!.IsReadOnly);
         Assert.Equal(0.4d, provider.Value, precision: 6);
         Assert.Throws<InvalidOperationException>(() => provider.SetValue(0.9));
-        Assert.Equal(0.4f, node.Modifiers.Find<ProgressDrawModifierNode>()!.Progress);
+        Assert.Equal(0.4f, ProgressControl.StateOf(node).Progress);
     }
 
     [Fact]

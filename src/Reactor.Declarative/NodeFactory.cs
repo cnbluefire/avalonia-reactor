@@ -285,12 +285,12 @@ internal sealed class NodeFactory
                 break;
 
             case LinearProgressElement linear when node is ContainerNode linearContainer &&
-                linearContainer.Modifiers.Find<ProgressDrawModifierNode>() is { Kind: ProgressKind.Linear }:
+                linearContainer.Modifiers.Find<CustomDrawModifierNode>()?.Holder is ProgressState { Kind: ProgressKind.Linear }:
                 ProgressControl.Update(linearContainer, linear.Progress);
                 break;
 
             case CircularProgressElement circular when node is ContainerNode circularContainer &&
-                circularContainer.Modifiers.Find<ProgressDrawModifierNode>() is { Kind: ProgressKind.Circular }:
+                circularContainer.Modifiers.Find<CustomDrawModifierNode>()?.Holder is ProgressState { Kind: ProgressKind.Circular }:
                 ProgressControl.Update(circularContainer, circular.Progress);
                 break;
 

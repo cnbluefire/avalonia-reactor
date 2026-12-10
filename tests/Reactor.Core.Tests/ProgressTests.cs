@@ -83,7 +83,7 @@ public sealed class ProgressTests
         Assert.Null(semantics.Configuration.Get(SemanticsProperties.ProgressBarRangeInfo));
     }
 
-    static ProgressDrawModifierNode DrawOf(Node node) => node.Modifiers.Find<ProgressDrawModifierNode>()!;
+    static ProgressState DrawOf(Node node) => ProgressControl.StateOf((ContainerNode)node);
 
     static List<DrawOp> DrawOps(Node node)
     {
