@@ -282,6 +282,35 @@ internal class ScrollBehavior
     internal virtual float KeyboardScrollBy(float delta) => LogicalScrollBy(delta);
 
     /// <summary>
+    /// 键盘滚动键处理（通用键盘处理器转发至此）：Main 趟 PageDown/PageUp 以视口尺寸直滚、
+    /// Home/End 到两端（扩展，Compose 无此二键），Ctrl+Page 不处理；实际滚了才消费，到界不消费向外层继续派发。
+    /// </summary>
+    internal bool OnKey(KeyEvent keyEvent, KeyEventPass pass)
+    {
+        if (pass != KeyEventPass.Main ||
+            keyEvent.Type != KeyEventType.KeyDown ||
+            keyEvent.IsCtrlPressed)
+        {
+            return false;
+        }
+
+        var delta = keyEvent.Key switch
+        {
+            Key.PageDown => ContainerAxis,
+            Key.PageUp => -ContainerAxis,
+            Key.Home => -State.Offset,
+            Key.End => State.MaxValue - State.Offset,
+            _ => 0f,
+        };
+        if (delta == 0f)
+            return false;
+
+        CancelFling();
+        CancelWheelAnimation();
+        return KeyboardScrollBy(delta) != 0f;
+    }
+
+    /// <summary>
     /// 把内容坐标矩形滚进可见区（最小滚动，对应 Compose ScrollableNode 的 BringIntoViewSpec 默认实现）：
     /// 矩形已在 [Offset, Offset+视口] 内时不动；越上沿对齐上沿、越下沿对齐下沿。返回实际滚动增量。
     /// 分页行为重写为整页对齐（见 PagerScrollBehavior）。
@@ -742,13 +771,14 @@ internal class ScrollBehavior
 }
 
 /// <summary>
-/// 滚动容器的指针输入节点（名字取自基类 <see cref="PointerInputModifierNode"/>）：
-/// 拖动跟随——按下记录起点，移动按轴向增量滚动并估速，松手按速度交接惯性飞行（或越界弹簧收尾）；
-/// 滚轮滚动——同一 Main 趟逻辑滚动；移动/滚轮的越界回弹在同趟经效果装饰结算（内层先行吃下剩余量）。
+/// 滚动拖动追踪器（纯状态对象）：拖动跟随——按下记录起点，移动按轴向增量滚动并估速，
+/// 松手按速度交接惯性飞行（或越界弹簧收尾）；滚轮滚动——同一 Main 趟逻辑滚动；
+/// 移动/滚轮的越界回弹在 Final 趟经效果装饰结算（内层先行吃下剩余量）。
 /// 嵌套规则：按下内外两层都登记；移动实际滚了才消费（内层先行），到顶不消费留给外层；
 /// 全部滚不动时由最内层容器的效果吃成回弹，避免多层同时拉伸。
+/// 事件经通用 <see cref="PointerHandlerModifierNode"/> 转发至此（宿主节点由针脚闭包捕获）。
 /// </summary>
-internal sealed class ScrollPointerInputNode : PointerInputModifierNode
+internal sealed class ScrollDragTracker
 {
     private readonly ScrollBehavior _behavior;
 
@@ -764,16 +794,15 @@ internal sealed class ScrollPointerInputNode : PointerInputModifierNode
     private float _accumulatedAxisDelta;
     private bool _slopExceeded;
 
-    public ScrollPointerInputNode(ScrollBehavior behavior)
+    internal ScrollDragTracker(ScrollBehavior behavior)
     {
         _behavior = behavior ?? throw new ArgumentNullException(nameof(behavior));
-        _behavior.ParentResolver = ResolveParentBehavior;
     }
 
     /// <summary>沿父链找最近的滚动祖先行为（飞行余量链与祖先取消共用）。</summary>
-    ScrollBehavior? ResolveParentBehavior()
+    internal ScrollBehavior? ResolveParentBehavior(Node host)
     {
-        for (var p = Host?.Parent; p is not null; p = p.Parent)
+        for (var p = host.Parent; p is not null; p = p.Parent)
         {
             if (p is IScrollViewport viewport)
                 return viewport.Behavior;
@@ -783,9 +812,9 @@ internal sealed class ScrollPointerInputNode : PointerInputModifierNode
     }
 
     /// <summary>停掉所有祖先滚动器的在途飞行/滚轮/回弹（内层被抓起时祖先不许继续在其下方滑动）。</summary>
-    void CancelAncestorScrolling()
+    void CancelAncestorScrolling(Node host)
     {
-        for (var p = Host?.Parent; p is not null; p = p.Parent)
+        for (var p = host.Parent; p is not null; p = p.Parent)
         {
             if (p is IScrollViewport viewport)
             {
@@ -795,7 +824,7 @@ internal sealed class ScrollPointerInputNode : PointerInputModifierNode
         }
     }
 
-    public override void OnPointerEvent(PointerEvent pointerEvent, PointerEventPass pass, Size size)
+    internal void OnPointer(Node host, PointerInputModifierNode selfNode, PointerEvent pointerEvent, PointerEventPass pass, Size size)
     {
         if (pointerEvent.Changes.Count == 0)
             return;
@@ -810,7 +839,7 @@ internal sealed class ScrollPointerInputNode : PointerInputModifierNode
                 return;
 
             // 路径里有更深的滚动容器时让位（回弹归被拖动/被命中的最内层容器，不归整页）。
-            if (HitPathTracker.CurrentDispatch?.HasDeeperScrollViewport(this) == true)
+            if (HitPathTracker.CurrentDispatch?.HasDeeperScrollViewport(selfNode) == true)
                 return;
 
             var vertical = _behavior.Orientation == ScrollOrientation.Vertical;
@@ -857,7 +886,7 @@ internal sealed class ScrollPointerInputNode : PointerInputModifierNode
                 _slopExceeded = change.Kind == PointerKind.Mouse;
                 _behavior.CancelFling();
                 _behavior.CancelWheelAnimation();
-                CancelAncestorScrolling();
+                CancelAncestorScrolling(host);
                 change.Consume();
                 break;
 
@@ -911,7 +940,7 @@ internal sealed class ScrollPointerInputNode : PointerInputModifierNode
                 if (_behavior.ScrollByWheel((float)(-notchDelta * ScrollBehavior.WheelPixelsPerNotchValue), animate))
                 {
                     change.Consume();
-                    CancelAncestorScrolling();
+                    CancelAncestorScrolling(host);
                 }
                 break;
 
@@ -934,7 +963,7 @@ internal sealed class ScrollPointerInputNode : PointerInputModifierNode
         }
     }
 
-    public override void OnCancelPointerInput() => _dragging = false;
+    internal void OnPointerCancelled() => _dragging = false;
 
     /// <summary>
     /// 滚轮在本容器的轴向增量：按住 Shift 时与 WinUI 惯例一致交换轴向
@@ -969,52 +998,40 @@ internal sealed class ScrollPointerInputNode : PointerInputModifierNode
 }
 
 /// <summary>
-/// 滚动容器的键盘滚动节点（对应 Compose ScrollableNode 的 PageUp/PageDown 键处理）：
-/// Main 趟从焦点向根派发时，PageDown/PageUp 以视口尺寸直滚、Home/End 到两端（扩展，Compose 无此二键），
-/// Ctrl+Page 不处理；实际滚了才消费，到界不消费并向外层容器继续派发。本容器须可聚焦
-///（构造时钉入 Focusable），焦点在容器内任意后代时路径也会经过本节点。
+/// 滚动容器统一针脚（组装层）：指针拖动/滚轮（通用处理器→追踪器）、越界发光（通用绘制节点的内容后委托）、
+/// 键盘滚动（通用键盘处理器→行为对象）三件一次接齐；五种滚动容器共用同一套接线。
 /// </summary>
-internal sealed class ScrollKeyInputNode(ScrollBehavior behavior) : KeyInputModifierNode
+internal static class ScrollPins
 {
-    public override bool OnKeyEvent(KeyEvent keyEvent, KeyEventPass pass)
+    internal static void Attach(Node host, ScrollBehavior behavior)
     {
-        if (pass != KeyEventPass.Main ||
-            keyEvent.Type != KeyEventType.KeyDown ||
-            keyEvent.IsCtrlPressed)
-        {
-            return false;
-        }
+        var tracker = new ScrollDragTracker(behavior);
+        behavior.ParentResolver = () => tracker.ResolveParentBehavior(host);
 
-        var delta = keyEvent.Key switch
+        PointerHandlerModifierNode? handler = null;
+        handler = new PointerHandlerModifierNode
         {
-            Key.PageDown => behavior.ContainerAxis,
-            Key.PageUp => -behavior.ContainerAxis,
-            Key.Home => -behavior.State.Offset,
-            Key.End => behavior.State.MaxValue - behavior.State.Offset,
-            _ => 0f,
+            Handler = (pointerEvent, pass, size) => tracker.OnPointer(host, handler!, pointerEvent, pass, size),
+            Cancelled = tracker.OnPointerCancelled,
         };
-        if (delta == 0f)
-            return false;
 
-        behavior.CancelFling();
-        behavior.CancelWheelAnimation();
-        return behavior.KeyboardScrollBy(delta) != 0f;
+        host.Modifiers.AddPinned(handler);
+        host.Modifiers.AddPinned(new CustomDrawModifierNode
+        {
+            DrawAfterAction = scope => DrawGlow(behavior, scope),
+        });
+        host.Modifiers.AddPinned(new KeyHandlerModifierNode { Handler = behavior.OnKey });
     }
-}
 
-/// <summary>
-/// 越界发光绘制（对应 Android EdgeEffect 的 glow）：在内容之后（叠层）于越界端画 24px 渐变带，
-/// 不透明度随越界展示量线性缩放（48px 满）。方向：竖直时负越界在顶边、正越界在底边，横向同理左右。
-/// </summary>
-internal sealed class OverscrollGlowDrawNode(ScrollBehavior behavior) : DrawModifierNode
-{
-    private const double GlowHeightPx = 24;
-    private const double FullGlowPx = 48;
-    private const double MaxAlpha = 0.35;
-
-    public override void Draw(DrawScope scope, DrawNext next)
+    /// <summary>
+    /// 越界发光绘制（对应 Android EdgeEffect 的 glow）：在内容之后（叠层）于越界端画 24px 渐变带，
+    /// 不透明度随越界展示量线性缩放（48px 满）。方向：竖直时负越界在顶边、正越界在底边，横向同理左右。
+    /// </summary>
+    static void DrawGlow(ScrollBehavior behavior, DrawScope scope)
     {
-        next(scope);
+        const double glowHeightPx = 24;
+        const double fullGlowPx = 48;
+        const double maxAlpha = 0.35;
 
         if (!behavior.OverscrollGlowEnabled)
             return;
@@ -1025,7 +1042,7 @@ internal sealed class OverscrollGlowDrawNode(ScrollBehavior behavior) : DrawModi
 
         var bounds = scope.SpaceBounds;
         var vertical = behavior.Orientation == ScrollOrientation.Vertical;
-        var alpha = (byte)Math.Round(255 * MaxAlpha * Math.Min(1d, Math.Abs(overscroll) / FullGlowPx));
+        var alpha = (byte)Math.Round(255 * maxAlpha * Math.Min(1d, Math.Abs(overscroll) / fullGlowPx));
         if (alpha == 0)
             return;
 
@@ -1039,7 +1056,7 @@ internal sealed class OverscrollGlowDrawNode(ScrollBehavior behavior) : DrawModi
         {
             if (overscroll < 0)
             {
-                var rect = new Rect(bounds.X, bounds.Y, bounds.Width, GlowHeightPx);
+                var rect = new Rect(bounds.X, bounds.Y, bounds.Width, glowHeightPx);
                 scope.Fill(rect, radius, Brush.LinearGradient(
                     new[] { glow, transparent },
                     start: new Point(rect.Width / 2, 0),
@@ -1047,7 +1064,7 @@ internal sealed class OverscrollGlowDrawNode(ScrollBehavior behavior) : DrawModi
             }
             else
             {
-                var rect = new Rect(bounds.X, bounds.Bottom - GlowHeightPx, bounds.Width, GlowHeightPx);
+                var rect = new Rect(bounds.X, bounds.Bottom - glowHeightPx, bounds.Width, glowHeightPx);
                 scope.Fill(rect, radius, Brush.LinearGradient(
                     new[] { transparent, glow },
                     start: new Point(rect.Width / 2, rect.Height),
@@ -1058,7 +1075,7 @@ internal sealed class OverscrollGlowDrawNode(ScrollBehavior behavior) : DrawModi
         {
             if (overscroll < 0)
             {
-                var rect = new Rect(bounds.X, bounds.Y, GlowHeightPx, bounds.Height);
+                var rect = new Rect(bounds.X, bounds.Y, glowHeightPx, bounds.Height);
                 scope.Fill(rect, radius, Brush.LinearGradient(
                     new[] { glow, transparent },
                     start: new Point(0, rect.Height / 2),
@@ -1066,7 +1083,7 @@ internal sealed class OverscrollGlowDrawNode(ScrollBehavior behavior) : DrawModi
             }
             else
             {
-                var rect = new Rect(bounds.Right - GlowHeightPx, bounds.Y, GlowHeightPx, bounds.Height);
+                var rect = new Rect(bounds.Right - glowHeightPx, bounds.Y, glowHeightPx, bounds.Height);
                 scope.Fill(rect, radius, Brush.LinearGradient(
                     new[] { transparent, glow },
                     start: new Point(rect.Width, rect.Height / 2),
@@ -1127,10 +1144,8 @@ internal sealed class ScrollNode : Node, IScrollViewport
         };
 
         Modifiers.AddPinned(new Clip());
-        Modifiers.AddPinned(new ScrollPointerInputNode(_behavior));
-        Modifiers.AddPinned(new OverscrollGlowDrawNode(_behavior));
+        ScrollPins.Attach(this, _behavior);
         Modifiers.AddPinned(new Focusable());
-        Modifiers.AddPinned(new ScrollKeyInputNode(_behavior));
         Modifiers.AddPinned(_semantics);
         ScrollSemantics.Refresh(_semantics, _behavior);
     }

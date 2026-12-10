@@ -265,10 +265,8 @@ internal sealed class LazyStaggeredGridNode : Node, IScrollViewport
         Add(_content);
 
         Modifiers.AddPinned(new Clip());
-        Modifiers.AddPinned(new ScrollPointerInputNode(_behavior));
-        Modifiers.AddPinned(new OverscrollGlowDrawNode(_behavior));
+        ScrollPins.Attach(this, _behavior);
         Modifiers.AddPinned(new Focusable());
-        Modifiers.AddPinned(new ScrollKeyInputNode(_behavior));
         Modifiers.AddPinned(_semantics);
         ScrollSemantics.Refresh(_semantics, _behavior);
         _semantics.ScrollToIndex = index =>

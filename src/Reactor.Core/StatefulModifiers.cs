@@ -388,6 +388,9 @@ internal sealed class CustomDrawModifierNode : LayoutModifierNode
     /// <summary>绘制委托（在外层空间执行；末尾自动继续内层绘制）。</summary>
     public Action<DrawScope>? DrawAction { get; set; }
 
+    /// <summary>内容后绘制委托（内层绘制完成后执行，如越界发光叠层）。</summary>
+    public Action<DrawScope>? DrawAfterAction { get; set; }
+
     /// <summary>量测委托；为空则直通内容量测结果。</summary>
     public Func<MeasureScope, Measurable, Constraints, MeasureResult>? MeasureAction { get; set; }
 
@@ -404,5 +407,6 @@ internal sealed class CustomDrawModifierNode : LayoutModifierNode
     {
         DrawAction?.Invoke(scope);
         next(scope);
+        DrawAfterAction?.Invoke(scope);
     }
 }
