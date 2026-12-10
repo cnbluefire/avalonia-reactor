@@ -14,7 +14,8 @@ internal enum ProgressKind
 /// 进度状态持有者（纯状态对象，对应 WinUI3 <c>ProgressBar</c>/<c>ProgressRing</c>）：
 /// 持有进度分数；量测时按种类给期望尺寸（线性 200×3、圆形 40×40），绘制时按种类画轨道/弧
 /// （执行由通用 CustomDraw 委托承载）。不确定型动画全部在 composition 服务端（子树视觉平移/旋转），
-/// 本类只做启停同步与可见性；无渲染层绑定时不确定型只静态画弧/留白（不回退 UI 线程逐帧动画）。
+/// 本类只存纯状态（进度与动画活跃标志，不持有 Node）：模板子层恒常驻绘制，画什么由本状态决定；
+/// 无渲染层绑定时不确定型只静态画弧/留白（不回退 UI 线程逐帧动画）。
 /// 不确定型参数：线性 2000ms 双指示器（ProgressBar.xaml 故事板）；圆形扫掠固定 160°、3s 一圈
 /// （ModernWpf 默认扫掠，周期为手感调整值）。圆环几何同源：设计尺寸 32、椭圆半径 8、描边 1.5、
 /// 形状缩放 1.77（乘资源描边 4 的归一），非固定像素（见 RingGeometry）。
@@ -64,8 +65,6 @@ internal sealed class ProgressState
     /// </summary>
     internal CompositionRef? ForegroundRef { get; set; }
 
-    internal ContainerNode? ForegroundNode { get; set; }
-
     private bool _rotationStarted;
     private CompositionVisual? _rotationVisual;
 
@@ -74,10 +73,6 @@ internal sealed class ProgressState
     internal CompositionRef? Indicator1Ref { get; set; }
 
     internal CompositionRef? Indicator2Ref { get; set; }
-
-    internal ContainerNode? Indicator1Node { get; set; }
-
-    internal ContainerNode? Indicator2Node { get; set; }
 
     private bool _linearStarted;
     private CompositionVisual? _linearVisual1;
@@ -103,12 +98,41 @@ internal sealed class ProgressState
     /// <summary>是否不确定型。</summary>
     internal bool IsIndeterminate => _progress is null;
 
-    /// <summary>圆形前景弧旋转是否在跑（树同步据此在子视觉复位后恢复旋转中心点）。</summary>
+    /// <summary>圆形前景弧旋转是否在跑（前景子节点绘制与测试断言用）。</summary>
     internal bool RotationActive => _rotationStarted;
 
+    /// <summary>线性双指示器平移是否在跑（指示器子节点绘制与测试断言用）。</summary>
+    internal bool IndicatorsActive => _linearStarted;
+
     /// <summary>
-    /// 合成旋转同步（圆形不确定型）：前景引用已绑定时启动无限旋转（服务端推进、UI 零通知）；
-    /// 转确定型时停播并复位角度。量测与绘制期都会调用（绑定发生在首次树同步后，绘制期兜底接入）。
+    /// 在给定视觉上启动圆形前景弧无限旋转（幂等；仅不确定型）。由合成引用的挂载回调调用
+    /// （绑定发生在首次树同步、此时视觉尺寸已写好，枢轴可按当前尺寸设中心）。
+    /// </summary>
+    internal void StartRotation(CompositionVisual visual)
+    {
+        if (!IsIndeterminate || (_rotationStarted && ReferenceEquals(_rotationVisual, visual)))
+            return;
+
+        _rotationStarted = true;
+        _rotationVisual = visual;
+        CompositionAnimations.StartRotation(visual, CircularRotationDurationMs);
+    }
+
+    /// <summary>停止给定视觉上的前景弧旋转并复位角度（挂载回调的卸载侧与模式切换共用）。</summary>
+    internal void StopRotation(CompositionVisual visual)
+    {
+        CompositionAnimations.Stop(visual, "RotationAngle");
+        visual.RotationAngle = 0f;
+        if (ReferenceEquals(_rotationVisual, visual))
+        {
+            _rotationStarted = false;
+            _rotationVisual = null;
+        }
+    }
+
+    /// <summary>
+    /// 模式切换同步（Progress setter 调用）：转确定型停播（圆形复位角度、线性停双指示器）；
+    /// 转不确定型且已绑定时启动。绑定时刻的启动由挂载回调负责，不在这里轮询。
     /// </summary>
     internal void SyncCompositionMode()
     {
@@ -120,27 +144,15 @@ internal sealed class ProgressState
             return;
         }
 
-        if (IsIndeterminate && ForegroundRef?.IsAttached == true &&
-            (!_rotationStarted || !ReferenceEquals(_rotationVisual, ForegroundRef.BoundVisual)))
+        if (IsIndeterminate)
         {
-            _rotationStarted = true;
-            _rotationVisual = ForegroundRef.BoundVisual;
-            CompositionAnimations.StartRotation(ForegroundRef.BoundVisual!, CircularRotationDurationMs);
-        }
-        else if (!IsIndeterminate && _rotationStarted)
-        {
-            _rotationStarted = false;
-            _rotationVisual = null;
             if (ForegroundRef?.BoundVisual is { } visual)
-            {
-                CompositionAnimations.Stop(visual, "RotationAngle");
-                visual.RotationAngle = 0f;
-            }
+                StartRotation(visual);
         }
-
-        // 中心点恢复由树同步在子视觉复位之后做（见 CompositionNodeTree），本方法只启停与可见性。
-        if (ForegroundNode is not null)
-            ForegroundNode.IsVisible = _rotationStarted;
+        else if (_rotationStarted && _rotationVisual is { } visual)
+        {
+            StopRotation(visual);
+        }
     }
 
     /// <summary>
@@ -166,8 +178,6 @@ internal sealed class ProgressState
             _linearWidth = width;
             StartLinearIndicators(width);
         }
-
-        SyncIndicatorVisibility();
     }
 
     private void StartLinearIndicators(double width)
@@ -206,16 +216,6 @@ internal sealed class ProgressState
         _linearVisual1 = null;
         _linearVisual2 = null;
         _linearWidth = -1;
-        SyncIndicatorVisibility();
-    }
-
-    private void SyncIndicatorVisibility()
-    {
-        if (Indicator1Node is not null)
-            Indicator1Node.IsVisible = _linearStarted;
-
-        if (Indicator2Node is not null)
-            Indicator2Node.IsVisible = _linearStarted;
     }
 
     /// <summary>期望尺寸（对应模板默认尺寸：线性 200×3、圆形 40×40）。</summary>
@@ -223,7 +223,6 @@ internal sealed class ProgressState
 
     internal MeasureResult Measure(MeasureScope scope, Measurable content, Constraints constraints)
     {
-        SyncCompositionMode();
         var size = constraints.Constrain(DesiredSize);
         // 子层（线性指示器/圆形前景弧）必须以定后尺寸量测：按可用宽量测会把段宽放大到数倍。
         var contentConstraints = Constraints.Loose(size.Width, size.Height);
@@ -257,7 +256,6 @@ internal sealed class ProgressState
             return;
         }
 
-        SyncCompositionMode();
         // WinUI 模板：轨道是居中 1px 线（ProgressBarTrackHeight），指示条占 MinHeight(3) 高、圆角 1.5。
         var trackHeight = Math.Min(1.0, bounds.Height);
         var activeHeight = Math.Min(3.0, bounds.Height);
@@ -278,8 +276,8 @@ internal sealed class ProgressState
 
     void DrawCircular(DrawScope scope)
     {
-        SyncCompositionMode();
-
+        // 本体永远只画轨道全圆；accent 弧恒由前景子节点绘制（DrawForegroundArc），
+        // 两种模式不在父/子之间切换绘制责任。
         var theme = ThemeAmbient.Current;
         var bounds = scope.SpaceBounds;
         var (center, radius, strokeWidth) = RingGeometry(bounds);
@@ -287,24 +285,6 @@ internal sealed class ProgressState
             return;
 
         scope.StrokeArc(center, radius, 0, 360, strokeWidth, theme.ControlStrongStrokeColorDefault);
-
-        if (_rotationStarted)
-        {
-            // 合成模式：快照只画轨道全圆；前景弧在子节点里以固定扫掠 160° 服务端旋转
-            // （等效 ModernWpf 故事板旋转起始角，轨道不转），UI 线程零帧通知。
-            return;
-        }
-
-        if (_progress is { } fraction)
-        {
-            if (fraction > 0)
-                scope.StrokeArc(center, radius, -90, fraction * 360, strokeWidth, theme.AccentFillColorDefault);
-        }
-        else
-        {
-            // 未绑定 composition 时的不确定弧：静止在顶部（无逐帧动画兜底）。
-            scope.StrokeArc(center, radius, -90, CircularIndeterminateSweepDegrees, strokeWidth, theme.AccentFillColorDefault);
-        }
     }
 
     /// <summary>圆环几何：半径/描边随边长比例缩放（ModernWpf 公式，40px 时半径 17.7、描边约 3.32）。</summary>
@@ -317,18 +297,28 @@ internal sealed class ProgressState
         return (center, radius, strokeWidth);
     }
 
-    /// <summary>前景子节点的绘制：以包装中心画固定扫掠的前景弧，旋转由子视觉的合成动画承担。</summary>
+    /// <summary>
+    /// 前景子节点的绘制：确定型画 fraction 扫掠（静态）；不确定型画固定 160° 扫掠，
+    /// 旋转由子视觉的合成动画承担（未绑定时静止在顶部，无逐帧兜底）。
+    /// </summary>
     internal void DrawForegroundArc(DrawScope scope)
     {
         var bounds = scope.SpaceBounds;
         var (center, radius, strokeWidth) = RingGeometry(bounds);
         if (radius <= 0 || strokeWidth <= 0)
             return;
+
+        var sweep = _progress is { } fraction
+            ? fraction * 360
+            : CircularIndeterminateSweepDegrees;
+        if (sweep <= 0)
+            return;
+
         scope.StrokeArc(
             center,
             radius,
             -90,
-            CircularIndeterminateSweepDegrees,
+            sweep,
             strokeWidth,
             ThemeAmbient.Current.AccentFillColorDefault);
     }
@@ -417,15 +407,15 @@ internal static class ProgressControl
             state.Indicator2Ref = new CompositionRef();
             var indicator1 = CreateLinearIndicator(state, ProgressState.LinearIndicator1WidthFraction, state.Indicator1Ref);
             var indicator2 = CreateLinearIndicator(state, ProgressState.LinearIndicator2WidthFraction, state.Indicator2Ref);
-            state.Indicator1Node = indicator1;
-            state.Indicator2Node = indicator2;
             container.Add(indicator1, indicator2);
         }
         else
         {
-            state.ForegroundRef = new CompositionRef();
-            state.ForegroundNode = CreateCircularForeground(state, state.ForegroundRef);
-            container.Add(state.ForegroundNode);
+            // 挂载即启动旋转（绑定时视觉尺寸已写好）、卸载停播；模式切换时启停由状态同步负责。
+            state.ForegroundRef = new CompositionRef(
+                mount: visual => state.StartRotation(visual),
+                unmount: visual => state.StopRotation(visual));
+            container.Add(CreateCircularForeground(state, state.ForegroundRef));
         }
 
         return container;
@@ -442,7 +432,6 @@ internal static class ProgressControl
         };
         node.Modifiers.AddPinned(custom);
         node.Modifiers.AddPinned(new CompositionRefModifierNode(compositionRef));
-        node.IsVisible = false;
         return node;
     }
 
@@ -458,6 +447,10 @@ internal static class ProgressControl
             Holder = state,
             DrawAction = scope =>
             {
+                // 子节点恒常驻：未启动平移（未绑定/已转确定）时此处不画，画与不画由状态决定。
+                if (!state.IndicatorsActive)
+                    return;
+
                 var bounds = scope.SpaceBounds;
                 scope.Fill(
                     bounds,
@@ -467,7 +460,6 @@ internal static class ProgressControl
         };
         node.Modifiers.AddPinned(custom);
         node.Modifiers.AddPinned(new CompositionRefModifierNode(compositionRef));
-        node.IsVisible = false;
         return node;
     }
 

@@ -222,17 +222,7 @@ internal sealed class CompositionNodeTree
         var desired = node.Modifiers.Find<CompositionRefModifierNode>()?.Ref;
         _boundRefs.TryGetValue(node, out var bound);
         if (ReferenceEquals(desired, bound))
-        {
-            // 子视觉的常规变换复位会清 CenterPoint：进度环前景旋转存活时在本同步点
-            // （UpdateVisual 之后）恢复中心点，避免后续布局更新让旋转变绕左上角公转。
-            if (desired is not null &&
-                node.Modifiers.Find<CustomDrawModifierNode>()?.Holder is ProgressState { RotationActive: true })
-            {
-                CompositionAnimations.SetRotationPivot(visual.Visual);
-            }
-
             return;
-        }
 
         UnbindCompositionRef(node);
         if (desired is not null)

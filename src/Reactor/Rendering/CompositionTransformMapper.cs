@@ -64,8 +64,9 @@ internal static class CompositionTransformMapper
 
     public static void Reset(CompositionVisual visual)
     {
+        // 故意不清 CenterPoint：枢轴归动画所有者（经 CompositionRef 启动的服务端旋转在挂载时设好），
+        // 同步只写自己拥有的变换属性；走矩阵分解的 Apply 路径需要清枢轴时在那里显式清（清零）。
         visual.AnchorPoint = new AvaloniaVector(0, 0);
-        visual.CenterPoint = default;
         visual.Translation = default;
         visual.Scale = new AvaloniaVector3D(1, 1, 1);
         visual.RotationAngle = 0;

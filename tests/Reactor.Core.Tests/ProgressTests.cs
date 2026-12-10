@@ -35,16 +35,14 @@ public sealed class ProgressTests
     }
 
     [Fact]
-    public void Linear_Indeterminate_Unbound_Draws_Nothing_And_Indicators_Hidden()
+    public void Linear_Indeterminate_Unbound_Draws_Nothing_And_Indicators_Inactive()
     {
         var node = ProgressControl.Create(ProgressKind.Linear, null);
         Layout(node, 200, 3);
 
-        // 未绑定 composition：本节点留白、双指示器隐藏（动画只在服务端，无 UI 线程逐帧回退）。
+        // 未绑定 composition：本节点与双指示器都不画（动画只在服务端，无 UI 线程逐帧回退）。
         Assert.Empty(DrawOps(node).OfType<FillRoundedRectOp>());
-        var state = DrawOf(node);
-        Assert.False(state.Indicator1Node!.IsVisible);
-        Assert.False(state.Indicator2Node!.IsVisible);
+        Assert.False(DrawOf(node).IndicatorsActive);
     }
 
     [Fact]
@@ -58,7 +56,7 @@ public sealed class ProgressTests
         Assert.Equal(360, arcs[0].SweepAngleDegrees);
         Assert.Equal(-90, arcs[1].StartAngleDegrees);
         Assert.Equal(160, arcs[1].SweepAngleDegrees);
-        Assert.False(DrawOf(node).ForegroundNode!.IsVisible);
+        Assert.False(DrawOf(node).RotationActive);
     }
 
     [Fact]
@@ -78,16 +76,15 @@ public sealed class ProgressTests
     public void Linear_Indicators_Measure_Against_Bar_Width_Not_Available_Width()
     {
         var node = ProgressControl.Create(ProgressKind.Linear, null);
-        var state = DrawOf(node);
 
         // 可用宽 800、条期望宽 200：指示器应按条宽的 40%/60%（80/120），不是可用宽的比例。
         node.Measure(Constraints.Loose(800, 100), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
 
         Assert.Equal(200, node.Size.Width);
-        Assert.Equal(80, state.Indicator1Node!.Size.Width);
-        Assert.Equal(120, state.Indicator2Node!.Size.Width);
-        Assert.Equal(3, state.Indicator1Node.Size.Height);
+        Assert.Equal(80, node.Children[0].Size.Width);
+        Assert.Equal(120, node.Children[1].Size.Width);
+        Assert.Equal(3, node.Children[0].Size.Height);
     }
 
     [Fact]

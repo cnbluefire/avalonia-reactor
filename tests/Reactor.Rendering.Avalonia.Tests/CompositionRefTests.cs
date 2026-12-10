@@ -75,28 +75,29 @@ public sealed class CompositionRefTests
         tree.Update();
 
         var state = ProgressControl.StateOf(progress);
+
+        // 挂载回调在首轮同步绑定时已启动旋转（尺寸已先写好，枢轴落中心）。
         Assert.True(state.ForegroundRef!.IsAttached);
+        Assert.True(state.RotationActive);
 
-        // 首轮 Update 时引用尚未绑定（绑定在绘制之后），失效一帧让状态绘制期接入合成旋转。
-        progress.InvalidateDraw();
-        tree.Update();
-
-        // 前景弧子视觉（包装视觉的第一个子视觉）绕自身中心旋转且可见。
+        // 前景弧子视觉（包装视觉的第一个子视觉）绕自身中心旋转且可见、子节点恒常驻。
         var visual = tree.RootVisual!.Children[0].Visual.Children[0];
         Assert.True(visual.Visible);
         Assert.Equal(20, visual.CenterPoint.X, 3);
         Assert.Equal(20, visual.CenterPoint.Y, 3);
 
-        // 无关的后续同步会先走常规变换复位：状态同步必须把中心点恢复回来。
+        // 无关的后续同步走常规变换复位：复位不得清掉动画所有者的旋转枢轴（通用规则，无控件特判）。
         progress.InvalidateDraw();
         tree.Update();
         Assert.Equal(20, visual.CenterPoint.X, 3);
         Assert.Equal(20, visual.CenterPoint.Y, 3);
 
-        // 转确定型：前景隐藏停播。
+        // 转确定型：停播复位角度；前景子节点仍常驻，改画确定弧（不再靠隐藏切换）。
         ProgressControl.Update(progress, 0.5f);
         tree.Update();
-        Assert.False(visual.Visible);
+        Assert.False(state.RotationActive);
+        Assert.True(visual.Visible);
+        Assert.Equal(0, visual.RotationAngle, 3);
     }
 
     [Fact]
@@ -120,13 +121,11 @@ public sealed class CompositionRefTests
         progress.InvalidateDraw();
         tree.Update();
 
-        Assert.True(state.Indicator1Node!.IsVisible);
-        Assert.True(state.Indicator2Node!.IsVisible);
+        Assert.True(state.IndicatorsActive);
 
         ProgressControl.Update(progress, 0.5f);
         tree.Update();
-        Assert.False(state.Indicator1Node!.IsVisible);
-        Assert.False(state.Indicator2Node!.IsVisible);
+        Assert.False(state.IndicatorsActive);
     }
 
     static (ContainerNode Root, ContainerNode First, ContainerNode Second) BuildColumn()
