@@ -432,7 +432,7 @@ public sealed class CompositionPixelTests
     }
 
     /// <summary>
-    /// 不确定圆环确实按墙钟时间旋转（3000ms 一圈）：静置 750ms（四分之一周期）后，
+    /// 不确定圆环确实按墙钟时间旋转（1600ms 一圈，与 ModernWpf 对齐）：静置 400ms（四分之一周期）后，
     /// 弧应顺时针转过约 90°——顶部离开弧（变轨道灰）、底部进入弧（变 accent）。
     /// 回归护栏：RotationAngle 单位是弧度，若误填 -360（当成角度），一圈会被当成 57 圈。
     /// </summary>
@@ -475,7 +475,7 @@ public sealed class CompositionPixelTests
                 using (var frame = HeadlessComposition.Render(window))
                     first = ArcMidpointAngle(frame);
 
-                Thread.Sleep(750);
+                Thread.Sleep(400);
 
                 double delta;
                 using (var frame2 = HeadlessComposition.Render(window))
@@ -485,7 +485,7 @@ public sealed class CompositionPixelTests
                     while (delta < -180) delta += 360;
                 }
 
-                // 3000ms 一圈、静置 750ms ≈ 顺时针 90°（渲染准备抖动留宽容带）。
+                // 1600ms 一圈、静置 400ms ≈ 顺时针 90°（渲染准备抖动留宽容带）。
                 Assert.True(delta is > 40 and < 140, $"arc delta={delta:0.#}deg, expected clockwise ~90deg");
             }
             finally

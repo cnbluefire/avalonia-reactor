@@ -148,10 +148,12 @@ public sealed class RenderContext
     }
 
     /// <summary>
-    /// 状态转换钩子（对应 Compose 的 <c>updateStateTransition</c>）：
-    /// 每次渲染把当前状态同步给转换对象，不同于上次状态时自动重定向其绑定的动画。
+    /// 状态转换钩子（对应 Compose 的 <c>updateTransition</c>）：
+    /// 每次渲染把当前状态同步给转换对象并归零作用域内部游标，随后 <see cref="StateTransitionScope{S}.Animate{T,V}"/>
+    /// 等注册按序消费槽位（同槽位返回同一动画对象并更新规格/选择器）；
+    /// 状态与已结算值不同时自动重定向其绑定的动画。
     /// </summary>
-    public StateTransition<S> UseTransition<S>(S state)
+    public StateTransitionScope<S> UseTransition<S>(S state)
     {
         var slot = NextSlot();
 
@@ -162,12 +164,14 @@ public sealed class RenderContext
                 "（生产经渲染层 ReactorHost 自动接好，测试注入手动时钟）。");
 
             var transition = new StateTransition<S>(state, clock);
-            slot.Value = transition;
+            var scope = new StateTransitionScope<S>(transition);
+            slot.Value = scope;
             slot.HasValue = true;
             slot.Cleanup = transition.Dispose;
         }
 
-        var result = (StateTransition<S>)slot.Value!;
+        var result = (StateTransitionScope<S>)slot.Value!;
+        result.ResetCursor();
         if (!EqualityComparer<S>.Default.Equals(result.State, state))
             result.SetTargetState(state);
 
@@ -448,7 +452,7 @@ public abstract class Component
         RequireContext().AnimateValueAsState(targetValue, animationSpec, converter);
 
     /// <summary>见 <see cref="RenderContext.UseTransition{S}"/>。</summary>
-    protected StateTransition<S> UseTransition<S>(S state) =>
+    protected StateTransitionScope<S> UseTransition<S>(S state) =>
         RequireContext().UseTransition(state);
 
     protected T UseMemo<T>(Func<T> factory, params object?[] dependencies) =>
