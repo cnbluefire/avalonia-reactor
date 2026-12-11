@@ -77,7 +77,7 @@ internal sealed class DropdownMenuNode : Node
     {
         foreach (var child in subtree.Children)
         {
-            if (child.Modifiers.Find<KeyActivateModifierNode>()?.Holder is MenuItemComponent)
+            if (child.Modifiers.Find<KeyActivateModifierNode>()?.Holder is DropdownMenuItemComponent or ComboBoxItemComponent)
             {
                 child.Modifiers.Find<Focusable>()!.RequestFocus();
                 return true;

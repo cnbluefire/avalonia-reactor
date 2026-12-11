@@ -336,10 +336,14 @@ public sealed class RenderContext
         new ComponentElement<TabRowProps>(UseMemo(() => ResolveControl<TabRowComponent>(ControlSlot.TabRow)),
             new TabRowProps(spacing, children));
 
-    /// <summary>菜单项（对应 Compose Material3 <c>DropdownMenuItem</c>）。</summary>
-    public Element MenuItem(Action? onClick, bool enabled = true, params Element[] content) =>
-        new ComponentElement<MenuItemProps>(UseMemo(() => ResolveControl<MenuItemComponent>(ControlSlot.MenuItem)),
-            new MenuItemProps(onClick, enabled, content));
+    /// <summary>下拉菜单项（对应 WinUI <c>MenuFlyoutItem</c>，右键菜单与 MenuBar 下拉共用）。</summary>
+    public Element DropdownMenuItem(
+        Action? onClick, bool enabled = true,
+        Element? leadingIcon = null, string? shortcutText = null,
+        bool? checkedState = null, bool radio = false, bool hasSubmenu = false,
+        params Element[] content) =>
+        new ComponentElement<DropdownMenuItemProps>(UseMemo(() => ResolveControl<DropdownMenuItemComponent>(ControlSlot.DropdownMenuItem)),
+            new DropdownMenuItemProps(onClick, enabled, content, leadingIcon, shortcutText, checkedState, radio, hasSubmenu));
 
     /// <summary>下拉框（对应 WinUI3 <c>ComboBox</c>；展开态组件内部持有）。</summary>
     public Element ComboBox(
@@ -527,9 +531,13 @@ public abstract class Component
     protected Element TabRow(double spacing, params Element[] children) =>
         RequireContext().TabRow(spacing, children);
 
-    /// <summary>菜单项，见 <see cref="RenderContext.MenuItem"/>。</summary>
-    protected Element MenuItem(Action? onClick, bool enabled = true, params Element[] content) =>
-        RequireContext().MenuItem(onClick, enabled, content);
+    /// <summary>下拉菜单项，见 <see cref="RenderContext.DropdownMenuItem"/>。</summary>
+    protected Element DropdownMenuItem(
+        Action? onClick, bool enabled = true,
+        Element? leadingIcon = null, string? shortcutText = null,
+        bool? checkedState = null, bool radio = false, bool hasSubmenu = false,
+        params Element[] content) =>
+        RequireContext().DropdownMenuItem(onClick, enabled, leadingIcon, shortcutText, checkedState, radio, hasSubmenu, content);
 
     /// <summary>下拉框，见 <see cref="RenderContext.ComboBox"/>。</summary>
     protected Element ComboBox(

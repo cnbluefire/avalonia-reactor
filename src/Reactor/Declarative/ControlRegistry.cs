@@ -19,7 +19,7 @@ public enum ControlSlot
     Button,
     Tab,
     TabRow,
-    MenuItem,
+    DropdownMenuItem,
     Scrollbar,
     ComboBox,
 }
@@ -46,7 +46,7 @@ public sealed class ControlRegistry
         Register(ControlSlot.Button, () => new ButtonComponent());
         Register(ControlSlot.Tab, () => new TabComponent());
         Register(ControlSlot.TabRow, () => new TabRowComponent());
-        Register(ControlSlot.MenuItem, () => new MenuItemComponent());
+        Register(ControlSlot.DropdownMenuItem, () => new DropdownMenuItemComponent());
         Register(ControlSlot.Scrollbar, () => new ScrollbarComponent());
         Register(ControlSlot.ComboBox, () => new ComboBoxComponent());
     }

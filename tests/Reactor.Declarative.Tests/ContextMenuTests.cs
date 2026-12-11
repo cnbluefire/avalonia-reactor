@@ -142,8 +142,8 @@ public sealed class ContextMenuTests
                 },
                 new Element[]
                 {
-                    MenuItem(() => Activated = "甲", content: new TextElement { Text = "甲" }),
-                    MenuItem(() => Activated = "乙", content: new TextElement { Text = "乙" }),
+                    DropdownMenuItem(() => Activated = "甲", content: new TextElement { Text = "甲" }),
+                    DropdownMenuItem(() => Activated = "乙", content: new TextElement { Text = "乙" }),
                 });
     }
 }

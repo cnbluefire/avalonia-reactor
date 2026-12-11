@@ -799,11 +799,15 @@ public sealed class DemoComponent(
                                 Text(menuChoice, 13, Foreground)),
                             Items = new Element[]
                             {
-                                MenuItem(() => { setMenuChoice("选项甲"); setMenuOpen(false); },
+                                DropdownMenuItem(() => { setMenuChoice("选项甲"); setMenuOpen(false); },
+                                    checkedState: menuChoice == "选项甲", radio: true,
                                     content: Text("选项甲", 13, Foreground)),
-                                MenuItem(() => { setMenuChoice("选项乙"); setMenuOpen(false); },
+                                DropdownMenuItem(() => { setMenuChoice("选项乙"); setMenuOpen(false); },
+                                    checkedState: menuChoice == "选项乙", radio: true,
                                     content: Text("选项乙", 13, Foreground)),
-                                MenuItem(() => { setMenuChoice("选项丙"); setMenuOpen(false); },
+                                DropdownMenuItem(() => { setMenuChoice("选项丙"); setMenuOpen(false); },
+                                    checkedState: menuChoice == "选项丙", radio: true,
+                                    shortcutText: "Ctrl+3", hasSubmenu: true,
                                     content: Text("选项丙", 13, Foreground)),
                             },
                         },
@@ -846,8 +850,8 @@ public sealed class DemoComponent(
                             },
                             new Element[]
                             {
-                                MenuItem(() => setCtxClicks(ctxClicks + 1), content: Text("计数 +1", 13, Foreground)),
-                                MenuItem(() => setCtxClicks(0), content: Text("清零", 13, Foreground)),
+                                DropdownMenuItem(() => setCtxClicks(ctxClicks + 1), shortcutText: "Ctrl+1", content: Text("计数 +1", 13, Foreground)),
+                                DropdownMenuItem(() => setCtxClicks(0), shortcutText: "Ctrl+0", content: Text("清零", 13, Foreground)),
                             }),
                         Text("通用浮层 Flyout（点按钮开关，面板在锚点下方展开，外点关闭）：", 12, Dim),
                         Flyout(

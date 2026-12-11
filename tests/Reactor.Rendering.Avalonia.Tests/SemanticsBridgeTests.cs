@@ -1120,7 +1120,7 @@ public sealed class SemanticsBridgeTests
     private sealed class MenuItemHost(Action onClick) : Component
     {
         public override Element Render() =>
-            MenuItem(onClick, content: new ContainerElement { Modifier = new SizeElement(60, 20) });
+            DropdownMenuItem(onClick, content: new ContainerElement { Modifier = new SizeElement(60, 20) });
     }
 
     private sealed class ToggleHost(Action<bool> onChange) : Component

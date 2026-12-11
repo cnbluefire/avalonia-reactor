@@ -19,8 +19,8 @@ public sealed record ComboBoxItemProps(
 /// 选中药丸 3×16 居中于底色行高、按下时缩到 0.625 倍高（模板 ScaleY 动画的静态近似），
 /// 填充 AccentFillColorDefault。内容内边距吸收外边距：(16,7,16,9)
 /// （Margin 5,2 + 模板 Padding 11,5,11,7），面板边框内边距为 0 时与模板逐项对齐。
-/// 与 <see cref="MenuItemComponent"/> 的分工：本组件只服务选择器弹出层（无子菜单/勾选/快捷键），
-/// 菜单语义（图标/勾选/快捷键提示）归 MenuItemComponent。
+/// 与 <see cref="DropdownMenuItemComponent"/> 的分工：本组件只服务选择器弹出层（无子菜单/勾选/快捷键），
+/// 菜单语义（图标/勾选/快捷键提示）归 DropdownMenuItemComponent。
 /// </summary>
 public class ComboBoxItemComponent : Component<ComboBoxItemProps>
 {

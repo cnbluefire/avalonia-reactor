@@ -30,7 +30,7 @@ public sealed class DropdownTests
 
         // 菜单项是组件元素：面板直接子层是组件包装节点，组装根在其下——按子树数菜单项状态持有者。
         static int CountMenuItems(Node node) =>
-            (node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is MenuItemComponent ? 1 : 0) +
+            (node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is DropdownMenuItemComponent ? 1 : 0) +
             node.Children.Sum(CountMenuItems);
 
         Assert.Equal(2, CountMenuItems(panel));
@@ -347,10 +347,10 @@ public sealed class DropdownTests
                 },
                 Items = new Element[]
                 {
-                    MenuItem(
+                    DropdownMenuItem(
                         () => Pick("甲"), true,
                         new TextElement { Text = "甲" }),
-                    MenuItem(
+                    DropdownMenuItem(
                         () => Pick("乙"), true,
                         new TextElement { Text = "乙" }),
                 },

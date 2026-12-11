@@ -72,17 +72,17 @@ public sealed class DropdownTests
             new MenuItemHost(onClick, enabled), new FixedTextShaper(),
             scheduler: new ManualRecomposerScheduler());
         engine.Mount();
-        return (engine, FindMenuItem(engine.Root!));
+        return (engine, FindDropdownMenuItem(engine.Root!));
     }
 
-    static ContainerNode FindMenuItem(Node root)
+    static ContainerNode FindDropdownMenuItem(Node root)
     {
-        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is MenuItemComponent)
+        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is DropdownMenuItemComponent)
             return (ContainerNode)root;
 
         foreach (var child in root.Children)
         {
-            try { return FindMenuItem(child); }
+            try { return FindDropdownMenuItem(child); }
             catch (InvalidOperationException) { }
         }
 
@@ -92,7 +92,7 @@ public sealed class DropdownTests
     private sealed class MenuItemHost(Action onClick, bool enabled) : Component
     {
         public override Element Render() =>
-            MenuItem(onClick, enabled,
+            DropdownMenuItem(onClick, enabled,
                 new ContainerElement { Modifier = new SizeElement(40, 16) });
     }
 
