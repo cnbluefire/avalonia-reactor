@@ -4,6 +4,7 @@ using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Primitives.PopupPositioning;
+using Avalonia.Platform;
 using Reactor.Core;
 
 namespace Reactor.Rendering.Avalonia;
@@ -26,6 +27,9 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
 
         /// <summary>已排队待打开（延后到布局帧后执行，避免在排列中同步开窗重入）。</summary>
         public bool OpenQueued { get; set; }
+
+        /// <summary>平台弹窗窗创建失败已回退窗口内叠层（本轮打开内按宿主窗口界钳制）。</summary>
+        public bool OverlayFallback { get; set; }
     }
 
     private readonly CompositionRoot _hostRoot;
@@ -70,12 +74,16 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         popup.Placement = PlacementMode.AnchorAndGravity;
         var anchor = node.AnchorBounds;
         var (contentSize, itemHeights, scrollOffset, frozenCenterY) = EstimateContent(state, node, anchor);
+        // 钳制界按呈现形态选：独立弹窗窗按屏幕工作区（可溢出宿主窗口，Avalonia 自身的
+        // ManagedPopupPositioner 也是按屏幕 WorkingArea 翻转/滑动）；窗口内叠层回退按宿主窗口界；
+        // Center 对话框按宿主窗口居中（与屏幕无关）。
+        var hostRect = ComputeHostRect(node, state);
         var rect = node.ComputePlacement(
-            anchor,
-            new Rect(0, 0, _hostRoot.Bounds.Width, _hostRoot.Bounds.Height),
+            anchor, hostRect,
             contentSize, itemHeights, scrollOffset, frozenCenterY);
-        // 摆放已在 Core 算好（含翻面/钳位/居中对齐）：以左上角点锚定、内容向右下展开，
-        // Avalonia 自身只剩窗口边缘的最终兜底，不再让它重算模式。
+        // 摆放已在 Core 按上述界算好（含翻面/钳位/居中对齐）：以左上角点锚定、内容向右下展开。
+        // Popup 的 PlacementConstraintAdjustment 已置 None（见 GetOrCreate），Avalonia 不再按屏幕
+        // 二次翻转/滑动/缩放——Core 的界已包含屏幕工作区，二次干预只会让面板偏离锚点并裁阴影。
         // 内容含阴影预留边距时窗口左上角须后退一个边距，让窗口内 (边距,边距) 处的内容正落计算位置。
         var margin = node.ShadowMargin;
         popup.PlacementRect = new global::Avalonia.Rect(rect.X - margin, rect.Y - margin, 1, 1);
@@ -108,14 +116,16 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
                 _syncing = true;
                 try
                 {
-                    // 每次打开都先试平台弹窗窗：上次回退置的叠层标志不得粘到下次打开。
+                    // 每次打开都先试平台弹窗窗：上次回退置的叠层标志不得粘到下次打开（钳制界同步复位）。
                     popup.ShouldUseOverlayLayer = false;
+                    state.OverlayFallback = false;
                     popup.IsOpen = true;
                 }
                 catch (System.Runtime.InteropServices.ExternalException)
                 {
-                    // 平台弹窗窗创建失败时回退窗口内叠层（内容不溢出窗界）。
+                    // 平台弹窗窗创建失败时回退窗口内叠层（内容不溢出宿主窗界）：后续同步改按宿主界钳制。
                     popup.ShouldUseOverlayLayer = true;
+                    state.OverlayFallback = true;
                     popup.IsOpen = false;
                     popup.IsOpen = true;
                 }
@@ -183,6 +193,9 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
             // 默认走平台原生弹窗窗（桌面为非激活弹窗窗、可溢出窗界；单窗口平台自动回退叠层）；
             // 建窗失败时打开回调里回退 ShouldUseOverlayLayer=true。
             ShouldUseOverlayLayer = false,
+            // 摆放边界由 Core 按呈现形态算好（屏幕工作区/宿主窗口），禁止 Avalonia 的
+            // ManagedPopupPositioner 再翻转/滑动/缩放（其 Resize 会把阴影裁掉、Slide 会拉离锚点）。
+            PlacementConstraintAdjustment = PopupPositionerConstraintAdjustment.None,
         };
         popup.Closed += (_, _) =>
         {
@@ -196,6 +209,56 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         var state = new PopupState { Popup = popup, ContentRoot = contentRoot };
         _states[node] = state;
         return state;
+    }
+
+    /// <summary>
+    /// 摆放钳制界（宿主坐标系）：独立弹窗窗按屏幕工作区（可溢出宿主窗口，与 WinUI 独立浮层窗一致）；
+    /// 叠层回退与 Center 对话框按宿主窗口界；取不到屏幕信息时回落宿主窗口界。
+    /// </summary>
+    Rect ComputeHostRect(PopupNode node, PopupState state)
+    {
+        var hostBounds = new Rect(0, 0, _hostRoot.Bounds.Width, _hostRoot.Bounds.Height);
+        if (node.PlacementMode == FlyoutPlacementMode.Center || state.OverlayFallback)
+            return hostBounds;
+
+        return ScreenWorkingAreaInHostCoords() ?? hostBounds;
+    }
+
+    /// <summary>屏幕工作区换算成宿主客户端逻辑坐标矩形（设备像素 ÷ 屏幕缩放，再减宿主原点）。</summary>
+    Rect? ScreenWorkingAreaInHostCoords()
+    {
+        var top = TopLevel.GetTopLevel(_hostRoot);
+        if (top is null || top.PlatformImpl is null)
+            return null;
+
+        Screen? screen = null;
+        try
+        {
+            screen = top is WindowBase windowBase
+                ? top.Screens?.ScreenFromWindow(windowBase)
+                : top.Screens?.ScreenFromTopLevel(top);
+        }
+        catch (ObjectDisposedException)
+        {
+            return null;
+        }
+
+        screen ??= top.Screens?.Primary;
+        if (screen is null)
+            return null;
+
+        var scale = screen.Scaling > 0 ? screen.Scaling : top.RenderScaling;
+        if (scale <= 0)
+            return null;
+
+        var origin = global::Avalonia.VisualExtensions.PointToScreen(
+            _hostRoot, new global::Avalonia.Point(0, 0));
+        var area = screen.WorkingArea;
+        return new Rect(
+            (area.X - origin.X) / scale,
+            (area.Y - origin.Y) / scale,
+            area.Width / scale,
+            area.Height / scale);
     }
 
     /// <summary>

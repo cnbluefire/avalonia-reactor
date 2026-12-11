@@ -25,11 +25,13 @@ public static class PopupShadow
             var expand = i * (blurRadius / 5);
             // 与既有浮层阴影同一浓淡曲线：最外层几不可见、贴边层最浓（相对 color.A 缩放）。
             var alpha = (byte)(color.A * ((14 + (5 - i) * 9) / 255.0));
+            // 下沉量只在层内消化（缩短高度），层底贴 bounds+expand——否则最外层底边越过预留边距被窗界裁掉。
+            var sink = i * 0.9 * (blurRadius / Margin);
             var rect = new Rect(
                 bounds.X - expand + offset.X,
-                bounds.Y - expand + offset.Y + i * 0.9 * (blurRadius / Margin),
+                bounds.Y - expand + offset.Y + sink,
                 bounds.Width + expand * 2,
-                bounds.Height + expand * 2);
+                bounds.Height + expand * 2 - sink);
             var layerRadius = new CornerRadius(
                 radius.TopLeft + expand, radius.TopRight + expand,
                 radius.BottomRight + expand, radius.BottomLeft + expand);

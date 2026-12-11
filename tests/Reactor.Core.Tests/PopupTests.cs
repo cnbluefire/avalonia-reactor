@@ -21,11 +21,13 @@ public sealed class PopupTests
 
         // 宿主占位恒零：内容不在宿主树量测，与摆放无关。
         Assert.Equal(new Size(0, 0), host.MeasuredSize);
-        // 摆放矩形由宿主实例统一计算（锚占满宿主时右对齐 x=120，两侧都放不下钳顶 y=0）。
+        // 摆放由宿主实例统一计算（尺寸入参为含边距的窗口框 120x80，与呈现器口径一致）：
+        // 右对齐 x = 200−120+边距×2+OffsetX(10) = 130、y = 0−80+40+10 = −30，
+        // 再被钳位（窗口框须留在宿主内：x≤100、y≥20）钳到 (100, 20)。
         var rect = host.ComputePlacement(
-            host.AnchorBounds, new Rect(0, 0, 200, 200), content.MeasuredSize, null);
-        Assert.Equal(120, rect.X);
-        Assert.Equal(0, rect.Y);
+            host.AnchorBounds, new Rect(0, 0, 200, 200), popupRoot.MeasuredSize, null);
+        Assert.Equal(100, rect.X);
+        Assert.Equal(20, rect.Y);
     }
 
     [Fact]
@@ -248,6 +250,40 @@ public sealed class PopupTests
 
         Assert.Equal(10, rect.X);
         Assert.Equal(110, rect.Y);
+    }
+
+    /// <summary>
+    /// 回归：含阴影边距的窗口框翻面到锚上方时，面板边须贴合锚边（下方放置天然贴合）——
+    /// 过去按窗口框贴锚，面板距点击点空出两倍边距（右键菜单翻面时菜单悬空）。
+    /// </summary>
+    [Fact]
+    public void ComputePlacement_FlippedAbove_PanelFlushToAnchor_Despite_ShadowMargin()
+    {
+        var popup = new PopupNode { PlacementMode = FlyoutPlacementMode.Top, ShadowMargin = 12 };
+        // 锚点 (28,476)、内容框 157x96（含边距，面板 133x72）：下方放不下（476+96 &gt; 500）→ 翻面。
+        var rect = popup.ComputePlacement(
+            new Rect(28, 476, 0, 0), new Rect(0, 0, 900, 500), new Size(157, 96), null);
+
+        // 窗口框顶 = 476 − 96 + 24 = 404；面板底 = 404 + 72 = 476 = 锚边（贴合，无空隙）。
+        Assert.Equal(404, rect.Y);
+        Assert.Equal(476, rect.Y + 96 - 24);
+
+        // 锚点贴近宿主底边（483）：翻面矩形仍须贴合，末尾钳位不得按窗口框语义把它拉回（实测 411 被钳到 404 的回归）。
+        var nearBottom = popup.ComputePlacement(
+            new Rect(164, 483, 0, 0), new Rect(0, 0, 900, 500), new Size(157, 96), null);
+        Assert.Equal(411, nearBottom.Y);
+        Assert.Equal(483, nearBottom.Y + 96 - 24);
+
+        // Bottom 模式（常态在锚上方）同样贴合；Right 模式横向同理。
+        var bottom = new PopupNode { PlacementMode = FlyoutPlacementMode.Bottom, ShadowMargin = 12 };
+        var rectB = bottom.ComputePlacement(
+            new Rect(28, 200, 40, 20), new Rect(0, 0, 900, 500), new Size(157, 96), null);
+        Assert.Equal(200, rectB.Y + 96 - 24);
+
+        var right = new PopupNode { PlacementMode = FlyoutPlacementMode.Right, ShadowMargin = 12 };
+        var rectR = right.ComputePlacement(
+            new Rect(200, 100, 50, 20), new Rect(0, 0, 900, 500), new Size(157, 96), null);
+        Assert.Equal(200, rectR.X + 157 - 24);
     }
 
     [Fact]

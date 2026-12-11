@@ -35,6 +35,83 @@ public sealed class PopupTests
         Assert.Empty(popup.ContentRoot!.Children);
     }
 
+    /// <summary>
+    /// 回归：内容根子树的退出摘除只脏弹窗树时，配对宿主占位链必须同步标脏——
+    /// 否则宿主树同步整树剪枝跳过占位节点，SyncPopup/关窗要等下一次无关布局
+    ///（实测隐形弹窗窗滞留约 1s 吞掉宿主输入，用户感知为关闭后卡住）。
+    /// </summary>
+    [Fact]
+    public async System.Threading.Tasks.Task Exit_Completion_Dirties_Host_Placeholder()
+    {
+        var clock = new ManualFrameClock();
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new ExitingPopupComponent(), new FixedTextShaper(), scheduler: scheduler, frameClock: clock);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var popup = Find<PopupNode>(root);
+        var contentRoot = popup.ContentRoot!;
+        Assert.Single(contentRoot.Children);
+        Assert.True(popup.IsMeasureValid);
+
+        // 关闭：内容进入离场保留（节点仍在内容根上）。
+        ExitingPopupComponent.SetOpen!(false);
+        scheduler.RunFrame();
+        Assert.Single(contentRoot.Children);
+
+        // 重新量测宿主树清掉一切脏标记，隔离「退出完成」这一次失效。
+        Layout(root);
+        Assert.True(popup.IsMeasureValid);
+
+        for (var i = 0; i < 10; i++)
+        {
+            clock.Advance(50_000_000);
+            scheduler.RunFrame();
+            await System.Threading.Tasks.Task.Delay(1);
+        }
+
+        Assert.Empty(contentRoot.Children);
+        Assert.False(popup.IsMeasureValid);
+    }
+
+    static void Layout(Node root)
+    {
+        root.Measure(Constraints.Loose(500, 500), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+    }
+
+    private sealed class ExitingPopupComponent : Component
+    {
+        internal static Action<bool>? SetOpen;
+
+        public override Element Render()
+        {
+            var (open, setOpen) = UseState(true);
+            SetOpen = setOpen;
+
+            return new ContainerElement
+            {
+                Layout = LayoutKind.Box,
+                Children = new Element[]
+                {
+                    new PopupElement
+                    {
+                        IsOpen = open,
+                        Content = new ContainerElement
+                        {
+                            Layout = LayoutKind.Box,
+                            Modifier = new TransitionElement(
+                                Transition.Exit(Transition.Fade), new TweenSpec<float>(120)),
+                            Children = new Element[] { new TextElement { Text = "浮层内容" } },
+                        },
+                    },
+                },
+            };
+        }
+    }
+
     [Fact]
     public void Popup_FocusTrapping_Passes_Through_Factory()
     {

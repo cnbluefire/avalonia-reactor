@@ -647,16 +647,20 @@ internal sealed class PopupNode : Node
             ? Math.Min(contentSize.Height, MaxPopupHeight)
             : contentSize.Height;
 
+        // 上/左方向的矩形是含阴影边距的窗口框，而面板在框内缩进一个边距：
+        // 若按窗口框贴锚，面板边距锚侧会多出两倍边距的空隙（下方/右方放置天然贴合、无此问题）。
+        // 故凡「面板在锚之前」的一侧，坐标补回双边距，使面板边与锚边贴合（与下方放置一致）。
+        var m2 = ShadowMargin * 2;
         double x, y;
         switch (PlacementMode)
         {
             case FlyoutPlacementMode.Bottom:
-                y = anchor.Y - h;
+                y = anchor.Y - h + m2;
                 x = anchor.X;
                 break;
             case FlyoutPlacementMode.BottomEdgeAlignedRight:
-                y = anchor.Y - h;
-                x = anchor.Right - w;
+                y = anchor.Y - h + m2;
+                x = anchor.Right - w + m2;
                 break;
             case FlyoutPlacementMode.Left:
                 x = anchor.Right;
@@ -664,23 +668,24 @@ internal sealed class PopupNode : Node
                 break;
             case FlyoutPlacementMode.LeftEdgeAlignedBottom:
                 x = anchor.Right;
-                y = anchor.Bottom - h;
+                y = anchor.Bottom - h + m2;
                 break;
             case FlyoutPlacementMode.Right:
-                x = anchor.Left - w;
+                x = anchor.Left - w + m2;
                 y = anchor.Y;
                 break;
             case FlyoutPlacementMode.RightEdgeAlignedBottom:
-                x = anchor.Left - w;
-                y = anchor.Bottom - h;
+                x = anchor.Left - w + m2;
+                y = anchor.Bottom - h + m2;
                 break;
             case FlyoutPlacementMode.Center:
-                x = hostRect.X + (hostRect.Width - w) / 2;
-                y = hostRect.Y + (hostRect.Height - h) / 2;
+                // 矩形原点统一为面板左上（窗口框原点 = 矩形原点 − 边距），居中按面板口径补一个边距。
+                x = hostRect.X + (hostRect.Width - w) / 2 + ShadowMargin;
+                y = hostRect.Y + (hostRect.Height - h) / 2 + ShadowMargin;
                 break;
             default: // Top / TopEdgeAlignedRight：目标下方
                 y = anchor.Bottom;
-                x = PlacementMode == FlyoutPlacementMode.TopEdgeAlignedRight ? anchor.Right - w : anchor.X;
+                x = PlacementMode == FlyoutPlacementMode.TopEdgeAlignedRight ? anchor.Right - w + m2 : anchor.X;
                 break;
         }
 
@@ -690,23 +695,25 @@ internal sealed class PopupNode : Node
         // 主轴翻面：偏好侧放不下且对侧放得下才翻（放不下又翻不了则保持偏好侧、靠末尾钳位）。
         var boundedW = double.IsFinite(hostRect.Width);
         var boundedH = double.IsFinite(hostRect.Height);
+        // 翻面判定按窗口实际边缘（面板原点 − 边距）与宿主范围比较。
+        var m = ShadowMargin;
         if (PlacementMode is FlyoutPlacementMode.Top or FlyoutPlacementMode.TopEdgeAlignedRight
-            && boundedH && y + h > hostRect.Bottom && anchor.Y - h + OffsetY >= hostRect.Y)
+            && boundedH && y - m + h > hostRect.Bottom && anchor.Y - h + m + OffsetY >= hostRect.Y)
         {
-            y = anchor.Y - h + OffsetY;
+            y = anchor.Y - h + m2 + OffsetY;
         }
         else if (PlacementMode is FlyoutPlacementMode.Bottom or FlyoutPlacementMode.BottomEdgeAlignedRight
-            && boundedH && y < hostRect.Y && anchor.Bottom + h + OffsetY <= hostRect.Bottom)
+            && boundedH && y - m < hostRect.Y && anchor.Bottom - m + h + OffsetY <= hostRect.Bottom)
         {
             y = anchor.Bottom + OffsetY;
         }
         else if (PlacementMode is FlyoutPlacementMode.Left or FlyoutPlacementMode.LeftEdgeAlignedBottom
-            && boundedW && x + w > hostRect.Right && anchor.X - w + OffsetX >= hostRect.X)
+            && boundedW && x - m + w > hostRect.Right && anchor.X - w + m + OffsetX >= hostRect.X)
         {
-            x = anchor.X - w + OffsetX;
+            x = anchor.X - w + m2 + OffsetX;
         }
         else if (PlacementMode is FlyoutPlacementMode.Right or FlyoutPlacementMode.RightEdgeAlignedBottom
-            && boundedW && x < hostRect.X && anchor.Right + w + OffsetX <= hostRect.Right)
+            && boundedW && x - m < hostRect.X && anchor.Right - m + w + OffsetX <= hostRect.Right)
         {
             x = anchor.Right + OffsetX;
         }
@@ -727,11 +734,12 @@ internal sealed class PopupNode : Node
             y = anchor.Y + anchor.Height / 2 - (above + itemHeights[CenterItemIndex] / 2) + scrollOffset + OffsetY;
         }
 
+        // 末尾钳位按窗口实际边缘（面板原点 − 边距）：矩形原点下界 = 宿主下界 + 边距。
         if (boundedW)
-            x = Math.Clamp(x, hostRect.X, Math.Max(hostRect.X, hostRect.Right - w));
+            x = Math.Clamp(x, hostRect.X + m, Math.Max(hostRect.X + m, hostRect.Right - w + m));
 
         if (boundedH)
-            y = Math.Clamp(y, hostRect.Y, Math.Max(hostRect.Y, hostRect.Bottom - h));
+            y = Math.Clamp(y, hostRect.Y + m, Math.Max(hostRect.Y + m, hostRect.Bottom - h + m));
 
         return new Rect(x, y, w, h);
     }

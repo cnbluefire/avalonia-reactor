@@ -232,6 +232,15 @@ internal sealed class ComponentEngine : IDisposable
 
             if (node.Parent is { } parent)
             {
+                // 内容根子树的结构摘除只脏弹窗树（父链到内容根为止）；配对宿主占位链须同步标脏，
+                // 否则宿主树同步整树剪枝跳过占位节点，SyncPopup/关窗要等下一次无关布局才执行，
+                // 隐形弹窗窗滞留约 1s 吞掉宿主输入（M68 双树拆分后的失效断链，退出完成时补上）。
+                for (Node? cursor = parent; cursor is not null; cursor = cursor.Parent)
+                {
+                    if (cursor is PopupNode { Role: PopupRole.ContentRoot, Host: { } host })
+                        host.InvalidateMeasure();
+                }
+
                 var commit = new Commit(_mutator);
                 commit.RemoveChild(parent, node);
                 node.Exiting = false;

@@ -108,6 +108,11 @@ internal sealed class Reconciler
             ? popupNode.ContentRoot ?? popupNode
             : parent;
         ReconcileChildList(physicalParent, children, i => SegmentOf(children[i], i), parentIdentity, mutator);
+
+        // 内容子层结构变更只脏弹窗树；同步标脏配对宿主占位链，保证本次提交后的宿主同步能到达
+        // 占位节点执行 SyncPopup（开闭/位置），不依赖其他状态变化顺带脏宿主树。
+        if (physicalParent is PopupNode { Role: PopupRole.ContentRoot, Host: { } host })
+            host.InvalidateMeasure();
     }
 
     /// <summary>
