@@ -53,9 +53,11 @@ internal sealed class TextFieldNode : Node
     private int _preeditCursor;
     private bool _focused;
 
-    // 光标子节点（独立视觉）：闪烁由组合动画驱动不透明度，宿主绘制不再逐帧失效重绘文本。
+    // 光标子节点（独立视觉）：闪烁由组合动画驱动不透明度，宿主绘制不再逐帧失效重绘文本；
+    // 钉住的视觉属性默认透明度 0（未聚焦时绑定器每趟同步基础值即隐藏，组合动画运行时才接管显示值）。
     private readonly ContainerNode _caretNode;
     private readonly CompositionRef _caretRef;
+    private readonly VisualProperties _caretProps = new() { Opacity = 0 };
     private CompositionVisual? _caretBlinkVisual;
 
     // 指针拖选跟踪状态（原 TextFieldPointerNode 的字段，逻辑搬回宿主、经通用指针处理器转发）。
@@ -114,6 +116,7 @@ internal sealed class TextFieldNode : Node
         // 光标子节点：独立视觉承载闪烁（组合关键帧驱动不透明度），量测/摆放由本节点在 MeasureCore 里完成。
         _caretRef = new CompositionRef(OnCaretRefChanged);
         _caretNode = new ContainerNode(new BoxLayout());
+        _caretNode.Modifiers.AddPinned(_caretProps);
         _caretNode.Modifiers.Add(new CompositionRefModifierNode(_caretRef));
         _caretNode.Modifiers.Add(new CustomDrawModifierNode
         {
@@ -365,12 +368,16 @@ internal sealed class TextFieldNode : Node
             return;
 
         // 未绑定到视觉时由挂载回调在绑定时启动（见 OnCaretRefChanged）。
+        // 聚焦瞬间标脏光标内容：此前未聚焦时门控记录为空内容，须重录为实体矩形才可见。
+        _caretNode.InvalidateDraw();
         if (_caretRef.BoundVisual is { } visual)
             StartCaretBlink(visual);
     }
 
     void StopBlink()
     {
+        _caretProps.Opacity = 0;
+        _caretNode.InvalidateDraw();
         StopCaretBlink();
         if (_caretRef.BoundVisual is { } visual)
             visual.Opacity = 0;
@@ -391,6 +398,7 @@ internal sealed class TextFieldNode : Node
             return;
 
         _caretBlinkVisual = visual;
+        _caretProps.Opacity = 1;
         visual.Opacity = 1;
         var animation = visual.Compositor.CreateScalarKeyFrameAnimation();
         animation.Duration = TimeSpan.FromMilliseconds(BlinkPeriodMs);
@@ -430,9 +438,14 @@ internal sealed class TextFieldNode : Node
         InvalidateDraw();
     }
 
-    /// <summary>光标子节点绘制（恒 1.5×行高矩形，颜色按文本色；明暗由组合动画不透明度控制）。</summary>
-    void DrawCaret(DrawScope scope) =>
+    /// <summary>光标子节点绘制（恒 1.5×行高矩形，颜色按文本色；明暗由组合动画不透明度控制；未聚焦/禁用不画）。</summary>
+    void DrawCaret(DrawScope scope)
+    {
+        if (!_focused || !_enabled)
+            return;
+
         scope.Fill(scope.SpaceBounds, CornerRadius.Zero, ThemeAmbient.Current.TextColorFor(_style));
+    }
 
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {

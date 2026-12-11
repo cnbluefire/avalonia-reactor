@@ -541,6 +541,35 @@ public sealed class CompositionPixelTests
         });
     }
 
+    /// <summary>从未聚焦的文本框光标应完全隐藏（左端无常亮竖线）：默认基础不透明度 0、无闪烁动画时不绘制显示。</summary>
+    [Fact]
+    public void Caret_Hidden_When_Unfocused()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            // 空文本：光标位置无字形墨迹干扰，可直接判光标本身是否绘制。
+            var node = new TextFieldNode(new AvaloniaTextShaper(), "");
+            var control = new CompositionRoot(new AvaloniaTextShaper());
+            control.SetRoot(node);
+
+            var window = HeadlessComposition.Show(control, 200, 100);
+            try
+            {
+                var rect = node.GetCaretRectInRoot();
+                var cx = (int)Math.Floor(rect.X);
+                var cy = (int)Math.Round(rect.Y + rect.Height / 2);
+                using var frame = HeadlessComposition.Render(window);
+                var r = PixelReader.Read(frame, cx, cy).R;
+                // Headless 为深色主题：字段底色暗（R≈21）、光标为文本色亮（R≈255），隐藏时应为暗底色。
+                Assert.True(r < 100, $"unfocused caret should be hidden (dark background), got R={r} rect={rect}");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     [Fact]
     public void Vector_Fill_Paints_Heart_Area()
     {

@@ -214,6 +214,17 @@ public sealed class TextFieldTests
     }
 
     [Fact]
+    public void Unfocused_Caret_Props_Are_Hidden()
+    {
+        var node = new TextFieldNode(new FixedTextShaper(), "hello");
+        node.Measure(Constraints.Loose(200, 100), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+
+        var caret = Assert.Single(node.Children);
+        Assert.Equal(0, caret.VisualProperties!.Opacity, 3);
+    }
+
+    [Fact]
     public void Caret_Is_Independent_Child_At_Caret_Rect()
     {
         var (node, _, _) = Build("hello");
