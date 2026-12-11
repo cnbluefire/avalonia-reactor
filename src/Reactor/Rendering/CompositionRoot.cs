@@ -74,11 +74,12 @@ public sealed class CompositionRoot : Control
     private bool _frameStatsEnabled =
         Environment.GetEnvironmentVariable("REACTOR_FRAME_STATS") == "1";
     private FrameTimeRecorder? _frameRecorder;
+    private FlushPassRecorder? _passRecorder;
     private CompositionCustomVisual? _overlayVisual;
     private FrameStatsOverlayHandler? _overlayHandler;
 
     /// <summary>
-    /// 帧时间浮层开关（热力条 + FPS 数字，动态可开关）：默认跟随环境变量
+    /// 帧时间浮层开关（刷新趟热力条 + 趟速数字、RAF 帧率小字，动态可开关）：默认跟随环境变量
     /// <c>REACTOR_FRAME_STATS=1</c>。首次开启才创建记录器与浮层视觉并开工；
     /// 关闭只把浮层摘下渲染树（记录器保留，再次开启可直接续画）。
     /// </summary>
@@ -135,6 +136,9 @@ public sealed class CompositionRoot : Control
 
     /// <summary>帧时间记录器（浮层启用时非空）：供测试喂合成帧数据。</summary>
     internal FrameTimeRecorder? FrameRecorder => _frameRecorder;
+
+    /// <summary>刷新趟记录器（浮层启用时非空）：供测试喂合成趟数据。</summary>
+    internal FlushPassRecorder? PassRecorder => _passRecorder;
 
     /// <summary>
     /// 是否按内容尺寸定尺寸（弹窗内嵌宿主用）：为 true 时量测返回内容尺寸而非撑满可用区域。
@@ -252,7 +256,7 @@ public sealed class CompositionRoot : Control
         EnsureTree();
         UpdateOverlayLayout(finalSize);
         if (ScrollDiagnostics.Enabled) _arrangeRunCount++;
-        var watch = ScrollDiagnostics.Enabled ? Stopwatch.StartNew() : null;
+        var watch = ScrollDiagnostics.Enabled || _frameStatsEnabled ? Stopwatch.StartNew() : null;
         _root?.Place(Reactor.Core.Point.Zero, _placementContext);
         var placeMs = watch?.Elapsed.TotalMilliseconds ?? 0;
         UpdateTree();
@@ -261,12 +265,18 @@ public sealed class CompositionRoot : Control
         // 语义边界和焦点状态都依赖摆放结果，所以每次排列后重建快照。
         _semanticsOwner?.Update();
 
-        if (watch is not null)
+        if (watch is not null && ScrollDiagnostics.Enabled)
         {
             ScrollDiagnostics.LogThrottled(
                 "arrange",
                 $"[arrange] place={placeMs:F2}ms tree={treeMs:F2}ms sem={watch.Elapsed.TotalMilliseconds - placeMs - treeMs:F2}ms");
         }
+
+        // 浮层喂数：本趟总耗时（摆放+树同步+语义）与树同步段耗时。
+        if (_frameStatsEnabled && watch is not null)
+            _passRecorder?.RecordPass(
+                watch.ElapsedTicks * 1_000_000_000L / Stopwatch.Frequency,
+                (long)(treeMs * 1_000_000));
 
         return finalSize;
     }
@@ -484,6 +494,7 @@ public sealed class CompositionRoot : Control
         }
 
         _drawFlushing = true;
+        var watch = _frameStatsEnabled ? Stopwatch.StartNew() : null;
         try
         {
             do
@@ -496,6 +507,14 @@ public sealed class CompositionRoot : Control
         finally
         {
             _drawFlushing = false;
+        }
+
+        // 浮层喂数：纯绘制刷新整趟计为一趟（总时长 = 树同步时长）；空趟（处理节点数为零）不记录，
+        // 避免跟随 arrange 趟的尾随空刷虚高趟速。
+        if (watch is not null && _tree.LastProcessedCount > 0)
+        {
+            var nanos = watch.ElapsedTicks * 1_000_000_000L / Stopwatch.Frequency;
+            _passRecorder?.RecordPass(nanos, nanos);
         }
     }
 
@@ -635,6 +654,9 @@ public sealed class CompositionRoot : Control
     private void EnsureFrameStatsOverlay()
     {
         _frameRecorder ??= new FrameTimeRecorder();
+        _passRecorder ??= new FlushPassRecorder();
+        if (_tree is not null)
+            _tree.CountProcessed = true;
         if (_frameClock is not null)
             _frameClock.Recorder = _frameRecorder;
 
@@ -652,6 +674,9 @@ public sealed class CompositionRoot : Control
     /// <summary>关闭浮层：仅把视觉摘下渲染树（记录器与处理器保留，再次开启直接续画）。</summary>
     private void DetachFrameStatsOverlay()
     {
+        if (_tree is not null)
+            _tree.CountProcessed = false;
+
         if (_overlayVisual is not null
             && _tree?.RootVisual?.Visual is CompositionContainerVisual container)
         {
@@ -698,7 +723,7 @@ public sealed class CompositionRoot : Control
 
     private CompositionCustomVisual CreateOverlayVisual(Compositor compositor)
     {
-        var handler = new FrameStatsOverlayHandler(_frameRecorder!);
+        var handler = new FrameStatsOverlayHandler(_frameRecorder!, _passRecorder!);
         _overlayHandler = handler;
         var visual = compositor.CreateCustomVisual(handler);
         ForceVisible(visual);

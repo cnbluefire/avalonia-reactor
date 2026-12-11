@@ -72,5 +72,42 @@ public sealed class FrameTimeRecorderTests
         Assert.Equal(0, recorder.FramesPerSecond());
         Assert.Equal(0, recorder.SnapshotDurations(new long[240]));
     }
+
+    [Fact]
+    public void Pass_Snapshot_Returns_Totals_And_Trees_Oldest_To_Newest()
+    {
+        var recorder = new FlushPassRecorder();
+        recorder.RecordPass(10 * Ms, 6 * Ms);
+        recorder.RecordPass(25 * Ms, 20 * Ms);
+        recorder.RecordPass(4 * Ms, 4 * Ms);
+
+        var totals = new long[240];
+        var trees = new long[240];
+        var count = recorder.SnapshotPasses(totals, trees);
+
+        Assert.Equal(3, count);
+        Assert.Equal(new[] { 10 * Ms, 25 * Ms, 4 * Ms }, totals[..count]);
+        Assert.Equal(new[] { 6 * Ms, 20 * Ms, 4 * Ms }, trees[..count]);
+    }
+
+    [Fact]
+    public void PassRate_Counts_Within_Last_Second_And_Decays_With_Idle()
+    {
+        var recorder = new FlushPassRecorder();
+        for (var i = 0; i < 50; i++)
+            recorder.RecordPass(5 * Ms, 3 * Ms);
+
+        Assert.Equal(50, recorder.PassesPerSecond(0));
+        Assert.Equal(50, recorder.PassesPerSecond(500 * Ms));
+        Assert.Equal(0, recorder.PassesPerSecond(1_000_000_000L));
+    }
+
+    [Fact]
+    public void Empty_Pass_Recorder_Is_Zero()
+    {
+        var recorder = new FlushPassRecorder();
+        Assert.Equal(0, recorder.PassesPerSecond());
+        Assert.Equal(0, recorder.SnapshotPasses(new long[240], new long[240]));
+    }
 }
 

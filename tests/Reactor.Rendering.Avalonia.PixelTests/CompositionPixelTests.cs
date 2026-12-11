@@ -911,10 +911,14 @@ public sealed class CompositionPixelTests
 
                 // 显式开启（环境变量缺省也走同一路径）：首次开启创建记录器资源。
                 control.FrameStatsOverlayEnabled = true;
-                // 合成帧数据（16ms 间隔）：隔离验证绘制本身，不依赖 headless RAF 是否喂数。
+                // 合成帧数据（16ms 间隔）+ 合成趟数据（总 6ms/树同步 4ms，绿色档）：隔离验证绘制本身，
+                // 不依赖 headless RAF 是否喂数；条形图口径已切换为刷新趟耗时。
                 Assert.NotNull(control.FrameRecorder);
                 for (var i = 0; i < 120; i++)
                     control.FrameRecorder!.Record(i * 16_000_000L);
+                Assert.NotNull(control.PassRecorder);
+                for (var i = 0; i < 120; i++)
+                    control.PassRecorder!.RecordPass(6_000_000L, 4_000_000L);
 
                 var window = HeadlessComposition.Show(control, 900, 500);
                 try

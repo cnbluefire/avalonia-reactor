@@ -46,6 +46,12 @@ internal sealed class CompositionNodeTree
         _rootVisual = root is null ? null : GetOrCreate(root);
     }
 
+    /// <summary>是否统计处理节点数（帧浮层据此跳过空趟；诊断模式恒统计）。</summary>
+    internal bool CountProcessed { get; set; }
+
+    /// <summary>最近一趟实际处理（非剪枝）的节点数；未开启统计时无意义。</summary>
+    internal int LastProcessedCount { get; private set; }
+
     /// <summary>
     /// 同步布局后的 Node 树。可在每次测量/摆放后调用；未失效的 Node 不会重录内容。
     /// </summary>
@@ -55,7 +61,7 @@ internal sealed class CompositionNodeTree
             return;
 
         _visited.Clear();
-        if (ScrollDiagnostics.Enabled)
+        if (ScrollDiagnostics.Enabled || CountProcessed)
         {
             _redrawnByType.Clear();
             _visitedCount = 0;
@@ -65,6 +71,7 @@ internal sealed class CompositionNodeTree
 
         UpdateNode(_root);
         Prune();
+        LastProcessedCount = _processedCount;
 
         if (ScrollDiagnostics.Enabled && _redrawnByType.Count > 0)
         {
@@ -113,7 +120,7 @@ internal sealed class CompositionNodeTree
 
         // 入口消费脏标记：处理期间再被失效会重新置位，留待下一趟（与 flush 重入循环配合）。
         node.ClearSubtreeVisualDirty();
-        if (ScrollDiagnostics.Enabled)
+        if (ScrollDiagnostics.Enabled || CountProcessed)
             _processedCount++;
 
         visual.UpdateVisual();
