@@ -517,10 +517,11 @@ internal sealed class Reconciler
                                             Layout = LayoutKind.Column,
                                             // 项横向拉满面板宽（WinUI 菜单项语义）：命中区与视觉一致，不只文字宽。
                                             HorizontalAlignment = HorizontalAlignment.Stretch,
-                                            // 面板内边距：选择器类（ComboBox）模板边框内边距为 0，项外边距由项绘制内缩承担；
+                                            // 面板内边距：选择器类（ComboBox）按模板 ItemsPresenter Margin(0,4)
+                                            // （上下 4、左右 0，项外边距 5,2 由项绘制内缩承担）；
                                             // 菜单类沿用 4（呈现器内边距 + 项高亮内缩观感）。居中滚/裁剪枢轴的累计高
                                             // 已把上内边距计入（见 PopupNode/SplitClip），改此值同步生效。
-                                            Padding = matchAnchorWidth ? new Thickness(0, 0, 0, 0) : new Thickness(4, 4, 4, 4),
+                                            Padding = matchAnchorWidth ? new Thickness(0, 4, 0, 4) : new Thickness(4, 4, 4, 4),
                                             Modifier = columnModifier ?? Modifier.Empty,
                                             Children = items,
                                         },

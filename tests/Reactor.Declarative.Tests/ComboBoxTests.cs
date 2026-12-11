@@ -36,8 +36,8 @@ public sealed class ComboBoxTests
         Assert.Equal(0.5, split.PivotFractionY, 3);
         // 阴影为独立外层 element（通用 DropShadow modifier + Transition 延时淡入）：挂在本包裹层上。
         Assert.NotNull(panel.Modifiers.Find<DropShadow>());
-        // 选中项（第二项）中心压住锚点中心 116：面板顶 = 116 − (上内边距 0 + 36 + 18) = 62。
-        Assert.Equal(62, panel.Position.Y);
+        // 选中项（第二项）中心压住锚点中心 116：面板顶 = 116 − (上内边距 4 + 36 + 18) = 58。
+        Assert.Equal(58, panel.Position.Y);
         var items = Find<ScrollNode>(root).Children[0].Children;
         Assert.Equal(98, items[1].Position.Y);
     }
@@ -166,8 +166,8 @@ public sealed class ComboBoxTests
         Assert.Equal(200, panel.MeasuredSize.Width);
 
         var scroll = Find<ScrollNode>(root);
-        // 选中项（第 7 项）滚到视口中央：偏移 = 上内边距 0 + 6×36 + 18 − 72 = 162。
-        Assert.Equal(162, scroll.State.Offset);
+        // 选中项（第 7 项）滚到视口中央：偏移 = 上内边距 4 + 6×36 + 18 − 72 = 166。
+        Assert.Equal(166, scroll.State.Offset);
 
         var items = scroll.Children[0].Children;
         Assert.Equal(10, items.Count);
@@ -178,7 +178,7 @@ public sealed class ComboBoxTests
         scroll.State.ScrollTo(0f);
         Layout(root);
         Assert.Equal(44, panel.Position.Y);
-        Assert.Equal(260, items[6].Position.Y);
+        Assert.Equal(264, items[6].Position.Y);
     }
 
     [Fact]
@@ -200,7 +200,7 @@ public sealed class ComboBoxTests
         Layout(root);
         Layout(root);
         var scroll = Find<ScrollNode>(root);
-        Assert.Equal(162, scroll.State.Offset);
+        Assert.Equal(166, scroll.State.Offset);
 
         // 手动滚走 + 外点关闭（不选中）。
         scroll.State.ScrollTo(0f);
@@ -211,12 +211,12 @@ public sealed class ComboBoxTests
         Assert.Empty(Find<PopupNode>(root).Children);
         Layout(root); // 关闭期间的例行量测（重新武装打开沿居中滚）
 
-        // 再次展开：打开沿须重新居中到选中项（162），不保留上次手动滚动位置。
+        // 再次展开：打开沿须重新居中到选中项（166），不保留上次手动滚动位置。
         Click(processor, root, new Point(100, 116));
         scheduler.RunFrame();
         Layout(root);
         Layout(root);
-        Assert.Equal(162, scroll.State.Offset);
+        Assert.Equal(166, scroll.State.Offset);
     }
 
     [Fact]
@@ -274,7 +274,7 @@ public sealed class ComboBoxTests
         Layout(root);
 
         var scroll = Find<ScrollNode>(root);
-        Assert.Equal(162, scroll.State.Offset);
+        Assert.Equal(166, scroll.State.Offset);
 
         // 用户手动滚一点（面板位置冻结在面板顶 44）：偏移 50。
         scroll.State.ScrollTo(50f);
