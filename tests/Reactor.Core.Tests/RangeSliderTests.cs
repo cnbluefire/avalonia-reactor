@@ -242,6 +242,23 @@ public sealed class RangeSliderTests
         Assert.Equal(12, endCenter.Y, 3);
     }
 
+    [Fact]
+    public void Focus_Ring_Spans_Whole_Control()
+    {
+        var host = new RangeSliderHost(20f, 80f, (_, _) => { }, min: 0f, max: 100f);
+        using var engine = MountRangeSlider(host, null, out var node, out _);
+        Layout(engine.Root!, 200, 24);
+
+        var owner = new FocusOwner(engine.Root!);
+        var startFocusable = node.Children[0].Modifiers.Find<Focusable>()!;
+        Assert.True(owner.RequestFocus(startFocusable));
+
+        var list = new DrawList();
+        node.Draw(list, new DrawContext());
+        var ring = list.Ops.OfType<StrokeRoundedRectOp>().Single(op => op.Rect == new Rect(-1, -1, 202, 26));
+        Assert.NotNull(ring);
+    }
+
     static void CollectVisualPropertiesNodes(Node root, List<Node> output)
     {
         if (root.Modifiers.Find<VisualProperties>() is not null)

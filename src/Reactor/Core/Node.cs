@@ -935,7 +935,9 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
             var output = new MeasureResultPlaceable(_owner, _scope, result);
 
             _coordinator.Size = output.MeasuredSize;
-            _coordinator.ContentSize = recording.Placeable?.MeasuredSize ?? Size.Zero;
+            // 量测委托未量内层内容（如 RangeSlider 直接量 Owner.Children 定位）时，
+            // 内容空间回退为输出空间（恒等布局），否则内层绘制修饰符会拿到零尺寸空间。
+            _coordinator.ContentSize = recording.Placeable?.MeasuredSize ?? output.MeasuredSize;
             _coordinator.ContentOffsetProvider = () =>
             {
                 var content = recording.Placeable;
