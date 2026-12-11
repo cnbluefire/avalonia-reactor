@@ -21,8 +21,8 @@ public enum ProgressKind
 /// （执行由通用 CustomDraw 委托承载）。不确定型动画全部在 composition 服务端（子树视觉平移/旋转），
 /// 本类只存纯状态（进度与动画活跃标志，不持有 Node）：模板子层恒常驻绘制，画什么由本状态决定；
 /// 无渲染层绑定时不确定型只静态画弧/留白（不回退 UI 线程逐帧动画）。
-/// 不确定型参数：线性 2000ms 双指示器（ProgressBar.xaml 故事板）；圆形扫掠固定 160°、3s 一圈
-/// （ModernWpf 默认扫掠，周期为手感调整值）。圆环几何同源：设计尺寸 32、椭圆半径 8、描边 1.5、
+/// 不确定型参数：线性 2000ms 双指示器（ProgressBar.xaml 故事板）；圆形扫掠固定 160°、1.6s 一圈
+/// （与 ModernWpf ProgressRing.xaml 的 Active 故事板一致）。圆环几何同源：设计尺寸 32、椭圆半径 8、描边 1.5、
 /// 形状缩放 1.77（乘资源描边 4 的归一），非固定像素（见 RingGeometry）。
 /// 语义范围信息由 <see cref="ProgressControl"/> 同步到同链语义节点。
 /// </summary>
@@ -31,8 +31,8 @@ internal sealed class ProgressState
     /// <summary>不确定型扫掠角（ModernWpf ProgressRingIndicator 默认值）。</summary>
     private const double CircularIndeterminateSweepDegrees = 160;
 
-    /// <summary>合成旋转周期（毫秒）：3s 一圈（用户手感调整，慢于 ModernWpf 的 1.6s）。</summary>
-    private const double CircularRotationDurationMs = 3000;
+    /// <summary>合成旋转周期（毫秒）：与 ModernWpf ProgressRing.xaml 的 Active 故事板一致（305→665°，1.6s 一圈）。</summary>
+    private const double CircularRotationDurationMs = 1600;
 
     // 圆环几何（ModernWpf ProgressRingIndicator 的 Lottie 设计常量）：32 设计尺寸下椭圆半径 8、描边 1.5，
     // 整体缩放 1.77，资源描边 ProgressRingStrokeThickness=4 归一为 1。
