@@ -229,9 +229,11 @@ public sealed class ToggleTests
             DrawOps(pressedGlyph).OfType<FillRoundedRectOp>(),
             op => op.Rect.Width == 10);
 
-        // 按下未选单选钮：小圆点缩放目标 1（直径 10，Fast 167ms），绘制出现。
+        // 按下未选单选钮：小圆点缩放目标 1（直径 10，Fast 167ms），绘制出现；平移须与缩放同规格保枢轴。
         Send(processor, node, PointerEventType.Press, new Point(10, 10));
         Assert.Equal(1, draw.PressedDotScaleTarget, 3);
+        var pressedProps = pressedGlyph.VisualProperties!;
+        Assert.Same(pressedProps.ScaleXTransition, pressedProps.TranslationXTransition);
         var pressedDot = DrawOps(pressedGlyph).OfType<FillRoundedRectOp>()
             .Single(op => op.Rect == new Rect(5, 5, 10, 10));
         Assert.Equal(
@@ -259,6 +261,11 @@ public sealed class ToggleTests
         Assert.Equal(1, draw.GlyphScaleTarget, 3);
         Assert.True(draw.GlyphFast);
         Assert.Equal(1, draw.DotOpacityTarget, 3);
+
+        // 平移通道须与缩放同规格实例：分解后平移含枢轴补偿，异速会中途漂移、播完才居中。
+        var dotProps = GlyphNodes(node)[0].VisualProperties!;
+        Assert.Same(dotProps.ScaleXTransition, dotProps.TranslationXTransition);
+        Assert.Same(dotProps.ScaleXTransition, dotProps.TranslationYTransition);
 
         // 悬停已选单选钮：目标 14/12（Normal 250ms）。
         Send(processor, node, PointerEventType.Move, new Point(10, 10));

@@ -100,9 +100,11 @@ public class ToggleComponent : Component<ToggleProps>
                 new ContainerElement
                 {
                     Layout = LayoutKind.None,
+                    // 平移通道同规格：分解后平移含枢轴补偿项，异速/立即时会中途漂移（播完才居中）。
                     Modifier = new VisualPropertiesElement(
                             scaleX: scale, scaleY: scale,
                             scaleXTransition: glyphSpec, scaleYTransition: glyphSpec,
+                            translationXTransition: glyphSpec, translationYTransition: glyphSpec,
                             opacity: state.DotOpacityTarget,
                             opacityTransition: ToggleState.DotFadeSpec)
                         .Then(new CustomDrawElement(state, _radioDotDraw!))
@@ -129,7 +131,9 @@ public class ToggleComponent : Component<ToggleProps>
                     Modifier = new VisualPropertiesElement(
                             scaleX: scale, scaleY: scale,
                             scaleXTransition: ToggleState.PressedGlyphSpec,
-                            scaleYTransition: ToggleState.PressedGlyphSpec)
+                            scaleYTransition: ToggleState.PressedGlyphSpec,
+                            translationXTransition: ToggleState.PressedGlyphSpec,
+                            translationYTransition: ToggleState.PressedGlyphSpec)
                         .Then(new CustomDrawElement(state, _pressedDotDraw!))
                         .Then(new SizeElement(10, 10)),
                 },
