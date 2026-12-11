@@ -23,6 +23,11 @@ public sealed class DemoComponent(
     private long _springBoxDragId;
     private Point _springBoxGrabOffset;
 
+    // 弹簧方块松手速度估算（手指点样本 + EMA）：拖拽中直跟、松手以此初速起播弹簧追随。
+    private Point _springBoxLastFinger;
+    private long _springBoxLastFingerNanos;
+    private Point _springBoxFingerVelocity;
+
     // 弹簧方块演示尺寸：外框 300×200，小方块 40×40。
     private const double SpringBoxWidth = 300;
     private const double SpringBoxHeight = 200;
@@ -177,15 +182,17 @@ public sealed class DemoComponent(
             new TweenSpec<float>(durationMillis: 600, easing: EasingFunctions.Linear),
             TwoWayConverters.Float);
 
-        // 弹簧方块：拖拽目标点（钳在框内）经 AnimateValueAsState + SpringSpec<Point> 弹簧追随，
+        // 弹簧方块：拖拽中直跟（写目标并立即落位，跟手），松手以手指速度起播 SpringSpec<Point>
+        // 弹簧追随剩余行程（对标 Compose 拖拽直写、松手 settle 的分工；全程弹簧追随会明显落后手指）。
         // 显示位置再钳一次（撞界即停，不做碰撞；弹簧内部过冲不越界显示）。
+        var springBoxSpec = new SpringSpec<Point>(dampingRatio: 0.75f, stiffness: 120f);
         var (springBoxTarget, setSpringBoxTarget) = UseState(new Point(20, 20));
         var springBoxPos = AnimateValueAsState(
             springBoxTarget,
-            new SpringSpec<Point>(dampingRatio: 0.75f, stiffness: 120f),
+            springBoxSpec,
             TwoWayConverters.Point);
 
-        void OnSpringBoxPointer(PointerEvent pointerEvent, PointerEventPass pass, Size _)
+        void OnSpringBoxPointer(PointerEvent pointerEvent, PointerEventPass pass, Size size)
         {
             if (pass != PointerEventPass.Main || pointerEvent.Changes.Count == 0)
                 return;
@@ -201,22 +208,48 @@ public sealed class DemoComponent(
                     _springBoxGrabOffset = new Point(
                         displayed.X + change.Position.X - springBoxTarget.X,
                         displayed.Y + change.Position.Y - springBoxTarget.Y);
+                    _springBoxLastFinger = new Point(displayed.X + change.Position.X, displayed.Y + change.Position.Y);
+                    _springBoxLastFingerNanos = change.TimestampNanos;
+                    _springBoxFingerVelocity = new Point(0, 0);
                     change.Consume();
                     break;
                 case PointerEventType.Move:
                     if (change.Id != _springBoxDragId)
                         break;
-                    setSpringBoxTarget(new Point(
-                        Math.Clamp(displayed.X + change.Position.X - _springBoxGrabOffset.X, 0, SpringBoxWidth - SpringBoxSmall),
-                        Math.Clamp(displayed.Y + change.Position.Y - _springBoxGrabOffset.Y, 0, SpringBoxHeight - SpringBoxSmall)));
+                    var finger = new Point(displayed.X + change.Position.X, displayed.Y + change.Position.Y);
+                    var dtSeconds = (change.TimestampNanos - _springBoxLastFingerNanos) / 1_000_000_000.0;
+                    if (dtSeconds > 0)
+                    {
+                        var instant = new Point(
+                            (finger.X - _springBoxLastFinger.X) / dtSeconds,
+                            (finger.Y - _springBoxLastFinger.Y) / dtSeconds);
+                        _springBoxFingerVelocity = new Point(
+                            (_springBoxFingerVelocity.X + instant.X) / 2,
+                            (_springBoxFingerVelocity.Y + instant.Y) / 2);
+                    }
+
+                    _springBoxLastFinger = finger;
+                    _springBoxLastFingerNanos = change.TimestampNanos;
+                    var newTarget = new Point(
+                        Math.Clamp(finger.X - _springBoxGrabOffset.X, 0, SpringBoxWidth - SpringBoxSmall),
+                        Math.Clamp(finger.Y - _springBoxGrabOffset.Y, 0, SpringBoxHeight - SpringBoxSmall));
+                    setSpringBoxTarget(newTarget);
+                    springBoxPos.SnapTo(newTarget);
                     change.Consume();
                     break;
                 case PointerEventType.Release:
+                    if (change.Id == _springBoxDragId)
+                    {
+                        _springBoxDragId = 0;
+                        // 松手弹簧追随：以手指速度为初速朝当前目标起播（显示已在目标上时靠初速过冲再回正）。
+                        _ = springBoxPos.AnimateTo(springBoxTarget, springBoxSpec, _springBoxFingerVelocity);
+                    }
+
+                    change.Consume();
+                    break;
                 case PointerEventType.Cancel:
                     if (change.Id == _springBoxDragId)
                         _springBoxDragId = 0;
-                    if (pointerEvent.Type == PointerEventType.Release)
-                        change.Consume();
                     break;
             }
         }
@@ -662,7 +695,7 @@ public sealed class DemoComponent(
                                 Text($"区间 {rangeStart:0}–{rangeEnd:0}", 13, Foreground),
                             },
                         },
-                        Text("弹簧方块（拖动小方块，松手弹簧追随；撞界即停）：", 12, Dim),
+                        Text("弹簧方块（拖动直跟、松手弹簧追随；撞界即停）：", 12, Dim),
                         new ContainerElement
                         {
                             Layout = LayoutKind.None,
