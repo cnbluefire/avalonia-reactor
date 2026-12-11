@@ -34,8 +34,14 @@ public sealed class PopupAnchorElement : ModifierNodeElement<PopupAnchorModifier
     /// <summary>居中项索引（ComboBox 非编辑原地展开用；-1 关闭）。</summary>
     public int CenterItemIndex { get; init; } = -1;
 
-    /// <summary>内容最大高度（像素；无上限为正无穷）。</summary>
+    /// <summary>内容最大高度（像素；无上限为正无穷；口径为排除装饰的面板高度）。</summary>
     public double MaxPopupHeight { get; init; } = double.PositiveInfinity;
+
+    /// <summary>
+    /// 装饰边距（默认零）：内容自带装饰（如阴影空间）时声明四边厚度——定位只按排除装饰的尺寸计算，
+    /// 窗口原点在最后一步回退左上边距。本字段不负责绘制（装饰层归内容）。
+    /// </summary>
+    public Thickness DecorationInsets { get; init; } = Thickness.Zero;
 
     /// <summary>点锚点（父节点本地坐标，右键菜单点击点；为空回落锚点节点矩形）。</summary>
     public Point? AnchorPoint { get; init; }
@@ -72,6 +78,7 @@ public sealed class PopupAnchorElement : ModifierNodeElement<PopupAnchorModifier
         state.OffsetY = OffsetY;
         state.CenterItemIndex = CenterItemIndex;
         state.MaxPopupHeight = MaxPopupHeight;
+        state.DecorationInsets = DecorationInsets;
         state.AnchorPointLocal = AnchorPoint;
         state.AnchorToParent = AnchorToParent;
         state.IsLightDismissEnabled = IsLightDismissEnabled;
@@ -92,6 +99,7 @@ public sealed class PopupAnchorElement : ModifierNodeElement<PopupAnchorModifier
         other.OffsetY.Equals(OffsetY) &&
         other.CenterItemIndex == CenterItemIndex &&
         other.MaxPopupHeight.Equals(MaxPopupHeight) &&
+        other.DecorationInsets.Equals(DecorationInsets) &&
         Nullable.Equals(other.AnchorPoint, AnchorPoint) &&
         other.AnchorToParent == AnchorToParent &&
         other.IsLightDismissEnabled == IsLightDismissEnabled &&
@@ -108,6 +116,7 @@ public sealed class PopupAnchorElement : ModifierNodeElement<PopupAnchorModifier
         hash.Add(OffsetY);
         hash.Add(CenterItemIndex);
         hash.Add(MaxPopupHeight);
+        hash.Add(DecorationInsets);
         hash.Add(AnchorPoint);
         hash.Add(AnchorToParent);
         hash.Add(IsLightDismissEnabled);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
@@ -55,6 +56,14 @@ public sealed class DrawReplay
                             null,
                             new Pen(ToAvaloniaBrush(stroke.Stroke, ToAvalonia(stroke.Rect)), stroke.Width),
                             ToRoundedRect(stroke.Rect, stroke.Radius));
+                        break;
+
+                    case ShadowRoundedRectOp shadow:
+                        // 真模糊盒阴影：无填充只投影（Skia 高斯模糊，多层规格叠加）。
+                        context.DrawRectangle(
+                            null, null,
+                            ToRoundedRect(shadow.Rect, shadow.Radius),
+                            ToAvaloniaShadows(shadow.Shadows));
                         break;
 
                     case StrokeArcOp arc:
@@ -403,6 +412,26 @@ public sealed class DrawReplay
         }
 
         return result;
+    }
+
+    static BoxShadows ToAvaloniaShadows(IReadOnlyList<BoxShadowSpec> shadows)
+    {
+        var converted = new global::Avalonia.Media.BoxShadow[shadows.Count];
+        for (var i = 0; i < shadows.Count; i++)
+        {
+            var s = shadows[i];
+            converted[i] = new global::Avalonia.Media.BoxShadow
+            {
+                OffsetX = s.OffsetX,
+                OffsetY = s.OffsetY,
+                Blur = s.Blur,
+                Spread = s.Spread,
+                Color = ToAvalonia(s.Color),
+                IsInset = s.IsInset,
+            };
+        }
+
+        return new BoxShadows(converted[0], converted.Skip(1).ToArray());
     }
 
     private static AvaloniaRoundedRect ToRoundedRect(CoreRect rect, CoreCornerRadius radius) =>

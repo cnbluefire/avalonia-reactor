@@ -51,7 +51,10 @@ public sealed class SplitClipState
         return pivot;
     }
 
-    /// <summary>按当前几何算居中项在视口中的占比：项累计高 − 当前滚动偏移，再除以视口高。</summary>
+    /// <summary>
+    /// 按当前几何算居中项在本裁剪节点高度中的占比：项中心（视口坐标）+ 视口在本节点中的顶偏移，再除以本节点高。
+    /// 裁剪节点可以是面板本体（视口顶偏移 0）或最外装饰层（顶偏移 = 装饰边距），两种口径由此统一。
+    /// </summary>
     static double ComputePivot(Node panelNode, double viewportHeight, int centerIndex)
     {
         var pivot = 0.5;
@@ -65,9 +68,10 @@ public sealed class SplitClipState
             for (var i = 0; i < centerIndex; i++)
                 above += items[i].MeasuredSize.Height;
 
-            var center = above + items[centerIndex].MeasuredSize.Height / 2 - scroll.State.Offset;
+            var centerInViewport = above + items[centerIndex].MeasuredSize.Height / 2 - scroll.State.Offset;
+            var viewportTopInNode = scroll.Position.Y - panelNode.Position.Y;
             if (viewportHeight > 0)
-                pivot = Math.Clamp(center / viewportHeight, 0, 1);
+                pivot = Math.Clamp((viewportTopInNode + centerInViewport) / viewportHeight, 0, 1);
         }
 
         return pivot;

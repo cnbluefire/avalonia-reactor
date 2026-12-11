@@ -171,6 +171,7 @@ internal sealed class NodeFactory
         state.OffsetY = popup.OffsetY;
         state.CenterItemIndex = popup.CenterItemIndex;
         state.MaxPopupHeight = popup.MaxPopupHeight;
+        state.DecorationInsets = popup.DecorationInsets;
         state.AnchorPointLocal = popup.AnchorPoint;
         state.AnchorToParent = true;
         state.IsLightDismissEnabled = popup.IsLightDismissEnabled;

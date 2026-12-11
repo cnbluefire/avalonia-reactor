@@ -746,8 +746,11 @@ public sealed record PopupElement : Element
     /// <summary>居中项索引（ComboBox 非编辑原地展开对齐用；-1 关闭）。</summary>
     public int CenterItemIndex { get; init; } = -1;
 
-    /// <summary>内容最大高度（像素；无上限为正无穷）。</summary>
+    /// <summary>内容最大高度（像素；无上限为正无穷；口径为排除装饰的面板高度）。</summary>
     public double MaxPopupHeight { get; init; } = double.PositiveInfinity;
+
+    /// <summary>装饰边距（默认零）：定位只按排除装饰的尺寸计算（装饰层由内容自带）。</summary>
+    public Thickness DecorationInsets { get; init; } = Thickness.Zero;
 
     /// <summary>点锚点（父级本地坐标，右键菜单点击点；为空回落父级矩形）。</summary>
     public Point? AnchorPoint { get; init; }

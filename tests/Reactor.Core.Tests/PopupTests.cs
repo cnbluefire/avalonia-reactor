@@ -337,6 +337,43 @@ public sealed class PopupTests
         Assert.Equal(40, rect.Height);
     }
 
+    /// <summary>
+    /// 装饰边距排除：定位尺寸 = 量测尺寸 − 四边边距；策略 DesiredSize 同为排除口径；
+    /// 翻面时面板（排除口径）边贴合锚边（装饰在定位之外，不参与计算）。
+    /// </summary>
+    [Fact]
+    public void ComputePlacement_ExcludesDecorationInsets_FromSizeAndStrategy()
+    {
+        var insets = new Thickness(12, 12, 12, 12);
+        Size? seenByStrategy = null;
+        var popup = new PopupNode
+        {
+            PlacementMode = FlyoutPlacementMode.Top,
+            DecorationInsets = insets,
+            PlacementStrategy = ctx =>
+            {
+                seenByStrategy = ctx.DesiredSize;
+                return new Point(ctx.AnchorRect.X, ctx.AnchorRect.Bottom);
+            },
+        };
+        // 量测尺寸 104x64 含四边 12 装饰 → 策略看到排除口径 80x40；返回矩形同为排除尺寸。
+        var rect = popup.ComputePlacement(
+            new Rect(28, 100, 40, 20), new Rect(0, 0, 900, 500), new Size(104, 64), null);
+        Assert.Equal(new Size(80, 40), seenByStrategy);
+        Assert.Equal(28, rect.X);
+        Assert.Equal(120, rect.Y);
+        Assert.Equal(80, rect.Width);
+        Assert.Equal(40, rect.Height);
+
+        // 内置模式翻面：量测 157x96（含装饰）→ 面板 133x72，翻面后面板底贴锚边 476。
+        var plain = new PopupNode { PlacementMode = FlyoutPlacementMode.Top, DecorationInsets = insets };
+        var flipped = plain.ComputePlacement(
+            new Rect(28, 476, 0, 0), new Rect(0, 0, 900, 500), new Size(157, 96), null);
+        Assert.Equal(404, flipped.Y);
+        Assert.Equal(72, flipped.Height);
+        Assert.Equal(476, flipped.Y + flipped.Height);
+    }
+
     [Fact]
     public void ComputePlacement_NoFlip_When_Neither_Side_Fits()
     {

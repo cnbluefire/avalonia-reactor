@@ -546,36 +546,48 @@ public sealed class Border : DrawModifierNode
 }
 
 /// <summary>
-/// 投影（对应 Compose <c>Modifier.shadow</c> 的绘制侧）：在内容之前按边缘向外分层扩边
-/// 画半透明圆角矩形近似模糊投影（快照无真模糊原语）。<see cref="BlurRadius"/> 为外扩总量，
-/// <see cref="Offset"/> 为光源方向偏移。节点不改变量测，投影画到节点边界之外（不被自身裁剪，
-/// 由外层 Clip 决定是否裁边）。入场延时淡入由外层 Transition 规格的 Delay 驱动（见绑定器）。
+/// 投影（对应 Compose <c>Modifier.shadow</c> 的绘制侧）：在内容之前按圆角矩形画真模糊盒阴影
+///（回放层翻译为 Avalonia <c>BoxShadows</c>，后端 Skia 高斯模糊；多层规格直接叠加，
+/// 对齐 WinUI ThemeShadow 的 ambient + directional 双层配方）。
+/// 节点不改变量测，投影画到节点边界之外（不被自身裁剪，由外层 Clip/预留空间决定是否裁边）。
+/// 入场延时淡入由外层 Transition 规格的 Delay 驱动（见绑定器）；淡入须挂在只画阴影的叶子层上，
+/// 挂在祖先会因透明度沿子树级联把内容一起藏住。
 /// </summary>
 public sealed class DropShadow : DrawModifierNode
 {
-    public DropShadow(double blurRadius = 12, Color? color = null, CornerRadius radius = default, Point? offset = null)
+    /// <summary>按规格列表构造（WinUI 双层配方等由此传入）。</summary>
+    public DropShadow(CornerRadius radius = default, params BoxShadowSpec[] shadows)
     {
-        BlurRadius = blurRadius;
-        Color = color ?? new Color(255, 0, 0, 0);
         Radius = radius;
-        Offset = offset ?? new Point(0, 2);
+        Shadows = shadows;
+        BaseShadows = shadows;
     }
 
-    /// <summary>投影外扩总量（像素；0 表示不画）。</summary>
-    public double BlurRadius { get; set; }
+    /// <summary>便捷构造：单层阴影（模糊半径 + 颜色 + 偏移向下 2）。</summary>
+    public DropShadow(double blurRadius = 12, Color? color = null, CornerRadius radius = default, Point? offset = null)
+        : this(radius, new BoxShadowSpec(
+            offset?.X ?? 0, offset?.Y ?? 2, blurRadius, 0,
+            // 旧分层近似的等效不透明度折算：单层真阴影按颜色 alpha 的四分之一计，避免过重。
+            ScaleAlpha(color ?? new Color(255, 0, 0, 0), 0.25)))
+    {
+    }
 
-    /// <summary>投影颜色（黑、不透明为默认；分层时按内浓外淡缩放其 alpha）。</summary>
-    public Color Color { get; set; }
+    static Color ScaleAlpha(Color color, double factor) =>
+        new((byte)Math.Round(color.A * factor), color.R, color.G, color.B);
 
-    /// <summary>投影圆角（应与被投影元素的圆角一致，逐层扩边时同步放大）。</summary>
+    /// <summary>投影圆角（应与被投影元素的圆角一致）。</summary>
     public CornerRadius Radius { get; set; }
 
-    /// <summary>光源偏移（默认 (0,2)，向下）。</summary>
-    public Point Offset { get; set; }
+    /// <summary>阴影规格列表（空 = 不画）。</summary>
+    public IReadOnlyList<BoxShadowSpec> Shadows { get; set; } = Array.Empty<BoxShadowSpec>();
+
+    /// <summary>未缩放的原始规格（描述符写入时同步；裁剪动画按此缩放 alpha 另写 <see cref="Shadows"/>）。</summary>
+    internal IReadOnlyList<BoxShadowSpec> BaseShadows { get; set; } = Array.Empty<BoxShadowSpec>();
 
     public override void Draw(DrawScope scope, DrawNext next)
     {
-        PopupShadow.DrawShadow(scope, BlurRadius, Color, Radius, Offset);
+        if (Shadows.Count > 0)
+            scope.ShadowRoundedRect(scope.SpaceBounds, Radius, Shadows);
         next(scope);
     }
 }
@@ -956,44 +968,60 @@ public sealed class BackgroundElement : ModifierNodeElement<Background>
 /// <summary><see cref="DropShadow"/> 的不可变描述符（对应 Compose 的 <c>Modifier.shadow</c> 参数面）。</summary>
 public sealed class DropShadowElement : ModifierNodeElement<DropShadow>
 {
-    public DropShadowElement(double blurRadius = 12, Color? color = null, CornerRadius radius = default, Point? offset = null)
+    /// <summary>按规格列表构造（WinUI 双层配方等由此传入；数组在构造期定型）。</summary>
+    public DropShadowElement(CornerRadius radius = default, params BoxShadowSpec[] shadows)
     {
-        BlurRadius = blurRadius;
-        Color = color ?? new Color(255, 0, 0, 0);
         Radius = radius;
-        Offset = offset ?? new Point(0, 2);
+        Shadows = shadows;
     }
 
-    /// <summary>投影外扩总量（像素）。</summary>
-    public double BlurRadius { get; }
+    /// <summary>便捷构造：单层阴影（模糊半径 + 颜色 + 偏移向下 2）。</summary>
+    public DropShadowElement(double blurRadius = 12, Color? color = null, CornerRadius radius = default, Point? offset = null)
+        : this(radius, new BoxShadowSpec(
+            offset?.X ?? 0, offset?.Y ?? 2, blurRadius, 0,
+            ScaleAlpha(color ?? new Color(255, 0, 0, 0), 0.25)))
+    {
+    }
 
-    /// <summary>投影颜色（分层时按内浓外淡缩放其 alpha）。</summary>
-    public Color Color { get; }
+    static Color ScaleAlpha(Color color, double factor) =>
+        new((byte)Math.Round(color.A * factor), color.R, color.G, color.B);
 
     /// <summary>投影圆角（应与被投影元素一致）。</summary>
     public CornerRadius Radius { get; }
 
-    /// <summary>光源偏移。</summary>
-    public Point Offset { get; }
+    /// <summary>阴影规格列表（空 = 不画）。</summary>
+    public IReadOnlyList<BoxShadowSpec> Shadows { get; }
 
-    protected override DropShadow Create() => new(BlurRadius, Color, Radius, Offset);
+    protected override DropShadow Create() => new(Radius, Shadows.ToArray());
 
     protected override void Update(DropShadow node)
     {
-        node.BlurRadius = BlurRadius;
-        node.Color = Color;
         node.Radius = Radius;
-        node.Offset = Offset;
+        node.BaseShadows = Shadows;
+        node.Shadows = Shadows;
     }
 
-    public override bool Equals(object? obj) =>
-        obj is DropShadowElement other &&
-        other.BlurRadius.Equals(BlurRadius) &&
-        other.Color.Equals(Color) &&
-        other.Radius.Equals(Radius) &&
-        other.Offset.Equals(Offset);
+    public override bool Equals(object? obj)
+    {
+        if (obj is not DropShadowElement other || !other.Radius.Equals(Radius) || other.Shadows.Count != Shadows.Count)
+            return false;
+        for (var i = 0; i < Shadows.Count; i++)
+        {
+            if (!other.Shadows[i].Equals(Shadows[i]))
+                return false;
+        }
 
-    public override int GetHashCode() => HashCode.Combine(BlurRadius, Color, Radius, Offset);
+        return true;
+    }
+
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(Radius);
+        foreach (var shadow in Shadows)
+            hash.Add(shadow);
+        return hash.ToHashCode();
+    }
 }
 
 /// <summary><see cref="Border"/> 的不可变描述符。</summary>

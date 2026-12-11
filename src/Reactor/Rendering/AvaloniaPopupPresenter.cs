@@ -95,8 +95,9 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         // 摆放已在 Core 按上述界算好（含翻面/钳位/居中对齐/自定义策略）：以左上角点锚定、内容向右下展开。
         // Popup 的 PlacementConstraintAdjustment 已置 None（见 GetOrCreate），Avalonia 不再按屏幕
         // 二次翻转/滑动/缩放——Core 的界已包含屏幕工作区，二次干预只会让面板偏离锚点并裁阴影。
-        // 矩形即量测内容矩形本身（装饰由内容自带、含在量测尺寸内），窗口原点直用。
-        popup.PlacementRect = new global::Avalonia.Rect(rect.X, rect.Y, 1, 1);
+        // 矩形是排除装饰的面板矩形（定位口径）；窗口含装饰空间，原点回退左上边距落到含装饰的量测框。
+        var insets = node.State.DecorationInsets;
+        popup.PlacementRect = new global::Avalonia.Rect(rect.X - insets.Left, rect.Y - insets.Top, 1, 1);
         if (ScrollDiagnostics.Enabled)
         {
             var diag = $"[popup] present center={node.State.CenterItemIndex} rect=({rect.X:F0},{rect.Y:F0} {rect.Width:F0}x{rect.Height:F0}) frozenCenterY={(node.State.PlacementItemCenterY?.ToString("F0") ?? "null")} content={contentSize.Width:F0}x{contentSize.Height:F0}";

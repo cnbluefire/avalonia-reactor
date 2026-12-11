@@ -30,12 +30,12 @@ public sealed class ComboBoxTests
         var contentRoot = popup.ContentRoot!;
         Assert.Single(contentRoot.Children);
         // 阴影空间归内容：最外层 Padding。
-        Assert.Equal(new Thickness(12, 12, 12, 12), (contentRoot.Children[0].MeasurePolicy as Padding)?.Insets);
+        Assert.Equal(PopupShadow.Insets, (contentRoot.Children[0].MeasurePolicy as Padding)?.Insets);
         LayoutPopup(contentRoot);
         var panel = contentRoot.Children[0];
-        // 内容结构：装饰 Padding 层（本层）→ 阴影层 → 面板本体。SplitOpen 挂在面板本体上。
+        // 内容结构：装饰 Padding 层（本层，SplitOpen 裁剪窗挂这里）→ 阴影层 → 面板本体。
         var shadowWrapper = panel.Children[0];
-        var split = FindSplitState(shadowWrapper.Children[0]);
+        var split = FindSplitState(panel);
         Assert.NotNull(split);
         Assert.Equal(0.5, split.PivotFractionY, 3);
         // 阴影为独立内层 element（通用 DropShadow modifier）：挂在阴影层上，延时淡入过渡在最外层。
@@ -46,8 +46,8 @@ public sealed class ComboBoxTests
             PopupNode.ItemHeightsOf(panel), 0, popup.PlacementItemCenterY);
         Assert.Equal(58, rect.Y);
         var items = Find<ScrollNode>(contentRoot).Children[0].Children;
-        // 弹窗树内：边距 12 + 上内边距 4 + 首项 36 = 第二项顶 52。
-        Assert.Equal(52, items[1].Position.Y);
+        // 弹窗树内：装饰上边距 2 + 上内边距 4 + 首项 36 = 第二项顶 42。
+        Assert.Equal(42, items[1].Position.Y);
     }
 
     [Fact]
@@ -182,9 +182,9 @@ public sealed class ComboBoxTests
         LayoutPopup(contentRoot);
 
         var panel = contentRoot.Children[0];
-        // 可见 4 项 × 项高 36；面板宽对齐选择头（200），不按内容缩；量测尺寸含装饰边距空间（+24）。
-        Assert.Equal(168, panel.MeasuredSize.Height);
-        Assert.Equal(224, panel.MeasuredSize.Width);
+        // 可见 4 项 × 项高 36；面板宽对齐选择头（200），不按内容缩；量测尺寸含装饰边距空间（10+10 / 2+18）。
+        Assert.Equal(164, panel.MeasuredSize.Height);
+        Assert.Equal(220, panel.MeasuredSize.Width);
 
         var scroll = Find<ScrollNode>(contentRoot);
         // 选中项（第 7 项）滚到视口中央：偏移 = 上内边距 4 + 6×36 + 18 − 72 = 166。
@@ -197,8 +197,8 @@ public sealed class ComboBoxTests
             popup.ResolveAnchorBounds(), new Rect(0, 0, 500, 500), panel.MeasuredSize,
             PopupNode.ItemHeightsOf(panel), 0, popup.PlacementItemCenterY);
         Assert.Equal(44, rect.Y);
-        // 弹窗树内选中项顶 = 边距 12 + 内边距 4 + 216 − 偏移 166 = 66。
-        Assert.Equal(66, items[6].Position.Y);
+        // 弹窗树内选中项顶 = 装饰上边距 2 + 内边距 4 + 216 − 偏移 166 = 56。
+        Assert.Equal(56, items[6].Position.Y);
 
         // 用户在面板内滚动后：面板位置冻结（摆放偏移只在打开沿定），不随偏移漂移。
         scroll.State.ScrollTo(0f);
@@ -207,7 +207,7 @@ public sealed class ComboBoxTests
             popup.ResolveAnchorBounds(), new Rect(0, 0, 500, 500), panel.MeasuredSize,
             PopupNode.ItemHeightsOf(panel), 0, popup.PlacementItemCenterY);
         Assert.Equal(44, rectAfterScroll.Y);
-        Assert.Equal(232, items[6].Position.Y);
+        Assert.Equal(222, items[6].Position.Y);
     }
 
     [Fact]

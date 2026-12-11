@@ -91,6 +91,17 @@ public sealed record DrawImageOp(IImage Image, Rect Rect) : DrawOp;
 
 public sealed record DrawPathOp(IPath Path, Brush Fill) : DrawOp;
 
+/// <summary>
+/// 平台无关的盒阴影规格（对应 Avalonia <c>Media.BoxShadow</c>）：偏移/模糊/扩散/颜色/内嵌。
+/// 多层阴影由操作携带多份规格（WinUI ThemeShadow 的 ambient + directional 双层即如此）。
+/// </summary>
+public readonly record struct BoxShadowSpec(
+    double OffsetX, double OffsetY, double Blur, double Spread, Color Color, bool IsInset = false);
+
+/// <summary>带盒阴影的圆角矩形（无填充、只投影；回放层以真模糊阴影绘制）。</summary>
+public sealed record ShadowRoundedRectOp(
+    Rect Rect, CornerRadius Radius, IReadOnlyList<BoxShadowSpec> Shadows) : DrawOp;
+
 /// <summary>填充一段路径数据（命令序列，坐标由回放层在当前变换下解释）。</summary>
 public sealed record FillPathOp(IReadOnlyList<PathNode> PathData, Brush Fill, PathFillType FillType) : DrawOp;
 
@@ -258,6 +269,15 @@ public sealed class DrawScope
     {
         ArgumentNullException.ThrowIfNull(brush);
         _list.Add(new FillRoundedRectOp(rect, radius, brush));
+    }
+
+    /// <summary>绘制圆角矩形的盒阴影（不填充；规格为空时无操作）。</summary>
+    public void ShadowRoundedRect(Rect rect, CornerRadius radius, IReadOnlyList<BoxShadowSpec> shadows)
+    {
+        ArgumentNullException.ThrowIfNull(shadows);
+        if (shadows.Count == 0)
+            return;
+        _list.Add(new ShadowRoundedRectOp(rect, radius, shadows));
     }
 
     public void Stroke(Rect rect, CornerRadius radius, Color color, double width) =>

@@ -94,8 +94,14 @@ internal sealed class PopupState
     /// <summary>居中项索引（ComboBox 非编辑形态的原地展开对齐，-1 关闭）。</summary>
     public int CenterItemIndex { get; set; } = -1;
 
-    /// <summary>内容最大高度（像素；无上限为正无穷）。</summary>
+    /// <summary>内容最大高度（像素；无上限为正无穷；口径为排除装饰的面板高度）。</summary>
     public double MaxPopupHeight { get; set; } = double.PositiveInfinity;
+
+    /// <summary>
+    /// 装饰边距（默认零）：内容自带装饰（如阴影空间）时声明四边厚度——定位与策略只按排除装饰的尺寸/位置计算，
+    /// 呈现器在最后一步把窗口原点回退左上边距。本状态不负责绘制（装饰层归内容）。
+    /// </summary>
+    public Thickness DecorationInsets { get; set; } = Thickness.Zero;
 
     /// <summary>
     /// 轻触关闭（对齐 WinUI <c>IsLightDismissEnabled</c>，默认开）：同时管点内容外与 Escape——关时两者都请求关闭，
@@ -467,11 +473,18 @@ internal sealed class PopupNode : Node
         set => State.CenterItemIndex = value;
     }
 
-    /// <summary>内容最大高度（像素；无上限为正无穷）。仅影响摆放计算（高度钳制与翻面判断）。</summary>
+    /// <summary>内容最大高度（像素；无上限为正无穷；口径为排除装饰的面板高度）。仅影响摆放计算（高度钳制与翻面判断）。</summary>
     public double MaxPopupHeight
     {
         get => State.MaxPopupHeight;
         set => State.MaxPopupHeight = value;
+    }
+
+    /// <summary>装饰边距（定位排除口径；装饰层由内容自带绘制）。</summary>
+    public Thickness DecorationInsets
+    {
+        get => State.DecorationInsets;
+        set => State.DecorationInsets = value;
     }
 
     /// <summary>自定义放置策略（可空）：非空时摆放由它决定，系统不钳制。</summary>
@@ -671,10 +684,12 @@ internal sealed class PopupNode : Node
     /// </summary>
     internal Rect ComputePlacement(Rect anchor, Rect hostRect, Size contentSize, IReadOnlyList<double>? itemHeights, double scrollOffset = 0, double? frozenItemCenterY = null)
     {
-        var w = contentSize.Width;
+        // 定位尺寸排除装饰边距：contentSize 为含装饰的量测尺寸，面板尺寸 = 量测 − 四边边距。
+        var w = Math.Max(0, contentSize.Width - State.DecorationInsets.Left - State.DecorationInsets.Right);
+        var measuredH = Math.Max(0, contentSize.Height - State.DecorationInsets.Top - State.DecorationInsets.Bottom);
         var h = double.IsFinite(MaxPopupHeight)
-            ? Math.Min(contentSize.Height, MaxPopupHeight)
-            : contentSize.Height;
+            ? Math.Min(measuredH, MaxPopupHeight)
+            : measuredH;
 
         if (PlacementStrategy is { } strategy)
         {
@@ -902,9 +917,13 @@ internal sealed class PopupNode : Node
                 $"PopupNode 需要至多一个子节点（当前 {Children.Count} 个）。");
         }
 
+        // MaxPopupHeight 口径为排除装饰的面板高：量测时给含装饰的总上限（装饰空间由内容自带，不吃面板预算）。
+        var maxHeight = double.IsFinite(MaxPopupHeight)
+            ? Math.Min(constraints.MaxHeight, MaxPopupHeight + State.DecorationInsets.Top + State.DecorationInsets.Bottom)
+            : constraints.MaxHeight;
         var popupPlaceable = scope.Measure(
             Children[0],
-            Constraints.Loose(constraints.MaxWidth, Math.Min(constraints.MaxHeight, MaxPopupHeight)));
+            Constraints.Loose(constraints.MaxWidth, maxHeight));
         SnapScrollToCenterItem(Children[0]);
         var popupSize = constraints.Constrain(popupPlaceable.MeasuredSize);
         _contentBounds = new Rect(0, 0, popupPlaceable.MeasuredSize.Width, popupPlaceable.MeasuredSize.Height);

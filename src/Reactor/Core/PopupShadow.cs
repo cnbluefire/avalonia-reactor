@@ -1,41 +1,21 @@
 namespace Reactor.Core;
 
 /// <summary>
-/// 投影分层绘制（对应 WinUI 弹出层的 FlyoutPresenter 投影外观）：快照绘制没有模糊原语，
-/// 以分层扩边的半透明圆角矩形近似高斯边缘（外层淡、内层浓，逐层下沉一点模拟光源）。
-/// 具体阴影行为由通用 <see cref="DropShadow"/> modifier 承担；本类只留浮层共用的边距常量与绘制实现。
+/// 浮层阴影配方（对齐 WinUI ThemeShadow 的窗口浮层口径）：
+/// 深度档 Medium（ elevation 16，菜单/下拉浮层；ToolTip 为 Small）。
+/// 配方溯源 `dxaml/xcp/components/graphics/inc/DropShadowRecipe.h`：
+/// elevation = Translation.Z/2 = 16 时 ambient 不透明度为 0（只有 directional 一层），
+/// DirectionalBlurRadius = Elevation（16，实际合成时 +1 补偿 = 17）、
+/// DirectionalYOffset = Elevation × 0.5 = 8、透明度 Light 0.14 / Dark 0.26（纯黑）。
+/// 预留边距溯源 `CThemeShadow::GetInsetsForWindowedPopup(Medium)`（手工紧包可见阴影）：
+/// 左 10、上 2、右 10、下 18——上边小是因为阴影向下偏移。
 /// </summary>
 public static class PopupShadow
 {
-    /// <summary>浮层阴影外扩边距（像素）：呈现器模式的预留边距与此一致。</summary>
-    public const double Margin = 12;
+    /// <summary>浮层装饰预留边距（WinUI Medium 紧包边距）：定位排除此范围，阴影画在此空间内。</summary>
+    public static readonly Thickness Insets = new(10, 2, 10, 18);
 
-    /// <summary>
-    /// 按参数绘制分层投影：共 5 层由外向内扩边递减、alpha 递增；
-    /// 每层在外扩基础上再下沉一点（量随模糊半径缩放），最终合成近似柔和边缘。
-    /// </summary>
-    internal static void DrawShadow(DrawScope scope, double blurRadius, Color color, CornerRadius radius, Point offset)
-    {
-        if (blurRadius <= 0 || color.A == 0)
-            return;
-
-        var bounds = scope.SpaceBounds;
-        for (var i = 5; i >= 1; i--)
-        {
-            var expand = i * (blurRadius / 5);
-            // 与既有浮层阴影同一浓淡曲线：最外层几不可见、贴边层最浓（相对 color.A 缩放）。
-            var alpha = (byte)(color.A * ((14 + (5 - i) * 9) / 255.0));
-            // 下沉量只在层内消化（缩短高度），层底贴 bounds+expand——否则最外层底边越过预留边距被窗界裁掉。
-            var sink = i * 0.9 * (blurRadius / Margin);
-            var rect = new Rect(
-                bounds.X - expand + offset.X,
-                bounds.Y - expand + offset.Y + sink,
-                bounds.Width + expand * 2,
-                bounds.Height + expand * 2 - sink);
-            var layerRadius = new CornerRadius(
-                radius.TopLeft + expand, radius.TopRight + expand,
-                radius.BottomRight + expand, radius.BottomLeft + expand);
-            scope.Fill(rect, layerRadius, color.WithAlpha(alpha));
-        }
-    }
+    /// <summary>Medium 档阴影规格（单层 directional）：模糊 17、向下偏移 8、纯黑按主题透明度。</summary>
+    public static BoxShadowSpec[] ShadowsFor(bool dark) =>
+        new[] { new BoxShadowSpec(0, 8, 17, 0, new Color(dark ? (byte)66 : (byte)36, 0, 0, 0)) };
 }

@@ -81,7 +81,7 @@ public class ContextMenuComponent : Component<ContextMenuProps>
         {
             Layout = LayoutKind.Column,
             Padding = new Thickness(4, 4, 4, 4),
-            Modifier = new DropShadowElement(PopupShadow.Margin, radius: CornerRadius.All(8))
+            Modifier = new DropShadowElement(CornerRadius.All(8), PopupShadow.ShadowsFor(theme.Variant == ThemeVariant.Dark))
                 // 菜单浮层圆角 8（FlyoutPresenter 默认 CornerRadius）
                 .Then(new ClipElement(radius: CornerRadius.All(8)))
                 .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary))
@@ -91,7 +91,7 @@ public class ContextMenuComponent : Component<ContextMenuProps>
         var decorated = new ContainerElement
         {
             Layout = LayoutKind.Box,
-            Padding = new Thickness(PopupShadow.Margin, PopupShadow.Margin, PopupShadow.Margin, PopupShadow.Margin),
+            Padding = PopupShadow.Insets,
             Modifier = new TransitionElement(Transition.Fade + Transition.Scale(0.9f), PanelAnimationSpec),
             Children = new Element[] { panel },
         };
@@ -107,6 +107,7 @@ public class ContextMenuComponent : Component<ContextMenuProps>
                 OnDismissRequest = () => setOpen(false),
                 PlacementMode = Props.PlacementMode,
                 AnchorPoint = point,
+                DecorationInsets = PopupShadow.Insets,
             }),
         };
 

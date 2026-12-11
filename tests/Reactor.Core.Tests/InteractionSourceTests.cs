@@ -266,7 +266,7 @@ public sealed class InteractionSourceTests
     }
 
     [Fact]
-    public void DropShadow_Draws_Layered_Shadow_Before_Content()
+    public void DropShadow_Draws_ShadowOperation_Before_Content()
     {
         var container = new ContainerNode(new BoxLayout(), NodeKind.Container);
         container.Modifiers.AddPinned(new SizeModifierNode(100, 100));
@@ -274,17 +274,13 @@ public sealed class InteractionSourceTests
         container.Modifiers.AddPinned(new Background(Color.FromRgb(200, 200, 200)));
         Layout(container);
 
-        var fills = DrawOps(container).OfType<FillRoundedRectOp>().ToList();
-        // 5 层投影在背景之前：前 5 个填充为黑系且 alpha 由外向内递增。
-        var shadow = fills.Take(5).Select(fill => SolidOf(fill.Fill)).ToList();
-        Assert.Equal(5, shadow.Count);
-        Assert.All(shadow, color =>
-        {
-            Assert.Equal(0, color.R);
-            Assert.Equal(0, color.G);
-            Assert.Equal(0, color.B);
-        });
-        Assert.True(shadow[0].A < shadow[^1].A, $"外层 alpha 应小于内层，实际 {shadow[0].A} vs {shadow[^1].A}");
+        // 真阴影单操作（回放层翻译为 BoxShadows 高斯模糊），在背景填充之前发出。
+        var ops = DrawOps(container).ToList();
+        var shadowOp = Assert.IsType<ShadowRoundedRectOp>(ops[0]);
+        var spec = Assert.Single(shadowOp.Shadows);
+        Assert.Equal(12, spec.Blur);
+        Assert.Equal(0, spec.Color.R);
+        Assert.IsType<FillRoundedRectOp>(ops[1]);
     }
 
     [Fact]

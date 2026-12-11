@@ -34,11 +34,9 @@ internal sealed class Reconciler
     private readonly Dictionary<NodeIdentity, (bool WasExpanded, SplitClipState? Split)> _popupShadowStates = new();
 
     // 面板离场保活时长：选中后短淡出即可（无收拢动画，WinUI 现状为跳变切除）；规格须共享同一实例（描述符相等按引用）。
-    // 阴影包裹层与面板本体各挂一份 Exit(Fade)：留存时长按被移除的直接子节点（包裹层）算，淡出分层生效。
+    // 最外装饰层与面板本体各挂一份 Exit(Fade)：留存时长按被移除的直接子节点（装饰层）算，淡出分层生效。
     private static readonly TweenSpec<float> SplitAnimationSpec = new(120);
 
-    // 阴影淡入规格：先等裂开动画播完（250ms）再用 200ms 淡入（Transition 规格的 Delay 由绑定器承接）。
-    private static readonly TweenSpec<float> ShadowFadeSpec = new(200, 250);
 
     public Reconciler(
         NodeFactory factory,
@@ -491,10 +489,12 @@ internal sealed class Reconciler
 
         _popupShadowStates[identity] = (expanded, splitState);
 
-        // 裁剪同步在链首（与 Clip 同帧：先改内缩再推剪）；阴影独立外层 element（见下方 Content 包裹层）。
-        Modifier panelModifier = Modifier.Empty;
-        if (splitState is not null)
-            panelModifier = panelModifier.Then(new CustomDrawElement(splitState, splitState.SyncClip));
+        // 面板本体：阴影在链首（画在背景之前、不被本层圆角裁剪裁边），其次静态圆角裁剪；
+        // 裂开裁剪窗挂在最外装饰层（见下方 decorated），背景/边框/阴影与内容一起被裁剪窗揭示
+        //（对齐 WinUI SplitOpen 作用于整个 PopupBorder）。阴影淡入由 SplitClipState 直接缩放规格 alpha，
+        // 不走节点透明度（透明度沿子树级联会连带面板本体）。
+        Modifier panelModifier = new DropShadowElement(
+            CornerRadius.All(8), PopupShadow.ShadowsFor(theme.Variant == ThemeVariant.Dark));
         panelModifier = panelModifier
             // 浮层圆角 8（Win11 OverlayCornerRadius；模板 PopupBorder 本身未设、由 Popup 覆盖层统一）。
             .Then(new ClipElement(radius: CornerRadius.All(8)))
@@ -519,41 +519,33 @@ internal sealed class Reconciler
                 new TransitionElement(Transition.Exit(Transition.Fade), SplitAnimationSpec));
         }
 
-        // 阴影独立内层 element：通用 DropShadow modifier 绘制；外层 Padding 提供阴影扩散空间
-        //（装饰归内容：量测尺寸含该空间，定位按量测尺寸）。延时淡入过渡挂最外层（裂开播完后才浮现，
-        // 离场保留按直接子节点判定时认得着），裁剪模式的离场保活仍在面板本体（见 panelModifier）。
-        var shadowWrapper = new ContainerElement
+        // 外层 Padding 提供阴影扩散空间（装饰归内容：量测尺寸含该空间，定位排除装饰计算）。
+        // 裂开裁剪窗挂最外层（见下方 decorated）：背景随裁剪窗展开揭示，阴影在窗内由本层延迟淡入在播完后浮现（WinUI 录屏口径）。
+        // 离场保留靠最外层 Exit(Fade)（直接子节点判定时认得着），面板本体的 Exit(Fade) 同步淡出。
+        var panelBody = new ContainerElement
         {
             Layout = LayoutKind.Box,
-            Modifier = new DropShadowElement(PopupShadow.Margin, radius: CornerRadius.All(8)),
+            Modifier = panelModifier,
             Children = new Element[]
             {
-                new ContainerElement
+                new ScrollElement
                 {
-                    Layout = LayoutKind.Box,
-                    Modifier = panelModifier,
+                    State = scrollState,
+                    FillCrossAxis = false,
                     Children = new Element[]
                     {
-                        new ScrollElement
+                        new ContainerElement
                         {
-                            State = scrollState,
-                            FillCrossAxis = false,
-                            Children = new Element[]
-                            {
-                                new ContainerElement
-                                {
-                                    Layout = LayoutKind.Column,
-                                    // 项横向拉满面板宽（WinUI 菜单项语义）：命中区与视觉一致，不只文字宽。
-                                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                                    // 面板内边距：选择器类（ComboBox）按模板 ItemsPresenter Margin(0,4)
-                                    // （上下 4、左右 0，项外边距 5,2 由项绘制内缩承担）；
-                                    // 菜单类沿用 4（呈现器内边距 + 项高亮内缩观感）。居中滚/裁剪枢轴的累计高
-                                    // 已把上内边距计入（见 PopupNode/SplitClip），改此值同步生效。
-                                    Padding = matchAnchorWidth ? new Thickness(0, 4, 0, 4) : new Thickness(4, 4, 4, 4),
-                                    Modifier = columnModifier ?? Modifier.Empty,
-                                    Children = items,
-                                },
-                            },
+                            Layout = LayoutKind.Column,
+                            // 项横向拉满面板宽（WinUI 菜单项语义）：命中区与视觉一致，不只文字宽。
+                            HorizontalAlignment = HorizontalAlignment.Stretch,
+                            // 面板内边距：选择器类（ComboBox）按模板 ItemsPresenter Margin(0,4)
+                            // （上下 4、左右 0，项外边距 5,2 由项绘制内缩承担）；
+                            // 菜单类沿用 4（呈现器内边距 + 项高亮内缩观感）。居中滚/裁剪枢轴的累计高
+                            // 已把上内边距计入（见 PopupNode/SplitClip），改此值同步生效。
+                            Padding = matchAnchorWidth ? new Thickness(0, 4, 0, 4) : new Thickness(4, 4, 4, 4),
+                            Modifier = columnModifier ?? Modifier.Empty,
+                            Children = items,
                         },
                     },
                 },
@@ -562,11 +554,15 @@ internal sealed class Reconciler
         var decorated = new ContainerElement
         {
             Layout = LayoutKind.Box,
-            Padding = new Thickness(PopupShadow.Margin, PopupShadow.Margin, PopupShadow.Margin, PopupShadow.Margin),
+            Padding = PopupShadow.Insets,
+            // 裂开动画：裁剪同步在链首（与 Clip 同帧：先改内缩再推剪），外层 Clip 圆角 = 面板圆角 + 左边距
+            //（阴影最外层弧度近似）；离场保留由 Exit(Fade) 承担（入场不挂淡入，揭示全靠裁剪窗）。
             Modifier = splitState is not null
-                ? new TransitionElement(Transition.Fade, ShadowFadeSpec)
+                ? new CustomDrawElement(splitState, splitState.SyncClip)
+                    .Then(new ClipElement(radius: CornerRadius.All(8 + PopupShadow.Insets.Left)))
+                    .Then(new TransitionElement(Transition.Exit(Transition.Fade), SplitAnimationSpec))
                 : Modifier.Empty,
-            Children = new Element[] { shadowWrapper },
+            Children = new Element[] { panelBody },
         };
 
         // 浮层定义以 anchor modifier 挂在锚点元素上（锚点=选择头/菜单锚）。
@@ -580,11 +576,10 @@ internal sealed class Reconciler
                 OnDismissRequest = onDismissRequest,
                 PlacementMode = placementMode,
                 CenterItemIndex = centerItemIndex,
-                // MaxPopupHeight 口径为面板可见高；装饰边距在内容里自带（Padding），上限须加回两倍边距，
-                // 使内容根量测时面板仍按 maxPopupHeight 封顶（视口高不被边距吃掉）。
-                MaxPopupHeight = double.IsFinite(maxPopupHeight)
-                    ? maxPopupHeight + PopupShadow.Margin * 2
-                    : maxPopupHeight,
+                // MaxPopupHeight 口径为面板可见高（排除装饰）；装饰边距与外层 Padding 同值同源，
+                // 内容根量测时再加回边距作总上限，视口高不被边距吃掉。
+                MaxPopupHeight = maxPopupHeight,
+                DecorationInsets = PopupShadow.Insets,
             }),
         };
         return new Element[] { anchored };
