@@ -504,6 +504,10 @@ public sealed class CompositionRoot : Control
 
         _drawFlushPending = true;
         global::Avalonia.Threading.Dispatcher.UIThread.Post(FlushDrawPending, global::Avalonia.Threading.DispatcherPriority.Render);
+
+        // Render 优先级作业要等渲染帧被调度才跑：无人触发帧时（如停滚后的纯悬停变化）作业会饿死、画面冻住。
+        // 标记视觉失效保证帧被调度，作业在呈现前执行（合并语义不变，只是多一次空帧登记）。
+        InvalidateVisual();
     }
 
     private void FlushDrawPending()

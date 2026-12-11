@@ -91,6 +91,47 @@ public sealed class DrawTests
     }
 
     [Fact]
+    public void DrawSelfSections_Restores_Draw_Validity()
+    {
+        var node = new ContainerNode();
+        node.Modifiers.Add(new Background(Color.FromRgb(10, 20, 30)));
+        node.Measure(Constraints.Tight(10, 10), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+        Assert.False(node.IsDrawValid);
+
+        node.DrawSelfSections(new DrawList(), new DrawList(), new DrawContext());
+
+        Assert.True(node.IsDrawValid);
+        Assert.True(node.IsSelfDrawValid);
+    }
+
+    [Fact]
+    public void InvalidateDraw_Bubbles_To_Root_Even_When_Already_Invalid_By_Measure()
+    {
+        // 复现（下拉面板悬停冻结）：量测执行直接把节点置失效（不发事件），
+        // 此后绘制失效若在已失效节点上早退，冒泡断裂、宿主永远收不到绘制失效。
+        var root = new ContainerNode(new ColumnLayout());
+        var child = new ContainerNode();
+        child.Modifiers.Add(new Background(Color.FromRgb(10, 20, 30)));
+        root.Add(child);
+        root.Measure(Constraints.Tight(10, 10), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+        Assert.False(child.IsSelfDrawValid);
+
+        var rootDrawEvents = 0;
+        root.Invalidated += (_, phase) =>
+        {
+            if (phase == InvalidationPhase.Draw)
+                rootDrawEvents++;
+        };
+
+        child.InvalidateDraw();
+
+        Assert.Equal(1, rootDrawEvents);
+        Assert.True(root.SubtreeVisualDirty);
+    }
+
+    [Fact]
     public void InvalidateArrange_Keeps_Self_Draw_Validity()
     {
         var node = new ContainerNode();

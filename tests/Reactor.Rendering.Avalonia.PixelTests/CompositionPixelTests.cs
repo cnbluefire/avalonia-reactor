@@ -1,6 +1,7 @@
 using System;
 using System.Numerics;
 using System.Threading;
+using Avalonia.Headless;
 using Avalonia.Media.Imaging;
 using Reactor.Core;
 using Reactor.Declarative;
@@ -887,6 +888,83 @@ public sealed class CompositionPixelTests
             {
                 window.Close();
             }
+        });
+    }
+
+    [Fact]
+    public void Hover_Highlight_Follows_Mouse_After_Wheel_Scroll_Settles()
+    {
+        // 复现（下拉面板形态）：滚轮滚动停稳后，移动鼠标换项，高亮必须跟随到新项——
+        // 合成在 Core 层已验证（Enter/Exit 正常派发），这里验证宿主绘制侧是否真上屏。
+        HeadlessComposition.Run(() =>
+        {
+            var control = new CompositionRoot(new AvaloniaTextShaper());
+            var state = new ScrollState();
+            var scroll = new ScrollNode(state, ScrollOrientation.Vertical, control.FrameClock);
+            var column = new ContainerNode(new ColumnLayout());
+            for (var i = 0; i < 8; i++)
+            {
+                var source = new InteractionSource();
+                var item = new ContainerNode(new BoxLayout(), NodeKind.Container);
+                item.Modifiers.AddPinned(new SizeModifierNode(100, 36));
+                item.Modifiers.AddPinned(new StatefulBackgroundModifierNode
+                {
+                    Source = source,
+                    Radius = CornerRadius.All(0),
+                    ColorResolver = s => s.Hovered ? Color.FromRgb(200, 40, 40) : Color.FromRgb(40, 40, 40),
+                });
+                item.Modifiers.AddPinned(new Clickable { InteractionSource = source });
+                column.Add(item);
+            }
+
+            scroll.Add(column);
+            control.SetRoot(scroll);
+            var window = HeadlessComposition.Show(control, 200, 200);
+
+            bool IsRed(WriteableBitmap frame, int x, int y)
+            {
+                var (b, g, r, _) = PixelReader.Read(frame, x, y);
+                return r > 150 && g < 100 && b < 100;
+            }
+
+            WriteableBitmap Render2()
+            {
+                WriteableBitmap? frame = null;
+                for (var i = 0; i < 3; i++)
+                {
+                    frame?.Dispose();
+                    frame = HeadlessComposition.Render(window);
+                }
+
+                return frame!;
+            }
+
+            // 基线：悬停首项，高亮上屏。
+            window.MouseMove(new global::Avalonia.Point(50, 18));
+            var frame = Render2();
+            Assert.True(IsRed(frame, 50, 18), "移动到首项应高亮");
+            frame.Dispose();
+
+            // 滚轮向下滚一格（偏移 +64，续行尾步走帧钟）：停稳后画面多帧确保尾步播完。
+            window.MouseWheel(new global::Avalonia.Point(50, 18), new global::Avalonia.Vector(0, -1));
+            for (var i = 0; i < 6; i++)
+            {
+                frame = Render2();
+                frame.Dispose();
+            }
+
+            Assert.True(Math.Abs(state.Offset - 64) < 8, $"滚轮一格落点应约 64（尾步停稳阈值容差），实际 {state.Offset}");
+
+            // 停滚后纯移动换项（y=100 → 内容 164 → 第 4 项）：高亮必须跟随，且旧项熄灭。
+            window.MouseMove(new global::Avalonia.Point(50, 100));
+            frame = Render2();
+            var newItemLit = IsRed(frame, 50, 100);
+            var oldItemLit = IsRed(frame, 50, 18);
+            frame.Dispose();
+            Assert.True(newItemLit, "停滚后移动鼠标，新项应高亮");
+            Assert.False(oldItemLit, "停滚后移动鼠标，旧项应熄灭");
+
+            window.Close();
         });
     }
 

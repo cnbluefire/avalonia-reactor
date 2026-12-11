@@ -752,7 +752,11 @@ internal sealed class PointerInputEventProcessor
     private bool ProcessScroll(Node root, PointerEvent pointerEvent)
     {
         if (!_tracker.IsEmpty)
+        {
+            if (ScrollDiagnostics.Enabled)
+                ScrollDiagnostics.LogThrottled("hover-skip-scroll", $"[hover-skip] ProcessScroll 走捕获路径（tracker 非空，pos={pointerEvent.Position.X:F0},{pointerEvent.Position.Y:F0}）");
             return _tracker.Dispatch(pointerEvent, root);
+        }
 
         var result = _hitTester.HitTest(root, pointerEvent.Position, Context);
         if (!result.HasHit)
@@ -776,7 +780,11 @@ internal sealed class PointerInputEventProcessor
     public void RefreshHover(Node root)
     {
         if (_lastPointerPosition is not { } position || !_tracker.IsEmpty || Context.IsTouchEvent)
+        {
+            if (ScrollDiagnostics.Enabled)
+                ScrollDiagnostics.LogThrottled("hover-skip-refresh", $"[hover-skip] RefreshHover 跳过：pos={(_lastPointerPosition is { } p ? $"{p.X:F0},{p.Y:F0}" : "null")} trackerEmpty={_tracker.IsEmpty} touch={Context.IsTouchEvent}");
             return;
+        }
 
         var change = new PointerInputChange(1, position, position, pressed: false, previousPressed: false);
         UpdateHover(root, new PointerEvent(PointerEventType.Move, new[] { change }));

@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Reactor.Core;
 using Xunit;
 
@@ -188,6 +190,79 @@ public sealed class InteractionSourceTests
         Send(processor, container, PointerEventType.Move, new Point(10, 10));
 
         Assert.True(source.IsHovered);
+    }
+
+    [Fact]
+    public async Task Hover_Draw_Invalidates_After_Wheel_Scroll_Settles()
+    {
+        // 复现（下拉面板形态）：滚轮滚动停稳后，移动鼠标换项，高亮必须跟随——
+        // 合成派发（IsHovered）与绘制失效（节点重绘出悬停底色）两步都要成立。
+        var clock = new ManualFrameClock();
+        var sources = new InteractionSource[8];
+        var items = new ContainerNode[8];
+        var column = new ContainerNode(new ColumnLayout());
+        for (var i = 0; i < 8; i++)
+        {
+            sources[i] = new InteractionSource();
+            var bg = new StatefulBackgroundModifierNode
+            {
+                Source = sources[i],
+                Radius = CornerRadius.All(4),
+                ColorResolver = state => state.Hovered ? Color.FromRgb(20, 20, 20) : Color.FromRgb(10, 10, 10),
+            };
+            items[i] = MakeContainer(sources[i], bg);
+            // MakeContainer 固定高 40，菜单项口径改 36（与面板一致）。
+            items[i].Modifiers.Find<SizeModifierNode>()!.Height = 36;
+            column.Add(items[i]);
+        }
+
+        var state = new ScrollState();
+        var scroll = new ScrollNode(state, ScrollOrientation.Vertical, clock);
+        scroll.Add(column);
+        scroll.Measure(Constraints.Tight(100, 144), new MeasureContext());
+        scroll.Place(Point.Zero, new PlacementContext());
+        var processor = new PointerInputEventProcessor();
+
+        // 基线：悬停第 3 项（y=120 落在 108..144），绘制失效且底色切换。
+        Send(processor, scroll, PointerEventType.Move, new Point(10, 120));
+        Assert.True(sources[3].IsHovered);
+        Assert.False(items[3].IsSelfDrawValid);
+        Assert.Equal(Color.FromRgb(20, 20, 20), SingleFill(items[3]));
+        Assert.True(items[3].IsSelfDrawValid);
+
+        // 滚轮整数格向下滚（偏移 0→64，续行尾步走帧钟）：停稳后宿主 arrange→RefreshHover 纠正悬停。
+        processor.Process(scroll, new PointerEvent(
+            PointerEventType.Scroll,
+            new[]
+            {
+                new PointerInputChange(
+                    1, new Point(10, 120), new Point(10, 120),
+                    pressed: false, previousPressed: false,
+                    scrollDelta: new Point(0, -1)),
+            }));
+        for (var i = 0; i < 40 && state.IsScrollInProgress; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(1);
+        }
+
+        Assert.True(Math.Abs(state.Offset - 64) < 1, $"滚轮一格落点应约 64，实际 {state.Offset}");
+        scroll.Place(Point.Zero, new PlacementContext());
+        processor.RefreshHover(scroll);
+
+        // 内容 y=120+64=184 → 第 5 项（180..216）：滚后纠正到该项，绘制失效且底色切换。
+        Assert.True(sources[5].IsHovered, "滚后 RefreshHover 应纠正到光标下项");
+        Assert.False(sources[3].IsHovered);
+        Assert.False(items[5].IsSelfDrawValid, "滚后纠正的悬停变化必须让目标项绘制失效");
+        Assert.Equal(Color.FromRgb(20, 20, 20), SingleFill(items[5]));
+
+        // 停稳后纯鼠标移动换项（y=10 → 内容 74 → 第 2 项）：状态与绘制两边都要跟随。
+        Send(processor, scroll, PointerEventType.Move, new Point(10, 10));
+        Assert.True(sources[2].IsHovered, "停滚后移动鼠标应把悬停换到新项");
+        Assert.False(sources[5].IsHovered);
+        Assert.False(items[2].IsSelfDrawValid, "移动换项必须让新项绘制失效");
+        Assert.Equal(Color.FromRgb(20, 20, 20), SingleFill(items[2]));
+        Assert.Equal(Color.FromRgb(10, 10, 10), SingleFill(items[5]));
     }
 
     [Fact]

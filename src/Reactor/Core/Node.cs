@@ -499,6 +499,7 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
         var scope = new DrawScope(this, list, context);
         Modifiers.Draw(scope, DrawCore);
         scope.EnsureBalanced();
+        IsDrawValid = true;
         _isSelfDrawValid = true;
     }
 
@@ -528,6 +529,7 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
 
         scope.EnsureBalanced();
         list.SplitAtContentBoundary(content, overlay);
+        IsDrawValid = true;
         _isSelfDrawValid = true;
     }
 
@@ -807,11 +809,11 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
     /// </summary>
     public event Action<Node, InvalidationPhase>? Invalidated;
 
+    // 失效冒泡不做“已失效早退”：量测执行会直接置失效旗标而不发事件（Measure 路径），
+    // 若此处早退，祖先链的旗标/事件就此断裂、宿主永远收不到绘制失效（画面冻结）。
+    // 无条件置旗标、发事件并向父冒泡；深度有限（树深），重复冒泡的代价远小于漏刷新的代价。
     public void InvalidateMeasure()
     {
-        if (!IsMeasureValid && !IsArrangeValid && !IsDrawValid && !_isSelfDrawValid)
-            return;
-
         IsMeasureValid = false;
         IsArrangeValid = false;
         IsDrawValid = false;
@@ -824,9 +826,6 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
 
     public void InvalidateArrange()
     {
-        if (!IsArrangeValid && !IsDrawValid && !_isSelfDrawValid)
-            return;
-
         IsArrangeValid = false;
         IsDrawValid = false;
         _subtreeVisualDirty = true;
@@ -838,12 +837,6 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
 
     public void InvalidateDraw()
     {
-        if (!IsDrawValid && !_isSelfDrawValid)
-        {
-            if (ScrollDiagnostics.Enabled) ScrollDiagnostics.NoteInvalidation(GetType().Name + ":earlyDraw", 98);
-            return;
-        }
-
         IsDrawValid = false;
         _isSelfDrawValid = false;
         _subtreeVisualDirty = true;
