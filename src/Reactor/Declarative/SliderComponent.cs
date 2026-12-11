@@ -1,4 +1,5 @@
 using System;
+using System.Numerics;
 using Reactor.Core;
 
 namespace Reactor.Declarative;
@@ -31,11 +32,16 @@ public sealed record RangeSliderProps(
 /// </summary>
 public class SliderComponent : Component<SliderProps>
 {
+    // 内点缩放规格两档（模板时长：常态/禁用 Fast 167ms，悬停/按下 Normal 250ms；缓动同为 FastOutSlowIn）。
+    private static readonly TweenSpec<float> InnerFastSpec = new(167, easing: EasingFunctions.FastOutSlowIn);
+    private static readonly TweenSpec<float> InnerNormalSpec = new(250, easing: EasingFunctions.FastOutSlowIn);
+
     private SliderState? _state;
     private Focusable? _focusable;
     private Semantics? _semantics;
     private Node? _host;
     private Action<DrawScope>? _draw;
+    private Action<DrawScope>? _dotDraw;
 
     SliderState State => _state ??= CreateState();
 
@@ -51,6 +57,7 @@ public class SliderComponent : Component<SliderProps>
             _host = scope.Node;
             state.Draw(scope);
         };
+        _dotDraw = state.DrawDot;
         state.InvalidateDraw = () => _host?.InvalidateDraw();
         return state;
     }
@@ -66,15 +73,38 @@ public class SliderComponent : Component<SliderProps>
         state.Enabled = Props.Enabled;
         state.Value = Props.Value;
 
+        // 双层结构（模板原形）：轨道+拇指外圈一层快照，内点独立 element 经图层缩放承接状态动画
+        //（值变化时绑定器服务端补间，不再有 UI 线程逐帧状态）。内点恒定 12px 圆，图层缩放目标由状态派生。
+        var range = Props.Max - Props.Min;
+        var fraction = range > 0 ? (state.Value - Props.Min) / range : 0f;
+        var dotOffsetX = 11 + 178 * fraction - 6;
+
         return new ContainerElement
         {
             Layout = LayoutKind.None,
-            Modifier = Modifier.Empty.CustomDraw(state, _draw)
-                .Then(new FocusableElement(existingNode: _focusable))
-                .Then(new PointerHandlerElement(state.OnPointer) { Cancelled = state.OnPointerCancelled })
-                .Then(new KeyHandlerElement(state.OnKey))
-                .Then(new SemanticsElement(new SemanticsConfiguration(), _semantics))
-                .Then(new SizeElement(200, 24)),
+            Children = new Element[]
+            {
+                new ContainerElement
+                {
+                    Layout = LayoutKind.None,
+                    Modifier = Modifier.Empty.CustomDraw(state, _draw)
+                        .Then(new FocusableElement(existingNode: _focusable))
+                        .Then(new PointerHandlerElement(state.OnPointer) { Cancelled = state.OnPointerCancelled })
+                        .Then(new KeyHandlerElement(state.OnKey))
+                        .Then(new SemanticsElement(new SemanticsConfiguration(), _semantics))
+                        .Then(new SizeElement(200, 24)),
+                },
+                new ContainerElement
+                {
+                    Layout = LayoutKind.None,
+                    Modifier = new OffsetElement(new Point(dotOffsetX, 6))
+                        .Then(new GraphicsLayerElement(
+                            transform: Matrix3x2.CreateScale(state.InnerThumbScale),
+                            animation: state.InnerThumbFast ? InnerFastSpec : InnerNormalSpec))
+                        .Then(new CustomDrawElement(state, _dotDraw))
+                        .Then(new SizeElement(12, 12)),
+                },
+            },
         };
     }
 }

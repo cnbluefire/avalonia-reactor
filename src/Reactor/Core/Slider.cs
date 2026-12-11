@@ -19,8 +19,10 @@ internal sealed class SliderState
     private readonly Focusable _focusable;
     private readonly Semantics _semantics;
 
-    // 内点直径动画值（模板 SliderInnerThumb 基准 12：常态×0.86、悬停×1.167、按下×0.71、禁用×1.167）。
-    private readonly Animatable<float, AnimationVector1D> _innerAnim;
+    // 拇指自身状态走快照：组件在 Render 里读它们决定内点图层的缩放目标，
+    // 绑定器在图层值变化时服务端补间（WinUI 的 CompositeTransform 缩放动画同款）。
+    private readonly SnapshotState<bool> _thumbHovered = new(false);
+    private readonly SnapshotState<bool> _thumbPressed = new(false);
 
     private float _value;
     private float _min;
@@ -57,7 +59,7 @@ internal sealed class SliderState
         OnValueChangeFinished = onValueChangeFinished;
         _focusable = focusable ?? new Focusable();
         _semantics = semantics ?? new Semantics();
-        _innerAnim = new Animatable<float, AnimationVector1D>(12 * 0.86f, TwoWayConverters.Float, clock);
+        _ = clock; // 时钟不再直接用于内点动画（图层服务端补间由绑定器承接）；保留参数兼容既有接线。
         _value = Resolve(value);
 
         _semantics.Role = SemanticsRole.Slider;
@@ -69,29 +71,31 @@ internal sealed class SliderState
     /// <summary>宿主绘制失效回调（工厂在挂载后接线）。</summary>
     internal Action? InvalidateDraw { get; set; }
 
-    /// <summary>内点直径动画值（绘制读取；测试断言状态终点）。</summary>
-    internal float InnerAnimValue => _innerAnim.Value;
-
     internal bool Hovered { get; private set; }
 
     internal bool Pressed { get; private set; }
 
     // 拇指自身状态（模板 Thumb 的 PointerOver/Pressed，只在指针位于拇指外圈/拖动时成立，
-    // 驱动内点缩放；整控件悬停/按下只驱动根状态的颜色变化）。
-    internal bool ThumbHovered { get; private set; }
-
-    internal bool ThumbPressed { get; private set; }
-
-    /// <summary>按拇指自身悬停/按下/禁用态刷新内点目标直径（模板 Thumb 状态：常态 12×0.86 用 Fast 167ms，拇指悬停/按下 ×1.167/×0.71 用 Normal 250ms，禁用 ×1.167 用 Fast）。</summary>
-    internal void RefreshInnerState()
+    // 驱动内点缩放；整控件悬停/按下只驱动根状态的颜色变化）。快照背书：组件 Render 读取即订阅。
+    internal bool ThumbHovered
     {
-        var target = !_enabled ? 14f : ThumbPressed ? 12 * 0.71f : ThumbHovered ? 14f : 12 * 0.86f;
-        if (_innerAnim.Value == target)
-            return;
-
-        var duration = _enabled && (ThumbPressed || ThumbHovered) ? 250 : 167;
-        _ = AnimateInnerAsync(target, duration);
+        get => _thumbHovered.Value;
+        private set => _thumbHovered.Value = value;
     }
+
+    internal bool ThumbPressed
+    {
+        get => _thumbPressed.Value;
+        private set => _thumbPressed.Value = value;
+    }
+
+    /// <summary>
+    /// 内点图层缩放目标（模板 SliderInnerThumb：基准 12px，常态 ×0.86、悬停 ×1.167、按下 ×0.71、禁用 ×1.167；
+    /// 组件据此设图层矩阵，绑定器服务端补间）。</summary>
+    internal float InnerThumbScale => !_enabled ? 1.167f : ThumbPressed ? 0.71f : ThumbHovered ? 1.167f : 0.86f;
+
+    /// <summary>内点缩放该走短时长（Fast 167ms）还是正常时长（Normal 250ms）：悬停/按下走 Normal，其余 Fast（模板 Thumb 状态时长）。</summary>
+    internal bool InnerThumbFast => !ThumbPressed && !ThumbHovered;
 
     /// <summary>
     /// 指针是否位于拇指外圈（直径 22 的圆）上：内点放大只在拇指悬停时发生，
@@ -106,18 +110,6 @@ internal sealed class SliderState
         var dy = position.Y - centerY;
         var r = ThumbDiameter / 2;
         return (dx * dx) + (dy * dy) <= r * r;
-    }
-
-    async System.Threading.Tasks.Task AnimateInnerAsync(float target, int durationMs)
-    {
-        try
-        {
-            await _innerAnim.AnimateTo(
-                target, new TweenSpec<float>(durationMs, easing: EasingFunctions.FastOutSlowIn));
-        }
-        catch (OperationCanceledException)
-        {
-        }
     }
 
     /// <summary>当前值（受控：外部赋值回写；赋值时钳到 [Min, Max] 并按档位吸附）。</summary>
@@ -209,8 +201,7 @@ internal sealed class SliderState
             else
                 _semantics.Configuration.Set(SemanticsProperties.Enabled, false);
 
-            RefreshInnerState();
-            InvalidateDraw?.Invoke();
+                        InvalidateDraw?.Invoke();
         }
     }
 
@@ -293,15 +284,13 @@ internal sealed class SliderState
             case PointerEventType.Enter:
                 Hovered = true;
                 ThumbHovered = IsOverThumb(change.Position, size);
-                RefreshInnerState();
-                InvalidateDraw?.Invoke();
+                                InvalidateDraw?.Invoke();
                 break;
 
             case PointerEventType.Exit:
                 Hovered = false;
                 ThumbHovered = false;
-                RefreshInnerState();
-                InvalidateDraw?.Invoke();
+                                InvalidateDraw?.Invoke();
                 break;
 
             case PointerEventType.Press:
@@ -312,8 +301,7 @@ internal sealed class SliderState
                 _dragging = true;
                 Pressed = true;
                 ThumbPressed = true;
-                RefreshInnerState();
-                InvalidateDraw?.Invoke();
+                                InvalidateDraw?.Invoke();
                 _trackedId = change.Id;
                 RequestFocus();
                 ReportValue(ValueFromPosition(change.Position.X, 0, size.Width), fireFinished: false);
@@ -335,8 +323,7 @@ internal sealed class SliderState
                     if (over != ThumbHovered)
                     {
                         ThumbHovered = over;
-                        RefreshInnerState();
-                        InvalidateDraw?.Invoke();
+                                                InvalidateDraw?.Invoke();
                     }
                 }
 
@@ -352,8 +339,7 @@ internal sealed class SliderState
                 Pressed = false;
                 ThumbPressed = false;
                 ThumbHovered = IsOverThumb(change.Position, size);
-                RefreshInnerState();
-                InvalidateDraw?.Invoke();
+                                InvalidateDraw?.Invoke();
                 OnValueChangeFinished?.Invoke();
                 change.Consume();
                 break;
@@ -364,8 +350,7 @@ internal sealed class SliderState
                 Pressed = false;
                 ThumbPressed = false;
                 ThumbHovered = false;
-                RefreshInnerState();
-                InvalidateDraw?.Invoke();
+                                InvalidateDraw?.Invoke();
                 break;
         }
     }
@@ -376,8 +361,7 @@ internal sealed class SliderState
         Pressed = false;
         ThumbPressed = false;
         ThumbHovered = false;
-        RefreshInnerState();
-        InvalidateDraw?.Invoke();
+                InvalidateDraw?.Invoke();
     }
 
     /// <summary>键盘处理：方向键小步、PageUp/PageDown 大步、Home/End 到端点。</summary>
@@ -463,17 +447,7 @@ internal sealed class SliderState
         // 内圈 Accent 点直径按模板状态动画（常态 12×0.86、悬停 ×1.167、按下 ×0.71）。
         scope.Fill(thumbRect, thumbRadius, theme.ControlSolidFillColorDefault);
         scope.Stroke(thumbRect, thumbRadius, theme.ControlStrokeColorDefault, 1);
-        var dotColor = !_enabled ? theme.AccentFillColorDisabled
-            : Pressed ? theme.AccentFillColorTertiary
-            : Hovered ? theme.AccentFillColorSecondary
-            : theme.AccentFillColorDefault;
-        var dotDiameter = _innerAnim.Value;
-        var dotRect = new Rect(
-            thumbCenterX - dotDiameter / 2,
-            centerY - dotDiameter / 2,
-            dotDiameter,
-            dotDiameter);
-        scope.Fill(dotRect, CornerRadius.All(dotDiameter / 2), dotColor);
+        // 内点不再在此绘制：独立 element（12px 圆）+ 图层缩放承接（模板 SliderInnerThumb 同形）。
         if (_focusable.IsFocused)
         {
             // 焦点视觉为整控件外框（模板 FocusBorder），不是拇指圈。
@@ -484,6 +458,17 @@ internal sealed class SliderState
                 1);
             scope.Stroke(bounds, CornerRadius.All(UiTheme.ControlCornerRadius), theme.FocusStrokeColorInner, 1);
         }
+    }
+
+    /// <summary>内点绘制（独立 element 的绘制：12px 圆恒定尺寸，缩放由外层图层矩阵承接）。</summary>
+    internal void DrawDot(DrawScope scope)
+    {
+        var theme = ThemeAmbient.Current;
+        var dotColor = !_enabled ? theme.AccentFillColorDisabled
+            : Pressed ? theme.AccentFillColorTertiary
+            : Hovered ? theme.AccentFillColorSecondary
+            : theme.AccentFillColorDefault;
+        scope.Fill(scope.SpaceBounds, CornerRadius.All(6), dotColor);
     }
 }
 

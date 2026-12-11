@@ -157,46 +157,31 @@ public sealed class SliderTests
     }
 
     [Fact]
-    public async Task Hover_Enlarges_Inner_Only_Over_Thumb_Not_Track()
+    public void Hover_Enlarges_Inner_Only_Over_Thumb_Not_Track()
     {
-        var clock = new ManualFrameClock();
+        // 内点缩放改图层隐式动画：状态只给目标（组件设图层矩阵，绑定器服务端补间），断言同步可见。
         var host = new SliderHost(0.5f, _ => { });
-        using var engine = MountSlider(host, clock, out var node, out var state);
+        using var engine = MountSlider(host, null, out var node, out var state);
         Layout(node, 200, 24);
         var processor = new PointerInputEventProcessor();
 
-        // 拇指在值 0.5 处（中心 x=100）；内点常态直径 12*0.86。
-        Assert.Equal(12 * 0.86f, state.InnerAnimValue);
+        // 拇指在值 0.5 处（中心 x=100）；内点常态目标缩放 0.86。
+        Assert.Equal(0.86f, state.InnerThumbScale);
+        Assert.True(state.InnerThumbFast);
 
         // 移动到轨道上（远离拇指）：不放大（模板根状态只变色、不缩放）。
         Send(processor, node, PointerEventType.Move, new Point(30, 12));
-        for (var i = 0; i < 20; i++)
-        {
-            clock.Advance(50_000_000);
-            await Task.Delay(2);
-        }
+        Assert.Equal(0.86f, state.InnerThumbScale);
 
-        Assert.Equal(12 * 0.86f, state.InnerAnimValue);
-
-        // 移动到拇指上：放大到 14。
+        // 移动到拇指上：目标 1.167 且走正常时长（250ms）。
         Send(processor, node, PointerEventType.Move, new Point(100, 12));
-        for (var i = 0; i < 40 && state.InnerAnimValue < 14f; i++)
-        {
-            clock.Advance(50_000_000);
-            await Task.Delay(2);
-        }
+        Assert.Equal(1.167f, state.InnerThumbScale);
+        Assert.False(state.InnerThumbFast);
 
-        Assert.Equal(14f, state.InnerAnimValue);
-
-        // 移回轨道：缩回常态。
+        // 移回轨道：缩回常态（Fast 时长）。
         Send(processor, node, PointerEventType.Move, new Point(30, 12));
-        for (var i = 0; i < 40 && state.InnerAnimValue > 12 * 0.86f; i++)
-        {
-            clock.Advance(50_000_000);
-            await Task.Delay(2);
-        }
-
-        Assert.Equal(12 * 0.86f, state.InnerAnimValue);
+        Assert.Equal(0.86f, state.InnerThumbScale);
+        Assert.True(state.InnerThumbFast);
     }
 
     static ComponentEngine MountSlider(
