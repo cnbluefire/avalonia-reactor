@@ -56,6 +56,9 @@ public sealed class CompositionRoot : Control
     private bool IsModalPopupOpen => (_popupPresenter as AvaloniaPopupPresenter)?.HasModalPopup == true;
     private TextFieldTextInputMethodClient? _imeClient;
 
+    // 上次已通知 IME 管理器重查的焦点文本框（变化时才发重查事件，避免逐帧骚扰）。
+    private TextFieldNode? _imeField;
+
     // 失效阶段计数（诊断）：每 5 秒汇总一次各阶段次数与布局趟数，随后清零。
     private int _invMeasureCount;
     private int _invArrangeCount;
@@ -379,8 +382,34 @@ public sealed class CompositionRoot : Control
     private bool Dispatch(PointerEvent pointerEvent) =>
         _root is not null && _inputProcessor.Process(_root, pointerEvent);
 
-    /// <summary>焦点变化后刷新语义树，让 UIA 的 Focused 属性跟上。</summary>
-    private void OnFocusChanged(Focusable? focused) => _semanticsOwner?.Update();
+    /// <summary>焦点变化后刷新语义树，让 UIA 的 Focused 属性跟上；焦点文本框变化时通知 IME 管理器重查客户端
+    /// （Avalonia 焦点在本控件上恒定，不重查则管理器永远停在首次同步查询到的空结果）。</summary>
+    private void OnFocusChanged(Focusable? focused)
+    {
+        _semanticsOwner?.Update();
+
+        var field = FindFocusedTextField();
+        if (!ReferenceEquals(field, _imeField))
+        {
+            _imeField = field;
+            RaiseEvent(new global::Avalonia.Input.TextInput.TextInputMethodClientRequeryRequestedEventArgs
+            {
+                RoutedEvent = global::Avalonia.Input.InputMethod.TextInputMethodClientRequeryRequestedEvent,
+            });
+        }
+    }
+
+    /// <summary>焦点链上最近的文本框（无则 null）。</summary>
+    private TextFieldNode? FindFocusedTextField()
+    {
+        for (var node = _focusOwner?.FocusedNode; node is not null; node = node.Parent)
+        {
+            if (node is TextFieldNode field)
+                return field.Enabled ? field : null;
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// 节点失效按阶段分流（对标 Compose 的三阶段观察：
@@ -487,16 +516,8 @@ public sealed class CompositionRoot : Control
     /// <summary>IME 客户端请求：焦点链上最近的文本框接管（禁用时不提供）。</summary>
     private void OnTextInputMethodClientRequested(global::Avalonia.Input.TextInput.TextInputMethodClientRequestedEventArgs e)
     {
-        for (var node = _focusOwner?.FocusedNode; node is not null; node = node.Parent)
-        {
-            if (node is TextFieldNode field)
-            {
-                if (field.Enabled)
-                    e.Client = GetOrCreateImeClient(field);
-
-                return;
-            }
-        }
+        if (FindFocusedTextField() is { } field)
+            e.Client = GetOrCreateImeClient(field);
     }
 
     private TextFieldTextInputMethodClient GetOrCreateImeClient(TextFieldNode field)
