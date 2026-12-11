@@ -117,7 +117,7 @@ internal sealed class ProgressState
         _rotationStarted = true;
         _rotationVisual = visual;
 
-        // 直接在视觉上起无限旋转：绕中心顺时针，周期 3s（RotationAngle 单位是弧度，一圈 2π）。
+        // 直接在视觉上起无限旋转：绕中心顺时针，周期 1.6s（RotationAngle 单位是弧度，一圈 2π）。
         visual.AnchorPoint = new AvaloniaVector(0, 0);
         visual.CenterPoint = new AvaloniaVector3D(visual.Size.X / 2, visual.Size.Y / 2, 0);
         var animation = visual.Compositor.CreateScalarKeyFrameAnimation();

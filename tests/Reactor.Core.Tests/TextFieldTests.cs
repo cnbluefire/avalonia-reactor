@@ -214,6 +214,23 @@ public sealed class TextFieldTests
     }
 
     [Fact]
+    public void Caret_Is_Independent_Child_At_Caret_Rect()
+    {
+        var (node, _, _) = Build("hello");
+        node.FocusAndPlaceCaretAtEnd();
+        node.Measure(Constraints.Loose(200, 100), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+
+        // 光标是独立子节点（组合闪烁承载）：本地原点落在查询光标矩形左上角，宽 1.5。
+        var caret = Assert.Single(node.Children);
+        Assert.Equal(1.5, caret.MeasuredSize.Width, 3);
+        var rect = node.GetCaretRectInRoot();
+        var caretRoot = caret.Coordinates.LocalToWindow(Point.Zero);
+        Assert.Equal(rect.X, caretRoot.X, 3);
+        Assert.Equal(rect.Y, caretRoot.Y, 3);
+    }
+
+    [Fact]
     public void Multiline_Caret_Scrolls_Internally_To_Stay_Visible()
     {
         var (node, owner, _) = BuildMultiline("aaaaabbbbbccccc", height: 40);

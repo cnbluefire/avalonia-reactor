@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
+using Avalonia.Animation;
+using Avalonia.Animation.Easings;
+using Avalonia.Rendering.Composition;
+using Avalonia.Rendering.Composition.Animations;
 
 namespace Reactor.Core;
 
@@ -23,7 +25,8 @@ internal sealed class TextFieldNode : Node
     private const double PadRight = 6;
     private const double PadBottom = 6;
     private const double MinHeight = 32;
-    private const long BlinkIntervalNanos = 530_000_000L;
+    // 光标闪烁周期（毫秒）：亮 530ms / 灭 530ms，由子节点视觉的组合关键帧在服务端循环（无 UI 线程帧循环）。
+    private const double BlinkPeriodMs = 1060;
 
     private readonly TextMeasurer _measurer;
     private readonly Focusable _focusable = new();
@@ -49,11 +52,11 @@ internal sealed class TextFieldNode : Node
     private string? _preeditText;
     private int _preeditCursor;
     private bool _focused;
-    private bool _caretVisible = true;
-    private CancellationTokenSource? _blinkStop;
 
-    // 光标闪烁的钟载体：钟只绑进这个动画对象，闪烁循环从其绑定钟取时刻（不另存钟字段）。
-    private readonly Animatable<float, AnimationVector1D> _blinkAnim;
+    // 光标子节点（独立视觉）：闪烁由组合动画驱动不透明度，宿主绘制不再逐帧失效重绘文本。
+    private readonly ContainerNode _caretNode;
+    private readonly CompositionRef _caretRef;
+    private CompositionVisual? _caretBlinkVisual;
 
     // 指针拖选跟踪状态（原 TextFieldPointerNode 的字段，逻辑搬回宿主、经通用指针处理器转发）。
     private bool _dragging;
@@ -81,7 +84,7 @@ internal sealed class TextFieldNode : Node
     {
         ArgumentNullException.ThrowIfNull(shaper);
         _measurer = new TextMeasurer(shaper);
-        _blinkAnim = new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float, clock);
+        _ = clock; // 闪烁改组合动画后不再需要宿主时钟；参数保留兼容既有接线。
         _style = style.Equals(default(TextStyle)) ? TextStyle.Default : style;
         _value = value ?? string.Empty;
         _placeholder = placeholder;
@@ -107,6 +110,17 @@ internal sealed class TextFieldNode : Node
             Handler = (keyEvent, pass) => pass == KeyEventPass.Main && OnKey(keyEvent),
         });
         Modifiers.AddPinned(_semantics);
+
+        // 光标子节点：独立视觉承载闪烁（组合关键帧驱动不透明度），量测/摆放由本节点在 MeasureCore 里完成。
+        _caretRef = new CompositionRef(OnCaretRefChanged);
+        _caretNode = new ContainerNode(new BoxLayout());
+        _caretNode.Modifiers.Add(new CompositionRefModifierNode(_caretRef));
+        _caretNode.Modifiers.Add(new CustomDrawModifierNode
+        {
+            Holder = this,
+            DrawAction = DrawCaret,
+        });
+        Add(_caretNode);
     }
 
     /// <summary>受控文本：外部赋值（回写）时钳光标/选区到新长度并失效测量；待定光标在此落位。</summary>
@@ -304,8 +318,7 @@ internal sealed class TextFieldNode : Node
     {
         _focusable.RequestFocus();
         _anchor = _caret = _value.Length;
-        _caretVisible = true;
-        InvalidateDraw();
+        ResetBlink();
     }
 
     /// <summary>语义 SetText 入口：经受控回调写值，光标落到新文本末尾（与 Compose 语义设值一致）。</summary>
@@ -334,7 +347,6 @@ internal sealed class TextFieldNode : Node
             return;
 
         _focused = focused;
-        _caretVisible = true;
         if (!focused)
             _preeditText = null;
 
@@ -348,56 +360,79 @@ internal sealed class TextFieldNode : Node
 
     void StartBlink()
     {
-        StopBlink();
-        if (_blinkAnim.BoundClock is null || !_focused)
+        StopCaretBlink();
+        if (!_focused || !_enabled)
             return;
 
-        var stop = new CancellationTokenSource();
-        _blinkStop = stop;
-        _ = BlinkAsync(stop.Token);
+        // 未绑定到视觉时由挂载回调在绑定时启动（见 OnCaretRefChanged）。
+        if (_caretRef.BoundVisual is { } visual)
+            StartCaretBlink(visual);
     }
 
     void StopBlink()
     {
-        _blinkStop?.Cancel();
-        _blinkStop?.Dispose();
-        _blinkStop = null;
+        StopCaretBlink();
+        if (_caretRef.BoundVisual is { } visual)
+            visual.Opacity = 0;
     }
 
-    async Task BlinkAsync(CancellationToken cancellationToken)
+    void StopCaretBlink()
     {
-        var clock = _blinkAnim.BoundClock;
-        if (clock is null)
+        if (_caretBlinkVisual is { } visual)
+            visual.StopAnimation("Opacity");
+
+        _caretBlinkVisual = null;
+    }
+
+    /// <summary>在光标视觉上启动硬闪烁组合动画（亮 530ms / 灭 530ms 服务端循环，幂等）。</summary>
+    void StartCaretBlink(CompositionVisual visual)
+    {
+        if (ReferenceEquals(_caretBlinkVisual, visual))
             return;
 
-        try
+        _caretBlinkVisual = visual;
+        visual.Opacity = 1;
+        var animation = visual.Compositor.CreateScalarKeyFrameAnimation();
+        animation.Duration = TimeSpan.FromMilliseconds(BlinkPeriodMs);
+        animation.IterationBehavior = AnimationIterationBehavior.Forever;
+        animation.IterationCount = 1;
+        animation.Direction = PlaybackDirection.Normal;
+        var linear = new LinearEasing();
+        animation.InsertKeyFrame(0f, 1f, linear);
+        animation.InsertKeyFrame(0.499f, 1f, linear);
+        animation.InsertKeyFrame(0.501f, 0f, linear);
+        animation.InsertKeyFrame(0.999f, 0f, linear);
+        animation.InsertKeyFrame(1f, 1f, linear);
+        visual.StartAnimation("Opacity", animation);
+    }
+
+    void OnCaretRefChanged(CompositionRefChange change)
+    {
+        switch (change.Type)
         {
-            var start = await clock.WithFrameNanos(time => time, cancellationToken);
-            while (true)
-            {
-                var now = await clock.WithFrameNanos(time => time, cancellationToken);
-                if (now - start >= BlinkIntervalNanos)
-                {
-                    start = now;
-                    _caretVisible = !_caretVisible;
-                    InvalidateDraw();
-                }
-            }
-        }
-        catch (OperationCanceledException)
-        {
+            case CompositionRefUpdateType.Mounted:
+                if (_focused && _enabled && change.NewVisual is { } visual)
+                    StartCaretBlink(visual);
+                break;
+            case CompositionRefUpdateType.Unmounted:
+                _caretBlinkVisual = null;
+                break;
         }
     }
 
-    /// <summary>交互后恢复光标可见并重置闪烁节拍。</summary>
+    /// <summary>交互后恢复光标可见相位并重置闪烁节拍（重启组合动画相位）、使量测失效（光标子节点位置在摆放时按当前光标重算）与文本重绘。</summary>
     internal void ResetBlink()
     {
-        _caretVisible = true;
         if (_focused)
             StartBlink();
 
+        InvalidateMeasure();
         InvalidateDraw();
     }
+
+    /// <summary>光标子节点绘制（恒 1.5×行高矩形，颜色按文本色；明暗由组合动画不透明度控制）。</summary>
+    void DrawCaret(DrawScope scope) =>
+        scope.Fill(scope.SpaceBounds, CornerRadius.Zero, ThemeAmbient.Current.TextColorFor(_style));
 
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
@@ -420,11 +455,12 @@ internal sealed class TextFieldNode : Node
             _layout.Size.Width + PadLeft + PadRight,
             Math.Max(MinHeight, _layout.Size.Height + PadTop + PadBottom)));
 
+        var caretRect = _query.GetCursorRect(Math.Clamp(EffectiveCaret, 0, displayText.Length));
+
         // 多行内部纵滚：保证光标行在视口内（测量时按当前查询结果修正偏移并钳制）。
-        if (!_singleLine && _query is not null)
+        if (!_singleLine)
         {
             var viewportHeight = Math.Max(0, size.Height - PadTop - PadBottom);
-            var caretRect = _query.GetCursorRect(Math.Clamp(EffectiveCaret, 0, displayText.Length));
             if (caretRect.Y < _scrollOffsetY)
                 _scrollOffsetY = (float)caretRect.Y;
             else if (caretRect.Bottom > _scrollOffsetY + viewportHeight)
@@ -438,10 +474,23 @@ internal sealed class TextFieldNode : Node
             _scrollOffsetY = 0;
         }
 
+        // 光标子节点按查询矩形量测并摆放（闪烁由其组合动画驱动，宿主绘制不再画光标）。
+        var caretPlaceable = scope.Measure(
+            _caretNode, Constraints.Tight(1.5, Math.Max(1, caretRect.Height)));
+
         return scope.Layout(
             size.Width,
             size.Height,
-            _ => { },
+            place =>
+            {
+                // 摆放闭包执行时重读当前光标矩形（量测缓存命中复用旧布局结果时光标位置仍须最新；
+                // 高度沿量测时尺寸，光标跨不同行高移动由文本变化时的重量测刷新）。
+                var current = _query!.GetCursorRect(Math.Clamp(EffectiveCaret, 0, _layoutText.Length));
+                place.Place(
+                    caretPlaceable,
+                    PadLeft + current.X,
+                    PadTop - (_singleLine ? 0 : _scrollOffsetY) + current.Y);
+            },
             new Dictionary<AlignmentLine, double> { [TextNode.Baseline] = PadTop + result.FirstBaseline });
     }
 
@@ -524,14 +573,7 @@ internal sealed class TextFieldNode : Node
                 1);
         }
 
-        if (_focused && _enabled && _caretVisible)
-        {
-            var rect = _query.GetCursorRect(EffectiveCaret);
-            scope.Fill(
-                new Rect(origin.X + rect.X, origin.Y + rect.Y, 1.5, Math.Max(1, rect.Height)),
-                CornerRadius.Zero,
-                theme.TextColorFor(_style));
-        }
+        // 光标由子节点绘制（组合闪烁），本宿主绘制不再画光标。
     }
 
     private const long DoubleClickTimeNanos = 500_000_000L;
