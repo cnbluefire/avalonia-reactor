@@ -145,7 +145,15 @@ internal sealed class CompositionNodeTree
             // 本树的根就是浮层节点本身时（弹窗树内渲染根）不再拦截、正常建视觉；
             // 其余情况（含浮层打开期间）都进呈现器同步：开关沿与锚点位置都靠这里更新，
             // 用 IsPopupRoot 判会把打开期间的宿主同步全跳过、关窗后标记不清又让重开无人同步。
+            var firstAssign = popup.Presenter is null;
             popup.Presenter ??= _popupPresenter;
+            if (firstAssign)
+            {
+                // 呈现器赋值前宿主量测走的是内联分支（按内容占位），赋值后须触发重量测走零占位，
+                // 否则已量测的面板高度会留在宿主布局里把后方内容顶下去，直到下次无关量测才恢复。
+                popup.InvalidateMeasure();
+            }
+
             _popupPresenter.SyncPopup(popup);
             visual.SyncChildren(new List<CompositionNodeVisual>());
             return;
