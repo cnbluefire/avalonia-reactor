@@ -83,6 +83,36 @@ public sealed class ScrollTests
     }
 
     [Fact]
+    public async Task Release_After_Holding_Still_Does_Not_Fling()
+    {
+        // 复现：快速拖动后按住不动 300ms 再松手——不应拿停留前的速度播一段减速动画
+        //（Compose VelocityTracker：松手帧与上一帧间隔 >40ms 即断点，样本不足 2 帧速度归零）。
+        var clock = new ManualFrameClock();
+        var state = new ScrollState();
+        var node = BuildScrollNode(state, contentHeight: 1000, clock);
+        Layout(node);
+        var processor = new PointerInputEventProcessor();
+
+        Send(processor, node, PointerEventType.Press, new Point(10, 50), pressed: true, previousPressed: false, timestamp: 0);
+        Send(processor, node, PointerEventType.Move, new Point(10, 40), pressed: true, previousPressed: true, timestamp: 16_000_000);
+        Send(processor, node, PointerEventType.Move, new Point(10, 30), pressed: true, previousPressed: true, timestamp: 32_000_000);
+        Assert.Equal(20, state.Offset);
+
+        Send(processor, node, PointerEventType.Release, new Point(10, 30), pressed: false, previousPressed: true, timestamp: 332_000_000);
+
+        Assert.False(state.IsScrollInProgress);
+
+        for (var i = 0; i < 10; i++)
+        {
+            clock.Advance(100_000_000);
+            await Task.Delay(5);
+        }
+
+        Assert.Equal(20, state.Offset);
+        Assert.False(state.IsScrollInProgress);
+    }
+
+    [Fact]
     public async Task Mouse_Wheel_Notch_Responds_Immediately_And_Settles()
     {
         var clock = new ManualFrameClock();

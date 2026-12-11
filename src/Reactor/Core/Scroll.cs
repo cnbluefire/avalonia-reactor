@@ -789,8 +789,18 @@ internal sealed class ScrollDragTracker
     private bool _dragging;
     private long _trackedId;
     private float _lastAxisPos;
-    private long _lastTimestamp;
-    private float _fingerVelocity;
+
+    // 松手速度样本环（对标 Compose VelocityTracker1D）：按下与每次实际滚动的移动各记一帧
+    // (时间, 轴向位置)，松手时再补一帧；速度只从最近 100ms 窗口内、间隔不超过 40ms 的
+    // 连续样本估算——静止久了中间出现大间隔即断点，速度归零，不再拿停留前的旧速度起飞。
+    private const int VelocityHistorySize = 20;
+    private const long VelocityHorizonNanos = 100_000_000;
+    private const long VelocityAssumeStoppedNanos = 40_000_000;
+
+    private readonly long[] _sampleTimes = new long[VelocityHistorySize];
+    private readonly float[] _samplePositions = new float[VelocityHistorySize];
+    private int _sampleIndex = -1;
+    private int _sampleCount;
 
     /// <summary>触摸/笔拖动的滑动阈值（像素，距按下点的累计轴向位移；鼠标不设阈值——桌面鼠标拖动即时跟手）。</summary>
     private const float TouchSlopPx = 18f;
@@ -905,8 +915,8 @@ internal sealed class ScrollDragTracker
                 _dragging = true;
                 _trackedId = change.Id;
                 _lastAxisPos = axisPos;
-                _lastTimestamp = change.TimestampNanos;
-                _fingerVelocity = 0;
+                ResetVelocitySamples();
+                AddVelocitySample(change.TimestampNanos, axisPos);
                 _accumulatedAxisDelta = 0;
                 _slopExceeded = change.Kind == PointerKind.Mouse;
                 _behavior.CancelFling();
@@ -934,7 +944,6 @@ internal sealed class ScrollDragTracker
                     // 未过滑动阈值的触摸移动不滚动也不消费（点击仍可由内层控件受理）；越过阈值时只滚超额部分。
                     if (Math.Abs(_accumulatedAxisDelta) <= TouchSlopPx)
                     {
-                        _lastTimestamp = change.TimestampNanos;
                         break;
                     }
 
@@ -943,7 +952,7 @@ internal sealed class ScrollDragTracker
                 }
 
                 var applied = _behavior.LogicalScrollBy(-delta);
-                UpdateVelocity(delta, change.TimestampNanos);
+                AddVelocitySample(change.TimestampNanos, axisPos);
 
                 // 实际滚了才消费；到顶滚不动把事件留给外层容器（逻辑在同一趟、越界在 Final 趟）。
                 if (applied != 0f)
@@ -990,7 +999,7 @@ internal sealed class ScrollDragTracker
                     _dragging = false;
                     _accumulatedAxisDelta = 0;
                     _slopExceeded = false;
-                    _behavior.BeginFling(-_fingerVelocity);
+                    _behavior.BeginFling(-CalculateReleaseVelocity(change.TimestampNanos, axisPos));
                 }
 
                 break;
@@ -1018,23 +1027,85 @@ internal sealed class ScrollDragTracker
         return vertical ? (float)change.ScrollDelta.Y : (float)change.ScrollDelta.X;
     }
 
-    void UpdateVelocity(float delta, long timestampNanos)
+    void ResetVelocitySamples()
     {
-        if (timestampNanos <= 0 || timestampNanos <= _lastTimestamp)
-            return;
+        _sampleIndex = -1;
+        _sampleCount = 0;
+    }
 
-        if (_lastTimestamp > 0)
+    void AddVelocitySample(long timestampNanos, float axisPosition)
+    {
+        _sampleIndex = (_sampleIndex + 1) % VelocityHistorySize;
+        _sampleTimes[_sampleIndex] = timestampNanos;
+        _samplePositions[_sampleIndex] = axisPosition;
+        if (_sampleCount < VelocityHistorySize)
+            _sampleCount++;
+    }
+
+    /// <summary>
+    /// 松手速度（手指轴向，px/s）：先补松手帧样本，再按 Compose VelocityTracker1D 口径估算——
+    /// 从最新样本回溯收集，年龄超过 100ms 或与前一帧间隔超过 40ms 即截断（间隔大 = 已停稳的
+    /// 证据，样本不足 2 帧直接归零）；速度本体用 Impulse 策略（动能加权，近期段权重更高）。
+    /// </summary>
+    float CalculateReleaseVelocity(long releaseTimestampNanos, float releaseAxisPosition)
+    {
+        AddVelocitySample(releaseTimestampNanos, releaseAxisPosition);
+        if (_sampleCount < 2)
+            return 0f;
+
+        var newestTime = _sampleTimes[_sampleIndex];
+        var dataPoints = new float[VelocityHistorySize];
+        var times = new float[VelocityHistorySize];
+        var sampleCount = 0;
+        var index = _sampleIndex;
+        var previousTime = newestTime;
+        for (var examined = 0; examined < _sampleCount; examined++)
         {
-            var dtSeconds = (timestampNanos - _lastTimestamp) / 1_000_000_000f;
-            if (dtSeconds > 0)
-            {
-                var instant = delta / dtSeconds;
-                _fingerVelocity = _fingerVelocity == 0 ? instant : (_fingerVelocity + instant) * 0.5f;
-            }
+            var time = _sampleTimes[index];
+            var ageNanos = newestTime - time;
+            var deltaNanos = Math.Abs(time - previousTime);
+            previousTime = time;
+            if (ageNanos > VelocityHorizonNanos || deltaNanos > VelocityAssumeStoppedNanos)
+                break;
+
+            dataPoints[sampleCount] = _samplePositions[index];
+            times[sampleCount] = -ageNanos / 1_000_000f;
+            sampleCount++;
+            index = (index + VelocityHistorySize - 1) % VelocityHistorySize;
         }
 
-        _lastTimestamp = timestampNanos;
+        if (sampleCount < 2)
+            return 0f;
+
+        return CalculateImpulseVelocity(dataPoints, times, sampleCount) * 1000f;
     }
+
+    /// <summary>Compose calculateImpulseVelocity 的非差分（绝对位置）口径，输入为最新在前、时间以毫秒计且原点在最新帧。</summary>
+    static float CalculateImpulseVelocity(float[] dataPoints, float[] time, int sampleCount)
+    {
+        var work = 0f;
+        var start = sampleCount - 1;
+        var nextTime = time[start];
+        for (var i = start; i >= 1; i--)
+        {
+            var currentTime = nextTime;
+            nextTime = time[i - 1];
+            if (currentTime == nextTime)
+                continue;
+
+            var dataDelta = dataPoints[i] - dataPoints[i - 1];
+            var vCurr = dataDelta / (currentTime - nextTime);
+            var vPrev = KineticEnergyToVelocity(work);
+            work += (vCurr - vPrev) * Math.Abs(vCurr);
+            if (i == start)
+                work *= 0.5f;
+        }
+
+        return KineticEnergyToVelocity(work);
+    }
+
+    static float KineticEnergyToVelocity(float kineticEnergy) =>
+        Math.Sign(kineticEnergy) * MathF.Sqrt(2f * Math.Abs(kineticEnergy));
 }
 
 /// <summary>
