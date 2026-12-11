@@ -60,6 +60,54 @@ public sealed class AnimationTests
         Assert.False(animatable.IsRunning);
     }
 
+    [Fact]
+    public async Task Explicit_InitialVelocity_Seeds_Spring_Start()
+    {
+        var clock = new ManualFrameClock();
+        var animatable = new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float, clock);
+
+        // 反向初速：弹簧先向目标反方向运动再回摆（位置短暂为负），证明初速已注入起点状态。
+        var task = animatable.AnimateTo(100f, new SpringSpec<float>(), initialVelocity: -500f);
+        Assert.Equal(-500f, animatable.Velocity, 3);
+
+        await clock.AdvanceAsync(0, task);
+        clock.Advance(10_000_000);
+        await Task.Delay(2);
+        Assert.True(animatable.Value < 0f, $"初速反向时应先负向位移，实际 {animatable.Value}");
+
+        await clock.AdvanceAsync(2_000_000_000, task);
+        await task;
+        Assert.Equal(100f, animatable.Value, 3);
+    }
+
+    [Fact]
+    public async Task Null_InitialVelocity_Inherits_Current_Velocity_Explicit_Zero_Overrides()
+    {
+        var clock = new ManualFrameClock();
+        var animatable = new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float, clock);
+
+        var task = animatable.AnimateTo(100f, new SpringSpec<float>());
+        await clock.AdvanceAsync(0, task);
+        clock.Advance(50_000_000);
+        await Task.Delay(2);
+        var inherited = animatable.Velocity;
+        Assert.True(inherited > 0f, $"飞行中应有正速度，实际 {inherited}");
+
+        // 不传初速：重定向保留当前速度（转向无缝）。
+        var retargeted = animatable.AnimateTo(0f, new SpringSpec<float>());
+        Assert.Equal(inherited, animatable.Velocity, 3);
+
+        // 显式 0：覆盖为静止起步（与继承严格区分）。
+        var zeroed = animatable.AnimateTo(100f, new SpringSpec<float>(), initialVelocity: 0f);
+        Assert.Equal(0f, animatable.Velocity, 3);
+
+        await clock.AdvanceAsync(0, zeroed);
+        await clock.AdvanceAsync(2_000_000_000, zeroed);
+        await zeroed;
+        Assert.Equal(100f, animatable.Value, 3);
+        _ = retargeted;
+    }
+
     private sealed class RecordingExecutor : IAnimationExecutor
     {
         public bool Called { get; private set; }

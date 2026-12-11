@@ -184,13 +184,35 @@ public sealed class Animatable<T, V> : IAnimationState<T, V> where V : Animation
     ///
     /// 调用后先等一帧锁定时钟起点，再逐帧推进；到达总时长时把值精确写为目标值。
     /// 中途 <see cref="Stop"/> / <see cref="SnapTo"/> 或传入取消令牌会中止循环，
-    /// 当前值保留在中止的那一帧。
+    /// 当前值保留在中止的那一帧。初速默认继承当前速度（目标弹簧转向无缝）。
     /// </summary>
-    public async Task AnimateTo(
+    public Task AnimateTo(
         T target,
         AnimationSpec<T> animationSpec,
         MonotonicFrameClock? clock = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        AnimateToCore(target, animationSpec, clock, cancellationToken, hasInitialVelocity: false, initialVelocity: default);
+
+    /// <summary>
+    /// 带显式初速的动画入口（对应 Compose 的 <c>initialVelocity</c> 参数）：
+    /// 初速（值/秒，与 <see cref="Velocity"/> 同单位）覆盖当前速度，供松手交接等外部速度注入
+    /// （执行器起播时采样为初速向量；传 0 即从静止重启）。
+    /// </summary>
+    public Task AnimateTo(
+        T target,
+        AnimationSpec<T> animationSpec,
+        T initialVelocity,
+        MonotonicFrameClock? clock = null,
+        CancellationToken cancellationToken = default) =>
+        AnimateToCore(target, animationSpec, clock, cancellationToken, hasInitialVelocity: true, initialVelocity);
+
+    async Task AnimateToCore(
+        T target,
+        AnimationSpec<T> animationSpec,
+        MonotonicFrameClock? clock,
+        CancellationToken cancellationToken,
+        bool hasInitialVelocity,
+        T? initialVelocity)
     {
         if (animationSpec is null)
             throw new ArgumentNullException(nameof(animationSpec));
@@ -209,6 +231,10 @@ public sealed class Animatable<T, V> : IAnimationState<T, V> where V : Animation
 
         // 与 Compose 一样，新的动画会终止旧的动画。
         Stop();
+
+        // 显式初速覆盖当前速度：执行器起播时从速度字段采样为初速向量（无显式初速则保留继承值不动）。
+        if (hasInitialVelocity)
+            _velocity = (V)_converter.ConvertToVector(initialVelocity!);
 
         var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _running = cts;

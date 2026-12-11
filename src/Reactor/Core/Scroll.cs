@@ -727,12 +727,9 @@ internal class ScrollBehavior
             return leftoverVelocity;
         }
 
-        // 初速注入：时钟执行器从 animatable 当前速度采样（拖动直写后速度为 0，须显式写入）。
-        State.Animatable.SetFromDriver(start, new AnimationVector1D(velocity));
-
         var stop = new CancellationTokenSource();
         _flingStop = stop;
-        _ = FlingAsync(target, chainOnComplete ? chainLeftover : 0f, stop.Token);
+        _ = FlingAsync(target, chainOnComplete ? chainLeftover : 0f, velocity, stop.Token);
         return leftoverVelocity;
     }
 
@@ -748,11 +745,13 @@ internal class ScrollBehavior
             OverscrollEffect.ApplyToFling(leftoverVelocity, _ => 0f);
     }
 
-    async Task FlingAsync(float target, float leftoverVelocity, CancellationToken cancellationToken)
+    async Task FlingAsync(float target, float leftoverVelocity, float initialVelocity, CancellationToken cancellationToken)
     {
         try
         {
-            await State.Animatable.AnimateTo(target, DecaySpec, cancellationToken: cancellationToken);
+            // 松手速度显式传入（拖动直写后动画值速度为 0，衰减曲线以此为初速）。
+            await State.Animatable.AnimateTo(
+                target, DecaySpec, cancellationToken: cancellationToken, initialVelocity: initialVelocity);
         }
         catch (OperationCanceledException)
         {
