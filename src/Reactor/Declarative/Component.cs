@@ -478,6 +478,9 @@ public abstract class Component
         Action<CompositionRefChange>? onChange = null) =>
         RequireContext().UseCompositionRef(onChange);
 
+    /// <summary>宿主注入的帧时钟（子类构造 Animatable 等动画状态对象时用；引擎未注入时为 null）。</summary>
+    protected MonotonicFrameClock? FrameClock => RequireContext().FrameClock;
+
     // 第一方简单控件入口转发（见 RenderContext 同名方法；内部按槽位记住组件实例）。
 
     /// <summary>开关，见 <see cref="RenderContext.Switch"/>。</summary>

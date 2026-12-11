@@ -45,7 +45,7 @@ public sealed class ComboBoxTests
             popup.ResolveAnchorBounds(), new Rect(0, 0, 500, 500), panel.MeasuredSize,
             PopupNode.ItemHeightsOf(panel), 0, popup.PlacementItemCenterY);
         Assert.Equal(58, rect.Y);
-        var items = Find<ScrollNode>(contentRoot).Children[0].Children;
+        var items = Find<LazyListNode>(contentRoot).MaterializedItems;
         // 弹窗树内：装饰上边距 2 + 上内边距 4 + 首项 36 = 第二项顶 42。
         Assert.Equal(42, items[1].Position.Y);
     }
@@ -71,7 +71,7 @@ public sealed class ComboBoxTests
         // 第二项在弹窗树内按实际位置点击（选中项 0 居中，面板顶在宿主系钳 0）。
         var contentRoot = FindPopupAnchor(root).ContentRoot!;
         LayoutPopup(contentRoot);
-        var items = Find<ScrollNode>(contentRoot).Children[0].Children;
+        var items = Find<LazyListNode>(contentRoot).MaterializedItems;
         Click(processor, contentRoot, CenterOf(items[1]));
         scheduler.RunFrame();
 
@@ -79,7 +79,7 @@ public sealed class ComboBoxTests
         // SplitClose 离场保留 167ms：推进时钟后才真正摘除。
         await AdvancePastExit(clock, scheduler);
         Assert.Empty(contentRoot.Children);
-        Assert.Equal("乙", Find<ExposedDropdownAnchorNode>(root).Text);
+        Assert.Equal("乙", HeaderText(root));
     }
 
     [Fact]
@@ -148,7 +148,7 @@ public sealed class ComboBoxTests
         var rect = popup.ComputePlacement(
             popup.ResolveAnchorBounds(), new Rect(0, 0, 500, 500), contentRoot.Children[0].MeasuredSize, null);
         Assert.Equal(32, rect.Y);
-        var items = Find<ScrollNode>(contentRoot).Children[0].Children;
+        var items = Find<LazyListNode>(contentRoot).MaterializedItems;
         Click(processor, contentRoot, CenterOf(items[1]));
         scheduler.RunFrame();
 
@@ -186,28 +186,29 @@ public sealed class ComboBoxTests
         Assert.Equal(164, panel.MeasuredSize.Height);
         Assert.Equal(220, panel.MeasuredSize.Width);
 
-        var scroll = Find<ScrollNode>(contentRoot);
+        var lazy = Find<LazyListNode>(contentRoot);
         // 选中项（第 7 项）滚到视口中央：偏移 = 上内边距 4 + 6×36 + 18 − 72 = 166。
-        Assert.Equal(166, scroll.State.Offset);
+        Assert.Equal(166, lazy.State.Offset);
 
-        var items = scroll.Children[0].Children;
-        Assert.Equal(10, items.Count);
+        // 10 项全在窗口内（可见 4 + BeyondBounds 4×2 + 缓存预取）属合法全量物化；
+        // 大列表的窗口化由 Virtualized_LargeList 测试覆盖。
+        Assert.Equal(10, lazy.State.LastItemCount);
         // 宿主系面板顶 = 116 − 72 = 44（统一摆放计算断言；选中项中心压锚中心）。
         var rect = popup.ComputePlacement(
             popup.ResolveAnchorBounds(), new Rect(0, 0, 500, 500), panel.MeasuredSize,
             PopupNode.ItemHeightsOf(panel), 0, popup.PlacementItemCenterY);
         Assert.Equal(44, rect.Y);
         // 弹窗树内选中项顶 = 装饰上边距 2 + 内边距 4 + 216 − 偏移 166 = 56。
-        Assert.Equal(56, items[6].Position.Y);
+        Assert.Equal(56, lazy.MaterializedItemAt(6)!.Position.Y);
 
         // 用户在面板内滚动后：面板位置冻结（摆放偏移只在打开沿定），不随偏移漂移。
-        scroll.State.ScrollTo(0f);
+        lazy.State.ScrollTo(0f);
         LayoutPopup(contentRoot);
         var rectAfterScroll = popup.ComputePlacement(
             popup.ResolveAnchorBounds(), new Rect(0, 0, 500, 500), panel.MeasuredSize,
             PopupNode.ItemHeightsOf(panel), 0, popup.PlacementItemCenterY);
         Assert.Equal(44, rectAfterScroll.Y);
-        Assert.Equal(222, items[6].Position.Y);
+        Assert.Equal(222, lazy.MaterializedItemAt(6)!.Position.Y);
     }
 
     [Fact]
@@ -230,11 +231,11 @@ public sealed class ComboBoxTests
         var contentRoot0 = FindPopupAnchor(root).ContentRoot!;
         LayoutPopup(contentRoot0);
         LayoutPopup(contentRoot0);
-        var scroll = Find<ScrollNode>(contentRoot0);
-        Assert.Equal(166, scroll.State.Offset);
+        var lazy = Find<LazyListNode>(contentRoot0);
+        Assert.Equal(166, lazy.State.Offset);
 
         // 手动滚走 + 外点关闭（不选中）：呈现器轻Dismiss 等价于 RequestDismiss（Core 外点路径见 Core.Tests）。
-        scroll.State.ScrollTo(0f);
+        lazy.State.ScrollTo(0f);
         LayoutPopup(contentRoot0);
         contentRoot0.RequestDismiss();
         scheduler.RunFrame();
@@ -248,7 +249,7 @@ public sealed class ComboBoxTests
         Layout(root);
         LayoutPopup(contentRoot0);
         LayoutPopup(contentRoot0);
-        Assert.Equal(166, scroll.State.Offset);
+        Assert.Equal(166, lazy.State.Offset);
     }
 
     [Fact]
@@ -272,12 +273,12 @@ public sealed class ComboBoxTests
         LayoutPopup(contentRoot);
         LayoutPopup(contentRoot);
 
-        var scroll = Find<ScrollNode>(contentRoot);
-        Assert.Equal(166, scroll.State.Offset);
+        var lazy = Find<LazyListNode>(contentRoot);
+        Assert.Equal(166, lazy.State.Offset);
         var panel = contentRoot.Children[0];
 
         // 滚走后请求关闭：面板进入离场保留（时钟未推进）。
-        scroll.State.ScrollTo(0f);
+        lazy.State.ScrollTo(0f);
         LayoutPopup(contentRoot);
         contentRoot.RequestDismiss();
         scheduler.RunFrame();
@@ -291,7 +292,7 @@ public sealed class ComboBoxTests
         Assert.False(panel.Exiting);
         LayoutPopup(contentRoot);
         LayoutPopup(contentRoot);
-        Assert.Equal(166, scroll.State.Offset);
+        Assert.Equal(166, lazy.State.Offset);
     }
 
     /// <summary>首次打开：呈现器先以屏幕界强制量测、窗口再以自身尺寸量测+排列，项宽必须顶满面板内宽（200）。</summary>
@@ -318,9 +319,9 @@ public sealed class ComboBoxTests
         contentRoot.Measure(Constraints.Loose(240, 600), new MeasureContext());
         contentRoot.Place(Point.Zero, new PlacementContext());
 
-        var items = Find<ScrollNode>(contentRoot).Children[0].Children;
-        Assert.Equal(200, items[1].Size.Width);
-        Assert.Equal(200, items[1].Children[0].Size.Width);
+        var second = Find<LazyListNode>(contentRoot).MaterializedItemAt(1)!;
+        Assert.Equal(200, second.Size.Width);
+        Assert.Equal(200, second.Children[0].Size.Width);
     }
 
     [Fact]
@@ -334,16 +335,16 @@ public sealed class ComboBoxTests
 
         var root = engine.Root!;
         Layout(root);
-        var anchor = Find<ExposedDropdownAnchorNode>(root);
+        var anchorHost = FindPopupAnchor(root).Host!;
         var owner = new FocusOwner(root);
-        Assert.True(owner.RequestFocus(anchor.Modifiers.Find<Focusable>()!));
+        Assert.True(owner.RequestFocus(anchorHost.Modifiers.Find<Focusable>()!));
 
         // 关闭态打字 '乙'：选中下一同首字项（乙），不展开。
         Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Unknown, KeyEventType.KeyDown, text: "乙")));
         scheduler.RunFrame();
 
         Assert.Equal(1, Selected);
-        Assert.Equal("乙", anchor.Text);
+        Assert.Equal("乙", HeaderText(root));
         Assert.Empty(FindPopupAnchor(root).ContentRoot!.Children);
     }
 
@@ -381,23 +382,22 @@ public sealed class ComboBoxTests
         LayoutPopup(contentRoot);
         LayoutPopup(contentRoot);
 
-        var scroll = Find<ScrollNode>(contentRoot);
-        Assert.Equal(166, scroll.State.Offset);
+        var lazy = Find<LazyListNode>(contentRoot);
+        Assert.Equal(166, lazy.State.Offset);
 
         // 用户手动滚一点（宿主系面板顶冻结在 44）：偏移 50。
-        scroll.State.ScrollTo(50f);
+        lazy.State.ScrollTo(50f);
         LayoutPopup(contentRoot);
 
         // 点击视口内第 4 项（index 4，按弹窗树实际位置）选中它并关闭。
-        var items = scroll.Children[0].Children;
-        Click(processor, contentRoot, CenterOf(items[4]));
+        Click(processor, contentRoot, CenterOf(lazy.MaterializedItemAt(4)!));
         scheduler.RunFrame();
 
         Assert.Equal(4, Selected);
         // 关闭收拢期间不得因选中变化重滚到居中（会先瞬移再收缩），面板位置也不得随新选中重算（冻结对）：
         // 先量测内容根让离场量测真正跑过（居中滚在此发生），再断言偏移仍为用户滚动的 50、摆放顶仍为 44。
         LayoutPopup(contentRoot);
-        Assert.Equal(50, scroll.State.Offset);
+        Assert.Equal(50, lazy.State.Offset);
         var panel = contentRoot.Children[0];
         var rect = popup.ComputePlacement(
             popup.ResolveAnchorBounds(), new Rect(0, 0, 500, 500), panel.MeasuredSize,
@@ -406,6 +406,197 @@ public sealed class ComboBoxTests
 
         await AdvancePastExit(clock, scheduler);
         Assert.Empty(contentRoot.Children);
+    }
+
+    [Fact]
+    public void Virtualized_LargeList_Materializes_Window_Only_And_Centers_Selected()
+    {
+        Selected = null;
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new VirtualHost(1000, 500), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var processor = new PointerInputEventProcessor();
+
+        Click(processor, root, new Point(100, 116));
+        scheduler.RunFrame();
+        Layout(root);
+        var contentRoot = FindPopupAnchor(root).ContentRoot!;
+        LayoutPopup(contentRoot);
+        LayoutPopup(contentRoot);
+
+        var lazy = Find<LazyListNode>(contentRoot);
+        Assert.Equal(1000, lazy.State.LastItemCount);
+        Assert.True(lazy.MaterializedItems.Count < 30,
+            $"虚拟化只应物化窗口项，实际 {lazy.MaterializedItems.Count}");
+        Assert.NotNull(lazy.MaterializedItemAt(500));
+        Assert.Null(lazy.MaterializedItemAt(0));
+        // 居中偏移：上内边距 4 + 500×36 + 18 − 面板可见高 144/2 = 17950（估算均值恰为实测 36）。
+        Assert.Equal(17950, lazy.State.Offset);
+        var panel = contentRoot.Children[0];
+        Assert.Equal(220, panel.MeasuredSize.Width);
+        Assert.Equal(164, panel.MeasuredSize.Height);
+    }
+
+    [Fact]
+    public void ArrowKeys_Cross_Virtual_Window_Boundary()
+    {
+        Selected = null;
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new VirtualHost(100, 50), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var processor = new PointerInputEventProcessor();
+
+        Click(processor, root, new Point(100, 116));
+        scheduler.RunFrame();
+        Layout(root);
+        var contentRoot = FindPopupAnchor(root).ContentRoot!;
+        LayoutPopup(contentRoot);
+        LayoutPopup(contentRoot);
+
+        var lazy = Find<LazyListNode>(contentRoot);
+        var owner = new FocusOwner(contentRoot);
+        // 以窗口紧约束重测（真实弹窗窗的第二趟量测同理换约束）：居中项待焦在此落焦。
+        Remeasure(contentRoot);
+        Assert.Equal(50, FocusedIndex(lazy));
+
+        // 连续向下越过当前物化窗口右界：跨界那一跳走 ScrollToItem + 待焦，下趟量测落焦。
+        for (var i = 0; i < 40 && FocusedIndex(lazy) < 62; i++)
+        {
+            owner.DispatchKeyEvent(new KeyEvent(Key.Down, KeyEventType.KeyDown));
+            LayoutPopup(contentRoot);
+        }
+
+        LayoutPopup(contentRoot);
+        Assert.Equal(62, FocusedIndex(lazy));
+    }
+
+    [Fact]
+    public void OpenTypeAhead_Jumps_To_Far_Match_And_Focuses()
+    {
+        Selected = null;
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new TypeAheadHost(), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var processor = new PointerInputEventProcessor();
+
+        Click(processor, root, new Point(100, 116));
+        scheduler.RunFrame();
+        Layout(root);
+        var contentRoot = FindPopupAnchor(root).ContentRoot!;
+        LayoutPopup(contentRoot);
+        LayoutPopup(contentRoot);
+
+        var lazy = Find<LazyListNode>(contentRoot);
+        var owner = new FocusOwner(contentRoot);
+        Remeasure(contentRoot);
+        Assert.Equal(50, FocusedIndex(lazy));
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Unknown, KeyEventType.KeyDown, text: "z")));
+        // 打字跳转登记待焦 + ScrollToItem 物化77：量测尾消费（焦点所有者按树根注册表刷新后重试）直接落焦。
+        LayoutPopup(contentRoot);
+        Assert.Equal(77, FocusedIndex(lazy));
+    }
+
+    [Fact]
+    public void PanelWidth_Follows_Stretched_Header()
+    {
+        Selected = null;
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new Host(initial: 0), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        root.Measure(Constraints.Tight(300, 400), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+        var processor = new PointerInputEventProcessor();
+
+        Click(processor, root, new Point(150, 16));
+        scheduler.RunFrame();
+        root.Measure(Constraints.Tight(300, 400), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var contentRoot = FindPopupAnchor(root).ContentRoot!;
+        LayoutPopup(contentRoot);
+        LayoutPopup(contentRoot);
+
+        var panel = contentRoot.Children[0];
+        // 选择头被拉伸到 300：面板含装饰宽 = 300 + 10 + 10。
+        Assert.Equal(320, panel.MeasuredSize.Width);
+        var lazy = Find<LazyListNode>(contentRoot);
+        Assert.Equal(300, lazy.MaterializedItemAt(0)!.Size.Width);
+    }
+
+    [Fact]
+    public void Editable_Typing_Filters_And_Enter_Submits_First_Match()
+    {
+        Selected = null;
+        TypedText = null;
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new EditableHost(), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+
+        var field = Find<TextFieldNode>(root);
+        var owner = new FocusOwner(root);
+        Assert.True(owner.RequestFocus(field.Modifiers.Find<Focusable>()!));
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Unknown, KeyEventType.KeyDown, text: "乙")));
+        scheduler.RunFrame();
+        Layout(root);
+
+        var contentRoot = FindPopupAnchor(root).ContentRoot!;
+        Assert.Single(contentRoot.Children);
+        LayoutPopup(contentRoot);
+        LayoutPopup(contentRoot);
+        Assert.Equal(1, Find<LazyListNode>(contentRoot).State.LastItemCount);
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Enter, KeyEventType.KeyDown)));
+        scheduler.RunFrame();
+
+        Assert.Equal(1, Selected);
+        Assert.Equal("乙", TypedText);
+        Assert.Empty(contentRoot.Children);
+    }
+
+    static int FocusedIndex(LazyListNode lazy)
+    {
+        for (var i = 0; i < lazy.MaterializedItems.Count; i++)
+        {
+            if (HasFocusedFocusable(lazy.MaterializedItems[i]))
+                return lazy.MaterializedFirstIndex + i;
+        }
+
+        return -1;
+    }
+
+    static bool HasFocusedFocusable(Node node)
+    {
+        if (node.Modifiers.Find<Focusable>() is { IsFocused: true })
+            return true;
+
+        foreach (var child in node.Children)
+        {
+            if (HasFocusedFocusable(child))
+                return true;
+        }
+
+        return false;
     }
 
     static void Layout(Node root)
@@ -417,6 +608,13 @@ public sealed class ComboBoxTests
     static void LayoutPopup(Node contentRoot)
     {
         contentRoot.Measure(Constraints.Loose(500, 500), new MeasureContext());
+        contentRoot.Place(Point.Zero, new PlacementContext());
+    }
+
+    /// <summary>以内容当前尺寸紧约束重测（模拟弹窗窗附加后的第二趟量测：约束变化使缓存失效，量测尾的待焦消费得以执行）。</summary>
+    static void Remeasure(Node contentRoot)
+    {
+        contentRoot.Measure(Constraints.Tight(contentRoot.Size.Width, contentRoot.Size.Height), new MeasureContext());
         contentRoot.Place(Point.Zero, new PlacementContext());
     }
 
@@ -440,6 +638,10 @@ public sealed class ComboBoxTests
                     previousPressed: type == PointerEventType.Release),
             }));
 
+
+    /// <summary>当前选择头显示文本（头部合成后文本在头部子树首个 TextNode）。</summary>
+    static string HeaderText(Node root) =>
+        Find<TextNode>(FindPopupAnchor(root).Host!).Text;
 
     static PopupAnchorModifierNode FindPopupAnchor(Node node)
     {
@@ -508,6 +710,60 @@ public sealed class ComboBoxTests
             var (selected, setSelected) = UseState(6);
             Element combo = ComboBox(
                 new[] { "甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸" }, selected,
+                index =>
+                {
+                    Selected = index;
+                    setSelected(index);
+                },
+                maxVisibleItems: 4);
+
+            return new ContainerElement
+            {
+                Layout = LayoutKind.Box,
+                Modifier = new PaddingElement(new Thickness(0, 100, 0, 0)),
+                Children = new[] { combo },
+            };
+        }
+    }
+
+    private sealed class VirtualHost(int count, int initial) : Component
+    {
+        public override Element Render()
+        {
+            var (selected, setSelected) = UseState(initial);
+            var options = new string[count];
+            for (var i = 0; i < count; i++)
+                options[i] = $"项{i:D3}";
+
+            Element combo = ComboBox(
+                options, selected,
+                index =>
+                {
+                    Selected = index;
+                    setSelected(index);
+                },
+                maxVisibleItems: 4);
+
+            return new ContainerElement
+            {
+                Layout = LayoutKind.Box,
+                Modifier = new PaddingElement(new Thickness(0, 100, 0, 0)),
+                Children = new[] { combo },
+            };
+        }
+    }
+
+    private sealed class TypeAheadHost : Component
+    {
+        public override Element Render()
+        {
+            var (selected, setSelected) = UseState(50);
+            var options = new string[100];
+            for (var i = 0; i < options.Length; i++)
+                options[i] = i == 77 ? "zz特殊" : $"项{i:D3}";
+
+            Element combo = ComboBox(
+                options, selected,
                 index =>
                 {
                     Selected = index;

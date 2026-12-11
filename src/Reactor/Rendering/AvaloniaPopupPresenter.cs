@@ -526,14 +526,28 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         }
 
         double[]? heights = null;
+        var scrollOffset = 0d;
         if (node.State.CenterItemIndex >= 0 && root.Children.Count > 0)
         {
-            var panel = PopupNode.ItemsPanelOf(root.Children[0]);
-            heights = panel.Children.Select(c => c.MeasuredSize.Height).ToArray();
+            if (PopupNode.FindLazyListNode(root.Children[0]) is { } lazy)
+            {
+                // 虚拟化面板：实数项表不存在——逐项高取状态估算（实测缓存/均值）到居中项为止，
+                // 滚动偏移取真实值；冻结值非空时摆放走冻结优先，此处仅兜底（见 PopupNode 居中滚）。
+                var estimated = new double[node.State.CenterItemIndex + 1];
+                for (var i = 0; i < estimated.Length; i++)
+                    estimated[i] = PopupNode.EstimateVirtualItemHeight(lazy.State, i);
+                heights = estimated;
+                scrollOffset = lazy.State.Offset;
+            }
+            else
+            {
+                var panel = PopupNode.ItemsPanelOf(root.Children[0]);
+                heights = panel.Children.Select(c => c.MeasuredSize.Height).ToArray();
+            }
         }
 
         // 已量测：摆放走打开沿冻结的项中心位置（滚动/选中变化不漂移），见 PopupState.PlacementItemCenterY。
-        return (root.Size, heights, 0, node.State.PlacementItemCenterY);
+        return (root.Size, heights, scrollOffset, node.State.PlacementItemCenterY);
     }
 
     /// <summary>

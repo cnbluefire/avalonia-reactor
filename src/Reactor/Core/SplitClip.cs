@@ -58,6 +58,20 @@ public sealed class SplitClipState
     static double ComputePivot(Node panelNode, double viewportHeight, int centerIndex)
     {
         var pivot = 0.5;
+        // 虚拟化面板（无全量项表）：居中项中心按数据索引估算（与 PopupNode 居中滚同口径）。
+        if (PopupNode.FindLazyListNode(panelNode) is { } lazy &&
+            centerIndex >= 0 && centerIndex < lazy.State.LastItemCount)
+        {
+            var itemHeight = PopupNode.EstimateVirtualItemHeight(lazy.State, centerIndex);
+            // 列表视口坐标（包装内边距在视口外，不重复计；与下方 scroll 分支的视口口径一致）。
+            var centerInViewport = lazy.State.EstimateItemStartPx(centerIndex) + itemHeight / 2 - lazy.State.Offset;
+            var viewportTopInNode = lazy.Position.Y - panelNode.Position.Y;
+            if (viewportHeight > 0)
+                pivot = Math.Clamp((viewportTopInNode + centerInViewport) / viewportHeight, 0, 1);
+
+            return pivot;
+        }
+
         var scroll = PopupNode.FindScrollNode(panelNode);
         var itemsNode = PopupNode.ItemsPanelOf(panelNode);
         var items = itemsNode.Children;

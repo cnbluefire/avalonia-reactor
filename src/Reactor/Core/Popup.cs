@@ -144,6 +144,26 @@ internal sealed class PopupState
     public Action? OnFirstPopupMeasure { get; set; }
 
     /// <summary>
+    /// 打开沿聚焦居中项（内部开关，不出现在公开描述符面）：由仅 ComboBox 使用的内部桥接修饰器置位；
+    /// 打开沿在 <see cref="PopupAnchorModifierNode.IsOpen"/> setter 武装 <see cref="FocusCenterArmed"/>，
+    /// 内容根量测后按当时 <see cref="CenterItemIndex"/>（描述符已写完）落焦并解除武装
+    ///（与居中滚的武装/消费同构；不能在 setter 里直读 CenterItemIndex——描述符先写 IsOpen 后写中心项）。
+    /// </summary>
+    internal bool FocusCenterItemOnOpen { get; set; }
+
+    /// <summary>打开居中焦武装位（内部）：打开沿置位、落焦成功或关闭沿清除。</summary>
+    internal bool FocusCenterArmed { get; set; }
+
+    /// <summary>
+    /// 待落焦的数据索引（内部；打开居中焦、虚拟化面板方向键跨窗、组件层打字跳转共用）：
+    /// 内容根每次量测后尝试落焦，物化到该项即聚焦并清除；关闭沿（IsOpen 真→假）清除。
+    /// </summary>
+    internal int? PendingFocusIndex { get; set; }
+
+    /// <summary>最近一次由虚拟化面板内部导航落焦的数据索引（内部；组件层打字跳转寻址用）。</summary>
+    internal int? LastFocusedItemIndex { get; set; }
+
+    /// <summary>
     /// 点锚点（父节点本地坐标，右键菜单的点击点）：非空时优先于节点锚点，锚矩形为该点零尺寸。
     /// </summary>
     public Point? AnchorPointLocal { get; set; }
@@ -189,7 +209,18 @@ public sealed class PopupAnchorModifierNode : ModifierNode
         set
         {
             if (!_isOpen && value)
+            {
                 State.SnapArmed = true;
+                // 打开居中焦武装（目标在消费时读当前 CenterItemIndex，见 FocusCenterItemOnOpen 注释）。
+                if (State.FocusCenterItemOnOpen)
+                    State.FocusCenterArmed = true;
+            }
+            else if (_isOpen && !value)
+            {
+                State.FocusCenterArmed = false;
+                State.PendingFocusIndex = null;
+            }
+
             _isOpen = value;
         }
     }
@@ -352,6 +383,11 @@ internal sealed class PopupNode : Node
     /// </summary>
     bool MoveMenuFocus(bool down)
     {
+        // 虚拟化面板按数据索引导航：物化序的目标表只含窗口内项，窗界即假终点——
+        // 跨窗时先 ScrollToItem 定位并登记待焦，下一趟量测物化后由 ConsumePendingFocus 落焦。
+        if (Children.Count > 0 && FindLazyListNode(Children[0]) is { } lazy)
+            return MoveLazyMenuFocus(lazy, down);
+
         var targets = MenuTargets();
         if (targets.Count == 0)
             return false;
@@ -385,12 +421,76 @@ internal sealed class PopupNode : Node
         return true;
     }
 
+    /// <summary>虚拟化面板的方向键：当前聚焦项数据索引 ±1 回绕；已物化直接落焦（出视口则 BringIntoView），
+    /// 未物化走 ScrollToItem + 待焦登记（向下贴视口底、向上贴视口顶）。无人聚焦时与全量路径同语义放行。</summary>
+    bool MoveLazyMenuFocus(LazyListNode lazy, bool down)
+    {
+        var state = lazy.State;
+        var count = state.LastItemCount;
+        if (count <= 0)
+            return false;
+
+        var current = -1;
+        var items = lazy.MaterializedItems;
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (SubtreeHasFocusedFocusable(items[i]))
+            {
+                current = lazy.MaterializedFirstIndex + i;
+                break;
+            }
+        }
+
+        if (current < 0)
+            return false;
+
+        var target = down ? (current + 1) % count : (current - 1 + count) % count;
+        if (FocusLazyItem(lazy, target))
+        {
+            if (lazy.MaterializedItemAt(target) is { } node)
+                ScrollBehavior.BringIntoViewNode(node);
+
+            if (ScrollDiagnostics.Enabled)
+                ScrollDiagnostics.Log($"[popup] arrow-lazy {(down ? "Down" : "Up")}: focus {current}->{target} of {count} (materialized)");
+
+            return true;
+        }
+
+        var padTop = VirtualPanelTopPadding(lazy);
+        var itemHeight = EstimateVirtualItemHeight(state, target);
+        var viewportHeight = lazy.MeasuredSize.Height;
+        state.ScrollToItem(target, (float)(down ? padTop + itemHeight - viewportHeight : padTop));
+        State.PendingFocusIndex = target;
+        if (ScrollDiagnostics.Enabled)
+            ScrollDiagnostics.Log($"[popup] arrow-lazy {(down ? "Down" : "Up")}: focus {current}->{target} of {count} (pending)");
+
+        return true;
+    }
+
+    static bool SubtreeHasFocusedFocusable(Node node)
+    {
+        if (node.Modifiers.Find<Focusable>() is { IsFocused: true })
+            return true;
+
+        foreach (var child in node.Children)
+        {
+            if (SubtreeHasFocusedFocusable(child))
+                return true;
+        }
+
+        return false;
+    }
+
     /// <summary>
     /// 打开态打字跳转：从当前焦点之后循环找首字匹配的菜单项（取项内首个文本节点的文本），
     /// 聚焦并滚入可见。无匹配返回 false 放行。
+    /// 虚拟化面板不在此处理（只有已物化子集、语义不全）：由宿主组件按选项表索引寻址并登记待焦。
     /// </summary>
     bool TypeAheadFocus(char typed)
     {
+        if (Children.Count > 0 && FindLazyListNode(Children[0]) is not null)
+            return false;
+
         var targets = MenuTargets();
         if (targets.Count == 0)
             return false;
@@ -909,6 +1009,14 @@ internal sealed class PopupNode : Node
             return;
         }
 
+        // 虚拟化面板：无全量项表，走数据索引估算落位（两趟收敛：本趟量测已给尺寸缓存均值，
+        // ScrollToItem 同步落位并在下趟量测按真实尺寸精炼；冻结值与全量路径同口径）。
+        if (FindLazyListNode(contentPanel) is { } lazy)
+        {
+            SnapLazyListToCenter(lazy);
+            return;
+        }
+
         var scroll = FindScrollNode(contentPanel);
         if (scroll is null || scroll.Children.Count == 0)
             return;
@@ -941,6 +1049,120 @@ internal sealed class PopupNode : Node
                 $"[popup] snap FIRED center={CenterItemIndex} offset {offsetBefore:F0}->{scroll.State.Offset:F0} frozenCenterY={PlacementItemCenterY:F0}");
         }
     }
+
+    /// <summary>虚拟化面板的打开居中滚：按数据索引估算落位（ScrollToItem 已测过时同步写入偏移），
+    /// 并把居中项中心位置（视口坐标）冻结进共享状态供摆放读取。</summary>
+    void SnapLazyListToCenter(LazyListNode lazy)
+    {
+        var state = lazy.State;
+        var count = state.LastItemCount;
+        if (count <= 0 || CenterItemIndex >= count)
+            return;
+
+        if (!State.SnapArmed && _snappedCenterIndex == CenterItemIndex && _snappedItemCount == count)
+            return;
+
+        State.SnapArmed = false;
+        _snappedCenterIndex = CenterItemIndex;
+        _snappedItemCount = count;
+
+        var padTop = VirtualPanelTopPadding(lazy);
+        var padBottom = (lazy.Parent?.MeasurePolicy as Padding)?.Insets.Bottom ?? 0;
+        var itemHeight = EstimateVirtualItemHeight(state, CenterItemIndex);
+        // 居中对称轴是面板可见高（含上下内边距），不是列表视口高——与全量路径的面板口径一致。
+        var panelHeight = lazy.MeasuredSize.Height + padTop + padBottom;
+        var offsetBefore = state.Offset;
+        state.ScrollToItem(CenterItemIndex, (float)(padTop + itemHeight / 2 - panelHeight / 2));
+        var start = state.EstimateItemStartPx(CenterItemIndex);
+        PlacementItemCenterY = padTop + start + itemHeight / 2 - state.Offset;
+        if (ScrollDiagnostics.Enabled)
+        {
+            ScrollDiagnostics.Log(
+                $"[popup] snap-lazy FIRED center={CenterItemIndex}/{count} offset {offsetBefore:F0}->{state.Offset:F0} frozenCenterY={PlacementItemCenterY:F0}");
+        }
+    }
+
+    /// <summary>
+    /// 待落焦索引的消费（内容根每次量测后调用）：虚拟化面板物化到该项即落焦并清除；
+    /// 未物化保留到下趟量测（跨窗滚动的落位在途）；数据缩减越界则清除。不产生待焦时无操作。
+    /// </summary>
+    void ConsumePendingFocus()
+    {
+        // 打开居中焦武装 → 以当前中心项登记待焦（setter 时机读不到新中心项，见 FocusCenterItemOnOpen）。
+        if (State.FocusCenterArmed && State.PendingFocusIndex is null && State.CenterItemIndex >= 0)
+            State.PendingFocusIndex = State.CenterItemIndex;
+
+        if (State.PendingFocusIndex is not { } index || Children.Count == 0)
+            return;
+
+        if (FindLazyListNode(Children[0]) is not { } lazy)
+        {
+            State.PendingFocusIndex = null;
+            return;
+        }
+
+        if (lazy.State.LastItemCount >= 0 && index >= lazy.State.LastItemCount)
+        {
+            State.PendingFocusIndex = null;
+            return;
+        }
+
+        if (FocusLazyItem(lazy, index))
+        {
+            State.PendingFocusIndex = null;
+            State.FocusCenterArmed = false;
+        }
+    }
+
+    /// <summary>把虚拟列表已物化的指定数据索引项落焦（未物化或无可聚焦面返回 false）；成功回写最近落焦索引。
+    /// 项节点外有组件包装层，Focusable 在内层项根上——按子树搜索。</summary>
+    bool FocusLazyItem(LazyListNode lazy, int index)
+    {
+        var node = lazy.MaterializedItemAt(index);
+        var focusable = node is null ? null : FindFocusableIn(node);
+        if (focusable is null || !focusable.RequestFocus())
+            return false;
+
+        State.LastFocusedItemIndex = index;
+        return true;
+    }
+
+    static Focusable? FindFocusableIn(Node node)
+    {
+        if (node.Modifiers.Find<Focusable>() is { } found)
+            return found;
+
+        foreach (var child in node.Children)
+        {
+            if (FindFocusableIn(child) is { } nested)
+                return nested;
+        }
+
+        return null;
+    }
+
+    /// <summary>在内容子树中找第一个虚拟列表节点（虚拟化面板的居中/导航/枢轴用；无则 null）。</summary>
+    internal static LazyListNode? FindLazyListNode(Node subtree)
+    {
+        if (subtree is LazyListNode lazy)
+            return lazy;
+
+        foreach (var child in subtree.Children)
+        {
+            if (FindLazyListNode(child) is { } found)
+                return found;
+        }
+
+        return null;
+    }
+
+    /// <summary>虚拟项的估算高：已实测缓存优先，否则已实测均值（与 LazyListState 的起点估算同源）。</summary>
+    internal static float EstimateVirtualItemHeight(LazyListState state, int index) =>
+        state.SizeCache.TryGetValue(index, out var measured) ? measured : state.AverageItemSize;
+
+    /// <summary>虚拟列表视口上方的包装内边距（面板列上内边距，居中/枢轴口径与全量路径的列 Padding.Top 一致）。</summary>
+    internal static double VirtualPanelTopPadding(LazyListNode lazy) =>
+        (lazy.Parent?.MeasurePolicy as Padding)?.Insets.Top ?? 0;
 
     /// <summary>在内容子树中找第一个滚动视口（居中对齐/打开居中滚用；无则 null）。</summary>
     internal static ScrollNode? FindScrollNode(Node subtree)
@@ -1007,6 +1229,7 @@ internal sealed class PopupNode : Node
         OnFirstPopupMeasure = null;
         var popupResult = scope.Layout(popupSize.Width, popupSize.Height, s => s.Arrange(popupPlaceable, 0, 0, popupSize));
         firstMeasure?.Invoke();
+        ConsumePendingFocus();
         return popupResult;
     }
 }

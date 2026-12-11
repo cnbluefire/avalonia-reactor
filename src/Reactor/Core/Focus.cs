@@ -255,6 +255,10 @@ public sealed class FocusTransaction : IDisposable
 /// </summary>
 internal sealed class FocusOwner
 {
+    /// <summary>树根 → 所有者注册表（弱表）：刚物化的焦点目标（虚拟列表窗口同步在量测期发生）
+    /// 尚未被扫描到时，<see cref="Focusable.RequestFocus"/> 靠它找到本树所有者并刷新目标表重试。</summary>
+    internal static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Node, FocusOwner> Registry = new();
+
     private readonly Node _root;
     private readonly List<Focusable> _targets = new();
     private int _transactionDepth;
@@ -264,6 +268,8 @@ internal sealed class FocusOwner
     public FocusOwner(Node root)
     {
         _root = root ?? throw new ArgumentNullException(nameof(root));
+        Registry.Remove(root);
+        Registry.Add(root, this);
         RebuildTargets();
     }
 
@@ -452,7 +458,7 @@ internal sealed class FocusOwner
         DispatchFocusEvents(_root);
     }
 
-    private void RebuildTargets()
+    internal void RebuildTargets()
     {
         var previous = _targets.ToArray();
         foreach (var target in previous)

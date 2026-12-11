@@ -277,6 +277,19 @@ internal sealed class LazyListNode : Node, IScrollViewport
     /// <summary>窗口项的容器节点（物化接缝的同步目标；普通滚动容器里这是用户内容）。</summary>
     internal Node Content => _content;
 
+    /// <summary>当前已物化窗口的首项数据索引（虚拟化面板的焦点/居中寻址用，内部）。</summary>
+    internal int MaterializedFirstIndex => _materializedFirst;
+
+    /// <summary>当前已物化项节点（文档序，与数据索引 MaterializedFirstIndex 起算对位；内部）。</summary>
+    internal IReadOnlyList<Node> MaterializedItems => _content.Children;
+
+    /// <summary>取已物化的指定数据索引项节点；未物化返回 null（内部）。</summary>
+    internal Node? MaterializedItemAt(int index)
+    {
+        var offset = index - _materializedFirst;
+        return offset >= 0 && offset < _content.Children.Count ? _content.Children[offset] : null;
+    }
+
     /// <summary>组合的滚动行为（嵌套飞行链的祖先查找）。</summary>
     internal ScrollBehavior Behavior => _behavior;
 

@@ -1181,8 +1181,24 @@ public sealed class Focusable : FocusModifierNode
     /// <summary>当前管理它的焦点树；未挂到任何焦点树时为 null。</summary>
     internal FocusOwner? Owner { get; set; }
 
-    /// <summary>请 <see cref="Owner"/> 把焦点给这个目标。</summary>
-    public bool RequestFocus() => Owner?.RequestFocus(this) == true;
+    /// <summary>请 <see cref="Owner"/> 把焦点给这个目标；所有者尚未扫描到本目标（刚物化）时，
+    /// 按树根注册表找到所有者、刷新其目标表后重试一次。</summary>
+    public bool RequestFocus()
+    {
+        if (Owner is null)
+        {
+            for (var node = Host; node is not null; node = node.Parent)
+            {
+                if (FocusOwner.Registry.TryGetValue(node, out var owner))
+                {
+                    owner.RebuildTargets();
+                    break;
+                }
+            }
+        }
+
+        return Owner?.RequestFocus(this) == true;
+    }
 
     internal void SetFocusState(FocusState state)
     {

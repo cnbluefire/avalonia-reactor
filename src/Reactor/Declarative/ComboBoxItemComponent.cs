@@ -121,6 +121,9 @@ public class ComboBoxItemComponent : Component<ComboBoxItemProps>
                 .Then(new FocusableElement(existingNode: _focusable))
                 .Then(new SemanticsElement(semantics))
                 .Then(new KeyActivateElement(_activate) { Enabled = Props.Enabled, Holder = this })
+                // 行自拉满容器宽：虚拟列表横轴松量测（内容宽），底色/命中须由项自身填宽
+                //（旧全量面板由列 Stretch 排列拉满，虚拟化后无此排列）。
+                .Then(new FillMaxWidthElement())
                 .Then(new MinSizeElement(null, ItemMinHeight))
                 .Then(new PaddingElement(ItemPadding)),
             Children = Props.Children,
