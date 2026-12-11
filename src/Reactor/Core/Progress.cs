@@ -255,7 +255,7 @@ internal sealed class ProgressState
         var offsetY = Kind == ProgressKind.Linear
             ? Math.Max(0, (size.Height - placeable.Height) / 2)
             : 0;
-        return scope.Layout(size.Width, size.Height, s => s.Place(placeable, 0, offsetY));
+        return scope.Layout(size.Width, size.Height, s => s.Arrange(placeable, 0, offsetY, placeable.MeasuredSize));
     }
 
     internal void Draw(DrawScope scope)

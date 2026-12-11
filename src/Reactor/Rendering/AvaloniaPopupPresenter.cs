@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Primitives.PopupPositioning;
 using Avalonia.Platform;
+using Avalonia.Rendering.Composition;
+using Avalonia.Rendering.Composition.Animations;
 using Reactor.Core;
 
 namespace Reactor.Rendering.Avalonia;
@@ -30,7 +33,27 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
 
         /// <summary>平台弹窗窗创建失败已回退窗口内叠层（本轮打开内按宿主窗口界钳制）。</summary>
         public bool OverlayFallback { get; set; }
+
+        /// <summary>入场滑动是否已发射（挂载偏移已归零、通道过渡播完或进行中；开窗沿/关窗复位）。</summary>
+        public bool SlideLaunched;
+
+        /// <summary>上一趟同步时窗口是否已开（开窗沿检测：false→true 时复位发射标志并重写挂载偏移）。</summary>
+        public bool WasOpen;
+
+        /// <summary>等待视觉就绪的滑动等待循环是否在跑。</summary>
+        public bool SlideWaiting;
+
+        /// <summary>等待循环取消源（关窗/重开时取消）。</summary>
+        public CancellationTokenSource? SlideCts;
+
+        /// <summary>弹窗窗失活订阅登记（窗体实例+处理器；窗体变化时重订阅，关窗解绑）。</summary>
+        public WindowBase? DeactivationWindow;
+        public EventHandler? DeactivationHandler;
     }
+
+    // 入场滑动参数（抄自 WinUI：FlyoutBase g_entranceThemeOffset=50、ControlNormalAnimationDuration=250ms、
+    // ControlFastOutSlowInKeySpline = CubicBezier(0,0,0,1)）。
+    private const double EntranceOffset = 50;
 
     private readonly CompositionRoot _hostRoot;
     private readonly AvaloniaTextShaper _shaper;
@@ -38,6 +61,9 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
     private bool _syncing;
     private string? _lastPlacementDiag;
     private readonly HashSet<PopupAnchorModifierNode> _syncQueued = new();
+
+    /// <summary>打开序（外点关闭找最上层用；开窗时入列、真正关窗/摘除时出列）。</summary>
+    private readonly List<PopupAnchorModifierNode> _openOrder = new();
     private bool _followSubscribed;
 
     public AvaloniaPopupPresenter(CompositionRoot hostRoot, AvaloniaTextShaper shaper)
@@ -66,7 +92,10 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         // 入参是锚点节点的 popup modifier：开闭看其内容根是否有内容，锚矩形由它按定义解析。
         if (!node.HasContent)
         {
-            Hide(node);
+            // 子树仍有退场保留时等其播完（任意深度）再关窗；内容根无子时该判定恒假，
+            // 留此显式闸门保证「退场播完才真正关窗」不依赖子节点数巧合。
+            if (!node.HasExitingDescendant)
+                Hide(node);
             return;
         }
 
@@ -92,6 +121,46 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         var rect = node.ComputePlacement(
             anchor, hostRect,
             contentSize, itemHeights, scrollOffset, frozenCenterY);
+
+        // 入场滑动（声明式 VisualProperties 平移通道）：窗口固定在最终岛屿矩形，元素在窗内滑动
+        //（窗边天然裁剪溢出部分，与 WinUI PopupThemeTransition 在岛内平移元素一致）。
+        // 方向始终纵向：WinUI 所有浮层入场都是上下滑入（含子菜单），无左右滑动。
+        // 挂载值必须在首次布局前到位：每趟同步先把偏移写进装饰层的 VisualProperties 节点，
+        // 视觉就位（变换已按偏移显示）后由等待循环归零，逐通道过渡插值即滑动动画本身。
+        if (node.State.EntranceSlide && node.State.PlacementStrategy is null && node.ContentRoot.Children.Count > 0)
+        {
+            // 开窗沿复位发射标志：不依赖关窗回调（父级关闭时子级 Hide 可能不再被同步到，标志会粘住导致不再播）。
+            if (popup.IsOpen && !state.WasOpen)
+            {
+                CancelSlide(state);
+                state.WasOpen = true;
+            }
+            else if (!popup.IsOpen)
+            {
+                state.WasOpen = false;
+            }
+
+            var decorated = node.ContentRoot.Children[0];
+            if (decorated.Modifiers.Find<VisualProperties>() is { } visualProps)
+            {
+                var delta = VerticalSlideDeltaFor(rect, anchor);
+                if (!state.SlideLaunched && delta != Point.Zero)
+                {
+                    visualProps.TranslationX = delta.X;
+                    visualProps.TranslationY = delta.Y;
+                    if (ScrollDiagnostics.Enabled)
+                    {
+                        var vis = state.ContentRoot.GetNodeVisual(decorated);
+                        ScrollDiagnostics.Log(
+                            $"[slide] write delta=({delta.X:F0},{delta.Y:F0}) open={popup.IsOpen} waiting={state.SlideWaiting} visualT={(vis is null ? "null" : $"({vis.Translation.X:F0},{vis.Translation.Y:F0})")}");
+                    }
+
+                    if (popup.IsOpen)
+                        StartSlideWaitLoop(node, state, decorated, delta);
+                }
+            }
+        }
+
         // 摆放已在 Core 按上述界算好（含翻面/钳位/居中对齐/自定义策略）：以左上角点锚定、内容向右下展开。
         // Popup 的 PlacementConstraintAdjustment 已置 None（见 GetOrCreate），Avalonia 不再按屏幕
         // 二次翻转/滑动/缩放——Core 的界已包含屏幕工作区，二次干预只会让面板偏离锚点并裁阴影。
@@ -111,7 +180,15 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         popup.PlacementGravity = PopupGravity.BottomRight;
         popup.HorizontalOffset = 0;
         popup.VerticalOffset = 0;
-        popup.IsLightDismissEnabled = node.State.IsLightDismissEnabled;
+        // 关窗所有权在 Core：Avalonia 轻Dismiss 恒关（开启时平台先关窗、Core 的退场保留失去舞台，
+        // 外点关闭不播淡出）；外点由宿主根转发 / 窗失活检测后经 RequestDismiss 走声明层翻转。
+        popup.IsLightDismissEnabled = false;
+        if (popup.IsOpen)
+        {
+            if (!_openOrder.Contains(node))
+                _openOrder.Add(node);
+            EnsurePopupDeactivationSubscription(node, state);
+        }
         popup.TakesFocusFromNativeControl = node.State.FocusTrapping;
         if (!popup.IsOpen && !state.OpenQueued)
         {
@@ -132,9 +209,10 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
                     state.OverlayFallback = false;
                     popup.IsOpen = true;
                 }
-                catch (System.Runtime.InteropServices.ExternalException)
+                catch (Exception ex) when (ex is System.Runtime.InteropServices.ExternalException or InvalidOperationException)
                 {
                     // 平台弹窗窗创建失败时回退窗口内叠层（内容不溢出宿主窗界）：后续同步改按宿主界钳制。
+                    // 无原生弹窗实现的平台（如 headless）抛 InvalidOperationException，同理回退。
                     popup.ShouldUseOverlayLayer = true;
                     state.OverlayFallback = true;
                     popup.IsOpen = false;
@@ -144,16 +222,76 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
                 {
                     _syncing = false;
                 }
+
+                // 入场滑动必须在开沿立即启动：开窗后宿主不再自动重排，迟到一趟 SyncPopup 才起步动画就丢了。
+                if (popup.IsOpen)
+                    SyncPopup(node);
             });
         }
+    }
+
+    /// <summary>
+    /// 外点关闭（宿主根转发/宿主失活时调用）：对最上层打开中且允许轻Dismiss 的浮层发请求关闭。
+    /// 只翻声明状态——退场保留与真正关窗由后续同步收尾（见 SyncPopup/Hide），不直接关窗。
+    /// 返回是否命中（命中时宿主吞掉此次输入，行为与模态守卫一致）。
+    /// </summary>
+    internal bool RequestDismissFromOutside()
+    {
+        for (var i = _openOrder.Count - 1; i >= 0; i--)
+        {
+            var candidate = _openOrder[i];
+            if (!_states.TryGetValue(candidate, out var state) || !state.Popup.IsOpen)
+                continue;
+            if (!candidate.State.IsLightDismissEnabled)
+                continue;
+
+            candidate.ContentRoot.RequestDismiss();
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>弹窗窗失活订阅（开窗后取到窗体挂一次，窗体实例变化时重订阅）：窗失活即点到了浮层之外，发请求关闭。</summary>
+    void EnsurePopupDeactivationSubscription(PopupAnchorModifierNode node, PopupState state)
+    {
+        // 弹窗窗体在窗口模式下是 WindowBase（叠层模式无独立窗体、靠宿主转发）；取不到则跳过，
+        // 宿主按下转发与宿主失活仍覆盖主路径。窗体每次开窗可能新建实例，按实例比对重订阅。
+        if (TopLevel.GetTopLevel(state.ContentRoot) is not WindowBase popupWindow)
+            return;
+        if (ReferenceEquals(state.DeactivationWindow, popupWindow))
+            return;
+
+        if (state.DeactivationWindow is { } oldWindow && state.DeactivationHandler is { } oldHandler)
+            oldWindow.Deactivated -= oldHandler;
+
+        EventHandler handler = (_, _) =>
+        {
+            if (!_syncing && state.Popup.IsOpen && node.State.IsLightDismissEnabled)
+                node.ContentRoot.RequestDismiss();
+        };
+        popupWindow.Deactivated += handler;
+        state.DeactivationWindow = popupWindow;
+        state.DeactivationHandler = handler;
+    }
+
+    static void UnsubscribeDeactivation(PopupState state)
+    {
+        if (state.DeactivationWindow is { } window && state.DeactivationHandler is { } handler)
+            window.Deactivated -= handler;
+        state.DeactivationWindow = null;
+        state.DeactivationHandler = null;
     }
 
     public void ClosePopup(PopupAnchorModifierNode node)
     {
         // 节点离开宿主树：关窗并释放呈现对象。内容根实例本身不回写任何标记（角色终生不变），
         // 其弹窗树随内容宿主关闭而无人再驱动；下次由新配对实例重新建树。
+        _openOrder.Remove(node);
         if (_states.TryGetValue(node, out var state))
         {
+            CancelSlide(state);
+            UnsubscribeDeactivation(state);
             _states.Remove(node);
             _syncing = true;
             try
@@ -170,18 +308,32 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
 
     private void Hide(PopupAnchorModifierNode node)
     {
-        if (_states.TryGetValue(node, out var state) && state.Popup.IsOpen)
+        // 关窗复位入场滑动发射标志：下次打开重新写挂载偏移（声明值此时为 0，不复位就永不再播）。
+        if (_states.TryGetValue(node, out var state))
+            CancelSlide(state);
+
+        PopupState? openState = null;
+        if (_states.TryGetValue(node, out var found) && found.Popup.IsOpen)
+            openState = found;
+
+        if (openState is not null)
         {
             _syncing = true;
             try
             {
-                state.Popup.IsOpen = false;
+                openState.Popup.IsOpen = false;
             }
             finally
             {
                 _syncing = false;
             }
         }
+
+        _openOrder.Remove(node);
+
+        // 真正关窗完成（退场播完后走到这里）：通知声明层做关闭收尾（与请求关闭成对，恰一次）。
+        if (openState is not null)
+            node.State.OnClosed?.Invoke();
 
         // 内容根实例保持弹窗树根角色不动（下次打开复用同一状态直接重开窗，无需重assert）。
     }
@@ -213,7 +365,8 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         };
         popup.Closed += (_, _) =>
         {
-            // 平台侧关闭（轻Dismiss 外点）同步给声明层翻转打开状态；程序化关闭（_syncing）不重复请求。
+            // 外部关闭（宿主窗关闭等）同步给声明层翻转打开状态；程序化关闭（_syncing）不重复请求。
+            // 平台轻Dismiss 已恒关，外点不再从这里关窗。
             if (!_syncing)
                 popupRoot.RequestDismiss();
         };
@@ -223,6 +376,87 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         var state = new PopupState { Popup = popup, ContentRoot = contentRoot };
         _states[node] = state;
         return state;
+    }
+
+    /// <summary>
+    /// 入场滑动方向始终纵向（WinUI 所有浮层入场都是上下滑入，含子菜单）：面板中心在锚中心下方
+    /// （含顶边对齐的子菜单）→ 起始向上偏移 -50 向下滑入；上方 → 起始向下偏移 +50 向上滑入。
+    /// 量级 50（WinUI g_entranceThemeOffset），自定义策略摆放不滑动（调用方跳过）。
+    /// </summary>
+    internal static Point VerticalSlideDeltaFor(Rect finalRect, Rect anchor) =>
+        finalRect.Y + finalRect.Height / 2 >= anchor.Y + anchor.Height / 2
+            ? new Point(0, -EntranceOffset)
+            : new Point(0, EntranceOffset);
+
+    void StartSlideWaitLoop(
+        PopupAnchorModifierNode node, PopupState state, Node decorated, Point delta)
+    {
+        if (state.SlideWaiting)
+            return;
+        state.SlideWaiting = true;
+        state.SlideCts?.Cancel();
+        state.SlideCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        state.SlideCts = cts;
+        _ = SlideWaitLoopAsync(node, state, decorated, delta, cts.Token);
+    }
+
+    async System.Threading.Tasks.Task SlideWaitLoopAsync(
+        PopupAnchorModifierNode node, PopupState state, Node decorated, Point delta, CancellationToken token)
+    {
+        try
+        {
+            for (var attempt = 0; attempt < 120 && !token.IsCancellationRequested; attempt++)
+            {
+                // 先等一帧再判定：同步栈内 attempt=0 命中只代表基值已写入、偏移帧未必呈现过，
+                // 立刻归零会让服务端动画从旧呈现值（0）起步、滑动看不见（时好时坏的根因）。
+                await _hostRoot.FrameClock.WithFrameNanos(time => time, token);
+
+                var visual = state.ContentRoot.GetNodeVisual(decorated);
+                if (visual is not null &&
+                    System.Math.Abs(visual.Translation.X - delta.X) < 0.5 &&
+                    System.Math.Abs(visual.Translation.Y - delta.Y) < 0.5)
+                {
+                    if (decorated.Modifiers.Find<VisualProperties>() is { } visualProps)
+                    {
+                        visualProps.TranslationX = 0;
+                        visualProps.TranslationY = 0;
+                    }
+
+                    // 字段直写不走声明层失效，必须显式触发绘制同步，绑定器才会把归零播成插值动画。
+                    decorated.InvalidateDraw();
+                    state.SlideLaunched = true;
+                    if (ScrollDiagnostics.Enabled)
+                        ScrollDiagnostics.Log($"[slide] LAUNCH attempt={attempt}");
+                    return;
+                }
+
+                if (ScrollDiagnostics.Enabled && attempt is 30 or 60 or 90)
+                {
+                    var visNow = state.ContentRoot.GetNodeVisual(decorated);
+                    var vpNow = decorated.Modifiers.Find<VisualProperties>();
+                    ScrollDiagnostics.Log(
+                        $"[slide] wait attempt={attempt} visualT={(visNow is null ? "null" : $"({visNow.Translation.X:F0},{visNow.Translation.Y:F0})")} field={(vpNow is null ? "null" : $"({vpNow.TranslationX:F0},{vpNow.TranslationY:F0})")} want=({delta.X:F0},{delta.Y:F0})");
+                }
+            }
+
+            if (ScrollDiagnostics.Enabled)
+                ScrollDiagnostics.Log("[slide] GIVEUP");
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            state.SlideWaiting = false;
+        }
+    }
+
+    void CancelSlide(PopupState state)
+    {
+        state.SlideCts?.Cancel();
+        state.SlideLaunched = false;
+        state.WasOpen = false;
     }
 
     /// <summary>
@@ -317,6 +551,10 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
 
         if (top is WindowBase windowBase)
             windowBase.PositionChanged += (_, _) => QueueAllSyncs();
+        // 宿主窗失活（切换到其它应用/窗口）：打开中的轻Dismiss 浮层请求关闭（镜像 Avalonia 自身信号，
+        // 平台轻Dismiss 已关、关闭统一走声明层翻转 + 退场保留）。top 为 WindowBase 时可用公共事件。
+        if (top is WindowBase hostWindow)
+            hostWindow.Deactivated += (_, _) => RequestDismissFromOutside();
         _hostRoot.SizeChanged += (_, _) => QueueAllSyncs();
         if (top.Screens is { } screens)
             screens.Changed += (_, _) => QueueAllSyncs();

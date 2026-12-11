@@ -413,7 +413,9 @@ internal sealed class CustomDrawModifierNode : LayoutModifierNode
             return MeasureAction(scope, content, constraints);
 
         var placeable = content.Measure(constraints);
-        return scope.Layout(placeable.Width, placeable.Height, s => s.Place(placeable, 0, 0));
+        // 排列尺寸全额转发给内层（本层不改变尺寸；旧式 Place 会把内层重置回期望尺寸）。
+        return scope.Layout(placeable.Width, placeable.Height, s => s.Arrange(
+            placeable, 0, 0, new Size(s.ParentWidth, s.ParentHeight)));
     }
 
     public override void Draw(DrawScope scope, DrawNext next)

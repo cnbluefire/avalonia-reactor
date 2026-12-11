@@ -219,8 +219,10 @@ internal sealed class EditableDropdownAnchorNode : Node
             fieldPlaceable.MeasuredSize.Height));
         return scope.Layout(size.Width, size.Height, s =>
         {
-            var fieldY = (size.Height - fieldPlaceable.MeasuredSize.Height) / 2;
-            s.Place(fieldPlaceable, PaddingX, fieldY);
+            // 排列驱动：槽宽于期望时字段同步伸展（增量按最终-期望差额），纵位置按最终高居中。
+            var fieldY = (s.ParentHeight - fieldPlaceable.MeasuredSize.Height) / 2;
+            var fieldWidth = Math.Max(0, fieldPlaceable.Width + (s.ParentWidth - size.Width));
+            s.Arrange(fieldPlaceable, PaddingX, fieldY, new Size(fieldWidth, fieldPlaceable.MeasuredSize.Height));
         });
     }
 

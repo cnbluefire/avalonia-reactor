@@ -18,4 +18,11 @@ public static class PopupShadow
     /// <summary>Medium 档阴影规格（单层 directional）：模糊 17、向下偏移 8、纯黑按主题透明度。</summary>
     public static BoxShadowSpec[] ShadowsFor(bool dark) =>
         new[] { new BoxShadowSpec(0, 8, 17, 0, new Color(dark ? (byte)66 : (byte)36, 0, 0, 0)) };
+
+    /// <summary>
+    /// 入场滑动过渡规格（WinUI PopupThemeTransition 口径：250ms + ControlFastOutSlowInKeySpline）。
+    /// 共享同一实例（描述符相等按引用，保逐趟复用同一动画）。
+    /// </summary>
+    public static readonly TweenSpec<float> EntranceSlideSpec =
+        new(250, 0, EasingFunctions.WinUiFastOutSlowIn);
 }

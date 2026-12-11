@@ -71,8 +71,8 @@ public sealed class AnimationTests
         Assert.Equal(-500f, animatable.Velocity, 3);
 
         await clock.AdvanceAsync(0, task);
-        clock.Advance(10_000_000);
-        await Task.Delay(2);
+        // 确定性推进并等到值真正动起来（裸 Advance+Delay 在负载下续体未跑会误报）。
+        await clock.AdvanceAsync(10_000_000, () => animatable.Value < 0f);
         Assert.True(animatable.Value < 0f, $"初速反向时应先负向位移，实际 {animatable.Value}");
 
         await clock.AdvanceAsync(2_000_000_000, task);
@@ -88,8 +88,8 @@ public sealed class AnimationTests
 
         var task = animatable.AnimateTo(100f, new SpringSpec<float>());
         await clock.AdvanceAsync(0, task);
-        clock.Advance(50_000_000);
-        await Task.Delay(2);
+        // 确定性推进并等到速度真正建立（裸 Advance+Delay 在负载下续体未跑会误报）。
+        await clock.AdvanceAsync(50_000_000, () => animatable.Velocity > 0f);
         var inherited = animatable.Velocity;
         Assert.True(inherited > 0f, $"飞行中应有正速度，实际 {inherited}");
 

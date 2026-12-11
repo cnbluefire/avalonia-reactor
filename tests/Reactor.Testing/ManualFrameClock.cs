@@ -4,7 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Reactor.Core;
 
-namespace Reactor.Core.Tests;
+namespace Reactor.Testing;
 
 /// <summary>
 /// 测试用手动帧时钟。只有调用 <see cref="Advance"/> 才会推进一帧，
@@ -12,7 +12,7 @@ namespace Reactor.Core.Tests;
 ///
 /// 回调同步完成，<see cref="Advance"/> 返回时动画循环已经处理完这一帧并停在下一帧等待。
 /// </summary>
-internal sealed class ManualFrameClock : MonotonicFrameClock
+public sealed class ManualFrameClock : MonotonicFrameClock
 {
     private readonly List<Waiter> _waiters = new();
 

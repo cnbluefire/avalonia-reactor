@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Reactor.Core;
 using Xunit;
@@ -81,6 +82,141 @@ public sealed class ContextMenuTests
         await AdvancePastExit(clock, scheduler);
         Assert.Empty(popup2.ContentRoot!.Children);
         Assert.Null(Activated);
+    }
+
+    /// <summary>级联子菜单：悬停延时展开（嵌套内容根出现面板）、叶子点击激活并收起子类、移出后宽限关闭。</summary>
+    [Fact]
+    public async Task SubmenuItem_Hover_Opens_And_LeafClick_Closes()
+    {
+        Activated = null;
+        var clock = new ManualFrameClock();
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new SubmenuHost(), new FixedTextShaper(), scheduler: scheduler, frameClock: clock);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var processor = new PointerInputEventProcessor();
+        var anchor = FindPopupAnchor(root);
+        Assert.Empty(anchor.ContentRoot!.Children);
+
+        // 悬停项上：延时（200ms）未到不展开，到期展开子菜单（内容在项锚的配对内容根里）。
+        Send(processor, root, PointerEventType.Move, CenterOf(anchor.Host!), PointerButtons.None);
+        scheduler.RunFrame();
+        Assert.Empty(anchor.ContentRoot.Children);
+        await AdvancePastExit(clock, scheduler);
+        Assert.Single(anchor.ContentRoot.Children);
+
+        // 子菜单宽跟随父项锚宽：父项文本长、叶子短，子菜单装饰层量测宽仍不得窄于父项宽，
+        // 且叶子行本身顶满面板宽（不缩到文字宽）。
+        LayoutPopup(anchor.ContentRoot);
+        Assert.True(
+            anchor.ContentRoot.Children[0].MeasuredSize.Width >= anchor.Host!.MeasuredSize.Width,
+            $"submenu decorated width {anchor.ContentRoot.Children[0].MeasuredSize.Width} < anchor width {anchor.Host.MeasuredSize.Width}");
+        var submenuPanel = anchor.ContentRoot.Children[0].Children[0];
+        var leafRow = submenuPanel.Children[0].Children[0];
+        Assert.True(
+            leafRow.MeasuredSize.Width >= submenuPanel.MeasuredSize.Width - 8,
+            $"leaf row width {leafRow.MeasuredSize.Width} < panel width {submenuPanel.MeasuredSize.Width} - padding");
+
+        // 点叶子项（子菜单弹窗树内按实际位置）：激活回调触发且子类收起。
+        var panel = anchor.ContentRoot.Children[0];
+        Click(processor, anchor.ContentRoot, CenterOf(panel.Children[0].Children[0]));
+        scheduler.RunFrame();
+        Assert.Equal("子", Activated);
+        Assert.Empty(anchor.ContentRoot.Children);
+    }
+
+    /// <summary>右键菜单内级联：点带子菜单项展开子菜单（不关整菜单），子菜单与父面板等宽、叶子行顶满。</summary>
+    [Fact]
+    public void Cascade_In_ContextMenu_Opens_Equal_Width_And_Leaf_Fills()
+    {
+        Activated = null;
+        var clock = new ManualFrameClock();
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new CascadeHost(), new FixedTextShaper(), scheduler: scheduler, frameClock: clock);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var processor = new PointerInputEventProcessor();
+
+        Send(processor, root, PointerEventType.Press, new Point(50, 30), PointerButtons.Secondary);
+        scheduler.RunFrame();
+        Layout(root);
+
+        var menuPopup = FindPopupAnchor(root);
+        var contentRoot = menuPopup.ContentRoot!;
+        LayoutPopup(contentRoot);
+        var firstPanel = contentRoot.Children[0].Children[0];
+
+        // 点级联项：子菜单展开、整菜单不关（Final 释放观察者对子菜单父项跳过）。
+        var cascadeAnchor = FindPopupAnchor(contentRoot);
+        Click(processor, contentRoot, CenterOf(cascadeAnchor.Host!));
+        scheduler.RunFrame();
+        Assert.Single(contentRoot.Children);
+        Assert.Single(cascadeAnchor.ContentRoot!.Children);
+
+        LayoutPopup(cascadeAnchor.ContentRoot);
+        var submenuDecorated = cascadeAnchor.ContentRoot.Children[0];
+        var submenuPanel = submenuDecorated.Children[0];
+        Assert.True(
+            submenuDecorated.Size.Width >= firstPanel.Size.Width - 8 + PopupShadow.Insets.Left + PopupShadow.Insets.Right - 1,
+            $"submenu decorated arranged width {submenuDecorated.Size.Width} < first panel inner {firstPanel.Size.Width - 8} + insets");
+        var leafRow = submenuPanel.Children[0].Children[0];
+        Assert.True(
+            leafRow.Size.Width >= submenuPanel.Size.Width - 8,
+            $"leaf row arranged width {leafRow.Size.Width} < submenu panel inner {submenuPanel.Size.Width - 8}");
+    }
+
+    /// <summary>快捷键文本右对齐：右缘贴行右内边距（11），与文本左缘构成两端对齐。</summary>
+    [Fact]
+    public void ShortcutText_RightAligns_At_Row_Right_Edge()
+    {
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new CascadeHost(), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var processor = new PointerInputEventProcessor();
+
+        Send(processor, root, PointerEventType.Press, new Point(50, 30), PointerButtons.Secondary);
+        scheduler.RunFrame();
+        Layout(root);
+        var contentRoot = FindPopupAnchor(root).ContentRoot!;
+        LayoutPopup(contentRoot);
+
+        var panel = contentRoot.Children[0].Children[0];
+        var firstRow = panel.Children[0].Children[0].Children[0];
+        var shortcut = FindText(firstRow, "Ctrl+9");
+        Assert.NotNull(shortcut);
+        Assert.Equal(firstRow.Bounds.Right - 11, shortcut!.Bounds.Right, 6);
+
+        // 非最宽行同样右对齐（Spacer 吸收剩余宽）：第二行行宽顶满面板内宽、快捷键贴右内边距。
+        var secondRow = panel.Children[1].Children[0].Children[0];
+        var shortcut2 = FindText(secondRow, "Ctrl+0");
+        Assert.NotNull(shortcut2);
+        Assert.True(
+            Math.Abs(firstRow.Bounds.Width - secondRow.Bounds.Width) < 0.01 &&
+            Math.Abs(secondRow.Bounds.Right - 11 - shortcut2!.Bounds.Right) < 0.01,
+            $"firstRowW={firstRow.Bounds.Width:F0} secondRowW={secondRow.Bounds.Width:F0} secondRowRight={secondRow.Bounds.Right:F0} shortcutRight={shortcut2.Bounds.Right:F0} secondMeasured={secondRow.MeasuredSize.Width:F0} kids=[{string.Join(" ", secondRow.Children.Select(c => $"{c.Kind}:{c.MeasurePolicy.GetType().Name}:{(c.MeasurePolicy as BoxLayout)?.HorizontalAlignment}:x{c.Position.X:F0}w{c.Size.Width:F0}"))}]");
+    }
+
+    static TextNode? FindText(Node node, string text)
+    {
+        if (node is TextNode textNode && textNode.Text == text)
+            return textNode;
+        foreach (var child in node.Children)
+        {
+            if (FindText(child, text) is { } found)
+                return found;
+        }
+
+        return null;
     }
 
     /// <summary>推进手动帧钟越过离场保留时长（167ms），期间反复跑调度帧让协调器摘除离场节点。</summary>
@@ -178,6 +314,42 @@ public sealed class ContextMenuTests
                 {
                     DropdownMenuItem(() => Activated = "甲", content: new TextElement { Text = "甲" }),
                     DropdownMenuItem(() => Activated = "乙", content: new TextElement { Text = "乙" }),
+                });
+    }
+
+    private sealed class SubmenuHost : Component
+    {
+        public override Element Render() =>
+            DropdownMenuItem(
+                null,
+                submenuItems: new Element[]
+                {
+                    DropdownMenuItem(() => Activated = "子", content: new TextElement { Text = "子" }),
+                },
+                content: new TextElement { Text = "父项很长很长很长" });
+    }
+
+    private sealed class CascadeHost : Component
+    {
+        public override Element Render() =>
+            ContextMenu(
+                new ContainerElement
+                {
+                    Layout = LayoutKind.Box,
+                    Modifier = new SizeElement(200, 100),
+                    Children = new Element[] { new TextElement { Text = "右键此处" } },
+                },
+                new Element[]
+                {
+                    DropdownMenuItem(() => Activated = "宽", shortcutText: "Ctrl+9", content: new TextElement { Text = "宽项" }),
+                    DropdownMenuItem(() => Activated = "窄", shortcutText: "Ctrl+0", content: new TextElement { Text = "窄" }),
+                    DropdownMenuItem(
+                        null,
+                        submenuItems: new Element[]
+                        {
+                            DropdownMenuItem(() => Activated = "子", content: new TextElement { Text = "子" }),
+                        },
+                        content: new TextElement { Text = "级联" }),
                 });
     }
 }

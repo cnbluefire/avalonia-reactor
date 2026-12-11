@@ -33,6 +33,14 @@ public class ComboBoxComponent : Component<ComboBoxProps>
     public override Element Render()
     {
         var (expanded, setExpanded) = UseState(false);
+        var (closedTick, setClosedTick) = UseState(0);
+
+        // 真正关闭收尾：浮层退场播完并关窗后经 OnClosed 计数到此，展开态以其为准同步为关。
+        UseEffect(() =>
+        {
+            if (closedTick > 0)
+                setExpanded(false);
+        }, closedTick);
         var options = Props.Options;
         // 高度封顶：显式 MaxPopupHeight 优先；MaxVisibleItems>0 时按菜单项最小高 36 折算（面板内滚）；
         // 都未给时用 WinUI MaxDropDownHeight 默认 504（再长也只滚、不无限长高）。
@@ -78,6 +86,7 @@ public class ComboBoxComponent : Component<ComboBoxProps>
                 Options = options,
                 OnSelect = Select,
                 OnDismissRequest = () => setExpanded(false),
+                OnClosed = () => setClosedTick(closedTick + 1),
                 Width = Props.Width,
                 Enabled = Props.Enabled,
                 Style = style,
@@ -93,6 +102,7 @@ public class ComboBoxComponent : Component<ComboBoxProps>
             Options = options,
             OnSelect = Select,
             OnDismissRequest = () => setExpanded(false),
+            OnClosed = () => setClosedTick(closedTick + 1),
             SelectedIndex = valid ? Props.SelectedIndex : -1,
             // WinUI 非编辑形态无选中时中心项回落首项（研究笔记 :4789）。
             CenterItemIndex = valid ? Props.SelectedIndex : (options.Count > 0 ? 0 : -1),

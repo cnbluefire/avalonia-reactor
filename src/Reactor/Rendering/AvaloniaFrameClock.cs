@@ -137,6 +137,8 @@ public sealed class AvaloniaFrameClock : MonotonicFrameClock, IDisposable
                         _waiters.Remove(waiter);
 
                     waiter.TrySetCanceled(cancellationToken);
+                    // 回调内同步 Dispose 会等回调本身完成（死锁风险），改异步释放。
+                    _ = waiter.Registration.DisposeAsync();
                 });
             }
 
@@ -264,7 +266,10 @@ public sealed class AvaloniaFrameClock : MonotonicFrameClock, IDisposable
     private sealed class Waiter<T> : IWaiter
     {
         private readonly Func<long, T> _onFrame;
-        private readonly TaskCompletionSource<T> _completion = new();
+
+        // 续体异步化：帧回调线程不同步内联长续体（可重入拖住帧分派）。
+        private readonly TaskCompletionSource<T> _completion =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public Waiter(Func<long, T> onFrame)
         {
@@ -295,7 +300,7 @@ public sealed class AvaloniaFrameClock : MonotonicFrameClock, IDisposable
 
         public void TrySetCanceled(CancellationToken cancellationToken)
         {
-            Registration.Dispose();
+            // 不在此同步 Dispose：取消回调内调用会等待回调自身完成；由回调发起方在设置后异步释放。
             _completion.TrySetCanceled(cancellationToken);
         }
 

@@ -76,8 +76,11 @@ public sealed class DrawReplay
 
                     case DrawImageOp image:
                         if (image.Image is not AvaloniaImage avaloniaImage)
-                            throw new NotSupportedException(
-                                "DrawImageOp requires an AvaloniaImage created by Reactor.Rendering.Avalonia.");
+                        {
+                            // 非本层图片降级跳过（不毒化整帧快照）。
+                            ScrollDiagnostics.LogThrottled("drawreplay-image", "[drawreplay] 非 AvaloniaImage 的 DrawImageOp 已跳过", 5000);
+                            break;
+                        }
 
                         context.DrawImage(avaloniaImage.Source, ToAvalonia(image.Rect));
                         break;
@@ -102,9 +105,9 @@ public sealed class DrawReplay
                             break;
                         }
 
-                        throw new NotSupportedException(
-                            "DrawPathOp requires the path to be created by Reactor.Rendering.Avalonia " +
-                            "or a Core RectPath (for text selection).");
+                        // 未知路径类型降级跳过（不毒化整帧快照）。
+                        ScrollDiagnostics.LogThrottled("drawreplay-path", "[drawreplay] 未知路径类型的 DrawPathOp 已跳过", 5000);
+                        break;
 
                     case FillPathOp fillPath:
                         var fillGeometry = PathGeometryBuilder.Build(fillPath.PathData, ToFillRule(fillPath.FillType));
@@ -416,6 +419,9 @@ public sealed class DrawReplay
 
     static BoxShadows ToAvaloniaShadows(IReadOnlyList<BoxShadowSpec> shadows)
     {
+        if (shadows.Count == 0)
+            return default;
+
         var converted = new global::Avalonia.Media.BoxShadow[shadows.Count];
         for (var i = 0; i < shadows.Count; i++)
         {

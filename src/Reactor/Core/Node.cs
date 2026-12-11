@@ -148,7 +148,13 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
         }
     }
 
-    public Size Size => MeasuredSize;
+    private Size? _arrangedSize;
+
+    /// <summary>排列后的最终尺寸（WinUI Arrange 结果）；尚未排列/新量测后回落期望尺寸 <see cref="MeasuredSize"/>。</summary>
+    public Size ArrangedSize => _arrangedSize ?? MeasuredSize;
+
+    /// <summary>当前生效尺寸：排列后取最终尺寸，未排列时取量测期望尺寸。</summary>
+    public Size Size => _arrangedSize ?? MeasuredSize;
 
     public Rect Bounds
     {
@@ -285,6 +291,9 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
         }
 
         // 缓存命中时不执行、不更新观察；真正执行时，本轮读到的状态才会登记到本节点。
+        // 实际量测使旧排列尺寸失效（PlaceAt 保留语义只在同次量测内有效，见 ArrangeAt 注释）。
+        _arrangedSize = null;
+        _arrangedForMeasuredSize = null;
         using var observationScope = StateObservationTracker.Begin(this, StateObservationPhase.Measure);
 
         var result = MeasureWithLayoutModifiers(constraints, scope);
@@ -350,14 +359,36 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
         return ((MeasureResultPlaceable)placeable).Result;
     }
 
-    /// <summary>Compose 的 Placeable.PlaceAt：设置相对父节点的位置，然后执行本节点的摆放闭包。</summary>
-    public override void PlaceAt(double x, double y)
+    private Size? _arrangedForMeasuredSize;
+
+    /// <summary>
+    /// Compose 的 Placeable.PlaceAt：设置相对父节点的位置，然后执行本节点的摆放闭包。
+    /// 已有排列尺寸且量测未变时保留它（旧式 Place 调用不得把拉伸尺寸重置回期望尺寸）；
+    /// 量测已变化（期望尺寸更新）时按新期望尺寸排列。
+    /// 根入口 <see cref="Place(Point)"/> 显式以期望尺寸排列（重置）。
+    /// </summary>
+    public override void PlaceAt(double x, double y) =>
+        ArrangeAt(x, y, _arrangedSize is { } arranged && arrangedForCurrentMeasure(arranged) ? arranged : MeasuredSize);
+
+    private bool arrangedForCurrentMeasure(Size arranged) =>
+        _arrangedForMeasuredSize is { } measuredAtArrange &&
+        measuredAtArrange.Width.Equals(MeasuredSize.Width) &&
+        measuredAtArrange.Height.Equals(MeasuredSize.Height);
+
+    /// <summary>
+    /// WinUI Arrange：设置相对位置与最终尺寸，然后以最终尺寸执行本节点的排列闭包。
+    /// 最终尺寸与上次不同同样计入摆放变化（拉伸尺寸变化需要重排子树）。
+    /// </summary>
+    public override void ArrangeAt(double x, double y, Size arrangedSize)
     {
         var changed = !_isPlaced ||
                       !_relativePosition.X.Equals(x) ||
-                      !_relativePosition.Y.Equals(y);
+                      !_relativePosition.Y.Equals(y) ||
+                      _arrangedSize is not { } previous ||
+                      !previous.Width.Equals(arrangedSize.Width) ||
+                      !previous.Height.Equals(arrangedSize.Height);
 
-        // 子树摆放剪枝：位置未变且本子树摆放仍合法（期间无人沿本路径失效）时，
+        // 子树摆放剪枝：位置与最终尺寸未变且本子树摆放仍合法（期间无人沿本路径失效）时，
         // 子节点相对位置必然不变，跳过闭包下钻。判定必须在建立观察作用域之前：
         // 作用域释放时会以「本趟读集」提交观察差异，空读集会误删既有的摆放阶段观察。
         if (!changed && IsArrangeValid)
@@ -367,98 +398,44 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
         using var observationScope = StateObservationTracker.Begin(this, StateObservationPhase.Arrange);
 
         _relativePosition = new Point(x, y);
+        var previousSize = _arrangedSize ?? MeasuredSize;
+        _arrangedSize = arrangedSize;
+        _arrangedForMeasuredSize = MeasuredSize;
         _isPlaced = true;
         IsArrangeValid = true;
         if (changed)
             MarkSubtreeVisualDirty();
 
+        // 最终尺寸与生效尺寸不同：自绘制基于旧尺寸的缓存失效（排列前创建的视觉可能已按期望宽绘好）。
+        if (!previousSize.Width.Equals(arrangedSize.Width) || !previousSize.Height.Equals(arrangedSize.Height))
+        {
+            _isSelfDrawValid = false;
+            IsDrawValid = false;
+        }
+
         if (!changed && _measureResult == null)
             return;
 
-        _measureResult?.PlaceChildren(new PlacementScope(
+        _measureResult?.ArrangeChildren(arrangedSize, new PlacementScope(
             this,
             _measureScope?.Density ?? Density.Default,
             _measureScope?.LayoutDirection ?? LayoutDirection.Ltr));
     }
 
-    /// <summary>兼容旧调用：位置改由 Placeable.PlaceAt 处理，上下文只保留签名。</summary>
+    /// <summary>根入口摆放：以期望尺寸排列（重置上次排列尺寸），上下文只保留签名。</summary>
     public void Place(Point position, PlacementContext context) =>
-        PlaceAt(position.X, position.Y);
+        ArrangeAt(position.X, position.Y, MeasuredSize);
 
-    public void Place(Point position) => PlaceAt(position.X, position.Y);
+    public void Place(Point position) => ArrangeAt(position.X, position.Y, MeasuredSize);
 
     public override double Get(AlignmentLine alignmentLine) =>
         _measureResult != null && _measureResult.AlignmentLines.TryGetValue(alignmentLine, out var value)
             ? value
             : double.NaN;
 
-    public virtual double MinIntrinsicWidth(double height) =>
-        IntrinsicWithModifiers((content, _) => content.MinIntrinsicWidth(height));
-
-    public virtual double MaxIntrinsicWidth(double height) =>
-        IntrinsicWithModifiers((content, _) => content.MaxIntrinsicWidth(height));
-
-    public virtual double MinIntrinsicHeight(double width) =>
-        IntrinsicWithModifiers((content, _) => content.MinIntrinsicHeight(width));
-
-    public virtual double MaxIntrinsicHeight(double width) =>
-        IntrinsicWithModifiers((content, _) => content.MaxIntrinsicHeight(width));
-
-    private double IntrinsicWithModifiers(Func<IntrinsicMeasurable, MeasureScope, double> measure)
-    {
-        using var observationScope = StateObservationTracker.Begin(this, StateObservationPhase.Measure);
-
-        var scope = IntrinsicScope();
-        IntrinsicMeasurable content = new ContentIntrinsicMeasurable(this, scope, IntrinsicChildren());
-
-        var modifiers = Modifiers.FindAll<LayoutModifierNode>().ToArray();
-        for (var i = modifiers.Length - 1; i >= 0; i--)
-            content = new LayoutModifierIntrinsicMeasurable(modifiers[i], content, scope);
-
-        return measure(content, scope);
-    }
-
-    // 节点“内容”的内在尺寸。默认来自 MeasurePolicy；叶子节点（例如 TextNode）
-    // 覆盖这几个方法，就能让 intrinsic 也经过 layout modifier 折叠，而不用在
-    // 公开的 Min/MaxIntrinsicWidth/Height 上另开一条绕过 modifier 的路。
-    internal virtual double ContentMinIntrinsicWidth(
-        MeasureScope scope,
-        IReadOnlyList<IntrinsicMeasurable> children,
-        double height) =>
-        MeasurePolicy.MinIntrinsicWidth(scope, children, height);
-
-    internal virtual double ContentMaxIntrinsicWidth(
-        MeasureScope scope,
-        IReadOnlyList<IntrinsicMeasurable> children,
-        double height) =>
-        MeasurePolicy.MaxIntrinsicWidth(scope, children, height);
-
-    internal virtual double ContentMinIntrinsicHeight(
-        MeasureScope scope,
-        IReadOnlyList<IntrinsicMeasurable> children,
-        double width) =>
-        MeasurePolicy.MinIntrinsicHeight(scope, children, width);
-
-    internal virtual double ContentMaxIntrinsicHeight(
-        MeasureScope scope,
-        IReadOnlyList<IntrinsicMeasurable> children,
-        double width) =>
-        MeasurePolicy.MaxIntrinsicHeight(scope, children, width);
-
-    private MeasureScope IntrinsicScope() =>
-        _measureScope ?? new MeasureScope(Density.Default, LayoutDirection.Ltr);
-
-    private IReadOnlyList<IntrinsicMeasurable> IntrinsicChildren()
-    {
-        var result = new IntrinsicMeasurable[_children.Count];
-        for (var i = 0; i < _children.Count; i++)
-            result[i] = _children[i];
-        return result;
-    }
-
     /// <summary>
     /// 整棵树绘制入口。它先记录本节点自身内容，再按绘制顺序递归子节点。
-    /// 保留式后端（旧 ReactorRoot / LayerHost）使用它。
+    /// 供测试与整树快照使用；保留式渲染后端走逐节点视觉（<see cref="DrawSelfSections"/>）。
     /// </summary>
     public void Draw(DrawList list, DrawContext context)
     {
@@ -741,7 +718,7 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
                 var coordinator = _layoutCoordinators[coordinatorIndex++];
                 var contentOffset = coordinator.ContentOffset;
                 offset = offset.Offset(contentOffset.X, contentOffset.Y);
-                size = coordinator.ContentSize;
+                size = coordinator.ContentSizeArranged(size);
             }
         }
 
@@ -813,6 +790,8 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
     // 无条件置旗标、发事件并向父冒泡；深度有限（树深），重复冒泡的代价远小于漏刷新的代价。
     public void InvalidateMeasure()
     {
+        // 排列尺寸不清：保留至下次排列覆盖（WinUI ActualWidth 语义——量测期的尺寸读取
+        // 应见上次最终尺寸，如 PopupNode 按锚宽定宽时锚刚被重渲染失效、尚未重排）。
         IsMeasureValid = false;
         IsArrangeValid = false;
         IsDrawValid = false;
@@ -892,17 +871,6 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
         public Placeable Measure(Constraints constraints) =>
             new MeasureResultPlaceable(_node, _scope, _node.MeasureCore(constraints, _scope));
 
-        public double MinIntrinsicWidth(double height) =>
-            _node.MeasurePolicy.MinIntrinsicWidth(_scope, _node.IntrinsicChildren(), height);
-
-        public double MaxIntrinsicWidth(double height) =>
-            _node.MeasurePolicy.MaxIntrinsicWidth(_scope, _node.IntrinsicChildren(), height);
-
-        public double MinIntrinsicHeight(double width) =>
-            _node.MeasurePolicy.MinIntrinsicHeight(_scope, _node.IntrinsicChildren(), width);
-
-        public double MaxIntrinsicHeight(double width) =>
-            _node.MeasurePolicy.MaxIntrinsicHeight(_scope, _node.IntrinsicChildren(), width);
     }
 
     /// <summary>
@@ -962,17 +930,6 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
             return output;
         }
 
-        public double MinIntrinsicWidth(double height) =>
-            _modifier.MinIntrinsicWidth(_scope, _content, height);
-
-        public double MaxIntrinsicWidth(double height) =>
-            _modifier.MaxIntrinsicWidth(_scope, _content, height);
-
-        public double MinIntrinsicHeight(double width) =>
-            _modifier.MinIntrinsicHeight(_scope, _content, width);
-
-        public double MaxIntrinsicHeight(double width) =>
-            _modifier.MaxIntrinsicHeight(_scope, _content, width);
     }
 
     /// <summary>
@@ -998,13 +955,6 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
             return Placeable;
         }
 
-        public double MinIntrinsicWidth(double height) => _content.MinIntrinsicWidth(height);
-
-        public double MaxIntrinsicWidth(double height) => _content.MaxIntrinsicWidth(height);
-
-        public double MinIntrinsicHeight(double width) => _content.MinIntrinsicHeight(width);
-
-        public double MaxIntrinsicHeight(double width) => _content.MaxIntrinsicHeight(width);
     }
 
     /// <summary>
@@ -1030,6 +980,12 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
         {
             PlacementOffset = new Point(x, y);
             _inner.PlaceAt(x, y);
+        }
+
+        public override void ArrangeAt(double x, double y, Size arrangedSize)
+        {
+            PlacementOffset = new Point(x, y);
+            _inner.ArrangeAt(x, y, arrangedSize);
         }
     }
 
@@ -1058,77 +1014,26 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
         public override double Get(AlignmentLine alignmentLine) =>
             Result.AlignmentLines.TryGetValue(alignmentLine, out var value) ? value : double.NaN;
 
+        private Size? _arrangedSize;
+
         public override void PlaceAt(double x, double y)
         {
             PlacementOffset = new Point(x, y);
-            Result.PlaceChildren(
+            // 旧式放置不得把已排列尺寸重置回期望尺寸（排列优先，与 Node.PlaceAt 保留语义一致）。
+            Result.ArrangeChildren(_arrangedSize ?? MeasuredSize,
+                new PlacementScope(_owner, _scope.Density, _scope.LayoutDirection, x, y));
+        }
+
+        public override void ArrangeAt(double x, double y, Size arrangedSize)
+        {
+            PlacementOffset = new Point(x, y);
+            _arrangedSize = arrangedSize;
+            Result.ArrangeChildren(arrangedSize,
                 new PlacementScope(_owner, _scope.Density, _scope.LayoutDirection, x, y));
         }
     }
 
-    /// <summary>节点内容路径（<see cref="MeasureCore"/>）的内在尺寸，供 layout modifier 折叠。</summary>
-    private sealed class ContentIntrinsicMeasurable : IntrinsicMeasurable
-    {
-        private readonly Node _node;
-        private readonly MeasureScope _scope;
-        private readonly IReadOnlyList<IntrinsicMeasurable> _children;
 
-        public ContentIntrinsicMeasurable(
-            Node node,
-            MeasureScope scope,
-            IReadOnlyList<IntrinsicMeasurable> children)
-        {
-            _node = node;
-            _scope = scope;
-            _children = children;
-        }
-
-        public object? ParentData => _node.ParentData;
-
-        public double MinIntrinsicWidth(double height) =>
-            _node.ContentMinIntrinsicWidth(_scope, _children, height);
-
-        public double MaxIntrinsicWidth(double height) =>
-            _node.ContentMaxIntrinsicWidth(_scope, _children, height);
-
-        public double MinIntrinsicHeight(double width) =>
-            _node.ContentMinIntrinsicHeight(_scope, _children, width);
-
-        public double MaxIntrinsicHeight(double width) =>
-            _node.ContentMaxIntrinsicHeight(_scope, _children, width);
-    }
-
-    /// <summary>layout modifier 的内在尺寸折叠层。</summary>
-    private sealed class LayoutModifierIntrinsicMeasurable : IntrinsicMeasurable
-    {
-        private readonly LayoutModifierNode _modifier;
-        private readonly IntrinsicMeasurable _content;
-        private readonly MeasureScope _scope;
-
-        public LayoutModifierIntrinsicMeasurable(
-            LayoutModifierNode modifier,
-            IntrinsicMeasurable content,
-            MeasureScope scope)
-        {
-            _modifier = modifier;
-            _content = content;
-            _scope = scope;
-        }
-
-        public object? ParentData => _content.ParentData;
-
-        public double MinIntrinsicWidth(double height) =>
-            _modifier.MinIntrinsicWidth(_scope, _content, height);
-
-        public double MaxIntrinsicWidth(double height) =>
-            _modifier.MaxIntrinsicWidth(_scope, _content, height);
-
-        public double MinIntrinsicHeight(double width) =>
-            _modifier.MinIntrinsicHeight(_scope, _content, width);
-
-        public double MaxIntrinsicHeight(double width) =>
-            _modifier.MaxIntrinsicHeight(_scope, _content, width);
-    }
 }
 
 /// <summary>
@@ -1257,6 +1162,7 @@ internal sealed class TextNode : Node
     private TextStyle _style;
     private double _maxWidth;
     private TextLayoutResult? _result;
+    private double _layoutMaxWidth = double.NaN;
     private LayoutDirection _layoutDirection = LayoutDirection.Ltr;
 
     public static readonly HorizontalAlignmentLine Baseline = new();
@@ -1358,10 +1264,29 @@ internal sealed class TextNode : Node
             maxWidth = 0;
 
         _layoutDirection = layoutDirection;
+        _layoutMaxWidth = maxWidth;
 
         // TextMeasurer 自己按 (text, style, width, direction) 缓存，这里不做二次缓存。
         _result = _measurer.Measure(_text, _style, maxWidth, layoutDirection);
         return _result;
+    }
+
+    /// <summary>
+    /// 排列重排（WinUI 契约）：槽宽与量测宽不同时按槽宽重新排版（换行/对齐随槽宽）；
+    /// 高度变化不影响兄弟位置（父级按量测高排布，溢出/留白与 WinUI TextBlock 同语义）。
+    /// 槽宽为零/无穷时保留量测布局。
+    /// </summary>
+    public override void ArrangeAt(double x, double y, Size arrangedSize)
+    {
+        base.ArrangeAt(x, y, arrangedSize);
+        if (_result is null)
+            return;
+
+        var maxWidth = Math.Min(arrangedSize.Width, _maxWidth);
+        if (maxWidth <= 0 || double.IsInfinity(maxWidth) || maxWidth.Equals(_layoutMaxWidth))
+            return;
+
+        GetLayout(Constraints.Loose(maxWidth, double.PositiveInfinity), _layoutDirection);
     }
 
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
@@ -1375,25 +1300,6 @@ internal sealed class TextNode : Node
             new Dictionary<AlignmentLine, double> { [Baseline] = result.FirstBaseline });
     }
 
-    internal override double ContentMinIntrinsicWidth(
-        MeasureScope scope,
-        IReadOnlyList<IntrinsicMeasurable> children,
-        double height) => _result?.Size.Width ?? 0;
-
-    internal override double ContentMaxIntrinsicWidth(
-        MeasureScope scope,
-        IReadOnlyList<IntrinsicMeasurable> children,
-        double height) => _result?.Size.Width ?? 0;
-
-    internal override double ContentMinIntrinsicHeight(
-        MeasureScope scope,
-        IReadOnlyList<IntrinsicMeasurable> children,
-        double width) => _result?.Size.Height ?? 0;
-
-    internal override double ContentMaxIntrinsicHeight(
-        MeasureScope scope,
-        IReadOnlyList<IntrinsicMeasurable> children,
-        double width) => _result?.Size.Height ?? 0;
 
     protected override void DrawCore(DrawScope scope)
     {

@@ -49,6 +49,9 @@ internal sealed class TextFieldNode : Node
     private bool _singleLine = true;
     private bool _password;
     private float _scrollOffsetY;
+    private float _scrollOffsetX;
+    private double _shapeMaxWidth = double.NaN;
+    private LayoutDirection _layoutDirection = LayoutDirection.Ltr;
     private string? _preeditText;
     private int _preeditCursor;
     private bool _focused;
@@ -209,6 +212,7 @@ internal sealed class TextFieldNode : Node
 
             _singleLine = value;
             _scrollOffsetY = 0;
+            _scrollOffsetX = 0;
             InvalidateMeasure();
         }
     }
@@ -310,7 +314,7 @@ internal sealed class TextFieldNode : Node
 
         var rect = _query.GetCursorRect(EffectiveCaret);
         return new Rect(
-            Position.X + PadLeft + rect.X,
+            Position.X + PadLeft - (_singleLine ? _scrollOffsetX : 0) + rect.X,
             Position.Y + PadTop + rect.Y - (_singleLine ? 0 : _scrollOffsetY),
             Math.Max(1.5, rect.Width),
             rect.Height);
@@ -447,33 +451,34 @@ internal sealed class TextFieldNode : Node
         scope.Fill(scope.SpaceBounds, CornerRadius.Zero, ThemeAmbient.Current.TextColorFor(_style));
     }
 
-    protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
+    string DisplayText() => _preeditText is not null
+        ? MaskedText(_value[..SelectionStart] + _preeditText + _value[SelectionEnd..])
+        : _value.Length > 0 ? MaskedText(_value) : (_placeholder ?? string.Empty);
+
+    /// <summary>按给定排版宽重排版（量测与排列重排共用；Measurer 自带缓存）。</summary>
+    TextLayoutResult Reshape(double shapeMaxWidth)
     {
-        var displayText = _preeditText is not null
-            ? MaskedText(_value[..SelectionStart] + _preeditText + _value[SelectionEnd..])
-            : _value.Length > 0 ? MaskedText(_value) : (_placeholder ?? string.Empty);
-        var shapeMaxWidth = _singleLine
-            ? double.PositiveInfinity
-            : double.IsInfinity(constraints.MaxWidth)
-                ? double.PositiveInfinity
-                : Math.Max(0, constraints.MaxWidth - PadLeft - PadRight);
-        var result = _measurer.Measure(
-            new AnnotatedString(displayText), _style, shapeMaxWidth, scope.LayoutDirection);
+        var displayText = DisplayText();
+        var result = _measurer.Measure(new AnnotatedString(displayText), _style, shapeMaxWidth, _layoutDirection);
         _layout = result.Layout;
         _layoutText = displayText;
+        _shapeMaxWidth = shapeMaxWidth;
         _query = _layout as ITextLayoutQuery
             ?? new FallbackMonoQuery(displayText, _layout.Size, _style.FontSize);
+        return result;
+    }
 
-        var size = constraints.Constrain(new Size(
-            _layout.Size.Width + PadLeft + PadRight,
-            Math.Max(MinHeight, _layout.Size.Height + PadTop + PadBottom)));
+    /// <summary>按当前视口内尺寸修正滚动偏移（多行纵滚保证光标行可见；单行横滚保证光标可见）。</summary>
+    void AdjustScroll(double viewportInnerWidth, double viewportInnerHeight)
+    {
+        if (_layout is null || _query is null)
+            return;
 
-        var caretRect = _query.GetCursorRect(Math.Clamp(EffectiveCaret, 0, displayText.Length));
-
-        // 多行内部纵滚：保证光标行在视口内（测量时按当前查询结果修正偏移并钳制）。
+        var caretRect = _query.GetCursorRect(Math.Clamp(EffectiveCaret, 0, _layoutText.Length));
         if (!_singleLine)
         {
-            var viewportHeight = Math.Max(0, size.Height - PadTop - PadBottom);
+            _scrollOffsetX = 0;
+            var viewportHeight = Math.Max(0, viewportInnerHeight);
             if (caretRect.Y < _scrollOffsetY)
                 _scrollOffsetY = (float)caretRect.Y;
             else if (caretRect.Bottom > _scrollOffsetY + viewportHeight)
@@ -485,7 +490,63 @@ internal sealed class TextFieldNode : Node
         else
         {
             _scrollOffsetY = 0;
+            if (viewportInnerWidth > 0 && !double.IsInfinity(viewportInnerWidth))
+            {
+                if (caretRect.X < _scrollOffsetX)
+                    _scrollOffsetX = (float)caretRect.X;
+                else if (caretRect.Right > _scrollOffsetX + viewportInnerWidth)
+                    _scrollOffsetX = (float)(caretRect.Right - viewportInnerWidth);
+
+                var maxScrollX = Math.Max(0d, _layout.Size.Width - viewportInnerWidth);
+                _scrollOffsetX = Math.Clamp(_scrollOffsetX, 0f, (float)maxScrollX);
+            }
+            else
+            {
+                _scrollOffsetX = 0;
+            }
         }
+    }
+
+    /// <summary>
+    /// 排列重排（WinUI 契约）：多行模式槽内宽变化时按槽宽重排版并重算纵滚；
+    /// 单行排版宽恒无穷、只按槽宽修正横滚（保证光标可见）。须在基类排列闭包执行前完成，
+    /// 使光标摆放闭包读到新布局与新偏移。
+    /// </summary>
+    public override void ArrangeAt(double x, double y, Size arrangedSize)
+    {
+        if (_layout is not null)
+        {
+            var innerWidth = arrangedSize.Width - PadLeft - PadRight;
+            if (!_singleLine && innerWidth > 0 && !double.IsInfinity(innerWidth) && !innerWidth.Equals(_shapeMaxWidth))
+                Reshape(innerWidth);
+
+            AdjustScroll(
+                Math.Max(0, innerWidth),
+                Math.Max(0, arrangedSize.Height - PadTop - PadBottom));
+        }
+
+        base.ArrangeAt(x, y, arrangedSize);
+    }
+
+    protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
+    {
+        _layoutDirection = scope.LayoutDirection;
+        var shapeMaxWidth = _singleLine
+            ? double.PositiveInfinity
+            : double.IsInfinity(constraints.MaxWidth)
+                ? double.PositiveInfinity
+                : Math.Max(0, constraints.MaxWidth - PadLeft - PadRight);
+        var result = Reshape(shapeMaxWidth);
+
+        var size = constraints.Constrain(new Size(
+            _layout!.Size.Width + PadLeft + PadRight,
+            Math.Max(MinHeight, _layout.Size.Height + PadTop + PadBottom)));
+
+        AdjustScroll(
+            Math.Max(0, size.Width - PadLeft - PadRight),
+            Math.Max(0, size.Height - PadTop - PadBottom));
+
+        var caretRect = _query!.GetCursorRect(Math.Clamp(EffectiveCaret, 0, _layoutText.Length));
 
         // 光标子节点按查询矩形量测并摆放（闪烁由其组合动画驱动，宿主绘制不再画光标）。
         var caretPlaceable = scope.Measure(
@@ -499,10 +560,11 @@ internal sealed class TextFieldNode : Node
                 // 摆放闭包执行时重读当前光标矩形（量测缓存命中复用旧布局结果时光标位置仍须最新；
                 // 高度沿量测时尺寸，光标跨不同行高移动由文本变化时的重量测刷新）。
                 var current = _query!.GetCursorRect(Math.Clamp(EffectiveCaret, 0, _layoutText.Length));
-                place.Place(
+                place.Arrange(
                     caretPlaceable,
-                    PadLeft + current.X,
-                    PadTop - (_singleLine ? 0 : _scrollOffsetY) + current.Y);
+                    PadLeft - (_singleLine ? _scrollOffsetX : 0) + current.X,
+                    PadTop - (_singleLine ? 0 : _scrollOffsetY) + current.Y,
+                    caretPlaceable.MeasuredSize);
             },
             new Dictionary<AlignmentLine, double> { [TextNode.Baseline] = PadTop + result.FirstBaseline });
     }
@@ -537,7 +599,7 @@ internal sealed class TextFieldNode : Node
         }
 
         var origin = new Point(
-            scope.SpaceOrigin.X + PadLeft,
+            scope.SpaceOrigin.X + PadLeft - (_singleLine ? _scrollOffsetX : 0),
             scope.SpaceOrigin.Y + PadTop - (_singleLine ? 0 : _scrollOffsetY));
         var showingPlaceholder = _value.Length == 0 && _layoutText.Length > 0;
         var lineHeight = _query.GetLineBottom(0) - _query.GetLineTop(0);
@@ -730,7 +792,7 @@ internal sealed class TextFieldNode : Node
 
         return Math.Clamp(
             _query.GetOffsetForPosition(new Point(
-                localPosition.X - PadLeft,
+                localPosition.X - PadLeft + (_singleLine ? _scrollOffsetX : 0),
                 localPosition.Y - PadTop + (_singleLine ? 0 : _scrollOffsetY))),
             0, _value.Length);
     }

@@ -59,6 +59,8 @@ public sealed class PopupTests
         ExitingPopupComponent.SetOpen!(false);
         scheduler.RunFrame();
         Assert.Single(contentRoot.Children);
+        // 标记退场必须同时失效绘制：否则同步剪枝永不访到该节点、退场动画启动不了（外点关闭无淡出的根因）。
+        Assert.True(contentRoot.Children[0].SubtreeVisualDirty);
 
         // 重新量测宿主树清掉一切脏标记，隔离「退出完成」这一次失效。
         Layout(root);
@@ -73,6 +75,35 @@ public sealed class PopupTests
 
         Assert.Empty(contentRoot.Children);
         Assert.False(popup.Host!.IsMeasureValid);
+    }
+
+    /// <summary>回归：退场保留期间重开 → 内容子节点复活（同一实例、取消退场），不新旧并存双子节点。</summary>
+    [Fact]
+    public void Reopen_During_Exit_Revives_Content_Child()
+    {
+        var clock = new ManualFrameClock();
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new ExitingPopupComponent(), new FixedTextShaper(), scheduler: scheduler, frameClock: clock);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var contentRoot = FindPopupAnchor(root).ContentRoot!;
+        var child = Assert.Single(contentRoot.Children);
+
+        ExitingPopupComponent.SetOpen!(false);
+        scheduler.RunFrame();
+        Assert.Same(child, Assert.Single(contentRoot.Children));
+        Assert.True(child.Exiting);
+
+        ExitingPopupComponent.SetOpen!(true);
+        scheduler.RunFrame();
+        Assert.Same(child, Assert.Single(contentRoot.Children));
+        Assert.False(child.Exiting);
+
+        // 量测不抛（内容根至多一子约束）。
+        contentRoot.Measure(Constraints.Loose(500, 500), new MeasureContext());
     }
 
     static void Layout(Node root)

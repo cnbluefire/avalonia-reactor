@@ -134,14 +134,20 @@ internal sealed class NodeFactory
 
     /// <summary>
     /// 组件包装节点：渲染组件一次（产物登记在组件记录里供协调器取用），
-    /// 包装本身是单子透传容器（Box 左上对齐、尺寸随子）。
+    /// 包装本身是单子透传容器。双轴 Stretch：父级排列给的槽尺寸全额透传给组件根
+    /// （WinUI ContentPresenter 语义；槽宽于期望时根按槽排布，槽等于期望时无变化）。
     /// </summary>
     private ContainerNode CreateComponentWrapper(IComponentElementAccess element)
     {
         var record = _components.GetOrCreate(element.ComponentCore);
         _components.RenderComponent(record, element);
         var wrapper = new ContainerNode(
-            new BoxLayout { PropagateMinConstraints = element.ComponentCore.PropagateMinConstraints },
+            new BoxLayout
+            {
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Stretch,
+                PropagateMinConstraints = element.ComponentCore.PropagateMinConstraints,
+            },
             NodeKind.Component);
         record.WrapperNode = wrapper;
         return wrapper;
@@ -176,6 +182,7 @@ internal sealed class NodeFactory
         state.AnchorToParent = true;
         state.IsLightDismissEnabled = popup.IsLightDismissEnabled;
         state.OnDismissRequest = popup.OnDismissRequest;
+        state.OnClosed = popup.OnClosed;
         state.FocusTrapping = popup.FocusTrapping;
     }
 
@@ -208,10 +215,36 @@ internal sealed class NodeFactory
 
     /// <summary>
     /// 判断节点类型能否代表元素继续用（仅类型层面）。身份级复用（Key/位置）由协调器按身份路径决定，
-    /// 本方法只回答“种类对不对”。
+    /// 本方法只回答“具体种类对不对”——按创建分支对应的节点 CLR 类型精确比较，
+    /// 避免 15 个塌缩为 Custom 的种类在同身份位置互相误复用。
     /// </summary>
     public bool CanReuse(Node node, Element element) =>
-        node.Kind == ExpectedKind(element.Kind);
+        node.GetType() == ExpectedNodeType(element.Kind);
+
+    /// <summary>元素种类在 <see cref="Create"/> 中对应的具体节点类型（与创建分支一一对应）。</summary>
+    internal static Type ExpectedNodeType(ElementKind kind) => kind switch
+    {
+        ElementKind.Text => typeof(TextNode),
+        ElementKind.TextField => typeof(TextFieldNode),
+        ElementKind.Image => typeof(ImageNode),
+        ElementKind.VectorImage => typeof(VectorImageNode),
+        ElementKind.DropdownMenu => typeof(DropdownMenuNode),
+        ElementKind.ExposedDropdown => typeof(DropdownMenuNode),
+        ElementKind.EditableExposedDropdown => typeof(DropdownMenuNode),
+        ElementKind.ExposedDropdownAnchor => typeof(ExposedDropdownAnchorNode),
+        ElementKind.EditableExposedDropdownAnchor => typeof(EditableDropdownAnchorNode),
+        ElementKind.NumericUpDown => typeof(NumericUpDownNode),
+        ElementKind.DatePicker => typeof(DatePickerNode),
+        ElementKind.CalendarGrid => typeof(CalendarGridNode),
+        ElementKind.TimePicker => typeof(TimePickerNode),
+        ElementKind.TimePickerPanel => typeof(TimePickerPanelNode),
+        ElementKind.Scroll => typeof(ScrollNode),
+        ElementKind.LazyList => typeof(LazyListNode),
+        ElementKind.Grid => typeof(LazyGridNode),
+        ElementKind.StaggeredGrid => typeof(LazyStaggeredGridNode),
+        ElementKind.Pager => typeof(PagerNode),
+        _ => typeof(ContainerNode),
+    };
 
     internal static NodeKind ExpectedKind(ElementKind kind) => kind switch
     {
@@ -474,13 +507,23 @@ internal sealed class NodeFactory
             {
                 HorizontalAlignment = element.HorizontalAlignment,
                 VerticalAlignment = element.VerticalAlignment,
+                PropagateMinConstraints = element.PropagateMinConstraints,
             },
+            LayoutKind.Grid => new GridLayout(element.GridRows, element.GridColumns, element.Spacing),
+            LayoutKind.Canvas => new CanvasLayout(),
+            LayoutKind.FlexBox => new FlexLayout(
+                element.FlexDirection,
+                element.FlexWrap,
+                element.FlexJustify,
+                element.HorizontalAlignment,
+                element.VerticalAlignment),
             LayoutKind.None => element.Children.Count == 0
                 ? LeafMeasurePolicy.Instance
                 : new BoxLayout
                 {
                     HorizontalAlignment = element.HorizontalAlignment,
                     VerticalAlignment = element.VerticalAlignment,
+                    PropagateMinConstraints = element.PropagateMinConstraints,
                 },
             _ => throw new ArgumentOutOfRangeException(nameof(element.Layout)),
         };

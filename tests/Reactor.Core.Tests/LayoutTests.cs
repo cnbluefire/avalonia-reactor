@@ -138,6 +138,140 @@ public sealed class LayoutTests
     }
 
     [Fact]
+    public void Column_Stretch_Arranges_Children_At_Final_Width()
+    {
+        var column = new ContainerNode(new ColumnLayout { HorizontalAlignment = HorizontalAlignment.Stretch }).Add(
+            new FixedNode(new Size(50, 20)),
+            new FixedNode(new Size(30, 10)));
+
+        column.Measure(Constraints.Loose(200, 200), new MeasureContext());
+        // 量测只产期望尺寸（最宽子项 × 累计高），子项期望不变。
+        Assert.Equal(new Size(50, 30), column.MeasuredSize);
+        Assert.Equal(50, column.Children[0].MeasuredSize.Width);
+
+        // 排列到更宽槽：子项拉伸至最终宽（期望尺寸不变）。
+        column.ArrangeAt(0, 0, new Size(120, 30));
+        Assert.Equal(120, column.Children[0].Size.Width);
+        Assert.Equal(120, column.Children[1].Size.Width);
+        Assert.Equal(new Point(0, 20), column.Children[1].Position);
+    }
+
+    [Fact]
+    public void Grid_AutoAndStarTracks_Distribute_At_Arrange()
+    {
+        var a = new FixedNode(new Size(30, 10));
+        a.Modifiers.AddPinned(new GridCellPlacement { Row = 0, Column = 0 });
+        var b = new FixedNode(new Size(10, 10));
+        b.Modifiers.AddPinned(new GridCellPlacement { Row = 0, Column = 1 });
+        var c = new FixedNode(new Size(10, 10));
+        c.Modifiers.AddPinned(new GridCellPlacement { Row = 0, Column = 2 });
+        var d = new FixedNode(new Size(10, 10));
+        d.Modifiers.AddPinned(new GridCellPlacement { Row = 1, Column = 0, ColumnSpan = 3 });
+        var grid = new ContainerNode(new GridLayout(
+            rows: new[] { GridTrack.Pixel(20), GridTrack.Star(1) },
+            columns: new[] { GridTrack.Auto, GridTrack.Star(2), GridTrack.Star(1) })).Add(a, b, c, d);
+
+        grid.Measure(Constraints.Loose(190, 100), new MeasureContext());
+        // 期望宽：Auto 30 + Star(2:1) 分剩余 160 → 190；高：Pixel 20 + Star 80 → 100。
+        Assert.Equal(new Size(190, 100), grid.MeasuredSize);
+
+        grid.Place(Point.Zero, new PlacementContext());
+        Assert.Equal(new Point(0, 0), a.Position);
+        Assert.Equal(new Size(30, 20), a.Size);
+        Assert.Equal(30, b.Position.X);
+        Assert.Equal(160.0 * 2 / 3, b.Size.Width, 6);
+        Assert.Equal(20, b.Size.Height);
+        Assert.Equal(30 + 160.0 * 2 / 3, c.Position.X, 6);
+        Assert.Equal(160.0 / 3, c.Size.Width, 6);
+        // 跨行列子项占满三列宽、第二行高。
+        Assert.Equal(new Point(0, 20), d.Position);
+        Assert.Equal(190, d.Size.Width, 6);
+        Assert.Equal(80, d.Size.Height);
+
+        // 排列到更宽槽：Star 轨道按最终尺寸重分（Auto 不变）。
+        grid.ArrangeAt(0, 0, new Size(290, 100));
+        Assert.Equal(30, a.Size.Width);
+        Assert.Equal(260.0 * 2 / 3, b.Size.Width, 6);
+        Assert.Equal(290, d.Size.Width, 6);
+        Assert.Equal(80, d.Size.Height);
+    }
+
+    [Fact]
+    public void Canvas_RightBottom_Resolve_At_Arrange()
+    {
+        var anchored = new FixedNode(new Size(40, 20));
+        anchored.Modifiers.AddPinned(new CanvasPlacement { Right = 10, Bottom = 5 });
+        var atLeftTop = new FixedNode(new Size(30, 10));
+        atLeftTop.Modifiers.AddPinned(new CanvasPlacement { Left = 20, Top = 5 });
+        var canvas = new ContainerNode(new CanvasLayout()).Add(anchored, atLeftTop);
+
+        canvas.Measure(Constraints.Loose(200, 100), new MeasureContext());
+        // 期望尺寸只由 Left/Top 侧贡献（20+30, 5+10）。
+        Assert.Equal(new Size(50, 15), canvas.MeasuredSize);
+
+        canvas.ArrangeAt(0, 0, new Size(200, 100));
+        Assert.Equal(new Point(150, 75), anchored.Position);
+        Assert.Equal(new Point(20, 5), atLeftTop.Position);
+        Assert.Equal(new Size(40, 20), anchored.Size);
+    }
+
+    [Fact]
+    public void Flex_Row_Grow_Distributes_Final_Main_Size()
+    {
+        var flexing = new FixedNode(new Size(20, 10));
+        flexing.Modifiers.AddPinned(new FlexItemPlacement { Grow = 1 });
+        var fixedChild = new FixedNode(new Size(30, 15));
+        var flex = new ContainerNode(new FlexLayout(FlexDirection.Row)).Add(flexing, fixedChild);
+
+        flex.Measure(Constraints.Loose(200, 100), new MeasureContext());
+        // 期望尺寸 = 内容汇总（basis 之和 × 最高交叉尺寸）。
+        Assert.Equal(new Size(50, 15), flex.MeasuredSize);
+
+        // 排列到更宽主轴：Grow 子项吃满剩余空间，交叉轴单行拉伸到最终高。
+        flex.ArrangeAt(0, 0, new Size(200, 40));
+        Assert.Equal(new Size(170, 40), flexing.Size);
+        Assert.Equal(new Point(170, 0), fixedChild.Position);
+        Assert.Equal(new Size(30, 40), fixedChild.Size);
+    }
+
+    [Fact]
+    public void Flex_Wrap_Breaks_Lines_At_Final_Width()
+    {
+        var a = new FixedNode(new Size(60, 10));
+        var b = new FixedNode(new Size(60, 20));
+        var c = new FixedNode(new Size(60, 15));
+        var flex = new ContainerNode(new FlexLayout(FlexDirection.Row, wrap: true)).Add(a, b, c);
+
+        flex.Measure(Constraints.Loose(130, 200), new MeasureContext());
+        flex.Place(Point.Zero, new PlacementContext());
+
+        // 每行两项 fit 130（60+60），第三项折第二行；行高取行内最高。
+        Assert.Equal(new Point(0, 0), a.Position);
+        Assert.Equal(new Point(60, 0), b.Position);
+        Assert.Equal(new Point(0, 20), c.Position);
+    }
+
+    [Fact]
+    public void TextNode_Relayouts_At_Arrange_Width()
+    {
+        var shaper = new FixedTextShaper();
+        var text = new TextNode(shaper, "0123456789", TextStyle.Default with { Color = Color.FromRgb(255, 255, 255) });
+
+        text.Measure(Constraints.Loose(200, 200), new MeasureContext { TextShaper = shaper });
+        Assert.Equal(new Size(80, 16), text.LastTextResult!.Size);
+
+        // 排列槽宽变窄：按槽宽重排版（两行），节点最终尺寸仍为槽尺寸、期望尺寸不变。
+        text.ArrangeAt(0, 0, new Size(40, 16));
+        Assert.Equal(new Size(40, 32), text.LastTextResult.Size);
+        Assert.Equal(new Size(80, 16), text.MeasuredSize);
+        Assert.Equal(new Size(40, 16), text.Size);
+
+        // 排列回宽：重排回一行。
+        text.ArrangeAt(0, 0, new Size(200, 16));
+        Assert.Equal(new Size(80, 16), text.LastTextResult.Size);
+    }
+
+    [Fact]
     public void FillMax_Takes_Available_Space()
     {
         var box = new ContainerNode(new FillMax(new BoxLayout()))

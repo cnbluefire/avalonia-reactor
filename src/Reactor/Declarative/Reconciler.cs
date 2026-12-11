@@ -21,17 +21,45 @@ internal sealed class Reconciler
     private readonly Action<Node, long>? _onNodeExiting;
     private readonly Action<Node>? _onNodeExitCancelled;
 
-    // 合成下拉项的组件实例按索引缓存：组件实例是无状态的（状态在组装节点里），
-    // 按索引复用同一实例避免每次合成新建记录（索引错位时实例无状态、props 仍以当次为准）。
-    private readonly Dictionary<int, ComboBoxItemComponent> _synthesizedComboBoxItems = new();
+    // 合成下拉项的组件实例按（宿主身份，索引）缓存：项组件持有交互源/焦点态（有状态），
+    // 跨宿主共享会串扰悬停/焦点并击穿登记表单亲假设；同宿主内复用避免每次合成新建记录。
+    private readonly Dictionary<(NodeIdentity, int), ComboBoxItemComponent> _synthesizedComboBoxItems = new();
+
+    /// <summary>
+    /// 淘汰某身份子树在协调器上的全部按身份缓存（滚动状态/裂开阴影状态/合成项实例）：
+    /// 节点真正摘除时调用，防泄漏与新宿主继承旧宿主状态（偏移/WasExpanded 粘滞）。
+    /// </summary>
+    internal void EvictIdentity(NodeIdentity? identity)
+    {
+        if (identity is null)
+            return;
+
+        static bool IsAtOrUnder(NodeIdentity key, NodeIdentity target)
+        {
+            for (NodeIdentity? cursor = key; cursor is not null; cursor = cursor.Parent)
+            {
+                if (cursor.Equals(target))
+                    return true;
+            }
+
+            return false;
+        }
+
+        foreach (var key in _dropdownScrollStates.Keys.Where(k => IsAtOrUnder(k, identity)).ToList())
+            _dropdownScrollStates.Remove(key);
+        foreach (var key in _popupShadowStates.Keys.Where(k => IsAtOrUnder(k, identity)).ToList())
+            _popupShadowStates.Remove(key);
+        foreach (var key in _synthesizedComboBoxItems.Keys.Where(k => IsAtOrUnder(k.Item1, identity)).ToList())
+            _synthesizedComboBoxItems.Remove(key);
+    }
 
     // 合成下拉面板的滚动状态按宿主节点身份缓存：面板是协调期合成的元素树，每次渲染都是新元素实例，
     // 滚动状态却须长期持有（新实例会重置偏移）；键用下拉宿主的身份路径（树位置稳定即键稳定）。
     private readonly Dictionary<NodeIdentity, ScrollState> _dropdownScrollStates = new();
 
-    // 面板裁剪状态按宿主身份缓存、仅在打开沿新建（阴影是无状态绘制 + Transition 延时淡入，不再需要状态对象）；
+    // 面板裂开/阴影淡入状态按宿主身份缓存、仅在打开沿新建（同实例保证描述符稳定）；
     // 关闭保留引用待下个打开沿替换（容器关闭时内容不建节点、不绘制）。
-    private readonly Dictionary<NodeIdentity, (bool WasExpanded, SplitClipState? Split)> _popupShadowStates = new();
+    private readonly Dictionary<NodeIdentity, (bool WasExpanded, SplitClipState? Split, ShadowFadeState? ShadowFade)> _popupShadowStates = new();
 
     // 面板离场保活时长：选中后短淡出即可（无收拢动画，WinUI 现状为跳变切除）；规格须共享同一实例（描述符相等按引用）。
     // 最外装饰层与面板本体各挂一份 Exit(Fade)：留存时长按被移除的直接子节点（装饰层）算，淡出分层生效。
@@ -137,7 +165,9 @@ internal sealed class Reconciler
         IReadOnlyList<Element> contentChildren = isOpen
             ? new[] { content! }
             : Array.Empty<Element>();
-        ReconcileChildList(contentRoot, contentChildren, i => SegmentOf(contentChildren[i], i), popupIdentity, mutator);
+        // 内容子恒用字符串段：离场保留期间重开走复活分支（原节点取消退场），
+        // 位置序号段会被排除在复活身份表外、新旧并存撞内容根单子上限。
+        ReconcileChildList(contentRoot, contentChildren, _ => "$content", popupIdentity, mutator);
 
         // 默认按钮在内容子树同步完成后按已同步标记解析回填共享状态。
         anchor.State.DefaultButton = NodeFactory.ResolveDefaultButton(contentRoot, defaultButton);
@@ -216,6 +246,7 @@ internal sealed class Reconciler
                 else
                 {
                     // 同身份换了类型：旧节点被替换（不走离场保留，与旧行为一致）。
+                    EvictIdentity(keyed.Identity);
                     node = _factory.Create(childElement);
                     node.Identity = identity;
                     mutator.ReplaceChild(parent, keyed, node);
@@ -227,7 +258,7 @@ internal sealed class Reconciler
                 foreach (var candidate in oldChildren)
                 {
                     if (!used.Contains(candidate) && !candidate.Exiting &&
-                        NodeFactory.ExpectedKind(childElement.Kind) == candidate.Kind)
+                        NodeFactory.ExpectedNodeType(childElement.Kind) == candidate.GetType())
                     {
                         node = candidate;
                         used.Add(candidate);
@@ -273,12 +304,16 @@ internal sealed class Reconciler
                 if (!oldNode.Exiting)
                 {
                     oldNode.Exiting = true;
+                    // 必须失效绘制：同步剪枝只访脏子树，不失效则退场节点永不被访到、
+                    // PlayExit 启动不了（程序化关闭无顺带失效时淡出不播的根因）。
+                    oldNode.InvalidateDraw();
                     _onNodeExiting?.Invoke(oldNode, transitionNode.GetExitDurationNanos());
                 }
 
                 continue;
             }
 
+            EvictIdentity(oldNode.Identity);
             mutator.RemoveChild(parent, oldNode);
         }
 
@@ -302,12 +337,13 @@ internal sealed class Reconciler
     internal void ReconcileComponentSubtree(Node wrapper, Element componentElement, INodeMutator mutator) =>
         ReconcileChildren(wrapper, componentElement, wrapper.Identity ?? new NodeIdentity(null, 0), mutator);
 
-    Element SynthesizedComboBoxItem(int index, ComboBoxItemProps props)
+    Element SynthesizedComboBoxItem(NodeIdentity hostIdentity, int index, ComboBoxItemProps props)
     {
-        if (!_synthesizedComboBoxItems.TryGetValue(index, out var component))
+        var key = (hostIdentity, index);
+        if (!_synthesizedComboBoxItems.TryGetValue(key, out var component))
         {
             component = new ComboBoxItemComponent();
-            _synthesizedComboBoxItems[index] = component;
+            _synthesizedComboBoxItems[key] = component;
         }
 
         return new ComponentElement<ComboBoxItemProps>(component, props);
@@ -320,7 +356,8 @@ internal sealed class Reconciler
         DropdownMenuElement dropdown => DropdownChildren(
             parentIdentity,
             dropdown.Anchor, dropdown.Expanded, dropdown.Items, dropdown.OnDismissRequest,
-            dropdown.PlacementMode, dropdown.CenterItemIndex, dropdown.MaxPopupHeight),
+            dropdown.PlacementMode, dropdown.CenterItemIndex, dropdown.MaxPopupHeight,
+            onClosed: dropdown.OnClosed),
         ExposedDropdownElement exposed => DropdownChildren(
             parentIdentity,
             new ExposedDropdownAnchorElement
@@ -336,14 +373,14 @@ internal sealed class Reconciler
                 TypeAheadOnSelect = exposed.OnSelect,
             },
             exposed.Expanded,
-            exposed.Options.Select((option, index) => SynthesizedComboBoxItem(index, new ComboBoxItemProps(
+            exposed.Options.Select((option, index) => SynthesizedComboBoxItem(parentIdentity, index, new ComboBoxItemProps(
                 () => exposed.OnSelect(option), exposed.Enabled,
                 new Element[] { new TextElement { Text = option, Style = exposed.Style } },
                 Selected: index == exposed.SelectedIndex))).ToArray(),
             exposed.OnDismissRequest,
             FlyoutPlacementMode.Top,
             exposed.CenterItemIndex >= 0 ? exposed.CenterItemIndex : exposed.SelectedIndex,
-            exposed.MaxPopupHeight, matchAnchorWidth: true),
+            exposed.MaxPopupHeight, matchAnchorWidth: true, onClosed: exposed.OnClosed),
         ScrollElement scroll => scroll.Children,
         EditableExposedDropdownElement editable => EditableDropdownChildren(editable, parentIdentity),
         DatePickerElement datePicker => DatePickerChildren(datePicker, parentIdentity),
@@ -378,7 +415,7 @@ internal sealed class Reconciler
                 Enabled = picker.Enabled,
                 Style = picker.Style,
             } },
-            picker.OnDismissRequest);
+            picker.OnDismissRequest, onClosed: picker.OnClosed);
     }
 
     /// <summary>时间选择器的合成子元素：只读选择头锚点 + 模态浮层时分步进面板。</summary>
@@ -406,7 +443,7 @@ internal sealed class Reconciler
                 Enabled = picker.Enabled,
                 Style = picker.Style,
             } },
-            picker.OnDismissRequest);
+            picker.OnDismissRequest, onClosed: picker.OnClosed);
     }
 
     /// <summary>可编辑下拉的合成子元素：锚点 + 模态浮层菜单（选项按输入子串过滤、忽略大小写）。</summary>
@@ -423,7 +460,7 @@ internal sealed class Reconciler
             editable.OnSelect(matches.Length > 0 ? matches[0] : filter);
         }
 
-        var items = matches.Select((option, index) => SynthesizedComboBoxItem(index, new ComboBoxItemProps(
+        var items = matches.Select((option, index) => SynthesizedComboBoxItem(identity, index, new ComboBoxItemProps(
             () => editable.OnSelect(option), editable.Enabled,
             new Element[] { new TextElement { Text = option, Style = editable.Style } }))).ToArray();
 
@@ -446,7 +483,8 @@ internal sealed class Reconciler
             editable.Expanded,
             items,
             editable.OnDismissRequest,
-            FlyoutPlacementMode.Top, -1, editable.MaxPopupHeight, matchAnchorWidth: true);
+            FlyoutPlacementMode.Top, -1, editable.MaxPopupHeight, matchAnchorWidth: true,
+            onClosed: editable.OnClosed);
     }
 
     /// <summary>
@@ -463,7 +501,8 @@ internal sealed class Reconciler
         FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top,
         int centerItemIndex = -1,
         double maxPopupHeight = double.PositiveInfinity,
-        bool matchAnchorWidth = false)
+        bool matchAnchorWidth = false,
+        Action? onClosed = null)
     {
         var theme = ThemeAmbient.Peek;
         if (!_dropdownScrollStates.TryGetValue(identity, out var scrollState))
@@ -480,21 +519,27 @@ internal sealed class Reconciler
         // 裁剪状态：打开沿新建（裁剪从枢轴行裂开）；会话内复用同一实例保持描述符稳定。
         _popupShadowStates.TryGetValue(identity, out var shadowEntry);
         SplitClipState? splitState = shadowEntry.Split;
+        ShadowFadeState? shadowFade = shadowEntry.ShadowFade;
         if (expanded && !shadowEntry.WasExpanded)
         {
             splitState = centerItemIndex >= 0 && items.Count > 0
                 ? new SplitClipState(_factory.FrameClock, centerItemIndex)
                 : null;
+            // 阴影延迟淡入与裂开动画同开同关，但状态独立（容器内部只管阴影 alpha，不归 SplitClip）。
+            shadowFade = splitState is not null ? new ShadowFadeState(_factory.FrameClock) : null;
         }
 
-        _popupShadowStates[identity] = (expanded, splitState);
+        _popupShadowStates[identity] = (expanded, splitState, shadowFade);
 
-        // 面板本体：阴影在链首（画在背景之前、不被本层圆角裁剪裁边），其次静态圆角裁剪；
-        // 裂开裁剪窗挂在最外装饰层（见下方 decorated），背景/边框/阴影与内容一起被裁剪窗揭示
-        //（对齐 WinUI SplitOpen 作用于整个 PopupBorder）。阴影淡入由 SplitClipState 直接缩放规格 alpha，
-        // 不走节点透明度（透明度沿子树级联会连带面板本体）。
-        Modifier panelModifier = new DropShadowElement(
-            CornerRadius.All(8), PopupShadow.ShadowsFor(theme.Variant == ThemeVariant.Dark));
+        // 面板本体：阴影同步在链首（DropShadow 之前改规格 alpha），阴影绘制其次（背景之前、不被本层
+        // 圆角裁剪裁边），再次静态圆角裁剪；裂开裁剪窗挂在最外装饰层（见下方 decorated），
+        // 背景/边框/阴影与内容一起被裁剪窗揭示（对齐 WinUI SplitOpen 作用于整个 PopupBorder）。
+        // 阴影淡入只缩放规格 alpha、不走节点透明度（透明度沿子树级联会连带面板本体）。
+        Modifier panelModifier = shadowFade is not null
+            ? new CustomDrawElement(shadowFade, shadowFade.SyncAlpha)
+            : Modifier.Empty;
+        panelModifier = panelModifier.Then(new DropShadowElement(
+            CornerRadius.All(8), PopupShadow.ShadowsFor(theme.Variant == ThemeVariant.Dark)));
         panelModifier = panelModifier
             // 浮层圆角 8（Win11 OverlayCornerRadius；模板 PopupBorder 本身未设、由 Popup 覆盖层统一）。
             .Then(new ClipElement(radius: CornerRadius.All(8)))
@@ -574,6 +619,7 @@ internal sealed class Reconciler
                 IsOpen = expanded,
                 IsLightDismissEnabled = true,
                 OnDismissRequest = onDismissRequest,
+                OnClosed = onClosed,
                 PlacementMode = placementMode,
                 CenterItemIndex = centerItemIndex,
                 // MaxPopupHeight 口径为面板可见高（排除装饰）；装饰边距与外层 Padding 同值同源，

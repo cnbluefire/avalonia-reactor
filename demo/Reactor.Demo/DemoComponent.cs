@@ -853,7 +853,58 @@ public sealed class DemoComponent(
                             {
                                 DropdownMenuItem(() => setCtxClicks(ctxClicks + 1), shortcutText: "Ctrl+1", content: Text("计数 +1", 13, Foreground)),
                                 DropdownMenuItem(() => setCtxClicks(0), shortcutText: "Ctrl+0", content: Text("清零", 13, Foreground)),
+                                // 级联子菜单（嵌套浮层：子菜单锚在项上向右展开，深层再套一层验三级嵌套）。
+                                DropdownMenuItem(null, submenuItems: new Element[]
+                                {
+                                    DropdownMenuItem(() => setCtxClicks(ctxClicks + 10), content: Text("计数 +10", 13, Foreground)),
+                                    DropdownMenuItem(null, submenuItems: new Element[]
+                                    {
+                                        DropdownMenuItem(() => setCtxClicks(ctxClicks + 100), content: Text("计数 +100", 13, Foreground)),
+                                        DropdownMenuItem(() => setCtxClicks(0), content: Text("清零（深层）", 13, Foreground)),
+                                    }, content: Text("更多", 13, Foreground)),
+                                }, content: Text("级联菜单", 13, Foreground)),
                             }),
+                        Text("基础布局组件（Grid Auto/Star、Flex Grow、Canvas 绝对定位）：", 12, Dim),
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Grid,
+                            GridColumns = new[] { GridTrack.Auto, GridTrack.Star(1), GridTrack.Star(2) },
+                            GridRows = new[] { GridTrack.Pixel(28), GridTrack.Pixel(28) },
+                            Modifier = new SizeElement(360, 56)
+                                .Then(new BackgroundElement(ThemeAmbient.Peek.SubtleFillColorSecondary))
+                                .Then(new BorderElement(ThemeAmbient.Peek.CardStrokeColorDefault, 1)),
+                            Children = new Element[]
+                            {
+                                Cell("A", 0, 0), Cell("B", 0, 1), Cell("C", 0, 2),
+                                Cell("D", 1, 0), Cell("E", 1, 1), Cell("F", 1, 2),
+                            },
+                        },
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.FlexBox,
+                            FlexDirection = FlexDirection.Row,
+                            Modifier = new SizeElement(360, 32)
+                                .Then(new BackgroundElement(ThemeAmbient.Peek.SubtleFillColorSecondary))
+                                .Then(new BorderElement(ThemeAmbient.Peek.CardStrokeColorDefault, 1)),
+                            Children = new Element[]
+                            {
+                                FlexCell("Grow=1", grow: 1),
+                                FlexCell("固定", grow: 0),
+                                FlexCell("Grow=2", grow: 2),
+                            },
+                        },
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Canvas,
+                            Modifier = new SizeElement(360, 48)
+                                .Then(new BackgroundElement(ThemeAmbient.Peek.SubtleFillColorSecondary))
+                                .Then(new BorderElement(ThemeAmbient.Peek.CardStrokeColorDefault, 1)),
+                            Children = new Element[]
+                            {
+                                CanvasCell("左上", left: 8, top: 6),
+                                CanvasCell("右下", right: 8, bottom: 6),
+                            },
+                        },
                         Text("通用浮层 Flyout（点按钮开关，面板在锚点下方展开，外点关闭）：", 12, Dim),
                         Flyout(
                             Button(ButtonVariant.Outlined, null, true, false, Text("浮层锚点", 13, Foreground)),
@@ -1226,6 +1277,40 @@ public sealed class DemoComponent(
 
         return rows;
     }
+
+    // 基础布局组件冒烟:格子/弹性子项均为带底边框的盒子 + 居中文本。
+    private static Element Cell(string label, int row, int column) =>
+        new ContainerElement
+        {
+            Layout = LayoutKind.Box,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            Modifier = new GridCellElement(row: row, column: column)
+                .Then(new BackgroundElement(ThemeAmbient.Peek.CardBackgroundFillColorDefault))
+                .Then(new BorderElement(ThemeAmbient.Peek.CardStrokeColorDefault, 1)),
+            Children = new Element[] { Text(label, 12, Foreground) },
+        };
+
+    private static Element FlexCell(string label, double grow) =>
+        new ContainerElement
+        {
+            Layout = LayoutKind.Box,
+            Modifier = new FlexItemElement(grow: grow)
+                .Then(new BackgroundElement(ThemeAmbient.Peek.CardBackgroundFillColorDefault))
+                .Then(new BorderElement(ThemeAmbient.Peek.CardStrokeColorDefault, 1)),
+            Children = new Element[] { Text(label, 12, Foreground) },
+        };
+
+    private static Element CanvasCell(string label, double? left = null, double? top = null, double? right = null, double? bottom = null) =>
+        new ContainerElement
+        {
+            Layout = LayoutKind.Box,
+            Modifier = new CanvasPlacementElement(left: left, top: top, right: right, bottom: bottom)
+                .Then(new BackgroundElement(ThemeAmbient.Peek.CardBackgroundFillColorDefault))
+                .Then(new BorderElement(ThemeAmbient.Peek.CardStrokeColorDefault, 1))
+                .Then(new PaddingElement(new Thickness(6, 2, 6, 2))),
+            Children = new Element[] { Text(label, 12, Foreground) },
+        };
 
     private static Element Text(string value, double size, Color color, bool bold = false) =>
         new TextElement

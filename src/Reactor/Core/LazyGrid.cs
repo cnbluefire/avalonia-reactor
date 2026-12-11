@@ -269,7 +269,7 @@ internal sealed class GridLayoutPolicy : MeasurePolicy
         return scope.Layout(size.Width, size.Height, s =>
         {
             for (var k = 0; k < measurables.Count; k++)
-                s.Place(placeables[k], positions[k].X, positions[k].Y);
+                s.Arrange(placeables[k], positions[k].X, positions[k].Y, placeables[k].MeasuredSize);
         });
     }
 }
@@ -601,12 +601,16 @@ internal sealed class LazyGridNode : Node, IScrollViewport
 
         return scope.Layout(size.Width, size.Height, s =>
         {
+            var arrangeViewportAxis = vertical ? s.ParentHeight : s.ParentWidth;
+            if (!double.IsInfinity(arrangeViewportAxis) && !arrangeViewportAxis.Equals(viewportAxis))
+                InvalidateMeasure();
+
             var shift = State.Offset + _behavior.OverscrollDisplay - windowStart;
             _behavior.LastPlacedOffset = State.Offset;
             if (vertical)
-                s.Place(placeable, 0, -shift);
+                s.Arrange(placeable, 0, -shift, placeable.MeasuredSize);
             else
-                s.Place(placeable, -shift, 0);
+                s.Arrange(placeable, -shift, 0, placeable.MeasuredSize);
         });
     }
 

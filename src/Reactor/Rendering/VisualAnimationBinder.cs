@@ -510,13 +510,17 @@ internal sealed class VisualAnimationBinder
         return (opacityFactor, translationDelta, scaleFactor, scaleFactorY, splitPivot);
     }
 
-    /// <summary>停止本绑定器启动过的所有动画（基础值保持终值，停播无缝）。</summary>
+    /// <summary>停止本绑定器启动过的所有动画（基础值保持终值，停播无缝）；终值记录一并清掉，下次同步按当前基值重建。</summary>
     public void StopAll(CompositionVisual visual)
     {
         Stop(visual, "Opacity", ref _opacityAnimation);
         Stop(visual, "Translation", ref _translationAnimation);
         Stop(visual, "Scale", ref _scaleAnimation);
         Stop(visual, "RotationAngle", ref _rotationAnimation);
+        _lastOpacity = null;
+        _lastTranslation = null;
+        _lastScale = null;
+        _lastRotation = null;
     }
 
     /// <summary>该规格能否走组合动画（Tween 系 + 已知缓动）。</summary>

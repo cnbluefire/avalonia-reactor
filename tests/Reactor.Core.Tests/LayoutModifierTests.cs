@@ -65,20 +65,6 @@ public sealed class LayoutModifierTests
 
         // "hello" 是 5 * 8 = 40 宽、16 高，四边各加 5。
         Assert.Equal(new Size(50, 26), text.Size);
-        Assert.Equal(50, text.MinIntrinsicWidth(double.PositiveInfinity));
-        Assert.Equal(26, text.MinIntrinsicHeight(double.PositiveInfinity));
-    }
-
-    [Fact]
-    public void Padding_Intrinsic_Size_Includes_Insets()
-    {
-        var node = new ContainerNode(new IntrinsicPolicy());
-        node.Modifiers.Set(new PaddingElement(new Thickness(5, 10, 15, 20)));
-
-        Assert.Equal(40 + 20, node.MinIntrinsicWidth(double.PositiveInfinity));
-        Assert.Equal(40 + 20, node.MaxIntrinsicWidth(double.PositiveInfinity));
-        Assert.Equal(20 + 30, node.MinIntrinsicHeight(double.PositiveInfinity));
-        Assert.Equal(20 + 30, node.MaxIntrinsicHeight(double.PositiveInfinity));
     }
 
     [Fact]
@@ -123,16 +109,6 @@ public sealed class LayoutModifierTests
 
         Assert.Equal(new Size(100, 80), box.Size);
         Assert.Equal(new Size(20, 10), box.Children[0].Size);
-    }
-
-    [Fact]
-    public void Size_Modifier_Reports_Fixed_Intrinsic_Size()
-    {
-        var node = new ContainerNode(new BoxLayout());
-        node.Modifiers.Set(new SizeElement(100, 80));
-
-        Assert.Equal(100, node.MinIntrinsicWidth(double.PositiveInfinity));
-        Assert.Equal(80, node.MinIntrinsicHeight(double.PositiveInfinity));
     }
 
     [Fact]
@@ -186,33 +162,4 @@ public sealed class LayoutModifierTests
         public override int GetHashCode() => 0;
     }
 
-    /// <summary>内置尺寸固定为 40x20 的策略，用来验证 modifier 的内在尺寸折叠。</summary>
-    private sealed class IntrinsicPolicy : MeasurePolicy
-    {
-        public override MeasureResult Measure(
-            MeasureScope scope,
-            System.Collections.Generic.IReadOnlyList<Measurable> measurables,
-            Constraints constraints) =>
-            scope.Layout(0, 0, _ => { });
-
-        public override double MinIntrinsicWidth(
-            MeasureScope scope,
-            System.Collections.Generic.IReadOnlyList<IntrinsicMeasurable> measurables,
-            double height) => 40;
-
-        public override double MaxIntrinsicWidth(
-            MeasureScope scope,
-            System.Collections.Generic.IReadOnlyList<IntrinsicMeasurable> measurables,
-            double height) => 40;
-
-        public override double MinIntrinsicHeight(
-            MeasureScope scope,
-            System.Collections.Generic.IReadOnlyList<IntrinsicMeasurable> measurables,
-            double width) => 20;
-
-        public override double MaxIntrinsicHeight(
-            MeasureScope scope,
-            System.Collections.Generic.IReadOnlyList<IntrinsicMeasurable> measurables,
-            double width) => 20;
-    }
 }

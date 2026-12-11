@@ -55,6 +55,31 @@ public sealed class ScrollTests
     }
 
     [Fact]
+    public void Drag_To_Scroll_Does_Not_Click_On_Release_But_Tap_Does()
+    {
+        var state = new ScrollState();
+        var clicks = 0;
+        var scroll = new ScrollNode(state, ScrollOrientation.Vertical);
+        var content = new FixedNode(new Size(100, 300));
+        content.Modifiers.Add(new Clickable(() => clicks++));
+        scroll.Add(content);
+        Layout(scroll);
+        var processor = new PointerInputEventProcessor();
+
+        // 纯点按：按下→松手触发点击（对照组）。
+        Send(processor, scroll, PointerEventType.Press, new Point(10, 50), pressed: true, previousPressed: false, timestamp: 0);
+        Send(processor, scroll, PointerEventType.Release, new Point(10, 50), pressed: false, previousPressed: true, timestamp: 16_000_000);
+        Assert.Equal(1, clicks);
+
+        // 按下后拖动滚动：内容跟手滚动使指针本地坐标恒在界内，松手不得误发点击。
+        Send(processor, scroll, PointerEventType.Press, new Point(10, 50), pressed: true, previousPressed: false, timestamp: 32_000_000);
+        Send(processor, scroll, PointerEventType.Move, new Point(10, 20), pressed: true, previousPressed: true, timestamp: 48_000_000);
+        Assert.Equal(30, state.Offset);
+        Send(processor, scroll, PointerEventType.Release, new Point(10, 20), pressed: false, previousPressed: true, timestamp: 64_000_000);
+        Assert.Equal(1, clicks);
+    }
+
+    [Fact]
     public async Task Fling_Settles_After_Release_With_Velocity()
     {
         var clock = new ManualFrameClock();

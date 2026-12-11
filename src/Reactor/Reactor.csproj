@@ -6,7 +6,7 @@
        （CompositionVisual、Compositor、关键帧动画、Media 几何/文本类型），
        禁止使用 Avalonia.Controls、Windowing、Input 等控件层程序集与类型。 -->
   <ItemGroup>
-    <PackageReference Include="Avalonia" Version="12.2.1" />
+    <PackageReference Include="Avalonia" />
   </ItemGroup>
 
   <PropertyGroup>

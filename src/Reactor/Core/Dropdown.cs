@@ -56,7 +56,7 @@ internal sealed class DropdownMenuNode : Node
             _wasOpen = false;
         }
 
-        return scope.Layout(size.Width, size.Height, s => s.Place(anchor, 0, 0));
+        return scope.Layout(size.Width, size.Height, s => s.Arrange(anchor, 0, 0, new Size(s.ParentWidth, s.ParentHeight)));
     }
 
     static bool FocusFirstMenuItem(Node subtree)

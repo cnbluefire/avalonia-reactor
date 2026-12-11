@@ -3,6 +3,7 @@
     <Project Path="src/Reactor/Reactor.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Reactor.Testing/Reactor.Testing.csproj" />
     <Project Path="tests/Reactor.Core.Tests/Reactor.Core.Tests.csproj" />
     <Project Path="tests/Reactor.Declarative.Tests/Reactor.Declarative.Tests.csproj" />
     <Project Path="tests/Reactor.Rendering.Avalonia.PixelTests/Reactor.Rendering.Avalonia.PixelTests.csproj" />

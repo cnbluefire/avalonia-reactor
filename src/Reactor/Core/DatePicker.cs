@@ -282,10 +282,11 @@ internal sealed class CalendarGridNode : Node
             {
                 var row = i / 7;
                 var col = i % 7;
-                s.Place(
+                s.Arrange(
                     placeables[i],
                     col * CellSize,
-                    HeaderHeight * 2 + row * CellSize);
+                    HeaderHeight * 2 + row * CellSize,
+                    placeables[i].MeasuredSize);
             }
 
             ApplyPendingFocus();
@@ -647,7 +648,7 @@ internal sealed class DatePickerNode : Node
             _wasOpen = false;
         }
 
-        return scope.Layout(size.Width, size.Height, s => s.Place(anchor, 0, 0));
+        return scope.Layout(size.Width, size.Height, s => s.Arrange(anchor, 0, 0, new Size(s.ParentWidth, s.ParentHeight)));
     }
 
     static void FocusSelectedCell(Node subtree)

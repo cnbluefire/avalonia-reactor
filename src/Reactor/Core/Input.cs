@@ -539,6 +539,26 @@ internal sealed class HitPathTracker
             DispatchCancelNode(node);
     }
 
+    /// <summary>
+    /// 滚动接管时取消捕获路径上全部可点击压下（不取消任何处理器节点本身的拖动态）：
+    /// 内容跟手滚动时指针在子项本地坐标中恒在界内，Clickable 仅靠界外判定无法区分拖动与点按，
+    /// 故滚动实际接管（越过阈值且真的滚了/回弹了）的那一刻由所有者统一取消，松手不再误发点击。
+    /// </summary>
+    internal void CancelClickablePresses()
+    {
+        foreach (var node in _roots.ToArray())
+            CancelClickablePressesNode(node);
+    }
+
+    private static void CancelClickablePressesNode(HitTrackerNode node)
+    {
+        foreach (var child in node.Children.ToArray())
+            CancelClickablePressesNode(child);
+
+        if (node.Entry.PointerInputNode is Clickable clickable)
+            clickable.OnCancelPointerInput();
+    }
+
     private static bool DispatchNode(
         HitTrackerNode node,
         PointerEvent pointerEvent,

@@ -49,11 +49,20 @@ public sealed class PopupAnchorElement : ModifierNodeElement<PopupAnchorModifier
     /// <summary>锚回落父级节点矩形（糖形态 PopupElement 用；主路径恒 false）。</summary>
     public bool AnchorToParent { get; init; }
 
+    /// <summary>入场滑动（默认关；右键菜单开，参数对齐 WinUI PopupThemeTransition）。</summary>
+    public bool EntranceSlide { get; init; }
+
     /// <summary>轻触关闭（默认开，同时管外点与 Escape，对齐 WinUI `IsLightDismissEnabled`）。</summary>
     public bool IsLightDismissEnabled { get; init; } = true;
 
     /// <summary>请求关闭回调（外点/Escape，轻触关闭开启时）。</summary>
     public Action? OnDismissRequest { get; init; }
+
+    /// <summary>关闭完成回调（退场播完、真正关窗后触发一次；控件的收尾逻辑挂这里）。</summary>
+    public Action? OnClosed { get; init; }
+
+    /// <summary>内容宽跟随锚宽（级联子菜单与父项同宽；量测端按锚已量测宽设最小宽）。</summary>
+    public bool MatchAnchorWidth { get; init; }
 
     /// <summary>焦点陷阱（对话框语义；默认关）。</summary>
     public bool FocusTrapping { get; init; }
@@ -81,8 +90,11 @@ public sealed class PopupAnchorElement : ModifierNodeElement<PopupAnchorModifier
         state.DecorationInsets = DecorationInsets;
         state.AnchorPointLocal = AnchorPoint;
         state.AnchorToParent = AnchorToParent;
+        state.EntranceSlide = EntranceSlide;
         state.IsLightDismissEnabled = IsLightDismissEnabled;
         state.OnDismissRequest = OnDismissRequest;
+        state.OnClosed = OnClosed;
+        state.MatchAnchorWidth = MatchAnchorWidth;
         state.FocusTrapping = FocusTrapping;
     }
 
@@ -102,9 +114,13 @@ public sealed class PopupAnchorElement : ModifierNodeElement<PopupAnchorModifier
         other.DecorationInsets.Equals(DecorationInsets) &&
         Nullable.Equals(other.AnchorPoint, AnchorPoint) &&
         other.AnchorToParent == AnchorToParent &&
+        other.EntranceSlide == EntranceSlide &&
         other.IsLightDismissEnabled == IsLightDismissEnabled &&
+        other.MatchAnchorWidth == MatchAnchorWidth &&
+        ReferenceEquals(other.DefaultButton, DefaultButton) &&
         other.FocusTrapping == FocusTrapping &&
         Equals(other.OnDismissRequest, OnDismissRequest) &&
+        Equals(other.OnClosed, OnClosed) &&
         Equals(other.PlacementStrategy, PlacementStrategy);
 
     public override int GetHashCode()
@@ -119,9 +135,13 @@ public sealed class PopupAnchorElement : ModifierNodeElement<PopupAnchorModifier
         hash.Add(DecorationInsets);
         hash.Add(AnchorPoint);
         hash.Add(AnchorToParent);
+        hash.Add(EntranceSlide);
         hash.Add(IsLightDismissEnabled);
+        hash.Add(MatchAnchorWidth);
+        hash.Add(DefaultButton);
         hash.Add(FocusTrapping);
         hash.Add(OnDismissRequest);
+        hash.Add(OnClosed);
         hash.Add(PlacementStrategy);
         return hash.ToHashCode();
     }

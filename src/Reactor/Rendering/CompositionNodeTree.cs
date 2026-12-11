@@ -40,6 +40,10 @@ internal sealed class CompositionNodeTree
 
     public CompositionNodeVisual? RootVisual => _rootVisual;
 
+    /// <summary>取节点当前视觉的组合视觉对象（弹窗入场元素滑动等呈现层驱动用；未建/已摘返回 null）。</summary>
+    internal global::Avalonia.Rendering.Composition.CompositionVisual? GetVisual(Node node) =>
+        _visuals.TryGetValue(node, out var visual) ? visual.Visual : null;
+
     public void SetRoot(Node? root)
     {
         _root = root;
@@ -69,8 +73,21 @@ internal sealed class CompositionNodeTree
             _prunedCount = 0;
         }
 
-        UpdateNode(_root);
-        Prune();
+        try
+        {
+            UpdateNode(_root);
+        }
+        catch (Exception ex)
+        {
+            // 单节点处理抛错不丢更新：整树重标脏待下趟重试，并留痕（否则脏标记已被入口消费、更新永久丢失）。
+            _root.MarkSubtreeVisualDirty();
+            ScrollDiagnostics.LogThrottled("nodetree-ex", $"[nodetree] 同步异常已重标脏待重试: {ex.GetType().Name}: {ex.Message}", 5000);
+        }
+        finally
+        {
+            Prune();
+        }
+
         LastProcessedCount = _processedCount;
 
         if (ScrollDiagnostics.Enabled && _redrawnByType.Count > 0)
@@ -116,6 +133,15 @@ internal sealed class CompositionNodeTree
             if (ScrollDiagnostics.Enabled)
                 _prunedCount++;
 
+            MarkVisitedSubtree(node);
+            return;
+        }
+
+        // 首次排列前不绘制：量测期/树创建期提前到来的同步直接返回（脏标记保留、保活标记补上），
+        // 等排列完成后的正式同步一趟绘制到位——多趟量测/失效在此合并成一趟绘制（批次）。
+        // 例外：双轴固定尺寸的叶子（FixedSize 策略）尺寸与排列无关，创建即可视为已排列。
+        if (!node.IsPlaced && node.MeasurePolicy is not FixedSize { Width: not null, Height: not null })
+        {
             MarkVisitedSubtree(node);
             return;
         }

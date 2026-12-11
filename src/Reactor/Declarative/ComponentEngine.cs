@@ -114,6 +114,7 @@ internal sealed class ComponentEngine : IDisposable
         var commit = new Commit(_mutator);
         Root = _reconciler.Reconcile(Root, element, commit);
         LastCommit = commit;
+        _components.SweepDetached(Root);
     }
 
     /// <summary>按深度浅先深后刷新脏子组件：祖先先渲染会顺带清掉后代的脏标记，后者自动跳过。</summary>
@@ -146,6 +147,7 @@ internal sealed class ComponentEngine : IDisposable
         }
 
         LastCommit = commit;
+        _components.SweepDetached(Root);
     }
 
     static int DepthOf(Node? node)
@@ -243,6 +245,7 @@ internal sealed class ComponentEngine : IDisposable
 
                 var commit = new Commit(_mutator);
                 commit.RemoveChild(parent, node);
+                _reconciler.EvictIdentity(node.Identity);
                 node.Exiting = false;
                 LastCommit = commit;
                 Committed?.Invoke(commit);

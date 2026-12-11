@@ -127,7 +127,7 @@ public sealed class EnterExitTransitionNode : ModifierNode
     }
 
     /// <summary>整体过渡描述（可能是不对称组合）。</summary>
-    public Transition Combined { get; }
+    public Transition Combined { get; internal set; }
 
     /// <summary>入场侧过渡；无对应侧时为 null（直接就位）。</summary>
     public Transition? Enter => Combined.GetEnterTransition();
@@ -175,7 +175,11 @@ public sealed class TransitionElement : ModifierNodeElement<EnterExitTransitionN
 
     protected override EnterExitTransitionNode Create() => new(Transition, Animation);
 
-    protected override void Update(EnterExitTransitionNode node) => node.Animation = Animation;
+    protected override void Update(EnterExitTransitionNode node)
+    {
+        node.Combined = Transition;
+        node.Animation = Animation;
+    }
 
     public override bool Equals(object? obj) =>
         obj is TransitionElement other &&

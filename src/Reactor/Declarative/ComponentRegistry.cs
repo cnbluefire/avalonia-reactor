@@ -108,4 +108,46 @@ internal sealed class ComponentRegistry
         foreach (var record in _records.Values)
             record.Context.DisposeEffects();
     }
+
+    /// <summary>
+    /// 清扫已脱离树的记录：包装节点向上的父链既不到引擎根、也无树根标记的记录视为已卸载
+    ///（协调器摘除后父链断裂），跑其效应清理并出表，防钩子/动画/子树永久泄漏。
+    /// 弹窗内容树以内容根为树根（IsTreeRoot）同样视为存活。
+    /// </summary>
+    internal void SweepDetached(Node? engineRoot)
+    {
+        if (_records.Count == 0)
+            return;
+
+        List<Component>? dead = null;
+        foreach (var (component, record) in _records)
+        {
+            var wrapper = record.WrapperNode;
+            if (wrapper is null)
+                continue;
+
+            var connected = false;
+            for (Node? cursor = wrapper; cursor is not null; cursor = cursor.Parent)
+            {
+                if (ReferenceEquals(cursor, engineRoot) || cursor.IsTreeRoot)
+                {
+                    connected = true;
+                    break;
+                }
+            }
+
+            if (!connected)
+                (dead ??= new List<Component>()).Add(component);
+        }
+
+        if (dead is null)
+            return;
+
+        foreach (var component in dead)
+        {
+            var record = _records[component];
+            record.Context.DisposeEffects();
+            _records.Remove(component);
+        }
+    }
 }

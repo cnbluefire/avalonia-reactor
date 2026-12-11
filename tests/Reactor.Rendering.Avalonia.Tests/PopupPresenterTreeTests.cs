@@ -9,6 +9,24 @@ public sealed class PopupPresenterTreeTests
 {
     static PopupPresenterTreeTests() => TestPlatform.Initialize();
 
+    /// <summary>
+    /// 入场滑向锁定：方向始终纵向（WinUI 所有浮层入场都是上下滑入）——面板中心在锚中心下方起始向上偏移、
+    /// 上方起始向下偏移，量级 50；横向摆放（子菜单）同样按纵向中心关系判定。
+    /// </summary>
+    [Fact]
+    public void VerticalSlideDelta_AlwaysVertical()
+    {
+        var anchor = new Rect(100, 100, 40, 20);
+        // 下方菜单：起始向上 50 向下滑入。
+        Assert.Equal(new Point(0, -50), AvaloniaPopupPresenter.VerticalSlideDeltaFor(new Rect(100, 120, 80, 60), anchor));
+        // 上方菜单（翻面）：起始向下 50 向上滑入。
+        Assert.Equal(new Point(0, 50), AvaloniaPopupPresenter.VerticalSlideDeltaFor(new Rect(100, 40, 80, 60), anchor));
+        // 右方子菜单（顶边与锚顶对齐）：中心在锚中心下方 → 纵向向下滑入。
+        Assert.Equal(new Point(0, -50), AvaloniaPopupPresenter.VerticalSlideDeltaFor(new Rect(140, 100, 80, 60), anchor));
+        // 左方（翻面到左侧、顶边对齐）：同样纵向判定。
+        Assert.Equal(new Point(0, -50), AvaloniaPopupPresenter.VerticalSlideDeltaFor(new Rect(20, 100, 80, 60), anchor));
+    }
+
     private sealed class FakePresenter : IPopupPresenter
     {
         public List<PopupAnchorModifierNode> Synced { get; } = new();
@@ -39,7 +57,10 @@ public sealed class PopupPresenterTreeTests
         Assert.Same(anchorNode, anchorVisual.Node);
 
         // 内容根在弹窗树（以它为根）正常建视觉、不被拦截同步。
+        // 首次排列前不绘制（新契约）：先量测+排列再同步。
         presenter.Synced.Clear();
+        anchorMod.ContentRoot.Measure(Constraints.Loose(200, 200), new MeasureContext());
+        anchorMod.ContentRoot.Place(Point.Zero, new PlacementContext());
         var popupTree = new CompositionNodeTree(TestComposition.Compositor, null, presenter);
         popupTree.SetRoot(anchorMod.ContentRoot);
         popupTree.Update();

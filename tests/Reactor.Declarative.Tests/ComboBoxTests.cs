@@ -240,7 +240,7 @@ public sealed class ComboBoxTests
         scheduler.RunFrame();
         await AdvancePastExit(clock, scheduler);
         Assert.Empty(contentRoot0.Children);
-        LayoutPopup(contentRoot0); // 关闭量测（重新武装打开沿居中滚）
+        // 不做关闭空量测：平台侧关窗时空量测不会发生，居中武装只能挂展开沿（回归防线）。
 
         // 再次展开：打开沿须重新居中到选中项（166），不保留上次手动滚动位置。
         Click(processor, root, new Point(100, 116));
@@ -249,6 +249,78 @@ public sealed class ComboBoxTests
         LayoutPopup(contentRoot0);
         LayoutPopup(contentRoot0);
         Assert.Equal(166, scroll.State.Offset);
+    }
+
+    [Fact]
+    public void Reopen_During_Exit_Revives_Panel_And_Recenters()
+    {
+        Selected = null;
+        var clock = new ManualFrameClock();
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new LongHost(), new FixedTextShaper(), scheduler: scheduler, frameClock: clock);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var processor = new PointerInputEventProcessor();
+
+        Click(processor, root, new Point(100, 116));
+        scheduler.RunFrame();
+        Layout(root);
+        var contentRoot = FindPopupAnchor(root).ContentRoot!;
+        LayoutPopup(contentRoot);
+        LayoutPopup(contentRoot);
+
+        var scroll = Find<ScrollNode>(contentRoot);
+        Assert.Equal(166, scroll.State.Offset);
+        var panel = contentRoot.Children[0];
+
+        // 滚走后请求关闭：面板进入离场保留（时钟未推进）。
+        scroll.State.ScrollTo(0f);
+        LayoutPopup(contentRoot);
+        contentRoot.RequestDismiss();
+        scheduler.RunFrame();
+        Assert.Single(contentRoot.Children);
+        Assert.True(panel.Exiting);
+
+        // 退场播完前再次展开：同一节点复活（不新旧并存）、取消退场，且展开沿武装重新居中。
+        Click(processor, root, new Point(100, 116));
+        scheduler.RunFrame();
+        Assert.Same(panel, Assert.Single(contentRoot.Children));
+        Assert.False(panel.Exiting);
+        LayoutPopup(contentRoot);
+        LayoutPopup(contentRoot);
+        Assert.Equal(166, scroll.State.Offset);
+    }
+
+    /// <summary>首次打开：呈现器先以屏幕界强制量测、窗口再以自身尺寸量测+排列，项宽必须顶满面板内宽（200）。</summary>
+    [Fact]
+    public void FirstOpen_Items_Fill_Panel_Width_After_TwoPhase_Measure()
+    {
+        Selected = null;
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new Host(initial: 1, padded: true), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var processor = new PointerInputEventProcessor();
+
+        Click(processor, root, new Point(100, 116));
+        scheduler.RunFrame();
+        Layout(root);
+
+        var contentRoot = FindPopupAnchor(root).ContentRoot!;
+        // 呈现器开窗前强制量测（屏幕界），再模拟窗口以量测结果尺寸量测+排列。
+        contentRoot.Measure(Constraints.Loose(1920, 1080), new MeasureContext());
+        contentRoot.Measure(Constraints.Loose(240, 600), new MeasureContext());
+        contentRoot.Place(Point.Zero, new PlacementContext());
+
+        var items = Find<ScrollNode>(contentRoot).Children[0].Children;
+        Assert.Equal(200, items[1].Size.Width);
+        Assert.Equal(200, items[1].Children[0].Size.Width);
     }
 
     [Fact]

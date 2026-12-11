@@ -561,6 +561,51 @@ public sealed class TextFieldTests
         return (node, owner, () => changed);
     }
 
+    [Fact]
+    public void Multiline_ArrangeNarrower_RelayoutsAtSlotWidth()
+    {
+        var clock = new ManualFrameClock();
+        TextFieldNode node = null!;
+        node = new TextFieldNode(
+            new WrapShaper(), "abcdefghijklmnopqrst",
+            v => node.Value = v,
+            clock: clock, singleLine: false);
+        node.Measure(Constraints.Loose(200, 200), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+        node.FocusAndPlaceCaretAtEnd();
+
+        var wide = node.GetCaretRectInRoot();
+        Assert.Equal(0, wide.Y - 5 - node.Position.Y);
+
+        // 排列到窄槽（内宽 40、每行 5 字）：须按槽宽重排版，光标落到第 4 行。
+        node.ArrangeAt(0, 0, new Size(56, 200));
+        var narrow = node.GetCaretRectInRoot();
+        Assert.True(narrow.Y > wide.Y + 40, $"caret Y should move to a wrapped line, was {narrow.Y} vs {wide.Y}");
+    }
+
+    [Fact]
+    public void SingleLine_ArrangeNarrower_ScrollsHorizontallyToKeepCaretVisible()
+    {
+        var clock = new ManualFrameClock();
+        TextFieldNode node = null!;
+        node = new TextFieldNode(
+            new WrapShaper(), "abcdefghijklmnopqrst",
+            v => node.Value = v,
+            clock: clock);
+        node.Measure(Constraints.Loose(200, 100), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+        node.FocusAndPlaceCaretAtEnd();
+
+        var wide = node.GetCaretRectInRoot();
+        Assert.True(wide.X > 100, $"caret at end of 20 chars should be far right, was {wide.X}");
+
+        // 排列到窄槽（内宽 40）：单行不重排版换行，横滚须保证光标在视口内。
+        node.ArrangeAt(0, 0, new Size(56, 32));
+        var narrow = node.GetCaretRectInRoot();
+        Assert.True(narrow.X <= 10 + 40, $"caret should be within the arranged viewport, was {narrow.X}");
+        Assert.True(narrow.X > wide.X - 200 && narrow.X < wide.X, $"hscroll should shift caret left, wide={wide.X} narrow={narrow.X}");
+    }
+
     /// <summary>内存剪贴板替身（同步完成任务，与真实平台的已完成快照同路）。</summary>
     private sealed class FakeClipboard : IClipboard
     {

@@ -177,8 +177,8 @@ internal sealed class TimePickerPanelNode : Node
         var size = constraints.Constrain(new Size(PanelWidth, PanelHeight));
         return scope.Layout(size.Width, size.Height, s =>
         {
-            s.Place(hourPlaceable, Padding, Padding);
-            s.Place(minutePlaceable, Padding + ColumnWidth + ColumnGap, Padding);
+            s.Arrange(hourPlaceable, Padding, Padding, hourPlaceable.MeasuredSize);
+            s.Arrange(minutePlaceable, Padding + ColumnWidth + ColumnGap, Padding, minutePlaceable.MeasuredSize);
         });
     }
 
@@ -516,7 +516,7 @@ internal sealed class TimePickerNode : Node
             _wasOpen = false;
         }
 
-        return scope.Layout(size.Width, size.Height, s => s.Place(anchor, 0, 0));
+        return scope.Layout(size.Width, size.Height, s => s.Arrange(anchor, 0, 0, new Size(s.ParentWidth, s.ParentHeight)));
     }
 
     static void FocusFirstColumn(Node subtree)

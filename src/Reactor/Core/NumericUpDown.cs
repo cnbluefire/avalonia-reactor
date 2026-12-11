@@ -325,8 +325,9 @@ internal sealed class NumericUpDownNode : Node
             desiredWidth, fieldPlaceable.MeasuredSize.Height));
         return scope.Layout(size.Width, size.Height, s =>
         {
-            var fieldY = (size.Height - fieldPlaceable.MeasuredSize.Height) / 2;
-            s.Place(fieldPlaceable, PaddingX, fieldY);
+            var fieldY = (s.ParentHeight - fieldPlaceable.MeasuredSize.Height) / 2;
+            var fieldWidth = Math.Max(0, fieldPlaceable.Width + (s.ParentWidth - size.Width));
+            s.Arrange(fieldPlaceable, PaddingX, fieldY, new Size(fieldWidth, fieldPlaceable.MeasuredSize.Height));
         });
     }
 

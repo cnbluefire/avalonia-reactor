@@ -180,13 +180,13 @@ public class RangeSliderComponent : Component<RangeSliderProps>
                 var endPlaceable = scope.Measure(place.Owner.Children[1], childConstraints);
                 var startCenter = state.ThumbCenterX(state.StartValue, 0, size.Width);
                 var endCenter = state.ThumbCenterX(state.EndValue, 0, size.Width);
-                place.Place(startPlaceable, startCenter - ThumbDiameter / 2, (size.Height - ThumbDiameter) / 2);
-                place.Place(endPlaceable, endCenter - ThumbDiameter / 2, (size.Height - ThumbDiameter) / 2);
+                place.Arrange(startPlaceable, startCenter - ThumbDiameter / 2, (size.Height - ThumbDiameter) / 2, startPlaceable.MeasuredSize);
+                place.Arrange(endPlaceable, endCenter - ThumbDiameter / 2, (size.Height - ThumbDiameter) / 2, endPlaceable.MeasuredSize);
                 var dotConstraints = Constraints.Tight(12, 12);
                 var startDot = scope.Measure(place.Owner.Children[2], dotConstraints);
                 var endDot = scope.Measure(place.Owner.Children[3], dotConstraints);
-                place.Place(startDot, startCenter - 6, (size.Height - 12) / 2);
-                place.Place(endDot, endCenter - 6, (size.Height - 12) / 2);
+                place.Arrange(startDot, startCenter - 6, (size.Height - 12) / 2, startDot.MeasuredSize);
+                place.Arrange(endDot, endCenter - 6, (size.Height - 12) / 2, endDot.MeasuredSize);
             });
         }
     }

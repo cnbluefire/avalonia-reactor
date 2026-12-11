@@ -336,14 +336,16 @@ public sealed class RenderContext
         new ComponentElement<TabRowProps>(UseMemo(() => ResolveControl<TabRowComponent>(ControlSlot.TabRow)),
             new TabRowProps(spacing, children));
 
-    /// <summary>下拉菜单项（对应 WinUI <c>MenuFlyoutItem</c>，右键菜单与 MenuBar 下拉共用）。</summary>
+    /// <summary>下拉菜单项（对应 WinUI <c>MenuFlyoutItem</c>，右键菜单与 MenuBar 下拉共用）。
+    /// <paramref name="submenuItems"/> 非空时本项带级联子菜单（悬停延时展开、点击切换），箭头自动出现。</summary>
     public Element DropdownMenuItem(
         Action? onClick, bool enabled = true,
         Element? leadingIcon = null, string? shortcutText = null,
         bool? checkedState = null, bool radio = false, bool hasSubmenu = false,
+        IReadOnlyList<Element>? submenuItems = null,
         params Element[] content) =>
         new ComponentElement<DropdownMenuItemProps>(UseMemo(() => ResolveControl<DropdownMenuItemComponent>(ControlSlot.DropdownMenuItem)),
-            new DropdownMenuItemProps(onClick, enabled, content, leadingIcon, shortcutText, checkedState, radio, hasSubmenu));
+            new DropdownMenuItemProps(onClick, enabled, content, leadingIcon, shortcutText, checkedState, radio, hasSubmenu, submenuItems));
 
     /// <summary>下拉框（对应 WinUI3 <c>ComboBox</c>；展开态组件内部持有）。</summary>
     public Element ComboBox(
@@ -536,8 +538,9 @@ public abstract class Component
         Action? onClick, bool enabled = true,
         Element? leadingIcon = null, string? shortcutText = null,
         bool? checkedState = null, bool radio = false, bool hasSubmenu = false,
+        IReadOnlyList<Element>? submenuItems = null,
         params Element[] content) =>
-        RequireContext().DropdownMenuItem(onClick, enabled, leadingIcon, shortcutText, checkedState, radio, hasSubmenu, content);
+        RequireContext().DropdownMenuItem(onClick, enabled, leadingIcon, shortcutText, checkedState, radio, hasSubmenu, submenuItems, content);
 
     /// <summary>下拉框，见 <see cref="RenderContext.ComboBox"/>。</summary>
     protected Element ComboBox(

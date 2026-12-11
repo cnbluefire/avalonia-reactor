@@ -99,25 +99,6 @@ public abstract class LayoutModifierNode : ModifierNode
         Measurable content,
         Constraints constraints);
 
-    public virtual double MinIntrinsicWidth(
-        MeasureScope scope,
-        IntrinsicMeasurable content,
-        double height) => content.MinIntrinsicWidth(height);
-
-    public virtual double MaxIntrinsicWidth(
-        MeasureScope scope,
-        IntrinsicMeasurable content,
-        double height) => content.MaxIntrinsicWidth(height);
-
-    public virtual double MinIntrinsicHeight(
-        MeasureScope scope,
-        IntrinsicMeasurable content,
-        double width) => content.MinIntrinsicHeight(width);
-
-    public virtual double MaxIntrinsicHeight(
-        MeasureScope scope,
-        IntrinsicMeasurable content,
-        double width) => content.MaxIntrinsicHeight(width);
 }
 
 /// <summary>只在语义树里产生信息的 modifier。对应 Compose 的 <c>SemanticsModifierNode</c>。</summary>
@@ -430,7 +411,9 @@ public sealed class ModifierChain : IReadOnlyList<ModifierNode>
 
         modifier.Draw(scope, s =>
         {
-            var previous = s.PushLayoutSpace(coordinator.ContentOffset, coordinator.ContentSize);
+            var previous = s.PushLayoutSpace(
+                coordinator.ContentOffset,
+                coordinator.ContentSizeArranged(new Size(s.SpaceBounds.Width, s.SpaceBounds.Height)));
             try
             {
                 inner(s);
@@ -653,7 +636,7 @@ public sealed class Clip : DrawModifierNode
 
             var contentOffset = coordinator.ContentOffset;
             offset = offset.Offset(contentOffset.X, contentOffset.Y);
-            size = coordinator.ContentSize;
+            size = coordinator.ContentSizeArranged(size);
             coordinator = coordinator.Inner;
         }
 
@@ -703,32 +686,18 @@ public sealed class PaddingModifierNode : LayoutModifierNode
         return scope.Layout(
             size.Width,
             size.Height,
-            s => s.Place(placeable, Insets.Left, Insets.Top));
+            s =>
+            {
+                s.Arrange(
+                    placeable,
+                    Insets.Left,
+                    Insets.Top,
+                    new Size(
+                        Math.Max(0, s.ParentWidth - Insets.Horizontal),
+                        Math.Max(0, s.ParentHeight - Insets.Vertical)));
+            });
     }
 
-    public override double MinIntrinsicWidth(
-        MeasureScope scope,
-        IntrinsicMeasurable content,
-        double height) =>
-        content.MinIntrinsicWidth(Math.Max(0, height - Insets.Vertical)) + Insets.Horizontal;
-
-    public override double MaxIntrinsicWidth(
-        MeasureScope scope,
-        IntrinsicMeasurable content,
-        double height) =>
-        content.MaxIntrinsicWidth(Math.Max(0, height - Insets.Vertical)) + Insets.Horizontal;
-
-    public override double MinIntrinsicHeight(
-        MeasureScope scope,
-        IntrinsicMeasurable content,
-        double width) =>
-        content.MinIntrinsicHeight(Math.Max(0, width - Insets.Horizontal)) + Insets.Vertical;
-
-    public override double MaxIntrinsicHeight(
-        MeasureScope scope,
-        IntrinsicMeasurable content,
-        double width) =>
-        content.MaxIntrinsicHeight(Math.Max(0, width - Insets.Horizontal)) + Insets.Vertical;
 }
 
 /// <summary>
@@ -763,32 +732,11 @@ public sealed class SizeModifierNode : LayoutModifierNode
             Width ?? placeable.Width,
             Height ?? placeable.Height));
 
-        return scope.Layout(size.Width, size.Height, s => s.Place(placeable, 0, 0));
+        return scope.Layout(size.Width, size.Height, s => s.Arrange(
+            placeable, 0, 0,
+            new Size(Width ?? s.ParentWidth, Height ?? s.ParentHeight)));
     }
 
-    public override double MinIntrinsicWidth(
-        MeasureScope scope,
-        IntrinsicMeasurable content,
-        double height) =>
-        Width ?? content.MinIntrinsicWidth(height);
-
-    public override double MaxIntrinsicWidth(
-        MeasureScope scope,
-        IntrinsicMeasurable content,
-        double height) =>
-        Width ?? content.MaxIntrinsicWidth(height);
-
-    public override double MinIntrinsicHeight(
-        MeasureScope scope,
-        IntrinsicMeasurable content,
-        double width) =>
-        Height ?? content.MinIntrinsicHeight(width);
-
-    public override double MaxIntrinsicHeight(
-        MeasureScope scope,
-        IntrinsicMeasurable content,
-        double width) =>
-        Height ?? content.MaxIntrinsicHeight(width);
 }
 
 /// <summary>
@@ -829,32 +777,12 @@ public sealed class MinSizeModifierNode : LayoutModifierNode
             Math.Max(placeable.Width, contentConstraints.MinWidth),
             Math.Max(placeable.Height, contentConstraints.MinHeight)));
 
-        return scope.Layout(size.Width, size.Height, s => s.Place(placeable, 0, 0));
+        return scope.Layout(size.Width, size.Height, s =>
+        {
+            s.Arrange(placeable, 0, 0, new Size(s.ParentWidth, s.ParentHeight));
+        });
     }
 
-    public override double MinIntrinsicWidth(
-        MeasureScope scope,
-        IntrinsicMeasurable content,
-        double height) =>
-        Math.Max(MinWidth ?? 0, content.MinIntrinsicWidth(height));
-
-    public override double MaxIntrinsicWidth(
-        MeasureScope scope,
-        IntrinsicMeasurable content,
-        double height) =>
-        Math.Max(MinWidth ?? 0, content.MaxIntrinsicWidth(height));
-
-    public override double MinIntrinsicHeight(
-        MeasureScope scope,
-        IntrinsicMeasurable content,
-        double width) =>
-        Math.Max(MinHeight ?? 0, content.MinIntrinsicHeight(width));
-
-    public override double MaxIntrinsicHeight(
-        MeasureScope scope,
-        IntrinsicMeasurable content,
-        double width) =>
-        Math.Max(MinHeight ?? 0, content.MaxIntrinsicHeight(width));
 }
 
 /// <summary><see cref="MinSizeModifierNode"/> 的不可变描述符，对应 Compose 的 <c>Modifier.defaultMinSize</c>。</summary>
@@ -903,7 +831,8 @@ public sealed class FillMaxModifierNode : LayoutModifierNode
         var placeable = content.Measure(Constraints.Tight(width, height));
         var size = constraints.Constrain(new Size(width, height));
 
-        return scope.Layout(size.Width, size.Height, s => s.Place(placeable, 0, 0));
+        return scope.Layout(size.Width, size.Height, s => s.Arrange(
+            placeable, 0, 0, new Size(s.ParentWidth, s.ParentHeight)));
     }
 }
 
@@ -929,7 +858,7 @@ public sealed class OffsetModifierNode : LayoutModifierNode
         return scope.Layout(
             placeable.Width,
             placeable.Height,
-            s => s.Place(placeable, Value.X, Value.Y));
+            s => s.Arrange(placeable, Value.X, Value.Y, new Size(s.ParentWidth, s.ParentHeight)));
     }
 }
 
@@ -1150,13 +1079,17 @@ public sealed class FillMaxWidthModifierNode : LayoutModifierNode
         if (double.IsInfinity(constraints.MaxWidth))
         {
             var placeable = content.Measure(constraints);
-            return scope.Layout(placeable.Width, placeable.Height, s => s.Place(placeable, 0, 0));
+            return scope.Layout(
+                placeable.Width,
+                placeable.Height,
+                s => s.Arrange(placeable, 0, 0, new Size(s.ParentWidth, placeable.Height)));
         }
 
         var width = constraints.MaxWidth;
         var placeable2 = content.Measure(constraints with { MinWidth = width, MaxWidth = width });
         var size = constraints.Constrain(new Size(width, placeable2.Height));
-        return scope.Layout(size.Width, size.Height, s => s.Place(placeable2, 0, 0));
+        return scope.Layout(size.Width, size.Height, s => s.Arrange(
+            placeable2, 0, 0, new Size(s.ParentWidth, placeable2.Height)));
     }
 }
 
@@ -2081,4 +2014,195 @@ public sealed class VisualPropertiesElement : ModifierNodeElement<VisualProperti
         HashCode.Combine(
             OpacityTransition, TranslationXTransition, TranslationYTransition, ScaleXTransition,
             ScaleYTransition, RotationTransition, CachePolicy));
+}
+
+/// <summary>
+/// 网格单元格放置数据（对齐 WinUI Grid 的附加属性）：行/列（0 起）、跨度与单元格内对齐。
+/// 由 <see cref="GridLayout"/> 在量测/排列时读取。
+/// </summary>
+public sealed class GridCellPlacement : ModifierNode
+{
+    public int Row { get; set; }
+    public int Column { get; set; }
+    public int RowSpan { get; set; } = 1;
+    public int ColumnSpan { get; set; } = 1;
+    public HorizontalAlignment HorizontalAlignment { get; set; } = HorizontalAlignment.Stretch;
+    public VerticalAlignment VerticalAlignment { get; set; } = VerticalAlignment.Stretch;
+
+    public override void Reset()
+    {
+        Row = 0;
+        Column = 0;
+        RowSpan = 1;
+        ColumnSpan = 1;
+        HorizontalAlignment = HorizontalAlignment.Stretch;
+        VerticalAlignment = VerticalAlignment.Stretch;
+    }
+}
+
+/// <summary><see cref="GridCellPlacement"/> 的不可变描述符。</summary>
+public sealed class GridCellElement : ModifierNodeElement<GridCellPlacement>
+{
+    public GridCellElement(
+        int row = 0,
+        int column = 0,
+        int rowSpan = 1,
+        int columnSpan = 1,
+        HorizontalAlignment horizontalAlignment = HorizontalAlignment.Stretch,
+        VerticalAlignment verticalAlignment = VerticalAlignment.Stretch)
+    {
+        Row = row;
+        Column = column;
+        RowSpan = rowSpan;
+        ColumnSpan = columnSpan;
+        HorizontalAlignment = horizontalAlignment;
+        VerticalAlignment = verticalAlignment;
+    }
+
+    public int Row { get; }
+    public int Column { get; }
+    public int RowSpan { get; }
+    public int ColumnSpan { get; }
+    public HorizontalAlignment HorizontalAlignment { get; }
+    public VerticalAlignment VerticalAlignment { get; }
+
+    protected override GridCellPlacement Create() => new()
+    {
+        Row = Row,
+        Column = Column,
+        RowSpan = RowSpan,
+        ColumnSpan = ColumnSpan,
+        HorizontalAlignment = HorizontalAlignment,
+        VerticalAlignment = VerticalAlignment,
+    };
+
+    protected override void Update(GridCellPlacement node)
+    {
+        node.Row = Row;
+        node.Column = Column;
+        node.RowSpan = RowSpan;
+        node.ColumnSpan = ColumnSpan;
+        node.HorizontalAlignment = HorizontalAlignment;
+        node.VerticalAlignment = VerticalAlignment;
+    }
+
+    public override bool Equals(object? obj) =>
+        obj is GridCellElement other &&
+        other.Row == Row &&
+        other.Column == Column &&
+        other.RowSpan == RowSpan &&
+        other.ColumnSpan == ColumnSpan &&
+        other.HorizontalAlignment == HorizontalAlignment &&
+        other.VerticalAlignment == VerticalAlignment;
+
+    public override int GetHashCode() => HashCode.Combine(Row, Column, RowSpan, ColumnSpan, HorizontalAlignment, VerticalAlignment);
+}
+
+/// <summary>
+/// 画布绝对定位数据（对齐 WinUI Canvas 的 Left/Top/Right/Bottom 附加属性）：每边可空，缺省按 0；
+/// 未给左时由最终宽减去 Right 与子项宽得到横坐标（纵向同理）。由 <see cref="CanvasLayout"/> 读取。
+/// </summary>
+public sealed class CanvasPlacement : ModifierNode
+{
+    public double? Left { get; set; }
+    public double? Top { get; set; }
+    public double? Right { get; set; }
+    public double? Bottom { get; set; }
+
+    public override void Reset()
+    {
+        Left = Top = Right = Bottom = null;
+    }
+}
+
+/// <summary><see cref="CanvasPlacement"/> 的不可变描述符。</summary>
+public sealed class CanvasPlacementElement : ModifierNodeElement<CanvasPlacement>
+{
+    public CanvasPlacementElement(double? left = null, double? top = null, double? right = null, double? bottom = null)
+    {
+        Left = left;
+        Top = top;
+        Right = right;
+        Bottom = bottom;
+    }
+
+    public double? Left { get; }
+    public double? Top { get; }
+    public double? Right { get; }
+    public double? Bottom { get; }
+
+    protected override CanvasPlacement Create() => new() { Left = Left, Top = Top, Right = Right, Bottom = Bottom };
+
+    protected override void Update(CanvasPlacement node)
+    {
+        node.Left = Left;
+        node.Top = Top;
+        node.Right = Right;
+        node.Bottom = Bottom;
+    }
+
+    public override bool Equals(object? obj) =>
+        obj is CanvasPlacementElement other &&
+        other.Left.Equals(Left) &&
+        other.Top.Equals(Top) &&
+        other.Right.Equals(Right) &&
+        other.Bottom.Equals(Bottom);
+
+    public override int GetHashCode() => HashCode.Combine(Left, Top, Right, Bottom);
+}
+
+/// <summary>
+/// Flex 子项放置数据（对齐 MS Reactor Yoga 的 Flex 附加属性）：增长/收缩权重、基准尺寸与交叉轴自对齐，
+/// 由 <see cref="FlexLayout"/> 读取。默认 Grow=0、Shrink=1、Basis=按内容。
+/// </summary>
+public sealed class FlexItemPlacement : ModifierNode
+{
+    public double Grow { get; set; }
+    public double Shrink { get; set; } = 1;
+    public double? Basis { get; set; }
+    public FlexAlignSelf? AlignSelf { get; set; }
+
+    public override void Reset()
+    {
+        Grow = 0;
+        Shrink = 1;
+        Basis = null;
+        AlignSelf = null;
+    }
+}
+
+/// <summary><see cref="FlexItemPlacement"/> 的不可变描述符。</summary>
+public sealed class FlexItemElement : ModifierNodeElement<FlexItemPlacement>
+{
+    public FlexItemElement(double grow = 0, double shrink = 1, double? basis = null, FlexAlignSelf? alignSelf = null)
+    {
+        Grow = grow;
+        Shrink = shrink;
+        Basis = basis;
+        AlignSelf = alignSelf;
+    }
+
+    public double Grow { get; }
+    public double Shrink { get; }
+    public double? Basis { get; }
+    public FlexAlignSelf? AlignSelf { get; }
+
+    protected override FlexItemPlacement Create() => new() { Grow = Grow, Shrink = Shrink, Basis = Basis, AlignSelf = AlignSelf };
+
+    protected override void Update(FlexItemPlacement node)
+    {
+        node.Grow = Grow;
+        node.Shrink = Shrink;
+        node.Basis = Basis;
+        node.AlignSelf = AlignSelf;
+    }
+
+    public override bool Equals(object? obj) =>
+        obj is FlexItemElement other &&
+        other.Grow.Equals(Grow) &&
+        other.Shrink.Equals(Shrink) &&
+        other.Basis.Equals(Basis) &&
+        other.AlignSelf == AlignSelf;
+
+    public override int GetHashCode() => HashCode.Combine(Grow, Shrink, Basis, AlignSelf);
 }

@@ -173,6 +173,10 @@ public sealed class CompositionRoot : Control
     /// <summary>Core 的指针处理器。宿主可以在这里设置 <see cref="PointerInputEventProcessor.Context"/>。</summary>
     internal PointerInputEventProcessor InputProcessor => _inputProcessor;
 
+    /// <summary>取树内节点的组合视觉（弹窗入场元素滑动用；树未建/节点未同步返回 null）。</summary>
+    internal global::Avalonia.Rendering.Composition.CompositionVisual? GetNodeVisual(Node node) =>
+        _tree?.GetVisual(node);
+
     internal void SetRoot(Node root)
     {
         if (!ReferenceEquals(_root, root))
@@ -296,6 +300,15 @@ public sealed class CompositionRoot : Control
     {
         base.OnPointerPressed(e);
 
+        // 外点关闭转发优先于模态守卫：来源是宿主本身（叠层模式下按进浮层子元素者 Source 不等本控件，
+        // 不误吞面板内点击）时对最上层轻Dismiss 浮层发请求关闭并吞掉；未命中再走模态吞噬。
+        if (ReferenceEquals(e.Source, this) &&
+            (_popupPresenter as AvaloniaPopupPresenter)?.RequestDismissFromOutside() == true)
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (IsModalPopupOpen)
         {
             e.Handled = true;
@@ -349,6 +362,14 @@ public sealed class CompositionRoot : Control
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
+
+        // 浮层打开时滚轮落在宿主上：先尝试请求关闭（优先于模态守卫），未命中再吞噬。
+        if (ReferenceEquals(e.Source, this) &&
+            (_popupPresenter as AvaloniaPopupPresenter)?.RequestDismissFromOutside() == true)
+        {
+            e.Handled = true;
+            return;
+        }
 
         if (IsModalPopupOpen)
         {
@@ -520,12 +541,21 @@ public sealed class CompositionRoot : Control
         var watch = _frameStatsEnabled ? Stopwatch.StartNew() : null;
         try
         {
+            // 上限防活锁：绘制处理中节点自失效振荡时不在一帧内无限刷树，余量投递下一帧。
+            var iterations = 0;
             do
             {
                 _drawFlushAgain = false;
                 UpdateTree();
             }
-            while (_drawFlushAgain);
+            while (_drawFlushAgain && ++iterations < 8);
+
+            if (_drawFlushAgain)
+            {
+                _drawFlushPending = true;
+                global::Avalonia.Threading.Dispatcher.UIThread.Post(
+                    FlushDrawPending, global::Avalonia.Threading.DispatcherPriority.Render);
+            }
         }
         finally
         {
@@ -580,6 +610,15 @@ public sealed class CompositionRoot : Control
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+
+        // 焦点在宿主侧时 Escape 先请求关闭最上层轻Dismiss 浮层（优先于模态守卫）；
+        // 焦点在浮层内时由浮层键处理先行，不走这里。
+        if (e.Key == global::Avalonia.Input.Key.Escape &&
+            (_popupPresenter as AvaloniaPopupPresenter)?.RequestDismissFromOutside() == true)
+        {
+            e.Handled = true;
+            return;
+        }
 
         if (IsModalPopupOpen)
         {

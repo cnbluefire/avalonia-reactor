@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Reactor.Core;
 
 namespace Reactor.Declarative;
@@ -14,7 +15,8 @@ public sealed record DropdownMenuItemProps(
     string? ShortcutText = null,
     bool? Checked = null,
     bool Radio = false,
-    bool HasSubmenu = false);
+    bool HasSubmenu = false,
+    IReadOnlyList<Element>? SubmenuItems = null);
 
 /// <summary>
 /// 下拉菜单项组件（对应 WinUI <c>MenuFlyoutItem</c> 模板，右键菜单与 MenuBar 下拉菜单共用）：
@@ -41,20 +43,117 @@ public class DropdownMenuItemComponent : Component<DropdownMenuItemProps>
     // 占位列宽（MenuFlyoutItemPlaceholderThemeThickness 左值 28）：图标列与勾选列各占一份。
     private const double PlaceholderWidth = 28;
 
+    // 级联子菜单悬停时序（对齐 WinUI MenuFlyout 子菜单：悬停稍候展开、离开宽限后收起；
+    // 宽限让指针从项斜移进入子菜单面板，面板入场即取消待关）。
+    private const int SubmenuOpenDelayMillis = 200;
+    private const int SubmenuCloseDelayMillis = 300;
+
     private readonly InteractionSource _source = new();
     private readonly Focusable _focusable;
     private Action<DrawScope>? _draw;
     private Action? _activate;
+    private Action<PointerEvent, PointerEventPass, Size>? _itemHandler;
+    private Action<PointerEvent, PointerEventPass, Size>? _panelHandler;
+    private Action<bool>? _setSubmenuOpen;
+    private Animatable<float, AnimationVector1D>? _delayAnimatable;
+    private int _generation;
+    private bool _submenuOpen;
 
     public DropdownMenuItemComponent()
     {
         _focusable = new Focusable { InteractionSource = _source };
     }
 
+    private bool HasSubmenuContent => Props.SubmenuItems is { Count: > 0 };
+
     internal void Activate()
     {
-        if (Props.Enabled)
-            Props.OnClick?.Invoke();
+        if (!Props.Enabled)
+            return;
+
+        // 带子菜单的项：点击切换子菜单展开（不触发项本身的 OnClick，与 WinUI 语义一致）。
+        if (HasSubmenuContent)
+        {
+            BumpGeneration();
+            _setSubmenuOpen?.Invoke(!_submenuOpen);
+            return;
+        }
+
+        Props.OnClick?.Invoke();
+    }
+
+    void BumpGeneration()
+    {
+        _generation++;
+        _delayAnimatable?.Stop();
+    }
+
+    void BeginOpen()
+    {
+        var generation = ++_generation;
+        _ = DelayThen(generation, SubmenuOpenDelayMillis, () => _setSubmenuOpen?.Invoke(true));
+    }
+
+    void ScheduleClose()
+    {
+        var generation = ++_generation;
+        _ = DelayThen(generation, SubmenuCloseDelayMillis, () => _setSubmenuOpen?.Invoke(false));
+    }
+
+    async Task DelayThen(int generation, int delayMillis, Action action)
+    {
+        var animatable = _delayAnimatable;
+        if (animatable is null)
+        {
+            action();
+            return;
+        }
+
+        animatable.SnapTo(0f);
+        await animatable.AnimateTo(1f, new TweenSpec<float>(1, delayMillis, EasingFunctions.Linear));
+        if (generation == _generation)
+            action();
+    }
+
+    void OnItemPointer(PointerEvent pointerEvent, PointerEventPass pass, Size size)
+    {
+        if (!Props.Enabled || !HasSubmenuContent || pass != PointerEventPass.Main)
+            return;
+
+        switch (pointerEvent.Type)
+        {
+            case PointerEventType.Enter:
+                if (_submenuOpen)
+                    BumpGeneration();
+                else
+                    BeginOpen();
+                break;
+            case PointerEventType.Exit:
+                ScheduleClose();
+                break;
+        }
+    }
+
+    void OnPanelPointer(PointerEvent pointerEvent, PointerEventPass pass, Size size)
+    {
+        if (pass != PointerEventPass.Main)
+            return;
+
+        switch (pointerEvent.Type)
+        {
+            // 进入子菜单面板即取消待关（项→面板的斜移宽限在此续命，常驻面板内直至离场）。
+            case PointerEventType.Enter:
+                BumpGeneration();
+                break;
+            case PointerEventType.Exit:
+                ScheduleClose();
+                break;
+            case PointerEventType.Release when pointerEvent.Buttons.HasFlag(PointerButtons.Primary):
+                // 叶子项激活后收起本级子菜单（整菜单关闭由外层菜单的收尾路径负责）。
+                BumpGeneration();
+                _setSubmenuOpen?.Invoke(false);
+                break;
+        }
     }
 
     void Draw(DrawScope scope)
@@ -70,7 +169,11 @@ public class DropdownMenuItemComponent : Component<DropdownMenuItemProps>
             Math.Max(0, bounds.Width - 8),
             Math.Max(0, bounds.Height - 4));
 
+        // 子菜单展开态优先于按下/悬停（对齐 WinUI MenuFlyoutSubItem 的 SubMenuOpened 状态，
+        // 背景与 PointerOver 同为 SubtleFillColorSecondary）——指针移入子菜单面板时父项仍保持高亮。
+        var submenuOpened = _submenuOpen && HasSubmenuContent;
         Color? background = !state.Enabled ? null
+            : submenuOpened ? theme.SubtleFillColorSecondary
             : state.Pressed ? theme.SubtleFillColorTertiary
             : state.Hovered || state.Focused ? theme.SubtleFillColorSecondary
             : null;
@@ -82,7 +185,7 @@ public class DropdownMenuItemComponent : Component<DropdownMenuItemProps>
         if (Props.Checked == true)
         {
             var glyphColor = !state.Enabled ? theme.TextFillColorDisabled
-                : state.Hovered || state.Pressed ? theme.TextFillColorPrimary
+                : state.Hovered || state.Pressed || submenuOpened ? theme.TextFillColorPrimary
                 : theme.TextFillColorSecondary;
             var slotX = bounds.X + ItemPadding.Left;
             var centerY = bounds.Y + bounds.Height / 2;
@@ -109,8 +212,16 @@ public class DropdownMenuItemComponent : Component<DropdownMenuItemProps>
     {
         _draw ??= Draw;
         _activate ??= Activate;
+        _itemHandler ??= OnItemPointer;
+        _panelHandler ??= OnPanelPointer;
+
+        var (submenuOpen, setSubmenuOpen) = UseState(false);
+        _setSubmenuOpen = setSubmenuOpen;
+        _submenuOpen = submenuOpen;
+        _delayAnimatable = UseAnimatable(0f, TwoWayConverters.Float);
 
         var theme = ThemeAmbient.Current;
+        var hasSubmenu = Props.HasSubmenu || HasSubmenuContent;
         var semantics = new SemanticsConfiguration();
         semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
         if (Props.Checked is { } checkedState)
@@ -143,7 +254,7 @@ public class DropdownMenuItemComponent : Component<DropdownMenuItemProps>
 
         children.AddRange(Props.Children);
 
-        if (Props.ShortcutText is not null || Props.HasSubmenu)
+        if (Props.ShortcutText is not null || hasSubmenu)
         {
             // 弹性间隔把尾随件推到右内边距沿；快捷键文本左间隔 24（模板 Margin 24,4,0,0 的横向部分）。
             children.Add(new ContainerElement { HorizontalAlignment = HorizontalAlignment.Stretch });
@@ -165,7 +276,7 @@ public class DropdownMenuItemComponent : Component<DropdownMenuItemProps>
                 });
             }
 
-            if (Props.HasSubmenu)
+            if (hasSubmenu)
             {
                 children.Add(new ContainerElement
                 {
@@ -185,7 +296,7 @@ public class DropdownMenuItemComponent : Component<DropdownMenuItemProps>
             }
         }
 
-        return new ContainerElement
+        var item = new ContainerElement
         {
             Layout = LayoutKind.Row,
             VerticalAlignment = VerticalAlignment.Center,
@@ -195,8 +306,56 @@ public class DropdownMenuItemComponent : Component<DropdownMenuItemProps>
                 .Then(new SemanticsElement(semantics))
                 .Then(new KeyActivateElement(_activate) { Enabled = Props.Enabled, Holder = this })
                 .Then(new MinSizeElement(null, ItemMinHeight))
-                .Then(new PaddingElement(ItemPadding)),
+                .Then(new PaddingElement(ItemPadding))
+                .Then(new PointerHandlerElement(_itemHandler)),
             Children = children,
+        };
+
+        if (!HasSubmenuContent)
+            return item;
+
+        // 级联子菜单：面板与右键菜单同形（卡片底/描边/真阴影 + 装饰空间），
+        // 锚在项本身向右展开（FlyoutPlacementMode.Left = 目标右侧，空间不足翻面由统一摆放负责）。
+        var panel = new ContainerElement
+        {
+            Layout = LayoutKind.Column,
+            // 项拉伸填满面板宽（面板宽跟随父项锚宽时行同步顶满，不缩到文字宽）。
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Padding = new Thickness(4, 4, 4, 4),
+            Modifier = new PointerHandlerElement(_panelHandler)
+                .Then(new DropShadowElement(CornerRadius.All(8), PopupShadow.ShadowsFor(theme.Variant == ThemeVariant.Dark)))
+                .Then(new ClipElement(radius: CornerRadius.All(8)))
+                .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary))
+                .Then(new BorderElement(theme.CardStrokeColorDefault, 1)),
+            Children = Props.SubmenuItems!,
+        };
+        var decorated = new ContainerElement
+        {
+            Layout = LayoutKind.Box,
+            Padding = PopupShadow.Insets,
+            // 入场动画与一级 MenuFlyout 同逻辑（PopupThemeTransition：自锚侧滑入，方向由呈现器按最终摆放侧定）。
+            Modifier = new VisualPropertiesElement(
+                translationXTransition: PopupShadow.EntranceSlideSpec,
+                translationYTransition: PopupShadow.EntranceSlideSpec),
+            Children = new Element[] { panel },
+        };
+
+        return item with
+        {
+            Modifier = item.Modifier.Then(new PopupAnchorElement
+            {
+                Content = decorated,
+                IsOpen = submenuOpen,
+                PlacementMode = FlyoutPlacementMode.Left,
+                // 与父项重叠 4px（对齐 WinUI CascadingMenuHelper m_subMenuOverlapPixels），无缝衔接不断开悬停。
+                OffsetX = -4,
+                IsLightDismissEnabled = true,
+                OnDismissRequest = () => setSubmenuOpen(false),
+                DecorationInsets = PopupShadow.Insets,
+                // 宽度跟随父项锚宽（级联等宽）；入场滑动与一级菜单同走呈现器 PopupThemeTransition 口径。
+                EntranceSlide = true,
+                MatchAnchorWidth = true,
+            }),
         };
     }
 }

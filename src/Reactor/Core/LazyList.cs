@@ -487,12 +487,18 @@ internal sealed class LazyListNode : Node, IScrollViewport
 
         return scope.Layout(size.Width, size.Height, s =>
         {
+            // 排列视口与量测视口不一致（父级拉伸改了槽尺寸）：窗口按旧视口物化、当前帧先按旧窗摆放，
+            // 触发重测让下一趟以新视口重算窗口（WinUI 虚拟面板同类守卫）。
+            var arrangeViewportAxis = vertical ? s.ParentHeight : s.ParentWidth;
+            if (!double.IsInfinity(arrangeViewportAxis) && !arrangeViewportAxis.Equals(viewportAxis))
+                InvalidateMeasure();
+
             var shift = State.Offset + _behavior.OverscrollDisplay - windowStart;
             _behavior.LastPlacedOffset = State.Offset;
             if (vertical)
-                s.Place(placeable, 0, -shift);
+                s.Arrange(placeable, 0, -shift, placeable.MeasuredSize);
             else
-                s.Place(placeable, -shift, 0);
+                s.Arrange(placeable, -shift, 0, placeable.MeasuredSize);
         });
     }
 

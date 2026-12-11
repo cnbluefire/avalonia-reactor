@@ -948,7 +948,11 @@ internal sealed class ScrollDragTracker
             {
                 var axisChange = vertical ? change.PositionChange.Y : change.PositionChange.X;
                 if (_behavior.TryApplyOverscroll((float)-axisChange, NestedScrollSource.UserInput))
+                {
+                    // 回弹接管同样取消路径可点击压下（到界拖动不许松手误发点击）。
+                    HitPathTracker.CurrentDispatch?.CancelClickablePresses();
                     change.Consume();
+                }
             }
             else if (pointerEvent.Type == PointerEventType.Scroll)
             {
@@ -1024,13 +1028,16 @@ internal sealed class ScrollDragTracker
                 // 实际滚了才消费；到顶滚不动把事件留给 Final 趟回弹（链已跑完，祖先追踪器不再重复接手）。
                 if (applied != 0f)
                 {
+                    // 滚动接管：取消捕获路径的可点击压下，松手不再误发点击（本地坐标跟手恒界内，Clickable 自身分不出拖动）。
+                    HitPathTracker.CurrentDispatch?.CancelClickablePresses();
                     change.Consume();
                 }
                 else if (IsInsidePopup(host))
                 {
                     // 弹窗内到界：剩余增量在本窗内结算为回弹并消费，不穿透宿主页面
                     //（外部普通嵌套仍走“未消费→外层接住、Final 回弹归最内层”的老路径）。
-                    _behavior.TryApplyOverscroll((float)-delta, NestedScrollSource.UserInput);
+                    if (_behavior.TryApplyOverscroll((float)-delta, NestedScrollSource.UserInput))
+                        HitPathTracker.CurrentDispatch?.CancelClickablePresses();
                     change.Consume();
                 }
 
@@ -1382,13 +1389,22 @@ internal sealed class ScrollNode : Node, IScrollViewport
 
         return scope.Layout(viewport.Width, viewport.Height, s =>
         {
+            // 排列尺寸为准：父级给的槽尺寸若与量测视口不同（拉伸），视口量由排列尺寸推导（WinUI ScrollViewer 语义）。
+            var arrangeAxis = AxisOf(new Size(s.ParentWidth, s.ParentHeight));
+            if (!arrangeAxis.Equals(_behavior.ContainerAxis))
+            {
+                _behavior.ContainerAxis = (float)arrangeAxis;
+                State.MaxValue = Math.Max(0f, (float)(AxisOf(placeable.MeasuredSize) - arrangeAxis));
+                _behavior.ClampOffset();
+            }
+
             // 展示偏移 = 逻辑位 + 越界量（越界动画值独立，变化只失效摆放）。
             Behavior.LastPlacedOffset = State.Offset;
             var offset = State.Offset + Behavior.OverscrollDisplay;
             if (Orientation == ScrollOrientation.Vertical)
-                s.Place(placeable, 0, -offset);
+                s.Arrange(placeable, 0, -offset, placeable.MeasuredSize);
             else
-                s.Place(placeable, -offset, 0);
+                s.Arrange(placeable, -offset, 0, placeable.MeasuredSize);
         });
     }
 

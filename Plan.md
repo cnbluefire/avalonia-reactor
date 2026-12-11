@@ -30,7 +30,7 @@
   布局 → 绘制 → 分层 → 输入 → 动画 → 语义
         │
         ▼
-  ReactorRoot / LayerHost    Avalonia 适配层
+  CompositionRoot            Avalonia 适配层
         │
         ▼
   CompositionVisual → 屏幕
@@ -39,7 +39,7 @@
 - **上半部分**：`Component`、`Element`、`RenderContext`、`Reconciler`、`NodeFactory`、`Commit`、`Recomposer`。
 - **下半部分**：`Node`、`NodeList`、`ModifierNode`、`MeasurePolicy`、`DrawList`、`HitTester`、`PointerInputEventProcessor`、`FrameClock`、`SemanticsTree`。
 - **缝**：`NodeMutator`。协调器只通过它改 `Node` 树；它以下不再认识 `Element`。
-- **Avalonia 只出现在 `Reactor.Rendering.Avalonia`**：`ReactorRoot`、`LayerHost`、`DrawReplay`、`AvaloniaTextShaper`。
+- **Avalonia 只出现在 `Reactor.Rendering.Avalonia`**：`CompositionRoot`、`DrawReplay`、`AvaloniaTextShaper`。
 
 详细类清单见：`microsoft-ui-xaml/docs/design-notes/reactor-architecture-two-halves.md`。
 
@@ -902,6 +902,34 @@ Reactor.Rendering.Avalonia
 - [x] Password 显示掩码 + 剪贴板门控 + 语义掩码（Core）与元素属性（Declarative）
 - [x] 测试：掩码绘制文本、编辑仍按真实值、复制禁用、粘贴可用、语义掩码；全量 514（Core 368 / Declarative 40 / Rendering 95 / Pixel 11）
 
+#### M71 量测/排列分离（WinUI 模式）迁移（2026-12-11 定，计划待批准后逐阶段实施）
+
+> 决策（用户定，讨论后）：走 WinUI 的测量+排列分离，替代 Compose 式融合量测（量测即定尺寸+放置）。
+> 背景：菜单/级联宽度问题反复出现（行顶满要靠 Column Stretch 二趟、MinWidth 传播链、PopupNode 注入三处补丁
+> 逐层续命，真实窗口量测与测试量测还不一致）——根因是融合契约下「定宽」必须在量测前发生，而 WinUI 在排列时
+> 由期望尺寸汇总自然得到槽宽。简单控件的专用 Node 已移除（M61–M64），迁移面只剩通用策略与叶子节点，成本可控。
+>
+> 已评估（Scroll 家族无阻碍）：
+> - ScrollNode 本就是 ScrollViewer 形状（内容无限轴量测、视口钳制、按偏移平移+Clip，`Scroll.cs:1355`），
+>   分离后 ContainerAxis/MaxValue 改由 Arrange 最终尺寸推导，更准；
+> - LazyList/LazyGrid/Staggered 的窗口同步、锚修正多趟收敛全在量测期（`LazyList.cs:398`），与 WinUI
+>   虚拟化面板在 Measure 期 realize 一致，原样保留；唯一新增规则：Arrange 槽尺寸与量测视口不一致时触发一趟重测；
+> - Pager 页尺寸量测期即视口确定值、Scrollbar 比例吃量测期齐备的 MaxValue/视口，均无碍。
+> - 真实成本在容器策略（分配决策推迟到排列）与文本叶子（按槽宽重排、溢出语义），与虚拟化无关。
+>
+> 分阶段（每阶段全量测试 + Demo 冒烟，可独立提交）：
+> - [x] 阶段 0 契约设计：MeasureResult 拆 DesiredSize + Arrange(finalSize) 回调；Place 遍历传最终尺寸；
+>   量测缓存/失效语义保持不变；
+> - [x] 阶段 1 容器策略：Column/Row/Box 的分配与拉伸决策推迟到 Arrange 按最终尺寸计算，删除 Stretch 二趟重测；
+>   新增 Grid（Auto/Pixel/Star、跨越、单元格对齐）与 Canvas（Left/Top/Right/Bottom）与 Flex（方向/换行/Grow/Shrink/对齐）策略及声明式入口；
+>   命中/绘制空间改排列尺寸逐层扣减层差量（NodeCoordinator.ContentSizeArranged），排列尺寸不清失效保留至下次排列；
+> - [x] 阶段 2 叶子：TextNode 排列时按槽宽重排版（槽宽≠量测宽时触发、零/无穷宽保留量测布局，溢出语义同 WinUI）；Image 本按排列 bounds 绘制无碍；TextField 量测多为紧约束、排列宽与量测一致，未做重排（已知限制）；PopupNode 窗口尺寸仍由期望尺寸决定；
+> - [x] 阶段 3 Scroll 家族：ScrollNode 视口量改排列推导；Lazy 家族加 Arrange 不一致重测守卫；Scrollbar/Pager 确认（全量回归）；
+> - [x] 阶段 4 菜单链路收尾：Column/Row 二趟重测已删，行根靠 Arrange 拉伸顶满；MatchAnchorWidth 保留（语义即 WinUI 父 Presenter 宽前传，改用排列后锚宽）；
+>   固有尺寸 API（Min/MaxIntrinsic）保留：现为期望尺寸查询面（策略按轴聚合），菜单定宽不再依赖它，去留后续评估。
+>
+> 验收：级联菜单等宽顶满 + 纵向滑入、ComboBox 居中/滚动锚、虚拟列表滚动与 BringIntoView、Pager 吸附、Demo 全页冒烟。
+
 ---
 
 ## 4. 验收命令
@@ -1088,3 +1116,13 @@ dotnet test
 | 2026-12-11 | M69 Popup 改 modifier 锚点主路径（已实施，含先删后复活 PopupElement 糖） | 用户定版能力面（与实现方讨论后）：①PopupElement 先行删除，全部内部用法（Flyout/Tooltip/ContextMenu/合成下拉面板）迁到 anchor modifier 主路径，modifier 完全做好后再复活 PopupElement 作糖——糖形态为零尺寸占位元素、自身节点挂 popup modifier（内容与定义由此承载）、锚回落父级节点矩形（须置于 Box 类裹锚容器内，与今日 Flyout 结构一致）；②定位元素由 modifier 指定：想挂给谁就挂给谁，modifier 携带内容 Element 树与放置定义，描述符相等判定下每次渲染经 Update 刷新内容引用，协调器按「锚点身份 + \ 段」双目标同步进内容根，配对状态住 modifier 节点（Reset 不得清配对），封装语义与 Clickable 等追加型 modifier 一致；③自定义放置策略回调（入参：已量测的内容尺寸、锚矩形、界、模式偏好、偏移；出参：面板左上角坐标），系统不钳制、不二次修正，内置 FlyoutPlacementMode 与自定义回调同口径调用；④显示前同步量测内容根取得真实尺寸再摆放，删除呈现器编造估算路径；⑤装饰归内容：删 ShadowMargin/PopupElement 边距字段与全部双边距补偿，合成面板与 ContextMenu 内容自带阴影空间（外层 Padding），PopupNode 根量测即内容尺寸、定位按该尺寸（装饰空间含在内）、阴影绘制不越自身边界；⑥轻触关闭对齐 WinUI 单一开关 IsLightDismissEnabled（默认开，同时管外点与 Escape），三处（Core 指针、Core 键盘、Avalonia Popup）同读此值，删 DismissOnOutsideClick 命名；⑦跟随：内容尺寸变化（内容根失效事件）、锚移动/尺寸变化（宿主重排趟同步锚节点）、宿主窗口移动/缩放与屏幕变化（顶层事件订阅）三路合并投递重新同步并重invoke策略（自定义回调每次重同步都被调用）；⑧锚点形态统一：节点锚（自身/父级糖）与点锚（右键点，父本地坐标）共存，锚矩形解析归 Core。实施：PopupNode 收敛为内容根唯一角色（删 Role/CreatePair/AnchorNodeOverride/TryEstimate）；新增 PopupAnchorModifierNode（配对状态+内容根住 modifier 节点）与 Declarative 描述符 PopupAnchorElement（携带内容 Element 树，相等判定只比定义字段）；协调器泛化下降（锚身份+\ 段双目标同步、自持子层元素同样适用）；Flyout/Tooltip/ContextMenu/合成下拉（ComboBox/菜单/日期/时间共用）全量迁 modifier 形态，PopupElement 删除后以糖形态复活（零尺寸占位+自身挂 modifier+锚回落父级，AnchorToParent）；装饰归内容——删 ShadowMargin，合成面板与右键面板外包 Padding(12) 提供阴影空间，MaxPopupHeight 口径加回两倍边距保持面板封顶不变，ComputePlacement 回到纯内容尺寸口径（双边距补偿全删）；自定义策略 PopupPlacementStrategy 进 PopupPlacementContext(已量测尺寸/锚矩形/界/模式/偏移)→Point，系统不钳制；轻触关闭单开关 IsLightDismissEnabled 统一管外点与 Escape（三处同读，Escape 补门控回归）；显示前同步量测内容根（删编造估算）；跟随三路：内容根 Invalidated 合并投递重同步、锚节点宿主重排趟同步、宿主窗口 PositionChanged/SizeChanged 与屏幕 Changed 订阅重同步；呈现器键改 modifier 节点、PlacementRect 直用内容矩形。测试全量迁移 + 新增：轻触关 Escape 门控、自定义策略不钳制、糖形态父级锚、内容根按内容装饰量测；全量 789 通过（Core 556 + Declarative 77 + Rendering 128 + Pixel 28），Demo 目视 ComboBox 居中/阴影首帧完整/右键菜单贴合。 |
 | 2026-12-11 | M68 收尾：关窗卡顿 + 翻面钳制按屏幕界修复 | ①关窗卡顿：退出摘除与内容结构同步只脏弹窗树，宿主树同步整树剪枝跳过占位节点，SyncPopup/Hide 拖到下一次无关布局（实测约 0.9s，隐形弹窗窗滞留吞输入）；ComponentEngine 退出完成与协调器内容同步时同步标脏配对宿主占位链，关窗同趟完成（回归：Exit_Completion_Dirties_Host_Placeholder）。②翻面空隙：含阴影边距的窗口框翻面时面板距点击点空出两倍边距——ComputePlacement 上方/左方分支补双边距、EdgeAlignedRight 横向同补，末尾钳位与翻面条件改按窗口实际边缘（面板原点-边距）判定（近底锚点回归断言）。③钳制界分形态：独立弹窗窗按屏幕工作区（TopLevel.Screens 换算到宿主逻辑坐标，可溢出宿主窗底）、叠层回退与 Center 按宿主窗口界，并置 Popup PlacementConstraintAdjustment=None 禁 Avalonia 二次翻转/滑动/缩放（其 ResizeY 会截短窗高裁阴影、SlideY 拉离锚点）；阴影最外层下沉量改在层内消化（层底贴预留边距，不再越窗裁切 4.5px）。全量 787 通过（Core 555 + Declarative 76 + Rendering 128 + Pixel 28）。 |
 | 2026-12-11 | Popup 阴影改真 BoxShadow + WinUI Medium 配方、装饰边距定位排除、SplitOpen 外层裁剪 | 用户定版后实施：①真阴影：删五层假投影矩形，Core 新增 BoxShadowSpec/ShadowRoundedRectOp，DropShadow modifier 直接发盒阴影操作（多规格叠加），DrawReplay 翻译为 Avalonia.Media.BoxShadows（Skia 高斯模糊真模糊；12.2.1 公开面经反射探针核实、记录/回放路径 RenderDataStream 支持 BoxShadows）；配方对齐 WinUI ThemeShadow Medium 档（elevation 16 单层 directional）：Blur 17、OffsetY 8、纯黑 Light alpha36/Dark alpha66，预留边距 (10,2,10,18)（GetInsetsForWindowedPopup Medium 紧包值）；②装饰边距定位排除：PopupAnchorElement/PopupElement 加 DecorationInsets，定位与自定义策略只按排除装饰的尺寸（策略 DesiredSize 与返回坐标均为排除口径），MaxPopupHeight 口径同步为面板高（量测再加回边距），呈现器最后一步把窗口原点回退左上边距；③SplitOpen 裁剪窗移到最外装饰层（背景/边框/阴影/内容一起揭示，对齐 perf2026 模板 PopupBorder 整层），内层只留静态圆角裁剪，装饰层 Exit(Fade) 承担离场保留，枢轴按外层高度口径计算；④阴影延迟淡入先行移除（用户确认先验证真阴影绘制，当前随裁剪揭示、目视正常优美，延迟时序后续再议）。全量 790 通过；Demo 目视 ComboBox 展开/阴影正常。 |
+| 2026-12-11 | 阴影淡入独立状态 + 右键菜单入场滑动改声明式 VisualProperties | ①ShadowFadeState 从 SplitClipState 拆出独立成 Core 状态（延迟 250ms + 200ms 按 BaseShadows 缩放 alpha），挂在面板本体 DropShadow 链首（不用节点不透明度级联、不用 FillMax 叶子）；②右键菜单入场滑动最终走声明式：装饰层挂 VisualProperties 平移通道 + 逐轴过渡（250ms CubicBezier(0,0,0,1)，新增 WinUiFastOutSlowIn 单例及映射登记），方向只能在摆放后知道，故呈现器在开窗前写入挂载偏移、视觉就位后归零触发插值（字段直写后须 InvalidateDraw 才同步）；删除 EnterOverride 与手工组合关键帧两版尝试；关闭无离场动画直接消失。 |
+| 2026-12-11 | M70 Popup 关闭两阶段重构：所有权收回 Core + 退场感知 + 展开沿居中武装 + 退场中重开复活 | 诊断结论：外点经 Avalonia 轻Dismiss 先关窗、Core 退场保留无舞台（淡出不见）；居中武装挂关闭空量测、平台关窗时永不发生（重开不回中，选中未变时暴露）。改：①Avalonia IsLightDismissEnabled 恒 false，外点由宿主根按下转发（Source==self 判别防吞叠层面板内点击）/宿主窗与弹窗窗失活公共事件发 RequestDismiss，只翻声明状态；②PopupNode 子树任意深度 Exiting 感知（HasExitingDescendant），呈现器在无内容且无退场时才真正 Hide 并恰一次触发 OnClosed（PopupState/PopupAnchorElement/PopupElement/下拉族元素透传，ComboBox 经 closedTick+UseEffect 收尾）；③居中武装挪至 PopupState.SnapArmed，PopupAnchorModifierNode.IsOpen setter 假→真边统一武装（描述符与糖汇聚点），删除关闭量测武装，(居中项,项数) 对子守卫保留作同次打开防重；④内容根子改字符串段 "$content"，退场中重开命中复活分支（同实例取消退场、入场裁剪状态按打开沿新建、焦点/滚动载体保留），修复此前新旧并存双子节点撞量测上限的潜伏 bug。新增回归：去关闭量测的重开居中、退场中重开复活居中、通用退场复活不双子；全量 793 通过（Core 557 + Declarative 79 + Rendering 129 + Pixel 28）。 |
+| 2026-12-11 | 级联子菜单（嵌套 Popup 验证）：DropdownMenuItem 子菜单接线 | DropdownMenuItemProps 加 SubmenuItems：项上挂 PopupAnchorElement 向右展开（FlyoutPlacementMode.Left、统一翻面钳制、真阴影装饰边距、入场滑动复用呈现器机制、通道只声明过渡不声明值免双写覆盖）；交互：悬停 200ms 延时展开（UseAnimatable+代次防抖）、离开 300ms 宽限收起（进子菜单面板取消待关）、点击切换（Activate 对子菜单项不触发 OnClick）；ContextMenu 的 Final 释放关闭观察者对子菜单父项条件跳过（直接 ComponentElement 形态检测，外包容器回落旧语义）；叶子在子菜单内激活后收起本级（整菜单级联关闭留待后续统一收尾）。嵌套深度不限（锚同步递归、每层独立呈现器/窗口）。Demo 右键菜单加三级级联项（级联菜单→更多→叶子）供手测；新增 Declarative 回归：悬停展开/叶子激活收起。全量 794 通过。样式对齐（2026 perf XAML + CascadingMenuHelper）：子菜单宽跟随父项锚宽（PopupState.MatchAnchorWidth，PopupNode 量测端按锚已量测宽+装饰边距设 MinWidth，覆盖 WinUI 子 Presenter 随父属性转发口径）；父项 SubMenuOpened 高亮（背景 Secondary、字形转主色，状态优先级高于 Pressed/PointerOver，对齐 MenuFlyoutSubItem_Partial）；入场滑动与一级 MenuFlyout 同逻辑且方向始终纵向（WinUI 浮层入场全是上下滑入，无左右动画——用户实测纠正此前横向/即显两版结论；呈现器 VerticalSlideDeltaFor 按面板与锚中心纵向关系定上下，发射标志改开窗沿复位防父级关闭时粘住）；位置与父项重叠 4px（m_subMenuOverlapPixels）。行顶满链路修复（根因在量测传播）：ColumnLayout/RowLayout Stretch 无条件二趟拉伸（原目标宽等于最宽子项时跳过、窄行不拉齐）；ContainerElement 加 PropagateMinConstraints 并在右键菜单包装层启用（原断链使行只到内容宽、锚宽取不到面板内宽，子菜单因此窄于父面板——宽度断言以真实组装链复测：子装饰层 = 父面板内宽+边距、叶子行顶满）。 |
+| 2026-12-11 | M71 量测/排列分离（WinUI 模式）迁移计划（待批准实施） | 决策与评估见 §3 M71：融合量测是菜单宽度补丁链的总根源（定宽必须在量测前发生）；Scroll 家族评估无阻碍（ScrollNode 即 ScrollViewer 形状、Lazy 窗口同步留量测期、仅需 Arrange 不一致重测守卫）；五阶段：契约拆分 DesiredSize+Arrange(finalSize) → 容器策略分配推迟到排列 → 文本叶子按槽重排 → Scroll 家族适配 → 菜单链路收尾删除补丁。 |
+| 2026-12-11 | M71 阶段 0-1+3 已实施（量测/排列分离契约 + 容器策略迁移 + Grid/Canvas/Flex 基础组件） | Placeable 增加 ArrangeAt 与最终尺寸、Node 记录 ArrangedSize（Size 排列后取最终尺寸、失效不清空保留至下次排列）；Column/Row/Box 删除二趟重测改排列分配（Row 弹性间隔按最终宽分剩余）、Padding/FixedSize/FillMax/Offset 策略与六个布局修饰器改排列转发、组件包装 Box 双轴 Stretch 透传槽尺寸；新增 GridLayout（Auto/Pixel/Star、跨越、单元格对齐）/CanvasLayout（四边定位）/FlexLayout（方向/换行/Grow/Shrink/Justify/AlignSelf）与声明式入口 LayoutKind.Grid/Canvas/FlexBox + GridCell/CanvasPlacement/FlexItem 修饰器；ScrollNode 视口量排列推导、LazyList 排列视口不一致触发重测；命中/绘制空间按排列尺寸逐层扣减（修复行拉伸后点击命中区仍按期望尺寸的回归）。阶段 2（文本按槽重排）与阶段 4 收尾待续。全量 800 通过（含新增 Grid/Canvas/Flex/排列拉伸回归）。 |
+| 2026-12-11 | M71 阶段 2+4 收尾（文本排列重排 + 菜单链路确认） | TextNode.ArrangeAt 按槽宽重排版（槽宽变化时触发、Measurer 缓存兜底，期望尺寸不变、溢出语义同 WinUI）；Image 本按排列 bounds 计算绘制矩形无碍；TextField 量测多紧约束未做重排（已知限制）。阶段 4 确认：二趟重测已删（阶段 1）、MatchAnchorWidth 保留为父宽前传等价实现、固有尺寸 API 保留为期望查询面。全量 801 通过（含 TextNode 排列重排回归）。M71 五阶段完成，待用户验收后提交。 |
+| 2026-12-11 | M71 后续修复：排列前绘制门控 + 菜单打开时宿主滚轮关闭 | 根因：树创建/失效刷新可在排列前按期望尺寸绘好并缓存（融合模型无此问题、分离后成陈旧快照），首次打开的下项底色按期望宽绘制。修：CompositionNodeTree 未排列节点直接返回（脏标记保留，排列后一趟批次绘制；双轴 FixedSize 叶子例外视为已排列）；排列尺寸变化使自绘制失效（Node.ArrangeAt）。另：菜单打开时宿主滚轮改走 RequestDismissFromOutside 关闭并吞掉（与外点按下同路）。全量通过，待用户验收。 |
+| 2026-12-12 | M72 全库审计修复·批次 A（正确性小项） | 用户定调全部修复。量测执行清空旧排列尺寸（PlaceAt 保留语义只在同次量测内有效）；遗留 Place 期望尺寸站点全部显式 Arrange(MeasuredSize) 封印（Column 非拉伸分支、日期/时间格、Progress/Scrollbar 内容、Popup 内容根、Lazy 三件套窗口内容与项、Scroll 内容、Slider 拇指/圆点、TextField 光标），不再继承过期拉伸；EnterExitTransition 描述符更新真正写入节点（Combined 可变）；PopupAnchorElement 相等性补 DefaultButton；模态守卫让位于外点关闭转发（Press/Wheel/Escape 先尝试关闭最上层轻Dismiss 浮层）；离场期间受影响通道归离场所有（逐通道动画不再同趟拉回自然值）、缩放枢轴归过渡所有、复活标志置真防误重播、StopAll 清终值记录；呈现器失活订阅按窗体实例比对重订阅并关窗解绑（原布尔标志永不重置、换窗不重订）；绘制刷新循环上限 8 防活锁；DrawReplay 未知图片/路径降级跳过、空阴影规格不越界；帧时钟续体异步化 + 取消回调内不同步 Dispose 防死锁；树同步异常整树重标脏重试且剪枝必走 finally |
+| 2026-12-12 | M72 全库审计修复·批次 B（泄漏与复用判定） | 组件登记表清扫：每趟协调后扫已脱离树（父链不到引擎根且无树根标记）的记录跑效应清理出表，防钩子/动画永久泄漏；协调器按身份缓存淘汰：节点替换/摘除/退场摘除时按身份子树清下拉滚动状态、阴影淡入状态、合成项实例（防新宿主继承旧偏移/WasExpanded 粘滞）；合成下拉项实例改按（宿主身份，索引）隔离（组件有交互态，跨宿主共享会串扰）；CanReuse 改按具体节点 CLR 类型精确比较（15 个塌缩 Custom 种类不再同身份误复用）；PopupNode 构造即标记树根；宿主包装排列驱动：EditableDropdown/NumericUpDown 字段按槽宽伸展、Dropdown/DatePicker/TimePicker 锚填满槽；LazyGrid/Staggered/Pager 补排列视口轴不一致守卫（与 LazyList 同口径）；TextField 排列重排：多行按槽宽重排版、单行横滚保证光标可见（绘制原点/点选换算/GetCaretRectInRoot 三处偏移一致），回归测试覆盖两条路径 |
+| 2026-12-12 | M72 拖动松手误选修复 + 废弃面清理 + 基础设施 | ①拖动误选：滚动接管（过阈值且实际滚动/回弹消费）时取消捕获路径上全部 Clickable 压下（内容跟手时本地坐标恒界内，Clickable 自身分不出拖动；处理器节点拖动态不受影响），主趟应用、弹窗内回弹、Final 回弹三处接管点，回归测试含点按对照（临时禁用修复验证过红）；②删废弃渲染路径 ReactorRoot/LayerHost/CompositionPresenter/RasterCacheBinder 及专属测试（保留式新路径为 CompositionRoot，Node.Draw 整树入口保留供测试/快照）；③删 intrinsic 子系统（IntrinsicMeasurable/Min-MaxIntrinsic* 全面删除：无生产调用方、近半 MeasurePolicy 默认返回 0、TextNode 返回过期布局，ParentData 单挂回 Measurable 接口；M71「保留待定」就此关闭）；④ScrollDiagnostics 内部化（Demo 经 InternalsVisibleTo 继续用，环境变量开启不变）；⑤中央包版本 Directory.Packages.props（工程不再带 Version）；⑥共享测试库 Reactor.Testing 收敛两份 diverged 的 ManualFrameClock 拷贝；⑦CI 工作流 .github/workflows/ci.yml（windows-latest 全量测试）。未做项与判定：Lazy 家族不强行合一（交互已在 ScrollPins/Behavior 层统一，布局策略各异，与 Compose 分立实现同形）；呈现器窗口生命周期无法在 Avalonia.Headless 覆盖（无 IPopupImpl 且无叠层，Popup.IsOpen 直接抛错）——开窗失败回退捕获扩至 InvalidOperationException，窗口行为仍靠 Demo 手测；弹簧动画测试两处裸 Advance+Delay 改 AdvanceAsync 确定性等待去抖。全量绿（Core 564+Declarative 83+Rendering 122+Pixel 28） |

@@ -23,8 +23,6 @@ public sealed record ContextMenuProps(
 /// </summary>
 public class ContextMenuComponent : Component<ContextMenuProps>
 {
-    // 开合动画：淡入淡出 + 自锚点（面板左上=点击点）轻微缩放，对应 WinUI PopupThemeAnimation 的近似（250ms 同源）。
-    private static readonly TweenSpec<float> PanelAnimationSpec = new(250);
     private Action<PointerEvent, PointerEventPass, Size>? _handler;
     private Action<bool>? _setOpen;
     private Action<Point>? _setPoint;
@@ -59,12 +57,22 @@ public class ContextMenuComponent : Component<ContextMenuProps>
         Element[] wrappedItems = new Element[Props.Items.Count];
         for (var i = 0; i < Props.Items.Count; i++)
         {
+            // 带级联子菜单的项：点击只展开/收起子菜单，不关整菜单（项激活在 Main 趟已切换子菜单，
+            // 本观察者若照常关闭会把刚开的子菜单一并关掉）。检测限于直接的 DropdownMenuItem 元素，
+            // 外包自定义容器时回落旧语义（点任何项关整菜单）。
+            var hasSubmenu = Props.Items[i] is ComponentElement<DropdownMenuItemProps> itemElement &&
+                             itemElement.Props.SubmenuItems is { Count: > 0 };
             wrappedItems[i] = new ContainerElement
             {
                 Layout = LayoutKind.Box,
+                // 拉伸透传：面板列排列给的槽宽全额传给项根（行背景/命中区顶满面板宽）；
+                // PropagateMinConstraints 保留量测期最小宽传播（期望宽计算）。
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                PropagateMinConstraints = true,
                 Modifier = new PointerHandlerElement((pointerEvent, pass, size) =>
                 {
-                    if (pass == PointerEventPass.Final &&
+                    if (!hasSubmenu &&
+                        pass == PointerEventPass.Final &&
                         pointerEvent.Type == PointerEventType.Release &&
                         pointerEvent.Buttons.HasFlag(PointerButtons.Primary))
                     {
@@ -75,11 +83,14 @@ public class ContextMenuComponent : Component<ContextMenuProps>
             };
         }
 
-        // 面板自带装饰空间：外层 Padding 让量测尺寸含阴影扩散范围，阴影由内层 DropShadow 画在该空间内；
-        // 入场/离场过渡挂在最外层（保留期按直接子节点判定时认得着）。
+        // 面板自带装饰空间：外层 Padding 让量测尺寸含阴影扩散范围，阴影由内层 DropShadow 画在该空间内。
+        // 入场走元素滑动（EntranceSlide，WinUI PopupThemeTransition 口径），无离场动画、关闭直接消失。
         var panel = new ContainerElement
         {
             Layout = LayoutKind.Column,
+            // 项拉伸填满面板宽（对齐模板 HorizontalContentAlignment=Stretch：行宽一致、快捷键右对齐同线、
+            // 子菜单锚宽取面板内宽而非行内容宽）。
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             Padding = new Thickness(4, 4, 4, 4),
             Modifier = new DropShadowElement(CornerRadius.All(8), PopupShadow.ShadowsFor(theme.Variant == ThemeVariant.Dark))
                 // 菜单浮层圆角 8（FlyoutPresenter 默认 CornerRadius）
@@ -92,7 +103,12 @@ public class ContextMenuComponent : Component<ContextMenuProps>
         {
             Layout = LayoutKind.Box,
             Padding = PopupShadow.Insets,
-            Modifier = new TransitionElement(Transition.Fade + Transition.Scale(0.9f), PanelAnimationSpec),
+            // 入场滑动走 VisualProperties 平移通道（声明式）：挂载值由呈现器在首帧布局前按最终摆放侧写入偏移、
+            // 视觉就位后归零，过渡插值即滑动动画。无离场动画：关闭直接消失。
+            Modifier = new VisualPropertiesElement(
+                translationX: 0, translationY: 0,
+                translationXTransition: PopupShadow.EntranceSlideSpec,
+                translationYTransition: PopupShadow.EntranceSlideSpec),
             Children = new Element[] { panel },
         };
 
@@ -108,6 +124,7 @@ public class ContextMenuComponent : Component<ContextMenuProps>
                 PlacementMode = Props.PlacementMode,
                 AnchorPoint = point,
                 DecorationInsets = PopupShadow.Insets,
+                EntranceSlide = true,
             }),
         };
 

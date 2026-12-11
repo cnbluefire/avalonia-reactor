@@ -112,6 +112,25 @@ internal sealed class PopupState
     /// <summary>请求关闭回调（外点/Escape 时调用，通常由声明层翻转打开状态）。</summary>
     public Action? OnDismissRequest { get; set; }
 
+    /// <summary>
+    /// 关闭完成回调（退场动画播完、呈现层真正关窗后触发一次）：与请求关闭成对——
+    /// 请求关闭只翻打开状态，控件真正的收尾逻辑（展开态权威同步等）在此处理。
+    /// </summary>
+    public Action? OnClosed { get; set; }
+
+    /// <summary>
+    /// 内容宽跟随锚宽（级联子菜单与父菜单同宽）：量测内容时按锚节点已量测宽作最小宽
+    ///（含装饰边距），内容更窄时由行拉伸撑满、更宽时按内容（见 PopupNode 量测端）。
+    /// </summary>
+    public bool MatchAnchorWidth { get; set; }
+
+    /// <summary>
+    /// 打开沿居中滚武装：声明打开态假→真时置位（见 <see cref="PopupAnchorModifierNode.IsOpen"/> setter），
+    /// 内容根首次量测消费（落位居中）；量测前无法算偏移，故武装在展开沿、落位在首次量测。
+    /// 默认 true：手动建树（无锚配对）首测亦居中。
+    /// </summary>
+    public bool SnapArmed { get; set; } = true;
+
     /// <summary>焦点陷阱（对话框语义；默认关）：打开聚焦首项、Tab 内循环、关闭恢复原焦点。</summary>
     public bool FocusTrapping { get; set; }
 
@@ -133,6 +152,12 @@ internal sealed class PopupState
     public bool AnchorToParent { get; set; }
 
     /// <summary>
+    /// 入场滑动（WinUI PopupThemeTransition 口径）：内容与装饰直接显示、相对最终位置偏移后滑入到位
+    ///（偏移量与时长由呈现器按 WinUI 参数执行）。默认关；关闭动画与此无关（无离场动画则直接消失）。
+    /// </summary>
+    public bool EntranceSlide { get; set; }
+
+    /// <summary>
     /// 跨树焦点捕获桥：内容根不在宿主父链上，打开沿的「此前焦点」不在其树内——
     /// 渲染层建弹窗根时接线到宿主的焦点所有者；未接线（独立单测）时回落本树搜索。
     /// </summary>
@@ -152,8 +177,22 @@ public sealed class PopupAnchorModifierNode : ModifierNode
     /// <summary>弹窗树根（独立于宿主树，至多一个内容子节点）。</summary>
     internal PopupNode ContentRoot { get; }
 
-    /// <summary>声明层当前打开态（描述符更新时写入；关闭时内容根子层被协调器摘空）。</summary>
-    internal bool IsOpen { get; set; }
+    private bool _isOpen;
+
+    /// <summary>
+    /// 声明层当前打开态（描述符更新时写入；关闭时内容根子层被协调器摘空）。
+    /// 假→真边即展开沿：统一在此武装打开沿居中滚（声明描述符与糖形态两条写入路径都汇聚于此）。
+    /// </summary>
+    internal bool IsOpen
+    {
+        get => _isOpen;
+        set
+        {
+            if (!_isOpen && value)
+                State.SnapArmed = true;
+            _isOpen = value;
+        }
+    }
 
     public PopupAnchorModifierNode()
     {
@@ -163,6 +202,9 @@ public sealed class PopupAnchorModifierNode : ModifierNode
 
     /// <summary>当前是否有内容（打开态，含离场保留期间）。</summary>
     internal bool HasContent => ContentRoot.Children.Count > 0;
+
+    /// <summary>内容子树任意深度是否还有节点在退场保留（关窗须等其播完：全部播完才真正关窗）。</summary>
+    internal bool HasExitingDescendant => ContentRoot.HasExitingDescendant;
 
     /// <summary>打开沿冻结的居中项中心位置（共享状态转发）。</summary>
     internal double? PlacementItemCenterY => State.PlacementItemCenterY;
@@ -219,6 +261,8 @@ internal sealed class PopupNode : Node
 
     internal PopupNode(PopupState state) : base(NodeKind.Custom)
     {
+        // 内容根本就是独立弹窗树的根（清扫判活与坐标链到此为止，与 SetRoot 标记一致）。
+        IsTreeRoot = true;
         State = state;
         Modifiers.AddPinned(new PointerHandlerModifierNode { Handler = OnPopupPointer });
         Modifiers.AddPinned(new KeyHandlerModifierNode { Handler = OnPopupKey });
@@ -814,26 +858,52 @@ internal sealed class PopupNode : Node
         private set => State.PlacementItemCenterY = value;
     }
 
+    /// <summary>子树任意深度是否还有退场保留中的节点（协调器只在被摘节点上置 <see cref="Node.Exiting"/>，
+    /// 遍历命中的最高被摘层即代表整段退场仍在进行；深度任意）。</summary>
+    internal bool HasExitingDescendant
+    {
+        get
+        {
+            foreach (var child in Children)
+            {
+                if (AnyExiting(child))
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
+    static bool AnyExiting(Node node)
+    {
+        if (node.Exiting)
+            return true;
+        foreach (var child in node.Children)
+        {
+            if (AnyExiting(child))
+                return true;
+        }
+
+        return false;
+    }
+
     /// <summary>
     /// 打开居中滚：量测得内容尺寸后、摆放计算前，把居中项滚到滚动视口中央。
     /// 仅在（居中项, 项数）组合变化时执行——用户手动滚动后的例行量测不回拉。
     /// 无滚动视口或内容不足一屏时偏移钳为 0，退化为按累计高居中对齐。
     /// </summary>
-    /// <summary>打开沿武装标记：关闭量测时置位，下次打开的首次量测必居中滚（即使选中/项数没变——WinUI 重开必对齐选中项）。</summary>
-    private bool _snapArmed = true;
-
     void SnapScrollToCenterItem(Node contentPanel)
     {
         // 离场期间绝不重滚：点选关闭时选中索引变化会触发本逻辑——那一刻内容必须保持用户点击时的
         // 滚动位置原样收拢（瞬移一个居中偏移再收缩就是肉眼可见的“先跳再缩”）。
-        // 注意离场的是内容子节点（面板）、不是本浮层节点，须查子节点（两条呈现路径同理）。
-        if (CenterItemIndex < 0 || Exiting || (Children.Count > 0 && Children[0].Exiting))
+        // 离场节点可能在任意深度（面板退场时挂在顶层子节点、内层项退场时挂在更深处），整子树查。
+        if (CenterItemIndex < 0 || Exiting || HasExitingDescendant)
         {
             if (ScrollDiagnostics.Enabled && CenterItemIndex >= 0 &&
-                (_snappedCenterIndex != CenterItemIndex || Exiting || (Children.Count > 0 && Children[0].Exiting)))
+                (_snappedCenterIndex != CenterItemIndex || Exiting || HasExitingDescendant))
             {
                 ScrollDiagnostics.Log(
-                    $"[popup] snap BLOCKED center={CenterItemIndex} selfExiting={Exiting} childExiting={(Children.Count > 0 && Children[0].Exiting)} snappedPair=({_snappedCenterIndex},{_snappedItemCount})");
+                    $"[popup] snap BLOCKED center={CenterItemIndex} selfExiting={Exiting} subtreeExiting={HasExitingDescendant} snappedPair=({_snappedCenterIndex},{_snappedItemCount})");
             }
 
             return;
@@ -848,11 +918,11 @@ internal sealed class PopupNode : Node
         if (CenterItemIndex >= items.Count)
             return;
 
-        // 非打开沿且（居中项,项数）未变：例行量测不回拉（用户手动滚动保留）。
-        if (!_snapArmed && _snappedCenterIndex == CenterItemIndex && _snappedItemCount == items.Count)
+        // 非打开沿（未武装）且（居中项,项数）未变：例行量测不回拉（用户手动滚动保留）。
+        if (!State.SnapArmed && _snappedCenterIndex == CenterItemIndex && _snappedItemCount == items.Count)
             return;
 
-        _snapArmed = false;
+        State.SnapArmed = false;
         _snappedCenterIndex = CenterItemIndex;
         _snappedItemCount = items.Count;
 
@@ -905,8 +975,8 @@ internal sealed class PopupNode : Node
 
         if (Children.Count == 0)
         {
-            // 关闭量测：重新武装打开沿居中滚（下次打开必对齐选中项，不论上次滚到哪）。
-            _snapArmed = true;
+            // 关闭量测只归零尺寸：居中滚武装挂展开沿（见 PopupAnchorModifierNode.IsOpen），
+            // 不再依赖此处——平台先关窗时空量测可能永远不发生，挂这里会丢武装。
             var closed = constraints.Constrain(Size.Zero);
             return scope.Layout(closed.Width, closed.Height, _ => { });
         }
@@ -921,15 +991,21 @@ internal sealed class PopupNode : Node
         var maxHeight = double.IsFinite(MaxPopupHeight)
             ? Math.Min(constraints.MaxHeight, MaxPopupHeight + State.DecorationInsets.Top + State.DecorationInsets.Bottom)
             : constraints.MaxHeight;
-        var popupPlaceable = scope.Measure(
-            Children[0],
-            Constraints.Loose(constraints.MaxWidth, maxHeight));
+        var childConstraints = Constraints.Loose(constraints.MaxWidth, maxHeight);
+        if (State.MatchAnchorWidth && AnchorModifier?.Host is { } anchorHost && anchorHost.Size.Width > 0)
+        {
+            // 跟随锚宽：最小宽 = 锚排列宽（WinUI 契约下行宽在排列后才等于面板内宽）+ 装饰左右边距。
+            var minWidth = anchorHost.Size.Width + State.DecorationInsets.Left + State.DecorationInsets.Right;
+            childConstraints = childConstraints with { MinWidth = Math.Min(minWidth, childConstraints.MaxWidth) };
+        }
+
+        var popupPlaceable = scope.Measure(Children[0], childConstraints);
         SnapScrollToCenterItem(Children[0]);
         var popupSize = constraints.Constrain(popupPlaceable.MeasuredSize);
         _contentBounds = new Rect(0, 0, popupPlaceable.MeasuredSize.Width, popupPlaceable.MeasuredSize.Height);
         var firstMeasure = OnFirstPopupMeasure;
         OnFirstPopupMeasure = null;
-        var popupResult = scope.Layout(popupSize.Width, popupSize.Height, s => s.Place(popupPlaceable, 0, 0));
+        var popupResult = scope.Layout(popupSize.Width, popupSize.Height, s => s.Arrange(popupPlaceable, 0, 0, popupSize));
         firstMeasure?.Invoke();
         return popupResult;
     }

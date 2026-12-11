@@ -32,8 +32,17 @@ internal sealed class NodeCoordinator
     /// <summary>这一层的输出尺寸，也就是外层看到的尺寸。</summary>
     public Size Size { get; internal set; }
 
-    /// <summary>被这一层包裹的内层尺寸。</summary>
+    /// <summary>被这一层包裹的内层尺寸（量测期望值）。</summary>
     public Size ContentSize { get; internal set; }
+
+    /// <summary>
+    /// 排列后的内层尺寸：外层排列尺寸减去本层量测差量（输出−内层，钳非负）。
+    /// 量测期差量即该层（如内边距）的固有增量，排列拉伸应全额传导给内层，
+    /// 故命中/绘制空间在排列后必须用此值而非量测期望值。
+    /// </summary>
+    public Size ContentSizeArranged(Size outerArranged) => new(
+        Math.Max(0, outerArranged.Width - (Size.Width - ContentSize.Width)),
+        Math.Max(0, outerArranged.Height - (Size.Height - ContentSize.Height)));
 
     /// <summary>
     /// 内层原点在这一层本地坐标里的偏移。只有摆放完成后才有效，

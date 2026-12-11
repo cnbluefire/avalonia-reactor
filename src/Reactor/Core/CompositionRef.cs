@@ -80,6 +80,8 @@ internal static class CompositionAnimationSpecs
             return new global::Avalonia.Animation.Easings.SplineEasing(0.4, 0, 1, 1);
         if (ReferenceEquals(easing, EasingFunctions.ProgressBarIndeterminate))
             return new global::Avalonia.Animation.Easings.SplineEasing(0.4, 0, 0.6, 1);
+        if (ReferenceEquals(easing, EasingFunctions.WinUiFastOutSlowIn))
+            return new global::Avalonia.Animation.Easings.SplineEasing(0, 0, 0, 1);
 
         return null;
     }

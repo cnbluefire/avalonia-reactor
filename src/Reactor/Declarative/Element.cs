@@ -40,6 +40,15 @@ public enum LayoutKind
     Column,
     Row,
     Box,
+
+    /// <summary>网格（轨道由 <see cref="ContainerElement.GridRows"/>/<see cref="ContainerElement.GridColumns"/> 定义，子项经 GridCell 修饰器定位）。</summary>
+    Grid,
+
+    /// <summary>画布绝对定位（子项经 CanvasPlacement 修饰器定位）。</summary>
+    Canvas,
+
+    /// <summary>Flex 弹性布局（方向/换行/主轴分布由 Flex* 属性定义，子项经 FlexItem 修饰器附加权重；FlowRow 即 Row+Wrap）。</summary>
+    FlexBox,
 }
 
 /// <summary>
@@ -83,7 +92,25 @@ public sealed record ContainerElement : Element
 
     public HorizontalAlignment HorizontalAlignment { get; init; } = HorizontalAlignment.Left;
 
+    /// <summary>把量测最小宽/高透传给子层（组件包装与菜单行包装用：外层定宽时行根同步顶满，不断链在中间 Box）。</summary>
+    public bool PropagateMinConstraints { get; init; }
+
     public VerticalAlignment VerticalAlignment { get; init; } = VerticalAlignment.Top;
+
+    /// <summary>网格行轨道（仅 Layout=Grid 时用；空表示按子项放置推导全 Auto 行）。</summary>
+    public IReadOnlyList<GridTrack> GridRows { get; init; } = Array.Empty<GridTrack>();
+
+    /// <summary>网格列轨道（仅 Layout=Grid 时用；空表示按子项放置推导全 Auto 列）。</summary>
+    public IReadOnlyList<GridTrack> GridColumns { get; init; } = Array.Empty<GridTrack>();
+
+    /// <summary>Flex 主轴方向（仅 Layout=FlexBox 时用）。</summary>
+    public FlexDirection FlexDirection { get; init; } = FlexDirection.Row;
+
+    /// <summary>Flex 是否换行（仅 Layout=FlexBox 时用；Row+Wrap 即 FlowRow）。</summary>
+    public bool FlexWrap { get; init; }
+
+    /// <summary>Flex 主轴分布（仅 Layout=FlexBox 时用）。</summary>
+    public FlexJustifyContent FlexJustify { get; init; } = FlexJustifyContent.Start;
 
     public IReadOnlyList<Element> Children { get; init; } = Array.Empty<Element>();
 }
@@ -207,6 +234,9 @@ public sealed record DropdownMenuElement : Element
 
     /// <summary>请求关闭回调（外点/Escape；通常置 Expanded 为 false）。</summary>
     public Action? OnDismissRequest { get; init; }
+
+    /// <summary>关闭完成回调（退场播完、真正关窗后触发一次）。</summary>
+    public Action? OnClosed { get; init; }
 }
 
 /// <summary>
@@ -277,6 +307,9 @@ public sealed record ExposedDropdownElement : Element
 
     /// <summary>请求关闭回调（外点/Escape；通常置 Expanded 为 false）。</summary>
     public Action? OnDismissRequest { get; init; }
+
+    /// <summary>关闭完成回调（退场播完、真正关窗后触发一次）。</summary>
+    public Action? OnClosed { get; init; }
 
     /// <summary>期望宽度（默认 200）。</summary>
     public double Width { get; init; } = 200;
@@ -355,6 +388,9 @@ public sealed record EditableExposedDropdownElement : Element
     /// <summary>请求关闭回调（外点/Escape；通常置 Expanded 为 false）。</summary>
     public Action? OnDismissRequest { get; init; }
 
+    /// <summary>关闭完成回调（退场播完、真正关窗后触发一次）。</summary>
+    public Action? OnClosed { get; init; }
+
     /// <summary>期望宽度（默认 200）。</summary>
     public double Width { get; init; } = 200;
 
@@ -422,6 +458,9 @@ public sealed record DatePickerElement : Element
     /// <summary>请求关闭回调（外点/Escape；通常置 Expanded 为 false）。</summary>
     public Action? OnDismissRequest { get; init; }
 
+    /// <summary>关闭完成回调（退场播完、真正关窗后触发一次）。</summary>
+    public Action? OnClosed { get; init; }
+
     /// <summary>今天（默认取系统当天；测试可注入固定值）。</summary>
     public DateOnly? Today { get; init; }
 
@@ -485,6 +524,9 @@ public sealed record TimePickerElement : Element
 
     /// <summary>请求关闭回调（外点/Escape；通常置 Expanded 为 false）。</summary>
     public Action? OnDismissRequest { get; init; }
+
+    /// <summary>关闭完成回调（退场播完、真正关窗后触发一次）。</summary>
+    public Action? OnClosed { get; init; }
 
     /// <summary>分钟步长（默认 1；须为正且整除 60）。</summary>
     public int MinuteStep { get; init; } = 1;
@@ -766,6 +808,9 @@ public sealed record PopupElement : Element
 
     /// <summary>请求关闭回调（外点/Escape，轻触关闭开启时）。</summary>
     public Action? OnDismissRequest { get; init; }
+
+    /// <summary>关闭完成回调（退场播完、真正关窗后触发一次）。</summary>
+    public Action? OnClosed { get; init; }
 
     /// <summary>焦点陷阱（对话框语义；默认关）。</summary>
     public bool FocusTrapping { get; init; }

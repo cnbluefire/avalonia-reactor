@@ -600,9 +600,9 @@ internal sealed class PagerLayoutPolicy : MeasurePolicy
             {
                 var mainPos = k * step;
                 if (vertical)
-                    s.Place(placeables[k], 0, mainPos);
+                    s.Arrange(placeables[k], 0, mainPos, placeables[k].MeasuredSize);
                 else
-                    s.Place(placeables[k], mainPos, 0);
+                    s.Arrange(placeables[k], mainPos, 0, placeables[k].MeasuredSize);
             }
         });
     }
@@ -869,12 +869,16 @@ internal sealed class PagerNode : Node, IScrollViewport
         var windowStart = _materializedFirst * step;
         return scope.Layout(size.Width, size.Height, s =>
         {
+            var arrangeViewportAxis = vertical ? s.ParentHeight : s.ParentWidth;
+            if (!double.IsInfinity(arrangeViewportAxis) && !arrangeViewportAxis.Equals(viewportAxis))
+                InvalidateMeasure();
+
             var shift = State.Offset + _behavior.OverscrollDisplay - windowStart;
             _behavior.LastPlacedOffset = State.Offset;
             if (vertical)
-                s.Place(placeable, 0, -shift);
+                s.Arrange(placeable, 0, -shift, placeable.MeasuredSize);
             else
-                s.Place(placeable, -shift, 0);
+                s.Arrange(placeable, -shift, 0, placeable.MeasuredSize);
         });
     }
 

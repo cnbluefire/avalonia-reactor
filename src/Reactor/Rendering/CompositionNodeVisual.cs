@@ -120,9 +120,10 @@ public sealed class CompositionNodeVisual
         }
         else if (!_node.Exiting && _exitPlayed)
         {
+            // 离场中复活：停播恢复自然值且不重放入场（_enterPlayed 置真防下一趟误重播）。
             _animationBinder.StopAll(Visual);
             _exitPlayed = false;
-            _enterPlayed = false;
+            _enterPlayed = true;
         }
         else if (!_node.Exiting && !_enterPlayed && transition.Enter is not null)
         {
@@ -155,7 +156,9 @@ public sealed class CompositionNodeVisual
         // 过渡进行中且该通道没有可播插值器接管时跳过同步：基础值已由
         // PlayEnter/PlayExit 写好，立即路径的 Stop 会把过渡动画直接打掉。
         // 通道带可播插值器时照常同步：自然值未变时绑定器直接返回，过渡不扰；变了则按既有约定接管该属性。
-        if (!(transitionActive && affectsOpacity && !VisualAnimationBinder.Supports(props?.OpacityTransition)))
+        // 离场_exiting 期间受影响通道归离场所有（无条件跳过），否则逐通道动画会同趟把退场动画拉回自然值。
+        if (!(_exitPlayed && affectsOpacity) &&
+            !(transitionActive && affectsOpacity && !VisualAnimationBinder.Supports(props?.OpacityTransition)))
             _animationBinder.ApplyOpacity(Visual, naturalOpacity, props?.OpacityTransition);
         Visual.Size = new AvaloniaVector(_node.Size.Width, _node.Size.Height);
         Visual.Offset = new AvaloniaVector3D(_node.RelativePosition.X, _node.RelativePosition.Y, 0);
@@ -206,13 +209,19 @@ public sealed class CompositionNodeVisual
         {
             // 逐通道同步：每通道按自身插值器走组合动画或立即写入（终值先行、服务端补间）；
             // 过渡进行中且通道无可播插值器时跳过该通道写入，不打掉过渡动画。
-            Visual.AnchorPoint = new AvaloniaVector(0, 0);
-            Visual.CenterPoint = default;
-            if (!(transitionActive && affectsTranslation &&
+            // 缩放受过渡影响时枢轴归过渡所有（Split 枢轴行），不无条件复位（否则同趟抹掉）。
+            if (!(transitionActive && affectsScale))
+            {
+                Visual.AnchorPoint = new AvaloniaVector(0, 0);
+                Visual.CenterPoint = default;
+            }
+            if (!(_exitPlayed && affectsTranslation) &&
+                !(transitionActive && affectsTranslation &&
                     !VisualAnimationBinder.SupportsAxis(props.TranslationXTransition, props.TranslationYTransition)))
                 _animationBinder.ApplyTranslationAxes(Visual, naturalTranslation,
                     props.TranslationXTransition, props.TranslationYTransition);
-            if (!(transitionActive && affectsScale &&
+            if (!(_exitPlayed && affectsScale) &&
+                !(transitionActive && affectsScale &&
                     !VisualAnimationBinder.SupportsAxis(props.ScaleXTransition, props.ScaleYTransition)))
                 _animationBinder.ApplyScaleAxes(Visual, naturalScale,
                     props.ScaleXTransition, props.ScaleYTransition);

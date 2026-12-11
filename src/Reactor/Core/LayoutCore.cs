@@ -51,30 +51,15 @@ public sealed class VerticalAlignmentLine : AlignmentLine
     {
     }
 }
-
-/// <summary>
-/// 可以被测量的东西。Compose 的 IntrinsicMeasurable：父容器可以只问
-/// “你在某个高度下最小/最大需要多宽”，而不真正摆放你。
-/// </summary>
-public interface IntrinsicMeasurable
-{
-    object? ParentData { get; }
-
-    double MinIntrinsicWidth(double height);
-
-    double MaxIntrinsicWidth(double height);
-
-    double MinIntrinsicHeight(double width);
-
-    double MaxIntrinsicHeight(double width);
-}
-
 /// <summary>
 /// 可以被父容器测量的东西。Compose 的 Measurable：
 /// Measure(constraints) 返回一个 Placeable，父容器之后通过 Placeable.PlaceAt 摆放它。
 /// </summary>
-public interface Measurable : IntrinsicMeasurable
+public interface Measurable
 {
+    /// <summary>父容器附加数据（Compose ParentDataModifierNode 的简化版；布局修饰器链原样转发）。</summary>
+    object? ParentData { get; }
+
     Placeable Measure(Constraints constraints);
 }
 
@@ -95,6 +80,12 @@ public abstract class Placeable
     public void PlaceAt(Point position) => PlaceAt(position.X, position.Y);
 
     public abstract void PlaceAt(double x, double y);
+
+    /// <summary>
+    /// 排列到 (x,y) 并以 <paramref name="arrangedSize"/> 为最终尺寸（WinUI Arrange 语义）：
+    /// 默认按期望尺寸放置（忽略入参）；节点/结果重写以把最终尺寸传入摆放闭包。
+    /// </summary>
+    public virtual void ArrangeAt(double x, double y, Size arrangedSize) => PlaceAt(x, y);
 }
 
 /// <summary>
@@ -127,13 +118,20 @@ public sealed class MeasureResult
     public IReadOnlyDictionary<AlignmentLine, double> AlignmentLines { get; }
 
     /// <summary>
-    /// 执行摆放闭包。调用时把作用域尺寸设为本结果尺寸：闭包属于哪一层内容空间，
+    /// 执行摆放闭包。调用时把作用域尺寸设为本结果（期望）尺寸：闭包属于哪一层内容空间，
     /// 就以该空间尺寸做居中/右对齐等计算，而不是整个节点尺寸。
     /// </summary>
-    public void PlaceChildren(PlacementScope scope)
+    public void PlaceChildren(PlacementScope scope) => ArrangeChildren(new Size(Width, Height), scope);
+
+    /// <summary>
+    /// 排列闭包（WinUI Arrange 语义）：以 <paramref name="finalSize"/> 为最终尺寸执行摆放——
+    /// 闭包内 ParentWidth/Height 即最终尺寸，子项按最终尺寸分配（拉伸/间隔在排列时决定）。
+    /// 默认行为（旧策略）：最终尺寸传期望尺寸时与 <see cref="PlaceChildren"/> 完全一致。
+    /// </summary>
+    public void ArrangeChildren(Size finalSize, PlacementScope scope)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        _placeChildren(scope.WithSpaceSize(new Size(Width, Height)));
+        _placeChildren(scope.WithSpaceSize(finalSize));
     }
 }
 
@@ -223,6 +221,19 @@ public sealed class PlacementScope
     public void Place(Placeable placeable, double x, double y) =>
         placeable.PlaceAt(x + OffsetX, y + OffsetY);
 
+    /// <summary>排列放置：以最终尺寸放置子项（WinUI Arrange 槽位语义）。</summary>
+    public void Arrange(Placeable placeable, double x, double y, Size arrangedSize) =>
+        placeable.ArrangeAt(x + OffsetX, y + OffsetY, arrangedSize);
+
+    /// <summary>相对放置并以最终尺寸排列（RTL 时按最终宽镜像）。</summary>
+    public void ArrangeRelative(Placeable placeable, double x, double y, Size arrangedSize)
+    {
+        if (ParentLayoutDirection == LayoutDirection.Rtl)
+            x = ParentWidth - x - arrangedSize.Width;
+
+        Arrange(placeable, x, y, arrangedSize);
+    }
+
     public void PlaceRelative(Placeable placeable, double x, double y)
     {
         if (ParentLayoutDirection == LayoutDirection.Rtl)
@@ -249,23 +260,4 @@ public abstract class MeasurePolicy
         IReadOnlyList<Measurable> measurables,
         Constraints constraints);
 
-    public virtual double MinIntrinsicWidth(
-        MeasureScope scope,
-        IReadOnlyList<IntrinsicMeasurable> measurables,
-        double height) => 0;
-
-    public virtual double MaxIntrinsicWidth(
-        MeasureScope scope,
-        IReadOnlyList<IntrinsicMeasurable> measurables,
-        double height) => 0;
-
-    public virtual double MinIntrinsicHeight(
-        MeasureScope scope,
-        IReadOnlyList<IntrinsicMeasurable> measurables,
-        double width) => 0;
-
-    public virtual double MaxIntrinsicHeight(
-        MeasureScope scope,
-        IReadOnlyList<IntrinsicMeasurable> measurables,
-        double width) => 0;
 }
