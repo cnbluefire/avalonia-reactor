@@ -35,18 +35,21 @@ internal sealed class ToggleState
     private readonly Animatable<float, AnimationVector1D> _anim;
     private readonly Animatable<float, AnimationVector1D> _hoverAnim;
 
-    // RadioButton 中心点直径动画值（模板 RadioButtonCheckGlyphSize：常态 12 / 悬停 14 / 按下 10 / 禁用 14）。
-    private readonly Animatable<float, AnimationVector1D> _glyphAnim;
+    // RadioButton 中心点尺寸（模板 RadioButtonCheckGlyphSize：常态 12 / 悬停 14 / 按下 10 / 禁用 14）：
+    // 改独立元素 + VisualProperties 缩放承接（目标由交互快照派生，无 UI 线程逐帧状态）。
+    internal static readonly TweenSpec<float> GlyphFastSpec = new(167, easing: EasingFunctions.FastOutSlowIn);
+    internal static readonly TweenSpec<float> GlyphNormalSpec = new(250, easing: EasingFunctions.FastOutSlowIn);
 
-    // RadioButton 未选按下小圆点直径（模板 PressedCheckGlyph：4->10 用 Fast 167ms，松开即回 4 不可见）。
-    private static readonly TweenSpec<float> PressedGlyphSpec = new(167, easing: EasingFunctions.FastOutSlowIn);
-    private readonly Animatable<float, AnimationVector1D> _pressedGlyphAnim;
+    // RadioButton 未选按下小圆点（模板 PressedCheckGlyph：4->10 用 Fast 167ms，松开即回 4 不可见）：同改视觉属性缩放。
+    internal static readonly TweenSpec<float> PressedGlyphSpec = new(167, easing: EasingFunctions.FastOutSlowIn);
+
+    // 选中交叉淡入时长近似（原选中弹簧临界阻尼约 250ms 停稳；纯视觉通道只认 Tween 系规格）。
+    internal static readonly TweenSpec<float> DotFadeSpec = new(250, easing: EasingFunctions.FastOutSlowIn);
+    internal static readonly TweenSpec<float> CheckFadeSpec = new(250, easing: EasingFunctions.FastOutSlowIn);
 
     // 各动画当前目标值：目标未变化时不重启动画（重组帧会反复走更新路径，重启会让动画永远走不完）。
     private float _animTarget;
     private float _hoverTarget;
-    private float _glyphTarget = 12f;
-    private float _pressedGlyphTarget = 4f;
 
     private bool _hovered;
     private bool _pressed;
@@ -63,8 +66,6 @@ internal sealed class ToggleState
         // 时钟只在创建时绑进各动画对象（执行环境），状态对象本身不存钟。
         _anim = new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float, clock);
         _hoverAnim = new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float, clock);
-        _glyphAnim = new Animatable<float, AnimationVector1D>(12f, TwoWayConverters.Float, clock);
-        _pressedGlyphAnim = new Animatable<float, AnimationVector1D>(4f, TwoWayConverters.Float, clock);
         _anim.SnapTo(Target());
         _animTarget = Target();
         source.Changed += SyncInteraction;
@@ -92,11 +93,24 @@ internal sealed class ToggleState
     /// <summary>悬停动画值（Switch：0 常态、1 悬停、2 按下）。</summary>
     internal float HoverAnimValue => _hoverAnim.Value;
 
-    /// <summary>中心点直径动画值（RadioButton：常态 12、悬停 14、按下 10）。</summary>
-    internal float GlyphAnimValue => _glyphAnim.Value;
+    /// <summary>RadioButton 中心点缩放目标（基准 12px：常态 1、悬停/禁用 14/12、按下 10/12；读交互快照即订阅）。</summary>
+    internal double GlyphScaleTarget =>
+        !Enabled ? 14.0 / 12 : Source.IsPressed ? 10.0 / 12 : Source.IsHovered ? 14.0 / 12 : 1;
 
-    /// <summary>按下小圆点直径动画值（RadioButton 未选按下反馈：4→10）。</summary>
-    internal float PressedGlyphAnimValue => _pressedGlyphAnim.Value;
+    /// <summary>中心点缩放该走短时长（Fast 167ms：常态/禁用）还是正常时长（Normal 250ms：悬停/按下）。</summary>
+    internal bool GlyphFast => !Enabled || (!Source.IsHovered && !Source.IsPressed);
+
+    /// <summary>RadioButton 中心点不透明度目标（选中 1、未选 0）。</summary>
+    internal double DotOpacityTarget => Checked ? 1 : 0;
+
+    /// <summary>RadioButton 按下小圆点缩放目标（基准 10px：按下 1、松开 0.4 即直径 4）。</summary>
+    internal double PressedDotScaleTarget => Enabled && Source.IsPressed ? 1 : 0.4;
+
+    /// <summary>Checkbox 对勾不透明度目标（已选且非中间态为 1）。</summary>
+    internal double CheckOpacityTarget => Checked && !Indeterminate ? 1 : 0;
+
+    /// <summary>Checkbox 中间态横杠不透明度目标（中间态为 1）。</summary>
+    internal double DashOpacityTarget => Indeterminate ? 1 : 0;
 
     float Target() =>
         Kind == ToggleKind.Checkbox && Indeterminate ? 0.5f : Checked ? 1f : 0f;
@@ -139,40 +153,9 @@ internal sealed class ToggleState
         }
     }
 
-    /// <summary>悬停/按下状态变化时驱动滑块尺寸动画（Switch）与中心点尺寸动画（RadioButton）。</summary>
+    /// <summary>悬停/按下状态变化时驱动滑块尺寸动画（Switch）；RadioButton/Checkbox 字形目标改视觉属性通道由组件派生。</summary>
     internal void OnPointerStateChanged()
     {
-        if (Kind == ToggleKind.RadioButton)
-        {
-            // PressedCheckGlyph：按下时 4->10（Fast 167ms），松开/禁用即回落到 4（模板无离场过渡）。
-            // 目标未变化不重启动画：重组帧会反复调用本方法，重启会让动画永远走不完。
-            var pressedGlyphTarget = Enabled && _pressed ? 10f : 4f;
-            if (pressedGlyphTarget != _pressedGlyphTarget)
-            {
-                _pressedGlyphTarget = pressedGlyphTarget;
-                if (pressedGlyphTarget == 10f)
-                {
-                    _ = AnimatePressedGlyphAsync();
-                }
-                else
-                {
-                    _pressedGlyphAnim.SnapTo(4f);
-                }
-            }
-
-            // 模板：悬停/按下用 ControlNormalAnimationDuration(250ms)，常态/禁用用 Fast(167ms)。
-            var glyphTarget = !Enabled ? 14f : _pressed ? 10f : _hovered ? 14f : 12f;
-            if (glyphTarget == _glyphTarget)
-                return;
-
-            _glyphTarget = glyphTarget;
-
-            var duration = !Enabled || glyphTarget == 12f ? 167 : 250;
-            var spec = new TweenSpec<float>(duration, easing: EasingFunctions.FastOutSlowIn);
-            _ = AnimateGlyphAsync(glyphTarget, spec);
-            return;
-        }
-
         if (Kind != ToggleKind.Switch)
             return;
 
@@ -182,28 +165,6 @@ internal sealed class ToggleState
 
         _hoverTarget = target;
         _ = AnimateHoverAsync(target);
-    }
-
-    async Task AnimatePressedGlyphAsync()
-    {
-        try
-        {
-            await _pressedGlyphAnim.AnimateTo(10f, PressedGlyphSpec);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-    }
-
-    async Task AnimateGlyphAsync(float target, TweenSpec<float> spec)
-    {
-        try
-        {
-            await _glyphAnim.AnimateTo(target, spec);
-        }
-        catch (OperationCanceledException)
-        {
-        }
     }
 
     async Task AnimateHoverAsync(float target)
@@ -297,7 +258,6 @@ internal sealed class ToggleState
         var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
         var accent = Enabled ? theme.AccentFillColorDefault : theme.AccentFillColorDisabled;
         var borderOff = Enabled ? theme.ControlStrongFillColorDefault : theme.ControlStrongStrokeColorDisabled;
-        var glyphColor = Enabled ? theme.TextOnAccentFillColorPrimary : theme.TextOnAccentFillColorDisabled;
 
         // 中间态背景为全不透明强调填充（WinUI Indeterminate 状态），不随动画值半透明。
         var fillFactor = Indeterminate ? 1f : t;
@@ -311,37 +271,44 @@ internal sealed class ToggleState
             Indeterminate ? accent : LerpColor(borderOff, accent, t),
             1);
 
-        if (t > 0.01f && !Indeterminate)
-        {
-            var color = Color.FromArgb(
-                (byte)Math.Round(glyphColor.A * t), glyphColor.R, glyphColor.G, glyphColor.B);
-            // 对勾中心线按 AnimatedAccept 几何映射：48 单位画布缩放到盒面，图层缩放 0.7，笔画 4 单位。
-            var scale = bounds.Width * 0.7 / 48.0;
-            var center = new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
-            var path = new List<PathNode>(CheckPolyline.Length);
-            for (var i = 0; i < CheckPolyline.Length; i++)
-            {
-                var (px, py) = CheckPolyline[i];
-                var point = new Point(center.X + px * scale, center.Y + py * scale);
-                path.Add(i == 0 ? new PathNode.MoveTo(point.X, point.Y) : new PathNode.LineTo(point.X, point.Y));
-            }
+        // 对勾/横杠不再在此绘制：独立字形元素 + 视觉属性不透明度承接（见 DrawCheckGlyph/DrawIndeterminateDash）。
+    }
 
-            scope.StrokePath(path, color, Math.Max(1.0, 4 * scale), StrokeLineCap.Round, StrokeLineJoin.Round);
+    /// <summary>对勾绘制（独立字形元素，20×20）：AnimatedAccept 中心线几何，不透明度由外层视觉属性控制。</summary>
+    internal void DrawCheckGlyph(DrawScope scope)
+    {
+        var theme = ThemeAmbient.Current;
+        var bounds = scope.SpaceBounds;
+        var glyphColor = Enabled ? theme.TextOnAccentFillColorPrimary : theme.TextOnAccentFillColorDisabled;
+        // 对勾中心线按 AnimatedAccept 几何映射：48 单位画布缩放到盒面，图层缩放 0.7，笔画 4 单位。
+        var scale = bounds.Width * 0.7 / 48.0;
+        var center = new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
+        var path = new List<PathNode>(CheckPolyline.Length);
+        for (var i = 0; i < CheckPolyline.Length; i++)
+        {
+            var (px, py) = CheckPolyline[i];
+            var point = new Point(center.X + px * scale, center.Y + py * scale);
+            path.Add(i == 0 ? new PathNode.MoveTo(point.X, point.Y) : new PathNode.LineTo(point.X, point.Y));
         }
 
-        if (Indeterminate)
+        scope.StrokePath(path, glyphColor, Math.Max(1.0, 4 * scale), StrokeLineCap.Round, StrokeLineJoin.Round);
+    }
+
+    /// <summary>中间态横杠绘制（独立字形元素，20×20）：AnimatedAccept 中间态水平中心线。</summary>
+    internal void DrawIndeterminateDash(DrawScope scope)
+    {
+        var theme = ThemeAmbient.Current;
+        var bounds = scope.SpaceBounds;
+        var glyphColor = Enabled ? theme.TextOnAccentFillColorPrimary : theme.TextOnAccentFillColorDisabled;
+        var scale = bounds.Width * 0.7 / 48.0;
+        var halfSpan = 11.8 * scale;
+        var y = bounds.Y + bounds.Height / 2;
+        var dash = new PathNode[]
         {
-            // 中间态横杠：AnimatedAccept 中间态几何为水平中心线（跨度 23.6 单位，笔画同对勾）。
-            var scale = bounds.Width * 0.7 / 48.0;
-            var halfSpan = 11.8 * scale;
-            var y = bounds.Y + bounds.Height / 2;
-            var dash = new PathNode[]
-            {
-                new PathNode.MoveTo(bounds.X + bounds.Width / 2 - halfSpan, y),
-                new PathNode.LineTo(bounds.X + bounds.Width / 2 + halfSpan, y),
-            };
-            scope.StrokePath(dash, glyphColor, Math.Max(1.0, 4 * scale), StrokeLineCap.Round, StrokeLineJoin.Round);
-        }
+            new PathNode.MoveTo(bounds.X + bounds.Width / 2 - halfSpan, y),
+            new PathNode.LineTo(bounds.X + bounds.Width / 2 + halfSpan, y),
+        };
+        scope.StrokePath(dash, glyphColor, Math.Max(1.0, 4 * scale), StrokeLineCap.Round, StrokeLineJoin.Round);
     }
 
     void DrawRadio(DrawScope scope)
@@ -369,42 +336,39 @@ internal sealed class ToggleState
         scope.Fill(bounds, CornerRadius.All(bounds.Width / 2), LerpColor(outerFill, checkedFill, t));
         scope.Stroke(bounds, CornerRadius.All(bounds.Width / 2), LerpColor(outerStroke, checkedFill, t), 1);
 
-        if (t > 0.01f)
-        {
-            // 中心点直径 = 状态尺寸动画值 × 选中动画值（模板 CheckGlyph 12/14/10）。
-            var dot = _glyphAnim.Value * t;
-            var dotRect = new Rect(
-                bounds.X + (bounds.Width - dot) / 2,
-                bounds.Y + (bounds.Height - dot) / 2,
-                dot,
-                dot);
-            scope.Fill(dotRect, CornerRadius.All(dot / 2), theme.TextOnAccentFillColorPrimary);
-            // 中心点描边为 elevation 边（模板 CheckGlyph Stroke：选中 AccentControlElevationBorder、禁用 ControlElevationBorder，1px 竖直渐变近似）。
-            var dotStroke = Enabled
-                ? Brush.VerticalGradient(new[] { theme.ControlStrokeColorOnAccentDefault, theme.ControlStrokeColorOnAccentSecondary })
-                : Brush.VerticalGradient(new[] { theme.ControlStrokeColorSecondary, theme.ControlStrokeColorDefault });
-            scope.Stroke(dotRect, CornerRadius.All(dot / 2), dotStroke, 1);
-        }
+        // 中心点与按下小圆点不再在此绘制：独立元素 + 视觉属性缩放/不透明度承接（见 DrawRadioDot/DrawPressedDot）。
+    }
 
-        if (pressed && t < 0.99f)
-        {
-            // 未选按下小圆点（模板 PressedCheckGlyph）：直径随动画值，色同字形填充，随选中动画值淡出。
-            var pressedDot = _pressedGlyphAnim.Value;
-            var pressedColor = theme.TextOnAccentFillColorPrimary;
-            var alpha = (byte)Math.Round(pressedColor.A * (1 - t));
-            if (alpha > 0)
-            {
-                var pressedRect = new Rect(
-                    bounds.X + (bounds.Width - pressedDot) / 2,
-                    bounds.Y + (bounds.Height - pressedDot) / 2,
-                    pressedDot,
-                    pressedDot);
-                scope.Fill(
-                    pressedRect,
-                    CornerRadius.All(pressedDot / 2),
-                    Color.FromArgb(alpha, pressedColor.R, pressedColor.G, pressedColor.B));
-            }
-        }
+    /// <summary>中心点绘制（独立元素，恒 12×12）：缩放与不透明度由外层视觉属性控制，描边随缩放同行。</summary>
+    internal void DrawRadioDot(DrawScope scope)
+    {
+        var theme = ThemeAmbient.Current;
+        var bounds = scope.SpaceBounds;
+        scope.Fill(bounds, CornerRadius.All(bounds.Width / 2), theme.TextOnAccentFillColorPrimary);
+        // 中心点描边为 elevation 边（模板 CheckGlyph Stroke：选中 AccentControlElevationBorder、禁用 ControlElevationBorder，1px 竖直渐变近似）。
+        var dotStroke = Enabled
+            ? Brush.VerticalGradient(new[] { theme.ControlStrokeColorOnAccentDefault, theme.ControlStrokeColorOnAccentSecondary })
+            : Brush.VerticalGradient(new[] { theme.ControlStrokeColorSecondary, theme.ControlStrokeColorDefault });
+        scope.Stroke(bounds, CornerRadius.All(bounds.Width / 2), dotStroke, 1);
+    }
+
+    /// <summary>未选按下小圆点绘制（独立元素，恒 10×10）：仅按下时绘制（松开即消失，同旧门控），透明度随选中动画值淡出。</summary>
+    internal void DrawPressedDot(DrawScope scope)
+    {
+        if (!_pressed || AnimValue >= 0.99f)
+            return;
+
+        var theme = ThemeAmbient.Current;
+        var pressedColor = theme.TextOnAccentFillColorPrimary;
+        var alpha = (byte)Math.Round(pressedColor.A * (1 - AnimValue));
+        if (alpha <= 0)
+            return;
+
+        var bounds = scope.SpaceBounds;
+        scope.Fill(
+            bounds,
+            CornerRadius.All(bounds.Width / 2),
+            Color.FromArgb(alpha, pressedColor.R, pressedColor.G, pressedColor.B));
     }
 }
 

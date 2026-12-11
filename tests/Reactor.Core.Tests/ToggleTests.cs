@@ -111,8 +111,9 @@ public sealed class ToggleTests
         using var engine = MountToggle(host, scheduler, clock, out var node, out var draw);
         Layout(node, 20, 20);
 
-        var before = DrawOps(node);
-        Assert.DoesNotContain(before, op => op is StrokePathOp);
+        // 对勾已拆独立字形元素：几何常驻绘制，未选时仅靠目标透明度 0 不可见。
+        var glyph = GlyphNodes(node)[0];
+        Assert.Equal(0, glyph.VisualProperties!.Opacity, 3);
 
         UpdateToggle(host, scheduler, ToggleKind.Checkbox, true, false, true, onChange);
         for (var i = 0; i < 600 && draw.AnimValue < 1f; i++)
@@ -121,9 +122,9 @@ public sealed class ToggleTests
             await Task.Delay(2);
         }
 
-        var after = DrawOps(node);
+        Assert.Equal(1, glyph.VisualProperties!.Opacity, 3);
         // WinUI 对勾是 AnimatedAccept 中心线描边（非字体 ✓、非填充多边形）。
-        Assert.Contains(after, op => op is StrokePathOp);
+        Assert.Contains(DrawOps(glyph), op => op is StrokePathOp);
     }
 
     [Fact]
@@ -192,7 +193,10 @@ public sealed class ToggleTests
         UpdateToggle(host, scheduler, ToggleKind.Checkbox, false, true, true, v => captured = v);
         Assert.Equal(ToggleableState.Indeterminate, semantics.ToggleableState);
         Assert.Equal(0.5f, draw.AnimValue);
-        Assert.NotEmpty(DrawOps(node).OfType<StrokePathOp>());
+        // 横杠在独立字形元素（子节点序：对勾、横杠），目标透明度 1。
+        var dash = GlyphNodes(node)[1];
+        Assert.Equal(1, dash.VisualProperties!.Opacity, 3);
+        Assert.NotEmpty(DrawOps(dash).OfType<StrokePathOp>());
 
         var processor = new PointerInputEventProcessor();
         Send(processor, node, PointerEventType.Press, new Point(10, 10));
@@ -208,118 +212,90 @@ public sealed class ToggleTests
     }
 
     [Fact]
-    public async Task Radio_Unchecked_Pressed_Shows_Pressed_Dot_Then_Gone()
+    public void Radio_Unchecked_Pressed_Shows_Pressed_Dot_Then_Gone()
     {
-        var clock = new ManualFrameClock();
         var scheduler = new ManualRecomposerScheduler();
         var host = new ToggleHost(ToggleKind.RadioButton, false, false, true, _ => { });
-        using var engine = MountToggle(host, scheduler, clock, out var node, out var draw);
+        using var engine = MountToggle(host, scheduler, null, out var node, out var draw);
         Layout(node, 20, 20);
         var processor = new PointerInputEventProcessor();
 
-        // 未选常态：只有外圈填充，没有 10px 中心小圆点。
+        // 未选常态：中心点目标透明度 0，按下小圆点无绘制（独立元素本地 10×10）。
+        var glyphs = GlyphNodes(node);
+        Assert.Equal(2, glyphs.Count);
+        var pressedGlyph = glyphs[1];
+        Assert.Equal(0, draw.DotOpacityTarget, 3);
         Assert.DoesNotContain(
-            DrawOps(node).OfType<FillRoundedRectOp>(),
+            DrawOps(pressedGlyph).OfType<FillRoundedRectOp>(),
             op => op.Rect.Width == 10);
 
-        // 按下未选单选钮：出现 PressedCheckGlyph 小圆点（4->10，Fast 167ms）。
+        // 按下未选单选钮：小圆点缩放目标 1（直径 10，Fast 167ms），绘制出现。
         Send(processor, node, PointerEventType.Press, new Point(10, 10));
-        for (var i = 0; i < 40 && draw.PressedGlyphAnimValue < 10f; i++)
-        {
-            clock.Advance(50_000_000);
-            await Task.Delay(2);
-        }
-
-        Assert.Equal(10f, draw.PressedGlyphAnimValue);
-        var pressedDot = DrawOps(node).OfType<FillRoundedRectOp>()
+        Assert.Equal(1, draw.PressedDotScaleTarget, 3);
+        var pressedDot = DrawOps(pressedGlyph).OfType<FillRoundedRectOp>()
             .Single(op => op.Rect == new Rect(5, 5, 10, 10));
         Assert.Equal(
             ThemeAmbient.Peek.TextOnAccentFillColorPrimary,
             Assert.IsType<SolidColor>(pressedDot.Fill).Color);
 
-        // 松手即消失（直径回落到 4）。
+        // 松手即消失（缩放目标回 0.4、绘制门控关闭）。
         Send(processor, node, PointerEventType.Release, new Point(10, 10));
-        Assert.Equal(4f, draw.PressedGlyphAnimValue);
+        Assert.Equal(0.4, draw.PressedDotScaleTarget, 3);
         Assert.DoesNotContain(
-            DrawOps(node).OfType<FillRoundedRectOp>(),
+            DrawOps(pressedGlyph).OfType<FillRoundedRectOp>(),
             op => op.Rect.Width == 10);
     }
 
     [Fact]
-    public async Task Radio_Checked_Hover_Grows_And_Pressed_Shrinks_Glyph()
+    public void Radio_Checked_Hover_Grows_And_Pressed_Shrinks_Glyph()
     {
-        var clock = new ManualFrameClock();
         var scheduler = new ManualRecomposerScheduler();
         var host = new ToggleHost(ToggleKind.RadioButton, true, false, true, _ => { });
-        using var engine = MountToggle(host, scheduler, clock, out var node, out var draw);
+        using var engine = MountToggle(host, scheduler, null, out var node, out var draw);
         Layout(node, 20, 20);
         var processor = new PointerInputEventProcessor();
 
-        Assert.Equal(12f, draw.GlyphAnimValue);
+        // 中心点改视觉属性缩放：状态只给目标（常态 1、Fast 时长）。
+        Assert.Equal(1, draw.GlyphScaleTarget, 3);
+        Assert.True(draw.GlyphFast);
+        Assert.Equal(1, draw.DotOpacityTarget, 3);
 
-        // 悬停已选单选钮：中心点 12->14（Normal 250ms）。
+        // 悬停已选单选钮：目标 14/12（Normal 250ms）。
         Send(processor, node, PointerEventType.Move, new Point(10, 10));
-        for (var i = 0; i < 40 && draw.GlyphAnimValue < 14f; i++)
-        {
-            clock.Advance(50_000_000);
-            await Task.Delay(2);
-        }
+        Assert.Equal(14.0 / 12, draw.GlyphScaleTarget, 3);
+        Assert.False(draw.GlyphFast);
 
-        Assert.Equal(14f, draw.GlyphAnimValue);
-
-        // 按住已选单选钮：中心点缩小到 10（Normal 250ms）。
+        // 按住已选单选钮：目标缩到 10/12（Normal 250ms）。
         Send(processor, node, PointerEventType.Press, new Point(10, 10));
-        for (var i = 0; i < 40 && draw.GlyphAnimValue > 10f; i++)
-        {
-            clock.Advance(50_000_000);
-            await Task.Delay(2);
-        }
+        Assert.Equal(10.0 / 12, draw.GlyphScaleTarget, 3);
+        Assert.False(draw.GlyphFast);
 
-        Assert.Equal(10f, draw.GlyphAnimValue);
-
-        // 松手仍悬停：回到 14。
+        // 松手仍悬停：回到 14/12。
         Send(processor, node, PointerEventType.Release, new Point(10, 10));
-        for (var i = 0; i < 40 && draw.GlyphAnimValue < 14f; i++)
-        {
-            clock.Advance(50_000_000);
-            await Task.Delay(2);
-        }
-
-        Assert.Equal(14f, draw.GlyphAnimValue);
+        Assert.Equal(14.0 / 12, draw.GlyphScaleTarget, 3);
+        Assert.False(draw.GlyphFast);
     }
 
     [Fact]
-    public async Task Radio_Glyph_Animation_Not_Restarted_By_Repeated_Refresh()
+    public void Radio_Glyph_Targets_Stable_Under_Repeated_Refresh()
     {
-        var clock = new ManualFrameClock();
         var scheduler = new ManualRecomposerScheduler();
         var host = new ToggleHost(ToggleKind.RadioButton, true, false, true, _ => { });
-        using var engine = MountToggle(host, scheduler, clock, out var node, out var draw);
+        using var engine = MountToggle(host, scheduler, null, out var node, out var draw);
         Layout(node, 20, 20);
         var processor = new PointerInputEventProcessor();
 
-        // 悬停放大期间每帧反复刷新状态（模拟宿主每帧重组走参数写回路径）：
-        // 动画不得被反复重启，320ms 内应完成 12->14。
+        // 字形目标为交互快照的纯函数：反复刷新（宿主每帧重组写回路径）下目标恒定，由绑定器按规格单次补间。
         Send(processor, node, PointerEventType.Move, new Point(10, 10));
         for (var i = 0; i < 20; i++)
-        {
             draw.RefreshState();
-            clock.Advance(16_000_000);
-            await Task.Delay(2);
-        }
+        Assert.Equal(14.0 / 12, draw.GlyphScaleTarget, 3);
+        Assert.False(draw.GlyphFast);
 
-        Assert.Equal(14f, draw.GlyphAnimValue);
-
-        // 按住期间同样反复刷新：应缩到 10。
         Send(processor, node, PointerEventType.Press, new Point(10, 10));
         for (var i = 0; i < 20; i++)
-        {
             draw.RefreshState();
-            clock.Advance(16_000_000);
-            await Task.Delay(2);
-        }
-
-        Assert.Equal(10f, draw.GlyphAnimValue);
+        Assert.Equal(10.0 / 12, draw.GlyphScaleTarget, 3);
     }
 
     static ComponentEngine MountToggle(
@@ -394,6 +370,23 @@ public sealed class ToggleTests
         var list = new DrawList();
         node.Draw(list, new DrawContext());
         return new List<DrawOp>(list.Ops);
+    }
+
+    /// <summary>收集子树中带 VisualProperties 的字形节点（文档序：Radio 为中心点/按下点，Checkbox 为对勾/横杠）。</summary>
+    static List<Node> GlyphNodes(Node root)
+    {
+        var list = new List<Node>();
+        Collect(root, list);
+        return list;
+
+        static void Collect(Node current, List<Node> output)
+        {
+            if (current.Modifiers.Find<VisualProperties>() is not null)
+                output.Add(current);
+
+            foreach (var child in current.Children)
+                Collect(child, output);
+        }
     }
 
     static void Layout(Node node, double width, double height)

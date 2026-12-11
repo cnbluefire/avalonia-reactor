@@ -22,6 +22,10 @@ public class ToggleComponent : Component<ToggleProps>
     private InteractionSource? _source;
     private Node? _host;
     private Action<DrawScope>? _draw;
+    private Action<DrawScope>? _radioDotDraw;
+    private Action<DrawScope>? _pressedDotDraw;
+    private Action<DrawScope>? _checkDraw;
+    private Action<DrawScope>? _dashDraw;
     private Action? _activate;
 
     ToggleState State => _state ??= CreateState();
@@ -37,6 +41,10 @@ public class ToggleComponent : Component<ToggleProps>
             state.SyncInteraction();
             state.Draw(scope);
         };
+        _radioDotDraw = state.DrawRadioDot;
+        _pressedDotDraw = state.DrawPressedDot;
+        _checkDraw = state.DrawCheckGlyph;
+        _dashDraw = state.DrawIndeterminateDash;
         _activate = () => ToggleControl.Activate(state);
         state.InvalidateDraw = () => _host?.InvalidateDraw();
         return state;
@@ -67,6 +75,93 @@ public class ToggleComponent : Component<ToggleProps>
                 .Then(new FocusableElement(_source))
                 .Then(new SemanticsElement(semantics))
                 .Then(new KeyActivateElement(_activate) { Enabled = Props.Enabled, Holder = state }),
+            // 字形拆独立元素（同 Slider 内点形）：外层 wrapper 只定位，内层挂 VisualProperties 缩放/不透明度。
+            Children = Props.Kind switch
+            {
+                ToggleKind.RadioButton => new Element[] { RadioDot(), PressedDot() },
+                ToggleKind.Checkbox => new Element[] { CheckGlyph(), Dash() },
+                _ => Array.Empty<Element>(),
+            },
+        };
+    }
+
+    /// <summary>RadioButton 中心点（恒 12×12）：缩放目标随悬停/按下，透明度随选中，均由视觉属性补间。</summary>
+    ContainerElement RadioDot()
+    {
+        var state = State;
+        var glyphSpec = state.GlyphFast ? ToggleState.GlyphFastSpec : ToggleState.GlyphNormalSpec;
+        var scale = state.GlyphScaleTarget;
+        return new ContainerElement
+        {
+            Layout = LayoutKind.None,
+            Modifier = new OffsetElement(new Point(4, 4)),
+            Children = new Element[]
+            {
+                new ContainerElement
+                {
+                    Layout = LayoutKind.None,
+                    Modifier = new VisualPropertiesElement(
+                            scaleX: scale, scaleY: scale,
+                            scaleXTransition: glyphSpec, scaleYTransition: glyphSpec,
+                            opacity: state.DotOpacityTarget,
+                            opacityTransition: ToggleState.DotFadeSpec)
+                        .Then(new CustomDrawElement(state, _radioDotDraw!))
+                        .Then(new SizeElement(12, 12)),
+                },
+            },
+        };
+    }
+
+    /// <summary>RadioButton 未选按下小圆点（恒 10×10）：缩放随按下状态，绘制由按下门控。</summary>
+    ContainerElement PressedDot()
+    {
+        var state = State;
+        var scale = state.PressedDotScaleTarget;
+        return new ContainerElement
+        {
+            Layout = LayoutKind.None,
+            Modifier = new OffsetElement(new Point(5, 5)),
+            Children = new Element[]
+            {
+                new ContainerElement
+                {
+                    Layout = LayoutKind.None,
+                    Modifier = new VisualPropertiesElement(
+                            scaleX: scale, scaleY: scale,
+                            scaleXTransition: ToggleState.PressedGlyphSpec,
+                            scaleYTransition: ToggleState.PressedGlyphSpec)
+                        .Then(new CustomDrawElement(state, _pressedDotDraw!))
+                        .Then(new SizeElement(10, 10)),
+                },
+            },
+        };
+    }
+
+    /// <summary>Checkbox 对勾（整盒 20×20）：不透明度随选中状态由视觉属性补间。</summary>
+    ContainerElement CheckGlyph()
+    {
+        var state = State;
+        return new ContainerElement
+        {
+            Layout = LayoutKind.None,
+            Modifier = new VisualPropertiesElement(
+                    opacity: state.CheckOpacityTarget,
+                    opacityTransition: ToggleState.CheckFadeSpec)
+                .Then(new CustomDrawElement(state, _checkDraw!))
+                .Then(new SizeElement(20, 20)),
+        };
+    }
+
+    /// <summary>Checkbox 中间态横杠（整盒 20×20）：不透明度随中间态立即切换。</summary>
+    ContainerElement Dash()
+    {
+        var state = State;
+        return new ContainerElement
+        {
+            Layout = LayoutKind.None,
+            Modifier = new VisualPropertiesElement(opacity: state.DashOpacityTarget)
+                .Then(new CustomDrawElement(state, _dashDraw!))
+                .Then(new SizeElement(20, 20)),
         };
     }
 }
