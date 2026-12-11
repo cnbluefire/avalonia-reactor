@@ -53,6 +53,19 @@ public sealed class FrameTimeRecorderTests
     }
 
     [Fact]
+    public void Fps_Decays_To_Zero_With_Idle_Time()
+    {
+        var recorder = new FrameTimeRecorder();
+        for (var i = 0; i <= 120; i++)
+            recorder.Record(i * 10 * Ms);
+
+        Assert.Equal(100, recorder.FramesPerSecond(0));
+        Assert.Equal(50, recorder.FramesPerSecond(500 * Ms));
+        Assert.Equal(0, recorder.FramesPerSecond(1_000_000_000L));
+        Assert.Equal(0, recorder.FramesPerSecond(5_000_000_000L));
+    }
+
+    [Fact]
     public void Empty_Recorder_Is_Zero()
     {
         var recorder = new FrameTimeRecorder();

@@ -27,6 +27,7 @@ internal sealed class FrameTimeRecorder
 
     private readonly long[] _timestampsNanos = new long[Capacity];
     private int _head;
+    private long _lastRecordStopwatchNanos;
 
     /// <summary>已记录帧的总数（浮层用它判断数据是否变化）。</summary>
     internal int Head => Volatile.Read(ref _head);
@@ -35,8 +36,12 @@ internal sealed class FrameTimeRecorder
     {
         var index = _head;
         _timestampsNanos[index % Capacity] = frameNanos;
+        Volatile.Write(ref _lastRecordStopwatchNanos, StopwatchNanosNow());
         Volatile.Write(ref _head, index + 1);
     }
+
+    private static long StopwatchNanosNow() =>
+        (long)(Stopwatch.GetTimestamp() * (1_000_000_000.0 / Stopwatch.Frequency));
 
     /// <summary>
     /// 拷贝最近帧间隔（纳秒，旧→新）到 <paramref name="durationsNanos"/>，返回实际帧数。
@@ -59,14 +64,20 @@ internal sealed class FrameTimeRecorder
         return count;
     }
 
-    /// <summary>最近一秒内的帧数（以最新一帧时间戳为“现在”；无帧时为 0）。</summary>
-    public int FramesPerSecond()
+    /// <summary>
+    /// 最近一秒内的帧数（无帧时为 0）：以最新一帧时间戳加记录后空闲时长为“现在”，
+    /// 停止产帧后窗口随空闲平移、满 1 秒归零（不停在最后一次显示数字）。
+    /// </summary>
+    public int FramesPerSecond() =>
+        FramesPerSecond(StopwatchNanosNow() - Volatile.Read(ref _lastRecordStopwatchNanos));
+
+    internal int FramesPerSecond(long idleNanos)
     {
         var head = Volatile.Read(ref _head);
         if (head == 0)
             return 0;
 
-        var latest = _timestampsNanos[(head - 1) % Capacity];
+        var latest = _timestampsNanos[(head - 1) % Capacity] + Math.Max(0, idleNanos);
         var count = 0;
         var scan = Math.Min(head, Capacity);
         for (var i = 0; i < scan; i++)
