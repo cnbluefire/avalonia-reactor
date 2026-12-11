@@ -50,20 +50,11 @@ internal sealed class NodeFactory
                 TintColor = vector.TintColor,
                 DesiredSize = vector.DesiredSize,
             },
-            ExposedDropdownAnchorElement anchor => new ExposedDropdownAnchorNode(_textShaper, anchor.Text, anchor.Expanded, anchor.OnClick, anchor.Enabled, anchor.Width, anchor.Style)
-            {
-                TypeAheadOptions = anchor.TypeAheadOptions,
-                TypeAheadOnSelect = anchor.TypeAheadOnSelect,
-            },
-            EditableExposedDropdownAnchorElement editableAnchor => new EditableDropdownAnchorNode(_textShaper, editableAnchor.Value, editableAnchor.OnValueChange, editableAnchor.Expanded, editableAnchor.OnToggleExpand, editableAnchor.Enabled, editableAnchor.Width, editableAnchor.Style, _frameClock) { OnDone = editableAnchor.OnDone },
-            EditableExposedDropdownElement editable => new DropdownMenuNode(),
             NumericUpDownElement numeric => new NumericUpDownNode(_textShaper, numeric.Value, numeric.OnValueChange, numeric.Min, numeric.Max, numeric.Step, numeric.Enabled, numeric.Width, numeric.Style, _frameClock),
-            DatePickerElement datePicker => new DatePickerNode(),
-            TimePickerElement timePicker => new TimePickerNode(),
+            DatePickerElement datePicker => new ContainerNode(new BoxLayout()),
+            TimePickerElement timePicker => new ContainerNode(new BoxLayout()),
             TimePickerPanelElement panel => new TimePickerPanelNode(_textShaper, panel.Value, panel.OnValueChange, panel.MinuteStep, panel.Enabled, panel.Style),
             CalendarGridElement calendar => new CalendarGridNode(_textShaper, calendar.SelectedDate, calendar.Today ?? DateOnly.FromDateTime(DateTime.Today), calendar.OnDateSelected, calendar.Enabled, calendar.Style),
-            ExposedDropdownElement exposed => new DropdownMenuNode(),
-            DropdownMenuElement dropdown => new DropdownMenuNode(),
             ScrollElement scroll => new ScrollNode(scroll.State, scroll.Orientation, _frameClock, scroll.OverscrollEffect, scroll.NestedScrollConnection)
             {
                 FillCrossAxis = scroll.FillCrossAxis,
@@ -124,8 +115,6 @@ internal sealed class NodeFactory
         // 剪贴板供给在组装尾部按节点类型接线（引擎层是唯一替换点，不再穿构造器）。
         if (node is TextFieldNode directField)
             directField.ClipboardProvider = _clipboardProvider;
-        else if (node is EditableDropdownAnchorNode editableAnchorNode)
-            editableAnchorNode.Field.ClipboardProvider = _clipboardProvider;
         else if (node is NumericUpDownNode numericNode)
             numericNode.Field.ClipboardProvider = _clipboardProvider;
         node.Modifiers.Set(element.Modifier);
@@ -228,15 +217,8 @@ internal sealed class NodeFactory
         ElementKind.TextField => typeof(TextFieldNode),
         ElementKind.Image => typeof(ImageNode),
         ElementKind.VectorImage => typeof(VectorImageNode),
-        ElementKind.DropdownMenu => typeof(DropdownMenuNode),
-        ElementKind.ExposedDropdown => typeof(DropdownMenuNode),
-        ElementKind.EditableExposedDropdown => typeof(DropdownMenuNode),
-        ElementKind.ExposedDropdownAnchor => typeof(ExposedDropdownAnchorNode),
-        ElementKind.EditableExposedDropdownAnchor => typeof(EditableDropdownAnchorNode),
         ElementKind.NumericUpDown => typeof(NumericUpDownNode),
-        ElementKind.DatePicker => typeof(DatePickerNode),
         ElementKind.CalendarGrid => typeof(CalendarGridNode),
-        ElementKind.TimePicker => typeof(TimePickerNode),
         ElementKind.TimePickerPanel => typeof(TimePickerPanelNode),
         ElementKind.Scroll => typeof(ScrollNode),
         ElementKind.LazyList => typeof(LazyListNode),
@@ -246,30 +228,6 @@ internal sealed class NodeFactory
         _ => typeof(ContainerNode),
     };
 
-    internal static NodeKind ExpectedKind(ElementKind kind) => kind switch
-    {
-        ElementKind.Text => NodeKind.Text,
-        ElementKind.TextField => NodeKind.Custom,
-        ElementKind.Image => NodeKind.Image,
-        ElementKind.VectorImage => NodeKind.Image,
-        ElementKind.DropdownMenu => NodeKind.Custom,
-        ElementKind.ExposedDropdown => NodeKind.Custom,
-        ElementKind.ExposedDropdownAnchor => NodeKind.Custom,
-        ElementKind.EditableExposedDropdown => NodeKind.Custom,
-        ElementKind.EditableExposedDropdownAnchor => NodeKind.Custom,
-        ElementKind.NumericUpDown => NodeKind.Custom,
-        ElementKind.DatePicker => NodeKind.Custom,
-        ElementKind.CalendarGrid => NodeKind.Custom,
-        ElementKind.TimePicker => NodeKind.Custom,
-        ElementKind.TimePickerPanel => NodeKind.Custom,
-        ElementKind.Scroll => NodeKind.Custom,
-        ElementKind.LazyList => NodeKind.Custom,
-        ElementKind.Grid => NodeKind.Custom,
-        ElementKind.StaggeredGrid => NodeKind.Custom,
-        ElementKind.Pager => NodeKind.Custom,
-        ElementKind.Component => NodeKind.Component,
-        _ => NodeKind.Container,
-    };
 
     /// <summary>更新节点上与结构无关的属性。</summary>
     public void Update(Node node, Element element)
@@ -318,41 +276,6 @@ internal sealed class NodeFactory
                 vectorNode.TintColor = vector.TintColor;
                 vectorNode.DesiredSize = vector.DesiredSize;
                 vectorNode.SetContentDescription(vector.ContentDescription);
-                break;
-
-            case DropdownMenuElement:
-                // 无标量属性：展开与否经 ChildrenOf 合成的锚 modifier 定义驱动。
-                break;
-
-            case ExposedDropdownAnchorElement anchor when node is ExposedDropdownAnchorNode anchorNode:
-                anchorNode.Text = anchor.Text;
-                anchorNode.Expanded = anchor.Expanded;
-                anchorNode.OnToggleExpand = anchor.OnClick;
-                anchorNode.Enabled = anchor.Enabled;
-                anchorNode.DesiredWidth = anchor.Width;
-                anchorNode.Style = anchor.Style;
-                anchorNode.TypeAheadOptions = anchor.TypeAheadOptions;
-                anchorNode.TypeAheadOnSelect = anchor.TypeAheadOnSelect;
-                anchorNode.InvalidateMeasure();
-                break;
-
-            case ExposedDropdownElement:
-                // 无标量属性：同 DropdownMenu，经 ChildrenOf 合成驱动。
-                break;
-
-            case EditableExposedDropdownAnchorElement editableAnchor when node is EditableDropdownAnchorNode anchorNode:
-                anchorNode.Value = editableAnchor.Value;
-                anchorNode.OnValueChange = editableAnchor.OnValueChange;
-                anchorNode.Expanded = editableAnchor.Expanded;
-                anchorNode.OnToggleExpand = editableAnchor.OnToggleExpand;
-                anchorNode.OnDone = editableAnchor.OnDone;
-                anchorNode.Enabled = editableAnchor.Enabled;
-                anchorNode.DesiredWidth = editableAnchor.Width;
-                anchorNode.Style = editableAnchor.Style;
-                break;
-
-            case EditableExposedDropdownElement:
-                // 无标量属性：同 DropdownMenu，经 ChildrenOf 合成驱动。
                 break;
 
             case NumericUpDownElement numeric when node is NumericUpDownNode numericNode:

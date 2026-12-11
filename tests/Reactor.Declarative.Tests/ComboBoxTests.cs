@@ -574,6 +574,34 @@ public sealed class ComboBoxTests
         Assert.Empty(contentRoot.Children);
     }
 
+    [Fact]
+    public void Disabled_Ignores_Click_And_TypeAhead()
+    {
+        Selected = null;
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new DisabledHost(), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var processor = new PointerInputEventProcessor();
+
+        // 点击禁用选择头不展开。
+        Click(processor, root, new Point(100, 16));
+        scheduler.RunFrame();
+        Layout(root);
+        Assert.Empty(FindPopupAnchor(root).ContentRoot!.Children);
+
+        // 聚焦后打字跳转也不选中。
+        var headerHost = FindPopupAnchor(root).Host!;
+        var owner = new FocusOwner(root);
+        Assert.True(owner.RequestFocus(headerHost.Modifiers.Find<Focusable>()!));
+        owner.DispatchKeyEvent(new KeyEvent(Key.Unknown, KeyEventType.KeyDown, text: "乙"));
+        scheduler.RunFrame();
+        Assert.Null(Selected);
+    }
+
     static int FocusedIndex(LazyListNode lazy)
     {
         for (var i = 0; i < lazy.MaterializedItems.Count; i++)
@@ -723,6 +751,22 @@ public sealed class ComboBoxTests
                 Modifier = new PaddingElement(new Thickness(0, 100, 0, 0)),
                 Children = new[] { combo },
             };
+        }
+    }
+
+    private sealed class DisabledHost : Component
+    {
+        public override Element Render()
+        {
+            var (selected, setSelected) = UseState(0);
+            return ComboBox(
+                new[] { "甲", "乙", "丙" }, selected,
+                index =>
+                {
+                    Selected = index;
+                    setSelected(index);
+                },
+                enabled: false);
         }
     }
 

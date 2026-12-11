@@ -4,6 +4,7 @@ using Xunit;
 
 namespace Reactor.Rendering.Avalonia.Tests;
 
+[Collection("RenderingSerial")]
 /// <summary>帧时间记录器：环形快照、帧间隔计算与 FPS 窗口计数。</summary>
 public sealed class FrameTimeRecorderTests
 {

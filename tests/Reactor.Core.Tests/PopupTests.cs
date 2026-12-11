@@ -253,10 +253,8 @@ public sealed class PopupTests
         var anchorMod = new PopupAnchorModifierNode();
         anchor.Modifiers.Add(anchorMod);
         anchorMod.ContentRoot.Add(new FixedNode(new Size(80, 40)));
-        var dropdown = new DropdownMenuNode();
-        dropdown.Add(anchor);
         var root = new ContainerNode(new BoxLayout());
-        root.Add(dropdown);
+        root.Add(anchor);
         Layout(root);
         Assert.Equal(new Rect(0, 0, 50, 20), anchorMod.ResolveAnchorBounds());
 

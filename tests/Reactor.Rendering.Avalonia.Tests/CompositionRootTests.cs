@@ -4,6 +4,7 @@ using Xunit;
 
 namespace Reactor.Rendering.Avalonia.Tests;
 
+[Collection("RenderingSerial")]
 public sealed class CompositionRootTests
 {
     static CompositionRootTests() => TestPlatform.Initialize();

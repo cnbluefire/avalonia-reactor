@@ -7,6 +7,7 @@ using Xunit;
 
 namespace Reactor.Rendering.Avalonia.Tests;
 
+[Collection("RenderingSerial")]
 public sealed class AvaloniaFrameClockTests
 {
     private const long MillisecondNanos = 1_000_000;

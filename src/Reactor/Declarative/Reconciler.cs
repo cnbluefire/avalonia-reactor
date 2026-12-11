@@ -21,9 +21,6 @@ internal sealed class Reconciler
     private readonly Action<Node, long>? _onNodeExiting;
     private readonly Action<Node>? _onNodeExitCancelled;
 
-    // 合成下拉项的组件实例按（宿主身份，索引）缓存：项组件持有交互源/焦点态（有状态），
-    // 跨宿主共享会串扰悬停/焦点并击穿登记表单亲假设；同宿主内复用避免每次合成新建记录。
-    private readonly Dictionary<(NodeIdentity, int), ComboBoxItemComponent> _synthesizedComboBoxItems = new();
 
     /// <summary>
     /// 淘汰某身份子树在协调器上的全部按身份缓存（滚动状态/裂开阴影状态/合成项实例）：
@@ -47,23 +44,16 @@ internal sealed class Reconciler
 
         foreach (var key in _dropdownScrollStates.Keys.Where(k => IsAtOrUnder(k, identity)).ToList())
             _dropdownScrollStates.Remove(key);
-        foreach (var key in _popupShadowStates.Keys.Where(k => IsAtOrUnder(k, identity)).ToList())
-            _popupShadowStates.Remove(key);
-        foreach (var key in _synthesizedComboBoxItems.Keys.Where(k => IsAtOrUnder(k.Item1, identity)).ToList())
-            _synthesizedComboBoxItems.Remove(key);
+        foreach (var key in _selectionHeaderStates.Keys.Where(k => IsAtOrUnder(k, identity)).ToList())
+            _selectionHeaderStates.Remove(key);
     }
+
+    // 日期/时间选择头的交互源与焦点节点按宿主身份缓存（合成元素每帧新建，焦点/悬停状态须住节点侧长期持有）。
+    private readonly Dictionary<NodeIdentity, (InteractionSource Source, Focusable Focusable)> _selectionHeaderStates = new();
 
     // 合成下拉面板的滚动状态按宿主节点身份缓存：面板是协调期合成的元素树，每次渲染都是新元素实例，
     // 滚动状态却须长期持有（新实例会重置偏移）；键用下拉宿主的身份路径（树位置稳定即键稳定）。
     private readonly Dictionary<NodeIdentity, ScrollState> _dropdownScrollStates = new();
-
-    // 面板裂开/阴影淡入状态按宿主身份缓存、仅在打开沿新建（同实例保证描述符稳定）；
-    // 关闭保留引用待下个打开沿替换（容器关闭时内容不建节点、不绘制）。
-    private readonly Dictionary<NodeIdentity, (bool WasExpanded, SplitClipState? Split, ShadowFadeState? ShadowFade)> _popupShadowStates = new();
-
-    // 面板离场保活时长：选中后短淡出即可（无收拢动画，WinUI 现状为跳变切除）；规格须共享同一实例（描述符相等按引用）。
-    // 最外装饰层与面板本体各挂一份 Exit(Fade)：留存时长按被移除的直接子节点（装饰层）算，淡出分层生效。
-    private static readonly TweenSpec<float> SplitAnimationSpec = new(120);
 
 
     public Reconciler(
@@ -116,9 +106,9 @@ internal sealed class Reconciler
         // 虚拟列表的子层由窗口物化器在测量期同步（内容节点是列表节点自持的），不归元素树协调，
         // 否则协调器会把内部内容节点当作过期子节点删掉。
         var selfHeldChildren = element is LazyListElement or LazyGridElement or LazyStaggeredGridElement or PagerElement
-            // 可编辑锚点、数值框、月历网格与时间面板的内嵌子节点是节点自持子层（同上），协调器不得删改其子层；
+            // 数值框、月历网格与时间面板的内嵌子节点是节点自持子层（同上），协调器不得删改其子层；
             // 文本字段的光标子节点同理（节点自持并在自身量测里摆放）。
-            || element is EditableExposedDropdownAnchorElement or NumericUpDownElement or CalendarGridElement or TimePickerPanelElement or TextFieldElement;
+            || element is NumericUpDownElement or CalendarGridElement or TimePickerPanelElement or TextFieldElement;
 
         if (!selfHeldChildren)
         {
@@ -337,52 +327,11 @@ internal sealed class Reconciler
     internal void ReconcileComponentSubtree(Node wrapper, Element componentElement, INodeMutator mutator) =>
         ReconcileChildren(wrapper, componentElement, wrapper.Identity ?? new NodeIdentity(null, 0), mutator);
 
-    Element SynthesizedComboBoxItem(NodeIdentity hostIdentity, int index, ComboBoxItemProps props)
-    {
-        var key = (hostIdentity, index);
-        if (!_synthesizedComboBoxItems.TryGetValue(key, out var component))
-        {
-            component = new ComboBoxItemComponent();
-            _synthesizedComboBoxItems[key] = component;
-        }
-
-        return new ComponentElement<ComboBoxItemProps>(component, props);
-    }
-
     IReadOnlyList<Element> ChildrenOf(Element element, NodeIdentity parentIdentity) => element switch
     {
         IComponentElementAccess component => new[] { _factory.Components.RenderedOf(component.ComponentCore) },
         ContainerElement container => container.Children,
-        DropdownMenuElement dropdown => DropdownChildren(
-            parentIdentity,
-            dropdown.Anchor, dropdown.Expanded, dropdown.Items, dropdown.OnDismissRequest,
-            dropdown.PlacementMode, dropdown.CenterItemIndex, dropdown.MaxPopupHeight,
-            onClosed: dropdown.OnClosed),
-        ExposedDropdownElement exposed => DropdownChildren(
-            parentIdentity,
-            new ExposedDropdownAnchorElement
-            {
-                Text = exposed.Value,
-                Expanded = exposed.Expanded,
-                OnClick = exposed.OnToggleExpand,
-                Enabled = exposed.Enabled,
-                Width = exposed.Width,
-                Style = exposed.Style,
-                // 关闭态打字跳转：选项表与选中回写由选择器元素透传（与打开态点选同一回调）。
-                TypeAheadOptions = exposed.Options,
-                TypeAheadOnSelect = exposed.OnSelect,
-            },
-            exposed.Expanded,
-            exposed.Options.Select((option, index) => SynthesizedComboBoxItem(parentIdentity, index, new ComboBoxItemProps(
-                () => exposed.OnSelect(option), exposed.Enabled,
-                new Element[] { new TextElement { Text = option, Style = exposed.Style } },
-                Selected: index == exposed.SelectedIndex))).ToArray(),
-            exposed.OnDismissRequest,
-            FlyoutPlacementMode.Top,
-            exposed.CenterItemIndex >= 0 ? exposed.CenterItemIndex : exposed.SelectedIndex,
-            exposed.MaxPopupHeight, matchAnchorWidth: true, onClosed: exposed.OnClosed),
         ScrollElement scroll => scroll.Children,
-        EditableExposedDropdownElement editable => EditableDropdownChildren(editable, parentIdentity),
         DatePickerElement datePicker => DatePickerChildren(datePicker, parentIdentity),
         TimePickerElement timePicker => TimePickerChildren(timePicker, parentIdentity),
         _ => Array.Empty<Element>(),
@@ -397,15 +346,8 @@ internal sealed class Reconciler
 
         return DropdownChildren(
             identity,
-            new ExposedDropdownAnchorElement
-            {
-                Text = headerText,
-                Expanded = picker.Expanded,
-                OnClick = picker.OnToggleExpand,
-                Enabled = picker.Enabled,
-                Width = picker.Width,
-                Style = picker.Style,
-            },
+            SelectionHeader(identity, headerText, picker.Expanded, picker.Enabled, picker.Width, picker.Style,
+                picker.OnToggleExpand, FocusSelectedCell),
             picker.Expanded,
             new Element[] { new CalendarGridElement
             {
@@ -425,15 +367,8 @@ internal sealed class Reconciler
 
         return DropdownChildren(
             identity,
-            new ExposedDropdownAnchorElement
-            {
-                Text = headerText,
-                Expanded = picker.Expanded,
-                OnClick = picker.OnToggleExpand,
-                Enabled = picker.Enabled,
-                Width = picker.Width,
-                Style = picker.Style,
-            },
+            SelectionHeader(identity, headerText, picker.Expanded, picker.Enabled, picker.Width, picker.Style,
+                picker.OnToggleExpand, FocusFirstColumn),
             picker.Expanded,
             new Element[] { new TimePickerPanelElement
             {
@@ -446,49 +381,180 @@ internal sealed class Reconciler
             picker.OnDismissRequest, onClosed: picker.OnClosed);
     }
 
-    /// <summary>可编辑下拉的合成子元素：锚点 + 模态浮层菜单（选项按输入子串过滤、忽略大小写）。</summary>
-    IReadOnlyList<Element> EditableDropdownChildren(EditableExposedDropdownElement editable, NodeIdentity identity)
+    /// <summary>
+    /// 日期/时间选择头合成（与 ComboBox 只读头同形）：文本+箭头行 + 点击/聚焦/键盘/语义件 +
+    /// 开焦桥接（排在浮层修饰器之前），浮层修饰器由 DropdownChildren 追加。头样式按旧选择头节点口径
+    ///（SolidBackground 按钮样底、聚焦下边框 Accent、箭头字形居中距右 16）。
+    /// </summary>
+    Element SelectionHeader(
+        NodeIdentity identity, string text, bool expanded, bool enabled, double width, TextStyle style,
+        Action onToggle, Func<Node, bool> focusOnOpen)
     {
-        var filter = editable.Value;
-        var matches = editable.Options
-            .Where(option => filter.Length == 0 ||
-                option.Contains(filter, StringComparison.OrdinalIgnoreCase))
-            .ToArray();
-
-        void Submit()
+        if (!_selectionHeaderStates.TryGetValue(identity, out var headerState))
         {
-            editable.OnSelect(matches.Length > 0 ? matches[0] : filter);
+            var newSource = new InteractionSource();
+            headerState = (newSource, new Focusable { InteractionSource = newSource });
+            _selectionHeaderStates[identity] = headerState;
         }
 
-        var items = matches.Select((option, index) => SynthesizedComboBoxItem(identity, index, new ComboBoxItemProps(
-            () => editable.OnSelect(option), editable.Enabled,
-            new Element[] { new TextElement { Text = option, Style = editable.Style } }))).ToArray();
+        var (source, focusable) = headerState;
 
-        // Enter 提交须经锚点的 OnDone 转发：锚点元素在工厂更新时把 OnDone 接到工厂闭包，
-        // 这里把提交动作挂到更新路径里（EditableDropdownAnchor 元素的 OnDone 由工厂据此回填）。
-        return DropdownChildren(
-            identity,
-            new EditableExposedDropdownAnchorElement
+        var semantics = new SemanticsConfiguration();
+        semantics.Set(SemanticsProperties.Role, SemanticsRole.DropDownList);
+        semantics.Set(SemanticsProperties.Expanded, expanded);
+        semantics.Set(SemanticsProperties.Text, text);
+        semantics.Set(SemanticsProperties.OnExpand, (Action)(() =>
+        {
+            if (!expanded)
+                onToggle();
+        }));
+        semantics.Set(SemanticsProperties.OnCollapse, (Action)(() =>
+        {
+            if (expanded)
+                onToggle();
+        }));
+
+        bool OnKey(KeyEvent keyEvent, KeyEventPass pass)
+        {
+            if (!enabled || pass != KeyEventPass.Main || keyEvent.Type != KeyEventType.KeyDown)
+                return false;
+
+            switch (keyEvent.Key)
             {
-                Value = editable.Value,
-                OnValueChange = editable.OnValueChange,
-                Expanded = editable.Expanded,
-                OnToggleExpand = editable.OnToggleExpand,
-                Enabled = editable.Enabled,
-                Width = editable.Width,
-                Style = editable.Style,
-                // Enter 提交经元素 OnDone 透传（工厂在创建/更新 EditableDropdown 节点时注入）。
-                OnDone = Submit,
+                case Key.Space:
+                case Key.Enter:
+                    onToggle();
+                    return true;
+                case Key.Down when !expanded:
+                    onToggle();
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        void DrawHeader(DrawScope scope)
+        {
+            var theme = ThemeAmbient.Current;
+            var bounds = scope.SpaceBounds;
+            var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
+            var state = source.CaptureState(theme, enabled);
+            var fill = !enabled ? theme.ControlFillColorDisabled
+                : state.Pressed ? theme.SolidBackgroundFillColorSecondary
+                : state.Hovered ? theme.SolidBackgroundFillColorTertiary
+                : theme.SolidBackgroundFillColorBase;
+            scope.Fill(bounds, radius, fill);
+            scope.Stroke(
+                bounds,
+                radius,
+                enabled ? theme.ControlStrokeColorDefault : theme.ControlFillColorDisabled,
+                1);
+            if (enabled && state.Focused)
+            {
+                scope.Fill(
+                    new Rect(bounds.X + 1, bounds.Bottom - 3, Math.Max(0, bounds.Width - 2), 2),
+                    CornerRadius.Zero,
+                    theme.AccentFillColorDefault);
+            }
+        }
+
+        void DrawChevron(DrawScope scope)
+        {
+            var theme = ThemeAmbient.Current;
+            var bounds = scope.SpaceBounds;
+            scope.FillGlyph(
+                expanded ? IconGlyphs.ChevronUp12 : IconGlyphs.ChevronDown12,
+                new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2),
+                enabled ? theme.TextFillColorSecondary : theme.TextFillColorDisabled);
+        }
+
+        var chevron = new ContainerElement
+        {
+            Layout = LayoutKind.Box,
+            Modifier = new CustomDrawElement(null, DrawChevron)
+                .Then(new SizeElement(12, 12)),
+        };
+        var spacer = new ContainerElement
+        {
+            Layout = LayoutKind.Box,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        var row = new ContainerElement
+        {
+            Layout = LayoutKind.Row,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children = new Element[]
+            {
+                new TextElement { Text = text, Style = style },
+                spacer,
+                chevron,
             },
-            editable.Expanded,
-            items,
-            editable.OnDismissRequest,
-            FlyoutPlacementMode.Top, -1, editable.MaxPopupHeight, matchAnchorWidth: true,
-            onClosed: editable.OnClosed);
+        };
+
+        return new ContainerElement
+        {
+            Layout = LayoutKind.Box,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            Modifier = new ClickableElement(onToggle) { Enabled = enabled, InteractionSource = source }
+                .Then(new FocusableElement(interactionSource: source, existingNode: focusable))
+                .Then(new KeyHandlerElement(OnKey))
+                .Then(new SemanticsElement(semantics))
+                .Then(new PopupFocusBridgeElement(focusOnOpen))
+                .Then(new SizeElement(width > 0 ? width : 200, null))
+                .Then(new MinSizeElement(null, 32))
+                .Then(new CustomDrawElement(null, DrawHeader))
+                .Then(new PaddingElement(new Thickness(12, 8, 10, 8))),
+            Children = new Element[] { row },
+        };
+    }
+
+    /// <summary>开浮层落焦：选中日格优先，其次今天格，其次首格（自旧 DatePickerNode.FocusSelectedCell 平移）。</summary>
+    static bool FocusSelectedCell(Node subtree)
+    {
+        CalendarGridNode.CalendarDayCellNode? first = null;
+        CalendarGridNode.CalendarDayCellNode? todayCell = null;
+        CalendarGridNode.CalendarDayCellNode? selectedCell = null;
+        CollectCells(subtree);
+
+        void CollectCells(Node node)
+        {
+            foreach (var child in node.Children)
+            {
+                if (child is CalendarGridNode.CalendarDayCellNode cell)
+                {
+                    first ??= cell;
+                    if (cell.IsToday)
+                        todayCell = cell;
+                    if (cell.Selected)
+                        selectedCell = cell;
+                }
+
+                CollectCells(child);
+            }
+        }
+
+        var target = selectedCell ?? todayCell ?? first;
+        return target is not null && target.Focusable.RequestFocus();
+    }
+
+    /// <summary>开浮层落焦：首列（自旧 TimePickerNode.FocusFirstColumn 平移）。</summary>
+    static bool FocusFirstColumn(Node subtree)
+    {
+        foreach (var child in subtree.Children)
+        {
+            if (child is TimePickerPanelNode.TimeColumnNode column)
+                return column.Focusable.RequestFocus();
+
+            if (FocusFirstColumn(child))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
-    /// 下拉类控件的合成子元素：锚点 + 模态浮层菜单（竖排面板），供 DropdownMenu 与 ExposedDropdown 共用。
+    /// 下拉类控件的合成子元素：锚点 + 模态浮层菜单（竖排面板），供日期/时间选择器的合成子元素共用。
     /// 面板底/边取当前主题语义色（SolidBackgroundFillColorQuarternary 实色 / CardStrokeColorDefault，Peek 读：
     /// 实色而非卡片半透明色——独立弹窗窗背后是桌面，半透明会透出底色发灰，如 WinUI 无亚克力时的实色回退）。
     /// 合成发生在协调期、无组合跟踪帧，主题切换经上层重组合重新合成即更新）。
@@ -499,9 +565,7 @@ internal sealed class Reconciler
         NodeIdentity identity,
         Element anchor, bool expanded, IReadOnlyList<Element> items, Action? onDismissRequest,
         FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top,
-        int centerItemIndex = -1,
         double maxPopupHeight = double.PositiveInfinity,
-        bool matchAnchorWidth = false,
         Action? onClosed = null)
     {
         var theme = ThemeAmbient.Peek;
@@ -511,33 +575,10 @@ internal sealed class Reconciler
             _dropdownScrollStates[identity] = scrollState;
         }
 
-        // ComboBox 非编辑形态的 SplitOpen：面板从居中项行竖直裂开。枢轴占比按项数/上限/当前偏移估算
-        //（项高按菜单项最小高 36 的既有估算口径；精确高要等量测，动画只认量测前可得的近似）。
-        // 选择器类面板宽对齐选择头（WinUI ComboBox 弹出层与框体等宽）；菜单/日历面板按内容宽。
-        // 定宽钉在列容器上（而非面板外层）：列拿到定宽约束后 Stretch 两趟以约束宽为目标，项整行拉满；
-        // 钉在外层会在 Box/Scroll 层逐级丢 MinWidth（面板宽对了但项仍按内容宽）。
-        // 裁剪状态：打开沿新建（裁剪从枢轴行裂开）；会话内复用同一实例保持描述符稳定。
-        _popupShadowStates.TryGetValue(identity, out var shadowEntry);
-        SplitClipState? splitState = shadowEntry.Split;
-        ShadowFadeState? shadowFade = shadowEntry.ShadowFade;
-        if (expanded && !shadowEntry.WasExpanded)
-        {
-            splitState = centerItemIndex >= 0 && items.Count > 0
-                ? new SplitClipState(_factory.FrameClock, centerItemIndex)
-                : null;
-            // 阴影延迟淡入与裂开动画同开同关，但状态独立（容器内部只管阴影 alpha，不归 SplitClip）。
-            shadowFade = splitState is not null ? new ShadowFadeState(_factory.FrameClock) : null;
-        }
+        // 日期/时间面板无裂开：居中项关闭，两类动画状态恒空（ComboBox 的裂开在组件内自持）。
 
-        _popupShadowStates[identity] = (expanded, splitState, shadowFade);
-
-        // 面板本体：阴影同步在链首（DropShadow 之前改规格 alpha），阴影绘制其次（背景之前、不被本层
-        // 圆角裁剪裁边），再次静态圆角裁剪；裂开裁剪窗挂在最外装饰层（见下方 decorated），
-        // 背景/边框/阴影与内容一起被裁剪窗揭示（对齐 WinUI SplitOpen 作用于整个 PopupBorder）。
-        // 阴影淡入只缩放规格 alpha、不走节点透明度（透明度沿子树级联会连带面板本体）。
-        Modifier panelModifier = shadowFade is not null
-            ? new CustomDrawElement(shadowFade, shadowFade.SyncAlpha)
-            : Modifier.Empty;
+        // 面板本体：阴影绘制在背景之前（不被本层圆角裁剪裁边），再次静态圆角裁剪。
+        Modifier panelModifier = Modifier.Empty;
         panelModifier = panelModifier.Then(new DropShadowElement(
             CornerRadius.All(8), PopupShadow.ShadowsFor(theme.Variant == ThemeVariant.Dark)));
         panelModifier = panelModifier
@@ -545,28 +586,8 @@ internal sealed class Reconciler
             .Then(new ClipElement(radius: CornerRadius.All(8)))
             .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary))
             .Then(new BorderElement(theme.CardStrokeColorDefault, 1));
-        Modifier? columnModifier = null;
-        if (matchAnchorWidth)
-        {
-            var anchorWidth = anchor switch
-            {
-                ExposedDropdownAnchorElement exposedAnchor => exposedAnchor.Width,
-                EditableExposedDropdownAnchorElement editableAnchor => editableAnchor.Width,
-                _ => 0,
-            };
-            if (anchorWidth > 0)
-                columnModifier = new SizeElement(anchorWidth, null);
-        }
-        if (splitState is not null)
-        {
-            // 离场保活：节点留树上播短淡出（120ms）；入场不挂过渡（裁剪窗由 SplitClipState 逐帧驱动内缩，内容不缩放）。
-            panelModifier = panelModifier.Then(
-                new TransitionElement(Transition.Exit(Transition.Fade), SplitAnimationSpec));
-        }
 
         // 外层 Padding 提供阴影扩散空间（装饰归内容：量测尺寸含该空间，定位排除装饰计算）。
-        // 裂开裁剪窗挂最外层（见下方 decorated）：背景随裁剪窗展开揭示，阴影在窗内由本层延迟淡入在播完后浮现（WinUI 录屏口径）。
-        // 离场保留靠最外层 Exit(Fade)（直接子节点判定时认得着），面板本体的 Exit(Fade) 同步淡出。
         var panelBody = new ContainerElement
         {
             Layout = LayoutKind.Box,
@@ -584,12 +605,8 @@ internal sealed class Reconciler
                             Layout = LayoutKind.Column,
                             // 项横向拉满面板宽（WinUI 菜单项语义）：命中区与视觉一致，不只文字宽。
                             HorizontalAlignment = HorizontalAlignment.Stretch,
-                            // 面板内边距：选择器类（ComboBox）按模板 ItemsPresenter Margin(0,4)
-                            // （上下 4、左右 0，项外边距 5,2 由项绘制内缩承担）；
-                            // 菜单类沿用 4（呈现器内边距 + 项高亮内缩观感）。居中滚/裁剪枢轴的累计高
-                            // 已把上内边距计入（见 PopupNode/SplitClip），改此值同步生效。
-                            Padding = matchAnchorWidth ? new Thickness(0, 4, 0, 4) : new Thickness(4, 4, 4, 4),
-                            Modifier = columnModifier ?? Modifier.Empty,
+                            // 面板内边距 4（呈现器内边距 + 项高亮内缩观感）。
+                            Padding = new Thickness(4, 4, 4, 4),
                             Children = items,
                         },
                     },
@@ -600,13 +617,7 @@ internal sealed class Reconciler
         {
             Layout = LayoutKind.Box,
             Padding = PopupShadow.Insets,
-            // 裂开动画：裁剪同步在链首（与 Clip 同帧：先改内缩再推剪），外层 Clip 圆角 = 面板圆角 + 左边距
-            //（阴影最外层弧度近似）；离场保留由 Exit(Fade) 承担（入场不挂淡入，揭示全靠裁剪窗）。
-            Modifier = splitState is not null
-                ? new CustomDrawElement(splitState, splitState.SyncClip)
-                    .Then(new ClipElement(radius: CornerRadius.All(8 + PopupShadow.Insets.Left)))
-                    .Then(new TransitionElement(Transition.Exit(Transition.Fade), SplitAnimationSpec))
-                : Modifier.Empty,
+            Modifier = Modifier.Empty,
             Children = new Element[] { panelBody },
         };
 
@@ -621,7 +632,7 @@ internal sealed class Reconciler
                 OnDismissRequest = onDismissRequest,
                 OnClosed = onClosed,
                 PlacementMode = placementMode,
-                CenterItemIndex = centerItemIndex,
+                CenterItemIndex = -1,
                 // MaxPopupHeight 口径为面板可见高（排除装饰）；装饰边距与外层 Padding 同值同源，
                 // 内容根量测时再加回边距作总上限，视口高不被边距吃掉。
                 MaxPopupHeight = maxPopupHeight,

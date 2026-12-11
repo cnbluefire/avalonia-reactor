@@ -102,6 +102,22 @@ public sealed class DemoComponent(
     // 进/出过渡面板的动画规格：共享同一实例（同上）。
     private static readonly TweenSpec<float> PanelTween = new(350, easing: EasingFunctions.FastOutSlowIn);
 
+    /// <summary>下拉菜单开焦：聚焦文档序第一个菜单项（经 PopupFocusBridgeElement 在内容根首测后执行）。</summary>
+    static bool FocusFirstMenuItem(Node subtree)
+    {
+        foreach (var child in subtree.Children)
+        {
+            if (child.Modifiers.Find<KeyActivateModifierNode>()?.Holder is DropdownMenuItemComponent &&
+                child.Modifiers.Find<Focusable>()!.RequestFocus())
+                return true;
+
+            if (FocusFirstMenuItem(child))
+                return true;
+        }
+
+        return false;
+    }
+
     public override Element Render()
     {
         // 主题订阅：读 ThemeAmbient.Current 在组合期登记观察，主题切换即请求重组合（整页换色）；
@@ -161,8 +177,7 @@ public sealed class DemoComponent(
         var (ctxClicks, setCtxClicks) = UseState(0);
 
         // 可编辑下拉选择器展开态与当前文本。
-        var (editComboOpen, setEditComboOpen) = UseState(false);
-        var (editComboValue, setEditComboValue) = UseState("");
+            var (editComboValue, setEditComboValue) = UseState("");
 
         // 数值步进框值（与滑杆同值域，便于对照）。
         var (numericVal, setNumericVal) = UseState(40f);
@@ -792,24 +807,60 @@ public sealed class DemoComponent(
                             },
                         },
                         Text("下拉菜单（点锚点展开，选一项关闭；展开后方向键/Space 可键盘选）：", 12, Dim),
-                        new DropdownMenuElement
+                        new ContainerElement
                         {
-                            Expanded = menuOpen,
-                            OnDismissRequest = () => setMenuOpen(false),
-                            Anchor = Button(ButtonVariant.Outlined, () => setMenuOpen(!menuOpen), true, false,
-                                Text(menuChoice, 13, Foreground)),
-                            Items = new Element[]
+                            Layout = LayoutKind.Box,
+                            Modifier = new PopupFocusBridgeElement(FocusFirstMenuItem)
+                                .Then(new PopupAnchorElement
+                                {
+                                    Content = new ContainerElement
+                                    {
+                                        Layout = LayoutKind.Box,
+                                        Padding = PopupShadow.Insets,
+                                        Children = new Element[]
+                                        {
+                                            new ContainerElement
+                                            {
+                                                Layout = LayoutKind.Box,
+                                                Modifier = new DropShadowElement(CornerRadius.All(8),
+                                                        PopupShadow.ShadowsFor(ThemeAmbient.Peek.Variant == ThemeVariant.Dark))
+                                                    .Then(new ClipElement(radius: CornerRadius.All(8)))
+                                                    .Then(new BackgroundElement(ThemeAmbient.Peek.SolidBackgroundFillColorQuarternary))
+                                                    .Then(new BorderElement(ThemeAmbient.Peek.CardStrokeColorDefault, 1)),
+                                                Children = new Element[]
+                                                {
+                                                    new ContainerElement
+                                                    {
+                                                        Layout = LayoutKind.Column,
+                                                        Padding = new Thickness(4, 4, 4, 4),
+                                                        HorizontalAlignment = HorizontalAlignment.Stretch,
+                                                        Children = new Element[]
+                                                        {
+                                                            DropdownMenuItem(() => { setMenuChoice("选项甲"); setMenuOpen(false); },
+                                                                checkedState: menuChoice == "选项甲", radio: true,
+                                                                content: Text("选项甲", 13, Foreground)),
+                                                            DropdownMenuItem(() => { setMenuChoice("选项乙"); setMenuOpen(false); },
+                                                                checkedState: menuChoice == "选项乙", radio: true,
+                                                                content: Text("选项乙", 13, Foreground)),
+                                                            DropdownMenuItem(() => { setMenuChoice("选项丙"); setMenuOpen(false); },
+                                                                checkedState: menuChoice == "选项丙", radio: true,
+                                                                shortcutText: "Ctrl+3", hasSubmenu: true,
+                                                                content: Text("选项丙", 13, Foreground)),
+                                                        },
+                                                    },
+                                                },
+                                            },
+                                        },
+                                    },
+                                    IsOpen = menuOpen,
+                                    PlacementMode = FlyoutPlacementMode.Top,
+                                    DecorationInsets = PopupShadow.Insets,
+                                    OnDismissRequest = () => setMenuOpen(false),
+                                }),
+                            Children = new Element[]
                             {
-                                DropdownMenuItem(() => { setMenuChoice("选项甲"); setMenuOpen(false); },
-                                    checkedState: menuChoice == "选项甲", radio: true,
-                                    content: Text("选项甲", 13, Foreground)),
-                                DropdownMenuItem(() => { setMenuChoice("选项乙"); setMenuOpen(false); },
-                                    checkedState: menuChoice == "选项乙", radio: true,
-                                    content: Text("选项乙", 13, Foreground)),
-                                DropdownMenuItem(() => { setMenuChoice("选项丙"); setMenuOpen(false); },
-                                    checkedState: menuChoice == "选项丙", radio: true,
-                                    shortcutText: "Ctrl+3", hasSubmenu: true,
-                                    content: Text("选项丙", 13, Foreground)),
+                                Button(ButtonVariant.Outlined, () => setMenuOpen(!menuOpen), true, false,
+                                    Text(menuChoice, 13, Foreground)),
                             },
                         },
                         Text("下拉框 ComboBox（点选择头展开，选中项原地居中对齐展开；长列表最多见 4 项、面板内滚动，点选项回写并关闭）：", 12, Dim),
@@ -819,25 +870,12 @@ public sealed class DemoComponent(
                             maxVisibleItems: 4,
                             style: TextStyle.Default with { FontSize = 13, Color = Foreground }),
                         Text("可编辑下拉选择器（在框内打字过滤选项，点箭头/↓ 展开，Enter 提交首项或原文）：", 12, Dim),
-                        new EditableExposedDropdownElement
-                        {
-                            Value = editComboValue,
-                            OnValueChange = v =>
-                            {
-                                setEditComboValue(v);
-                                setEditComboOpen(true);
-                            },
-                            Expanded = editComboOpen,
-                            OnToggleExpand = () => setEditComboOpen(!editComboOpen),
-                            Options = new[] { "香蕉", "苹果", "樱桃" },
-                            OnSelect = v =>
-                            {
-                                setEditComboValue(v);
-                                setEditComboOpen(false);
-                            },
-                            OnDismissRequest = () => setEditComboOpen(false),
-                            Style = TextStyle.Default with { FontSize = 13, Color = Foreground },
-                        },
+                        ComboBox(
+                            new[] { "香蕉", "苹果", "樱桃" }, -1, null,
+                            isEditable: true,
+                            text: editComboValue,
+                            onTextChange: v => setEditComboValue(v),
+                            style: TextStyle.Default with { FontSize = 13, Color = Foreground }),
                         Text($"右键菜单（在下框右键，菜单在点击点展开、点项关闭；已点 {ctxClicks} 次）：", 12, Dim),
                         ContextMenu(
                             new ContainerElement

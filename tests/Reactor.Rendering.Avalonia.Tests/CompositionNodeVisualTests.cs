@@ -16,6 +16,7 @@ public sealed class CompositionNodeVisualTests
     [Fact]
     public void Update_Creates_One_Visual_Per_Node_With_Size_And_Offset()
     {
+        TestComposition.Run(() => {
         var (root, first, second) = BuildColumn();
 
         var tree = new CompositionNodeTree(TestComposition.Compositor);
@@ -42,11 +43,13 @@ public sealed class CompositionNodeVisualTests
         Assert.Equal(30, secondVisual.Visual.Size.X, 3);
         Assert.Equal(15, secondVisual.Visual.Size.Y, 3);
         Assert.Equal(10, secondVisual.Visual.Offset.Y, 3);
+        });
     }
 
     [Fact]
     public void Update_Reorders_Children_By_ZIndex()
     {
+        TestComposition.Run(() => {
         var (root, first, second) = BuildColumn();
 
         var tree = new CompositionNodeTree(TestComposition.Compositor);
@@ -59,11 +62,13 @@ public sealed class CompositionNodeVisualTests
         var rootVisual = tree.RootVisual!;
         Assert.Same(second, rootVisual.Children[0].Node);
         Assert.Same(first, rootVisual.Children[1].Node);
+        });
     }
 
     [Fact]
     public void Update_Reuses_Visuals_Across_Frames()
     {
+        TestComposition.Run(() => {
         var (root, first, _) = BuildColumn();
 
         var tree = new CompositionNodeTree(TestComposition.Compositor);
@@ -78,11 +83,13 @@ public sealed class CompositionNodeVisualTests
 
         Assert.Same(rootVisual, tree.RootVisual);
         Assert.Same(firstVisual, tree.RootVisual!.Children[0]);
+        });
     }
 
     [Fact]
     public void Update_Skips_Clean_Subtree_Until_Invalidated()
     {
+        TestComposition.Run(() => {
         var (root, first, _) = BuildColumn();
 
         var tree = new CompositionNodeTree(TestComposition.Compositor);
@@ -100,11 +107,13 @@ public sealed class CompositionNodeVisualTests
         tree.Update();
         Assert.Equal(first.RelativePosition.X, firstVisual.Visual.Offset.X, 3);
         Assert.Equal(first.RelativePosition.Y, firstVisual.Visual.Offset.Y, 3);
+        });
     }
 
     [Fact]
     public void Update_Syncs_Placement_Change_Without_InvalidateCall()
     {
+        TestComposition.Run(() => {
         var (root, _, _) = BuildColumn();
 
         var tree = new CompositionNodeTree(TestComposition.Compositor);
@@ -120,11 +129,13 @@ public sealed class CompositionNodeVisualTests
 
         Assert.Equal(10, rootVisual.Visual.Offset.X, 3);
         Assert.Equal(20, rootVisual.Visual.Offset.Y, 3);
+        });
     }
 
     [Fact]
     public void Update_Prunes_Removed_Children()
     {
+        TestComposition.Run(() => {
         var (root, _, second) = BuildColumn();
 
         var tree = new CompositionNodeTree(TestComposition.Compositor);
@@ -137,11 +148,13 @@ public sealed class CompositionNodeVisualTests
 
         Assert.Single(tree.RootVisual!.Children);
         Assert.Single(tree.RootVisual!.Visual.Children);
+        });
     }
 
     [Fact]
     public void Update_Prunes_Child_But_Keeps_Overlay_Visual()
     {
+        TestComposition.Run(() => {
         var (root, first, second) = BuildColumn();
         first.Modifiers.Add(new Border(Color.FromRgb(200, 200, 200)));
 
@@ -159,11 +172,13 @@ public sealed class CompositionNodeVisualTests
 
         Assert.Single(rootVisual.Children);
         Assert.Same(overlay, Assert.Single(firstVisual.Visual.Children));
+        });
     }
 
     [Fact]
     public void Update_Records_Self_Content_Only_When_Invalid()
     {
+        TestComposition.Run(() => {
         var (root, first, _) = BuildColumn();
         var counter = new CountingModifier();
         first.Modifiers.Add(counter);
@@ -183,11 +198,13 @@ public sealed class CompositionNodeVisualTests
 
         Assert.Equal(2, counter.DrawCount);
         Assert.True(first.IsSelfDrawValid);
+        });
     }
 
     [Fact]
     public void Update_Creates_Overlay_Visual_For_Post_Content_Draws()
     {
+        TestComposition.Run(() => {
         var (root, first, second) = BuildColumn();
         first.Modifiers.Add(new Border(Color.FromRgb(200, 200, 200)));
 
@@ -206,11 +223,13 @@ public sealed class CompositionNodeVisualTests
 
         // 没有内容后绘制的节点不应付出覆盖视觉的成本。
         Assert.Null(secondVisual.OverlayVisual);
+        });
     }
 
     [Fact]
     public void Update_Maps_Inset_Clip_To_Local_Geometry()
     {
+        TestComposition.Run(() => {
         var (root, first, _) = BuildColumn();
         first.Modifiers.Add(new Clip(Thickness.All(2)));
 
@@ -232,11 +251,13 @@ public sealed class CompositionNodeVisualTests
 
         Assert.True(ClipContains(visual, 3, 3));
         Assert.False(ClipContains(visual, 1, 1));
+        });
     }
 
     [Fact]
     public void Update_Maps_Rounded_Clip_And_Cuts_Corners()
     {
+        TestComposition.Run(() => {
         var (root, first, _) = BuildColumn();
         first.Modifiers.Add(new Clip(radius: CornerRadius.All(4)));
 
@@ -251,11 +272,13 @@ public sealed class CompositionNodeVisualTests
         Assert.False(ClipContains(visual, 1, 1));
         Assert.True(ClipContains(visual, 10, 5));
         Assert.True(ClipContains(visual, 2.5, 2.5));
+        });
     }
 
     [Fact]
     public void Update_Reuses_Clip_Geometry_Until_Clip_Changes()
     {
+        TestComposition.Run(() => {
         var (root, first, _) = BuildColumn();
         var clip = new Clip(Thickness.All(2));
         first.Modifiers.Add(clip);
@@ -278,11 +301,13 @@ public sealed class CompositionNodeVisualTests
         Assert.NotNull(updated);
         Assert.NotSame(firstGeometry, updated);
         Assert.Equal(3, GetClipBounds(visual)!.Value.X, 3);
+        });
     }
 
     [Fact]
     public void Update_Clears_Clip_Geometry_When_Clip_Becomes_Full_Or_Is_Removed()
     {
+        TestComposition.Run(() => {
         var (root, first, _) = BuildColumn();
         var clip = new Clip(Thickness.All(2), CornerRadius.All(3));
         first.Modifiers.Add(clip);
@@ -309,11 +334,13 @@ public sealed class CompositionNodeVisualTests
         Assert.Empty(nodeVisual.ClipVisuals);
         Assert.Null(GetClipBounds(nodeVisual.Visual));
         Assert.False(nodeVisual.Visual.ClipToBounds);
+        });
     }
 
     [Fact]
     public void Update_Moves_Self_Content_Into_Content_Visual_Only_While_Clip_Exists()
     {
+        TestComposition.Run(() => {
         var (root, first, _) = BuildColumn();
         first.Modifiers.Add(new Background(Color.FromRgb(1, 2, 3)));
 
@@ -343,11 +370,13 @@ public sealed class CompositionNodeVisualTests
         // 移除 clip 后回到单主视觉，内容视觉和 clip 容器都被摘掉。
         Assert.Empty(nodeVisual.ClipVisuals);
         Assert.Empty(nodeVisual.Visual.Children);
+        });
     }
 
     [Fact]
     public void Update_Clip_With_Empty_Rect_Contains_No_Point()
     {
+        TestComposition.Run(() => {
         var (root, first, _) = BuildColumn();
         first.Modifiers.Add(new Clip(Thickness.All(100)));
 
@@ -358,11 +387,13 @@ public sealed class CompositionNodeVisualTests
         var visual = tree.RootVisual!.Children[0].ClipVisuals[0];
         Assert.NotNull(GetClipBounds(visual));
         Assert.False(ClipContains(visual, 10, 5));
+        });
     }
 
     [Fact]
     public void Update_Supports_Different_Radius_Per_Corner()
     {
+        TestComposition.Run(() => {
         var (root, first, _) = BuildColumn();
         first.Modifiers.Add(new Clip(radius: new CornerRadius(4, 0, 0, 0)));
 
@@ -377,11 +408,13 @@ public sealed class CompositionNodeVisualTests
         Assert.True(ClipContains(visual, 19, 1));
         Assert.True(ClipContains(visual, 19, 9));
         Assert.True(ClipContains(visual, 1, 9));
+        });
     }
 
     [Fact]
     public void Update_Clip_Inside_Padding_Clips_Content_Rect()
     {
+        TestComposition.Run(() => {
         var node = BuildPaddedNode(n =>
         {
             n.Modifiers.Add(new PaddingModifierNode(Thickness.All(4)));
@@ -405,11 +438,13 @@ public sealed class CompositionNodeVisualTests
 
         Assert.True(ClipContains(visual, 7, 7));
         Assert.False(ClipContains(visual, 5, 5));
+        });
     }
 
     [Fact]
     public void Update_Clip_Outside_Padding_Clips_Full_Node()
     {
+        TestComposition.Run(() => {
         var node = BuildPaddedNode(n =>
         {
             n.Modifiers.Add(new Clip(Thickness.All(2)));
@@ -429,11 +464,13 @@ public sealed class CompositionNodeVisualTests
         Assert.Equal(2, bounds.Value.Y, 3);
         Assert.Equal(24, bounds.Value.Width, 3);
         Assert.Equal(14, bounds.Value.Height, 3);
+        });
     }
 
     [Fact]
     public void Update_Zero_Inset_Clip_Inside_Padding_Does_Not_Fall_Back_To_ClipToBounds()
     {
+        TestComposition.Run(() => {
         var node = BuildPaddedNode(n =>
         {
             n.Modifiers.Add(new PaddingModifierNode(Thickness.All(4)));
@@ -456,11 +493,13 @@ public sealed class CompositionNodeVisualTests
 
         Assert.True(ClipContains(visual, 5, 5));
         Assert.False(ClipContains(visual, 1, 1));
+        });
     }
 
     [Fact]
     public void Update_With_Layer_Animation_Writes_Final_Base_Value_Immediately()
     {
+        TestComposition.Run(() => {
         var (root, first, _) = BuildColumn();
         first.Modifiers.Add(new VisualProperties
         {
@@ -477,11 +516,13 @@ public sealed class CompositionNodeVisualTests
 
         // 终值先行：动画在服务端播的同时，基础属性已经是终值，停播无缝。
         Assert.Equal(0.4, visual.Opacity, 3);
+        });
     }
 
     [Fact]
     public void Update_With_Axis_Transitions_Writes_Final_Base_Values()
     {
+        TestComposition.Run(() => {
         var (root, first, _) = BuildColumn();
         first.Modifiers.Add(new VisualProperties
         {
@@ -500,20 +541,24 @@ public sealed class CompositionNodeVisualTests
         // 双轴异速合成：基础值仍终值先行（动画在服务端按各自窗口补间）。
         Assert.Equal(2, visual.Scale.X, 3);
         Assert.Equal(3, visual.Scale.Y, 3);
+        });
     }
 
     [Fact]
     public void VisualAnimationBinder_Maps_Known_Easings_And_Rejects_Custom()
     {
+        TestComposition.Run(() => {
         Assert.NotNull(VisualAnimationBinder.MapEasing(EasingFunctions.Linear));
         Assert.NotNull(VisualAnimationBinder.MapEasing(EasingFunctions.EaseInOut));
         Assert.NotNull(VisualAnimationBinder.MapEasing(EasingFunctions.FastOutSlowIn));
         Assert.Null(VisualAnimationBinder.MapEasing(EasingFunctions.CubicBezier(0.1f, 0.2f, 0.3f, 0.4f)));
+        });
     }
 
     [Fact]
     public void Update_With_Enter_Transition_Writes_Natural_Base_Value()
     {
+        TestComposition.Run(() => {
         var (root, first, _) = BuildColumn();
         first.Opacity = 0.8;
         first.Modifiers.Add(new EnterExitTransitionNode(
@@ -534,11 +579,13 @@ public sealed class CompositionNodeVisualTests
         tree.Update();
         Assert.Equal(0.8, visual.Opacity, 3);
         Assert.Equal(0, visual.Translation.Y, 3);
+        });
     }
 
     [Fact]
     public void Binder_PlayEnter_And_PlayExit_Write_Expected_Base_Values()
     {
+        TestComposition.Run(() => {
         var compositor = TestComposition.Compositor;
         var visual = compositor.CreateContainerVisual();
         var binder = new VisualAnimationBinder(compositor);
@@ -564,11 +611,13 @@ public sealed class CompositionNodeVisualTests
         // 无规格按立即生效：不启动动画，返回 false 由调用方走自然值路径。
         Assert.False(binder.PlayEnter(
             visual, Transition.Fade, null, 1f, default, new global::Avalonia.Vector3D(1, 1, 1)));
+        });
     }
 
     [Fact]
     public void Binder_Accumulate_Folds_Combined_And_Asymmetric()
     {
+        TestComposition.Run(() => {
         var combined = VisualAnimationBinder.Accumulate(
             Transition.Fade + Transition.Slide(TransitionEdge.Left, 10) + Transition.Scale(0.5f),
             entering: true);
@@ -581,11 +630,13 @@ public sealed class CompositionNodeVisualTests
         Assert.True(VisualAnimationBinder.Accumulate(asymmetric, entering: true).OpacityFactor == 0f);
         Assert.Equal(0, VisualAnimationBinder.Accumulate(asymmetric, entering: true).TranslationDelta.Y, 3);
         Assert.Equal(-8, VisualAnimationBinder.Accumulate(asymmetric, entering: false).TranslationDelta.Y, 3);
+        });
     }
 
     [Fact]
     public void Binder_Split_Sets_Pivot_Row_And_Vertical_Scale()
     {
+        TestComposition.Run(() => {
         var combined = VisualAnimationBinder.Accumulate(Transition.Split(0.25, 0.2f), entering: true);
         Assert.Equal(1f, combined.ScaleFactor);
         Assert.Equal(0.2f, combined.ScaleFactorY);
@@ -604,11 +655,13 @@ public sealed class CompositionNodeVisualTests
         Assert.Equal(50, visual.CenterPoint.Y, 3);
         Assert.Equal(1, visual.Scale.X, 3);
         Assert.Equal(1, visual.Scale.Y, 3);
+        });
     }
 
     [Fact]
     public void Binder_Configure_Applies_Spec_Delay_As_BeforeDelay()
     {
+        TestComposition.Run(() => {
         // 延时淡入（如阴影：先等展示动画播完再浮现）靠规格 Delay + 按首帧行为，
         // 延迟期内保持入场起始值（0）而非自然值，否则延时形同虚设。
         var compositor = TestComposition.Compositor;
@@ -621,11 +674,13 @@ public sealed class CompositionNodeVisualTests
         Assert.Equal(
             global::Avalonia.Rendering.Composition.Animations.AnimationDelayBehavior.SetInitialValueBeforeDelay,
             animation.DelayBehavior);
+        });
     }
 
     [Fact]
     public void Update_Maps_Clip_Opacity_Visibility_And_Layer_Transform()
     {
+        TestComposition.Run(() => {
         var (root, first, _) = BuildColumn();
         first.Modifiers.Add(new Clip());
         first.Modifiers.Add(new VisualProperties
@@ -653,11 +708,13 @@ public sealed class CompositionNodeVisualTests
         tree.Update();
         Assert.False(nodeVisual.Visual.Visible);
         Assert.False(nodeVisual.ClipVisuals[0].Visible);
+        });
     }
 
     [Fact]
     public void Update_Bakes_Default_Center_TransformOrigin_Into_Matrix()
     {
+        TestComposition.Run(() => {
         var (root, first, _) = BuildColumn();
         first.Modifiers.Add(new VisualProperties
         {
@@ -676,11 +733,13 @@ public sealed class CompositionNodeVisualTests
         Assert.Equal(2, visual.Scale.Y, 3);
         Assert.Equal(-10, visual.Translation.X, 3);
         Assert.Equal(-5, visual.Translation.Y, 3);
+        });
     }
 
     [Fact]
     public void Update_Bakes_TopLeft_TransformOrigin_Into_Matrix()
     {
+        TestComposition.Run(() => {
         var (root, first, _) = BuildColumn();
         first.Modifiers.Add(new VisualProperties
         {
@@ -699,6 +758,7 @@ public sealed class CompositionNodeVisualTests
         Assert.Equal(2, visual.Scale.Y, 3);
         Assert.Equal(0, visual.Translation.X, 3);
         Assert.Equal(0, visual.Translation.Y, 3);
+        });
     }
 
     private static (double X, double Y, double Width, double Height)? GetClipBounds(

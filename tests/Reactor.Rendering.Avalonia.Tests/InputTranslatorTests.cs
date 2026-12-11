@@ -7,6 +7,7 @@ using CoreKey = Reactor.Core.Key;
 
 namespace Reactor.Rendering.Avalonia.Tests;
 
+[Collection("RenderingSerial")]
 public sealed class InputTranslatorTests
 {
     [Theory]

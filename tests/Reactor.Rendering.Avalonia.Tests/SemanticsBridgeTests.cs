@@ -10,6 +10,7 @@ using AvaloniaToggleState = Avalonia.Automation.Provider.ToggleState;
 
 namespace Reactor.Rendering.Avalonia.Tests;
 
+[Collection("RenderingSerial")]
 public sealed class SemanticsBridgeTests
 {
     [Fact]
@@ -806,65 +807,69 @@ public sealed class SemanticsBridgeTests
     }
 
     [Fact]
-    public void Exposed_Dropdown_ExpandCollapse_Provider_Follows_State()
+    public void ComboBox_ExpandCollapse_Provider_Follows_State()
     {
-        var toggles = 0;
-        var anchor = new ExposedDropdownAnchorNode(
-            new FixedTextShaper(), "值", onToggleExpand: () => toggles++);
-        var root = new ContainerNode(new BoxLayout());
-        root.Add(anchor);
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new ComboBoxHost(), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+        var root = engine.Root!;
 
         var control = Arrange(root, 300, 100);
         var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
-        var anchorPeer = Assert.Single(peer.GetChildren());
+        var comboPeer = Assert.Single(peer.GetChildren());
 
-        Assert.Equal(AutomationControlType.ComboBox, anchorPeer.GetAutomationControlType());
-        var provider = anchorPeer.GetProvider<IExpandCollapseProvider>()!;
+        Assert.Equal(AutomationControlType.ComboBox, comboPeer.GetAutomationControlType());
+        var provider = comboPeer.GetProvider<IExpandCollapseProvider>()!;
         Assert.NotNull(provider);
         Assert.Equal(AvaloniaExpandCollapseState.Collapsed, provider.ExpandCollapseState);
 
         provider.Expand();
-        Assert.Equal(1, toggles);
-
-        anchor.Expanded = true;
+        scheduler.RunFrame();
         Rearrange(control, 300, 100);
         Assert.Equal(
             AvaloniaExpandCollapseState.Expanded,
-            anchorPeer.GetProvider<IExpandCollapseProvider>()!.ExpandCollapseState);
+            comboPeer.GetProvider<IExpandCollapseProvider>()!.ExpandCollapseState);
 
-        anchorPeer.GetProvider<IExpandCollapseProvider>()!.Collapse();
-        Assert.Equal(2, toggles);
+        comboPeer.GetProvider<IExpandCollapseProvider>()!.Collapse();
+        scheduler.RunFrame();
+        Rearrange(control, 300, 100);
+        Assert.Equal(
+            AvaloniaExpandCollapseState.Collapsed,
+            comboPeer.GetProvider<IExpandCollapseProvider>()!.ExpandCollapseState);
     }
 
     [Fact]
-    public void Editable_Dropdown_ExpandCollapse_Provider_Follows_State()
+    public void EditableComboBox_ExpandCollapse_Provider_Follows_State()
     {
-        var toggles = 0;
-        var anchor = new EditableDropdownAnchorNode(
-            new FixedTextShaper(), "值", onToggleExpand: () => toggles++);
-        var root = new ContainerNode(new BoxLayout());
-        root.Add(anchor);
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new EditableComboBoxHost(), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+        var root = engine.Root!;
 
         var control = Arrange(root, 300, 100);
         var peer = (SemanticsAutomationPeer)ControlAutomationPeer.CreatePeerForElement(control);
-        var anchorPeer = Assert.Single(peer.GetChildren());
+        var comboPeer = Assert.Single(peer.GetChildren());
 
-        Assert.Equal(AutomationControlType.ComboBox, anchorPeer.GetAutomationControlType());
-        var provider = anchorPeer.GetProvider<IExpandCollapseProvider>()!;
+        Assert.Equal(AutomationControlType.ComboBox, comboPeer.GetAutomationControlType());
+        var provider = comboPeer.GetProvider<IExpandCollapseProvider>()!;
         Assert.NotNull(provider);
         Assert.Equal(AvaloniaExpandCollapseState.Collapsed, provider.ExpandCollapseState);
 
         provider.Expand();
-        Assert.Equal(1, toggles);
-
-        anchor.Expanded = true;
+        scheduler.RunFrame();
         Rearrange(control, 300, 100);
         Assert.Equal(
             AvaloniaExpandCollapseState.Expanded,
-            anchorPeer.GetProvider<IExpandCollapseProvider>()!.ExpandCollapseState);
+            comboPeer.GetProvider<IExpandCollapseProvider>()!.ExpandCollapseState);
 
-        anchorPeer.GetProvider<IExpandCollapseProvider>()!.Collapse();
-        Assert.Equal(2, toggles);
+        comboPeer.GetProvider<IExpandCollapseProvider>()!.Collapse();
+        scheduler.RunFrame();
+        Rearrange(control, 300, 100);
+        Assert.Equal(
+            AvaloniaExpandCollapseState.Collapsed,
+            comboPeer.GetProvider<IExpandCollapseProvider>()!.ExpandCollapseState);
     }
 
     [Fact]
@@ -1134,6 +1139,26 @@ public sealed class SemanticsBridgeTests
             var (tick, setTick) = UseState(0);
             Refresh = () => setTick(tick + 1);
             return Checkbox(Checked, onChange, indeterminate: Indeterminate);
+        }
+    }
+
+    private sealed class ComboBoxHost : Component
+    {
+        public override Element Render()
+        {
+            var (selected, setSelected) = UseState(0);
+            return ComboBox(new[] { "甲", "乙" }, selected, index => setSelected(index));
+        }
+    }
+
+    private sealed class EditableComboBoxHost : Component
+    {
+        public override Element Render()
+        {
+            var (selected, setSelected) = UseState(0);
+            var (text, setText) = UseState("甲");
+            return ComboBox(new[] { "甲", "乙" }, selected, index => setSelected(index),
+                isEditable: true, text: text, onTextChange: value => setText(value));
         }
     }
 

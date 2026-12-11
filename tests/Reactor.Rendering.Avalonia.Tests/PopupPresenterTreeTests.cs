@@ -16,6 +16,7 @@ public sealed class PopupPresenterTreeTests
     [Fact]
     public void VerticalSlideDelta_AlwaysVertical()
     {
+        TestComposition.Run(() => {
         var anchor = new Rect(100, 100, 40, 20);
         // 下方菜单：起始向上 50 向下滑入。
         Assert.Equal(new Point(0, -50), AvaloniaPopupPresenter.VerticalSlideDeltaFor(new Rect(100, 120, 80, 60), anchor));
@@ -25,6 +26,7 @@ public sealed class PopupPresenterTreeTests
         Assert.Equal(new Point(0, -50), AvaloniaPopupPresenter.VerticalSlideDeltaFor(new Rect(140, 100, 80, 60), anchor));
         // 左方（翻面到左侧、顶边对齐）：同样纵向判定。
         Assert.Equal(new Point(0, -50), AvaloniaPopupPresenter.VerticalSlideDeltaFor(new Rect(20, 100, 80, 60), anchor));
+        });
     }
 
     private sealed class FakePresenter : IPopupPresenter
@@ -38,6 +40,7 @@ public sealed class PopupPresenterTreeTests
     [Fact]
     public void Tree_Syncs_Presenter_For_Anchor_And_Releases_On_Removal()
     {
+        TestComposition.Run(() => {
         var presenter = new FakePresenter();
         var anchorMod = new PopupAnchorModifierNode();
         anchorMod.ContentRoot.Add(new ContainerNode(new FixedSize(30, 10)));
@@ -70,5 +73,6 @@ public sealed class PopupPresenterTreeTests
         root.Children.RemoveAt(0);
         tree.Update();
         Assert.Contains(anchorMod, presenter.Closed);
+        });
     }
 }

@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Reactor.Core.Tests;
 
-/// <summary>下拉菜单契约：菜单项激活、菜单落位锚点下方、本体只占锚点尺寸。</summary>
+/// <summary>下拉菜单契约：菜单项激活（点击/键盘/禁用）。</summary>
 public sealed class DropdownTests
 {
     [Fact]
@@ -35,45 +35,6 @@ public sealed class DropdownTests
         Send(processor, disabled, PointerEventType.Press, new Point(60, 18));
         Send(processor, disabled, PointerEventType.Release, new Point(60, 18));
         Assert.Equal(0, disabledClicks);
-    }
-
-    [Fact]
-    public void Dropdown_Occupies_Only_Anchor_And_Menu_Sits_Below_It()
-    {
-        var dropdown = new DropdownMenuNode();
-        var anchor = new ContainerNode(new FixedSize(100, 32));
-        var anchorMod = new PopupAnchorModifierNode();
-        anchor.Modifiers.Add(anchorMod);
-        anchorMod.ContentRoot.Add(new ContainerNode(new FixedSize(120, 90)));
-        dropdown.Add(anchor);
-
-        dropdown.Measure(Constraints.Loose(400, 300), new MeasureContext());
-        dropdown.Place(Point.Zero, new PlacementContext());
-
-        Assert.Equal(100, dropdown.Size.Width);
-        Assert.Equal(32, dropdown.Size.Height);
-        // 内容不在宿主树量测；内容根独立量测得内容尺寸。
-        var popupRoot = anchorMod.ContentRoot;
-        Assert.Equal(new Size(0, 0), popupRoot.Children[0].Size);
-        popupRoot.Measure(Constraints.Loose(400, 300), new MeasureContext());
-        Assert.Equal(new Size(120, 90), popupRoot.MeasuredSize);
-        // 落位由统一放置计算给出：贴锚点下沿（y=32）、内容宽 120。
-        var rect = anchorMod.ComputePlacement(
-            anchorMod.ResolveAnchorBounds(), new Rect(0, 0, 400, 300), popupRoot.MeasuredSize, null);
-        Assert.Equal(32, rect.Y);
-        Assert.Equal(120, rect.Width);
-    }
-
-    [Fact]
-    public void Dropdown_Without_Menu_Measures_As_Anchor()
-    {
-        var dropdown = new DropdownMenuNode();
-        dropdown.Add(new ContainerNode(new FixedSize(80, 24)));
-
-        dropdown.Measure(Constraints.Loose(400, 300), new MeasureContext());
-
-        Assert.Equal(80, dropdown.Size.Width);
-        Assert.Equal(24, dropdown.Size.Height);
     }
 
     static (ComponentEngine Engine, ContainerNode Node) MakeItem(Action onClick, bool enabled = true)

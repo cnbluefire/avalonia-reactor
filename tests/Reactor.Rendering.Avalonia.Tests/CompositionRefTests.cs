@@ -8,6 +8,7 @@ using AvaloniaVector = global::Avalonia.Vector;
 
 namespace Reactor.Rendering.Avalonia.Tests;
 
+[Collection("RenderingSerial")]
 /// <summary>
 /// 合成引用的渲染层契约：树同步把节点视觉绑给引用、摘除时解绑停播；
 /// 目标直接启停关键帧动画（旋转绕视觉中心）；进度环绑定后走服务端无限旋转且中心点不被后续同步重置。
@@ -19,6 +20,7 @@ public sealed class CompositionRefTests
     [Fact]
     public void Bind_Emits_Mounted_And_Unbind_Emits_Unmounted_With_Visuals()
     {
+        TestComposition.Run(() => {
         var visual = TestComposition.Compositor.CreateContainerVisual();
         visual.Size = new AvaloniaVector(40, 32);
         var changes = new List<CompositionRefChange>();
@@ -46,11 +48,13 @@ public sealed class CompositionRefTests
         // 解绑后再次解绑为无操作。
         reference.UnbindVisual();
         Assert.Equal(2, changes.Count);
+        });
     }
 
     [Fact]
     public void NotifyResized_Emits_Only_On_Size_Change_With_Old_And_New_Sizes()
     {
+        TestComposition.Run(() => {
         var visual = TestComposition.Compositor.CreateContainerVisual();
         visual.Size = new AvaloniaVector(40, 32);
         var changes = new List<CompositionRefChange>();
@@ -77,11 +81,13 @@ public sealed class CompositionRefTests
         // 再次同步尺寸无变化：不重复发出。
         reference.NotifyResized(visual);
         Assert.Single(changes);
+        });
     }
 
     [Fact]
     public void Tree_Binds_CompositionRef_To_Node_Visual_And_Unbinds_When_Removed()
     {
+        TestComposition.Run(() => {
         var (root, first, _) = BuildColumn();
         var reference = new CompositionRef();
         first.Modifiers.AddPinned(new CompositionRefModifierNode(reference));
@@ -97,11 +103,13 @@ public sealed class CompositionRefTests
         tree.Update();
 
         Assert.False(reference.IsAttached);
+        });
     }
 
     [Fact]
     public void Tree_ProgressRing_Rotation_Pivot_Survives_Later_Syncs()
     {
+        TestComposition.Run(() => {
         var scheduler = new ManualRecomposerScheduler();
         var hostComponent = new ProgressHost(ProgressKind.Circular, null);
         using var engine = new ComponentEngine(
@@ -143,11 +151,13 @@ public sealed class CompositionRefTests
         Assert.False(state.RotationActive);
         Assert.True(visual.Visible);
         Assert.Equal(0, visual.RotationAngle, 3);
+        });
     }
 
     [Fact]
     public void Tree_LinearProgress_Indicators_Use_Composition_Translation()
     {
+        TestComposition.Run(() => {
         var scheduler = new ManualRecomposerScheduler();
         var hostComponent = new ProgressHost(ProgressKind.Linear, null);
         using var engine = new ComponentEngine(
@@ -175,6 +185,7 @@ public sealed class CompositionRefTests
         UpdateProgress(hostComponent, scheduler, 0.5f);
         tree.Update();
         Assert.False(state.IndicatorsActive);
+        });
     }
 
     static ContainerNode FindProgress(Node root)

@@ -3,6 +3,7 @@ using Xunit;
 
 namespace Reactor.Rendering.Avalonia.Tests;
 
+[Collection("RenderingSerial")]
 public sealed class DrawReplayTests
 {
     static DrawReplayTests() => TestPlatform.Initialize();
