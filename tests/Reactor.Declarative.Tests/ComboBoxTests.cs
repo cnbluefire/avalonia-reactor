@@ -27,19 +27,26 @@ public sealed class ComboBoxTests
         Layout(root);
 
         var popup = Find<PopupNode>(root);
-        Assert.Single(popup.Children);
+        var contentRoot = popup.ContentRoot!;
+        Assert.Empty(popup.Children);
+        Assert.Single(contentRoot.Children);
         Assert.Equal(PopupShadow.Margin, popup.ShadowMargin);
-        var panel = popup.Children[0];
+        LayoutPopup(contentRoot);
+        var panel = contentRoot.Children[0];
         // 内容结构：阴影外层（本层）→ 面板本体（子层）。SplitOpen 挂在面板本体上。
         var split = FindSplitState(panel.Children[0]);
         Assert.NotNull(split);
         Assert.Equal(0.5, split.PivotFractionY, 3);
         // 阴影为独立外层 element（通用 DropShadow modifier + Transition 延时淡入）：挂在本包裹层上。
         Assert.NotNull(panel.Modifiers.Find<DropShadow>());
-        // 选中项（第二项）中心压住锚点中心 116：面板顶 = 116 − (上内边距 4 + 36 + 18) = 58。
-        Assert.Equal(58, panel.Position.Y);
-        var items = Find<ScrollNode>(root).Children[0].Children;
-        Assert.Equal(98, items[1].Position.Y);
+        // 选中项（第二项）中心压住锚点中心 116：统一摆放计算面板顶 = 116 − (上内边距 4 + 36 + 18) = 58。
+        var rect = popup.ComputePlacement(
+            popup.AnchorBounds, new Rect(0, 0, 500, 500), panel.MeasuredSize,
+            PopupNode.ItemHeightsOf(panel), 0, popup.PlacementItemCenterY);
+        Assert.Equal(58, rect.Y);
+        var items = Find<ScrollNode>(contentRoot).Children[0].Children;
+        // 弹窗树内：边距 12 + 上内边距 4 + 首项 36 = 第二项顶 52。
+        Assert.Equal(52, items[1].Position.Y);
     }
 
     [Fact]
@@ -60,14 +67,17 @@ public sealed class ComboBoxTests
         scheduler.RunFrame();
         Layout(root);
 
-        // 选中项 0 居中：面板顶 = 16 − 18 = −2 → 钳 0；第二项中心 y = 36 + 18 = 54。
-        Click(processor, root, new Point(10, 54));
+        // 第二项在弹窗树内按实际位置点击（选中项 0 居中，面板顶在宿主系钳 0）。
+        var contentRoot = Find<PopupNode>(root).ContentRoot!;
+        LayoutPopup(contentRoot);
+        var items = Find<ScrollNode>(contentRoot).Children[0].Children;
+        Click(processor, contentRoot, CenterOf(items[1]));
         scheduler.RunFrame();
 
         Assert.Equal(1, Selected);
         // SplitClose 离场保留 167ms：推进时钟后才真正摘除。
         await AdvancePastExit(clock, scheduler);
-        Assert.Empty(Find<PopupNode>(root).Children);
+        Assert.Empty(contentRoot.Children);
         Assert.Equal("乙", Find<ExposedDropdownAnchorNode>(root).Text);
     }
 
@@ -88,13 +98,14 @@ public sealed class ComboBoxTests
         Click(processor, root, new Point(100, 16));
         scheduler.RunFrame();
         Layout(root);
-        Assert.Single(Find<PopupNode>(root).Children);
+        var contentRoot = Find<PopupNode>(root).ContentRoot!;
+        Assert.Single(contentRoot.Children);
 
         Click(processor, root, new Point(100, 16));
         scheduler.RunFrame();
 
         await AdvancePastExit(clock, scheduler);
-        Assert.Empty(Find<PopupNode>(root).Children);
+        Assert.Empty(contentRoot.Children);
     }
 
     /// <summary>推进手动帧钟越过离场保留时长（167ms），期间反复跑调度帧让协调器摘除离场节点。</summary>
@@ -128,15 +139,21 @@ public sealed class ComboBoxTests
         Layout(root);
 
         var popup = Find<PopupNode>(root);
-        Assert.Single(popup.Children);
+        var contentRoot = popup.ContentRoot!;
+        Assert.Single(contentRoot.Children);
+        LayoutPopup(contentRoot);
 
-        // 贴边下落：面板顶 = 选择头下沿 32；第二项中心 y = 32 + 36 + 18 = 86。
-        Click(processor, root, new Point(10, 86));
+        // 贴边下落在宿主系（面板顶 = 选择头下沿 32）：统一摆放计算断言 + 弹窗树内按实际位置点第二项。
+        var rect = popup.ComputePlacement(
+            popup.AnchorBounds, new Rect(0, 0, 500, 500), contentRoot.Children[0].MeasuredSize, null);
+        Assert.Equal(32, rect.Y);
+        var items = Find<ScrollNode>(contentRoot).Children[0].Children;
+        Click(processor, contentRoot, CenterOf(items[1]));
         scheduler.RunFrame();
 
         Assert.Equal(1, Selected);
         Assert.Equal("乙", TypedText);
-        Assert.Empty(popup.Children);
+        Assert.Empty(contentRoot.Children);
     }
 
     [Fact]
@@ -156,29 +173,40 @@ public sealed class ComboBoxTests
         Click(processor, root, new Point(100, 116));
         scheduler.RunFrame();
         Layout(root);
-        // 打开沿居中滚置偏移后失效量测，摆放须再量一遍生效。
-        Layout(root);
 
         var popup = Find<PopupNode>(root);
-        var panel = popup.Children[0];
+        var contentRoot = popup.ContentRoot!;
+        // 打开沿居中滚在内容根量测尾完成（置偏移后须再量一遍生效）。
+        LayoutPopup(contentRoot);
+        LayoutPopup(contentRoot);
+
+        var panel = contentRoot.Children[0];
         // 可见 4 项 × 项高 36；面板宽对齐选择头（200），不按内容缩。
         Assert.Equal(144, panel.MeasuredSize.Height);
         Assert.Equal(200, panel.MeasuredSize.Width);
 
-        var scroll = Find<ScrollNode>(root);
+        var scroll = Find<ScrollNode>(contentRoot);
         // 选中项（第 7 项）滚到视口中央：偏移 = 上内边距 4 + 6×36 + 18 − 72 = 166。
         Assert.Equal(166, scroll.State.Offset);
 
         var items = scroll.Children[0].Children;
         Assert.Equal(10, items.Count);
-        // 选中项中心仍压住锚点中心 116（面板顶 = 116 − 72 = 44，项顶 = 44 + 216 − 162 = 98）。
-        Assert.Equal(98, items[6].Position.Y);
+        // 宿主系面板顶 = 116 − 72 = 44（统一摆放计算断言；选中项中心压锚中心）。
+        var rect = popup.ComputePlacement(
+            popup.AnchorBounds, new Rect(0, 0, 500, 500), panel.MeasuredSize,
+            PopupNode.ItemHeightsOf(panel), 0, popup.PlacementItemCenterY);
+        Assert.Equal(44, rect.Y);
+        // 弹窗树内选中项顶 = 边距 12 + 内边距 4 + 216 − 偏移 166 = 66。
+        Assert.Equal(66, items[6].Position.Y);
 
         // 用户在面板内滚动后：面板位置冻结（摆放偏移只在打开沿定），不随偏移漂移。
         scroll.State.ScrollTo(0f);
-        Layout(root);
-        Assert.Equal(44, panel.Position.Y);
-        Assert.Equal(264, items[6].Position.Y);
+        LayoutPopup(contentRoot);
+        var rectAfterScroll = popup.ComputePlacement(
+            popup.AnchorBounds, new Rect(0, 0, 500, 500), panel.MeasuredSize,
+            PopupNode.ItemHeightsOf(panel), 0, popup.PlacementItemCenterY);
+        Assert.Equal(44, rectAfterScroll.Y);
+        Assert.Equal(232, items[6].Position.Y);
     }
 
     [Fact]
@@ -198,24 +226,27 @@ public sealed class ComboBoxTests
         Click(processor, root, new Point(100, 116));
         scheduler.RunFrame();
         Layout(root);
-        Layout(root);
-        var scroll = Find<ScrollNode>(root);
+        var contentRoot0 = Find<PopupNode>(root).ContentRoot!;
+        LayoutPopup(contentRoot0);
+        LayoutPopup(contentRoot0);
+        var scroll = Find<ScrollNode>(contentRoot0);
         Assert.Equal(166, scroll.State.Offset);
 
-        // 手动滚走 + 外点关闭（不选中）。
+        // 手动滚走 + 外点关闭（不选中）：弹窗树内内容外（边距区）按下请求关闭。
         scroll.State.ScrollTo(0f);
-        Layout(root);
-        Send(processor, root, PointerEventType.Press, new Point(400, 400));
+        LayoutPopup(contentRoot0);
+        Send(processor, contentRoot0, PointerEventType.Press, new Point(2, 2));
         scheduler.RunFrame();
         await AdvancePastExit(clock, scheduler);
-        Assert.Empty(Find<PopupNode>(root).Children);
-        Layout(root); // 关闭期间的例行量测（重新武装打开沿居中滚）
+        Assert.Empty(contentRoot0.Children);
+        LayoutPopup(contentRoot0); // 关闭量测（重新武装打开沿居中滚）
 
         // 再次展开：打开沿须重新居中到选中项（166），不保留上次手动滚动位置。
         Click(processor, root, new Point(100, 116));
         scheduler.RunFrame();
         Layout(root);
-        Layout(root);
+        LayoutPopup(contentRoot0);
+        LayoutPopup(contentRoot0);
         Assert.Equal(166, scroll.State.Offset);
     }
 
@@ -240,7 +271,7 @@ public sealed class ComboBoxTests
 
         Assert.Equal(1, Selected);
         Assert.Equal("乙", anchor.Text);
-        Assert.Empty(Find<PopupNode>(root).Children);
+        Assert.Empty(Find<PopupNode>(root).ContentRoot!.Children);
     }
 
     static SplitClipState? FindSplitState(Node panel)
@@ -271,28 +302,37 @@ public sealed class ComboBoxTests
         Click(processor, root, new Point(100, 116));
         scheduler.RunFrame();
         Layout(root);
-        Layout(root);
 
-        var scroll = Find<ScrollNode>(root);
+        var popup = Find<PopupNode>(root);
+        var contentRoot = popup.ContentRoot!;
+        LayoutPopup(contentRoot);
+        LayoutPopup(contentRoot);
+
+        var scroll = Find<ScrollNode>(contentRoot);
         Assert.Equal(166, scroll.State.Offset);
 
-        // 用户手动滚一点（面板位置冻结在面板顶 44）：偏移 50。
+        // 用户手动滚一点（宿主系面板顶冻结在 44）：偏移 50。
         scroll.State.ScrollTo(50f);
-        Layout(root);
+        LayoutPopup(contentRoot);
 
-        // 此时视口内第 4 项（index 4）中心在根 y = 44 + (4×36+18) − 50 = 156；点击选中它并关闭。
-        Click(processor, root, new Point(10, 156));
+        // 点击视口内第 4 项（index 4，按弹窗树实际位置）选中它并关闭。
+        var items = scroll.Children[0].Children;
+        Click(processor, contentRoot, CenterOf(items[4]));
         scheduler.RunFrame();
 
         Assert.Equal(4, Selected);
         // 关闭收拢期间不得因选中变化重滚到居中（会先瞬移再收缩），面板位置也不得随新选中重算（冻结对）：
-        // 先 Layout 让离场量测真正跑过（居中滚在此发生），再断言偏移仍为用户滚动的 50、面板顶仍为 44。
-        Layout(root);
+        // 先量测内容根让离场量测真正跑过（居中滚在此发生），再断言偏移仍为用户滚动的 50、摆放顶仍为 44。
+        LayoutPopup(contentRoot);
         Assert.Equal(50, scroll.State.Offset);
-        Assert.Equal(44, Find<PopupNode>(root).Children[0].Position.Y);
+        var panel = contentRoot.Children[0];
+        var rect = popup.ComputePlacement(
+            popup.AnchorBounds, new Rect(0, 0, 500, 500), panel.MeasuredSize,
+            PopupNode.ItemHeightsOf(panel), 0, popup.PlacementItemCenterY);
+        Assert.Equal(44, rect.Y);
 
         await AdvancePastExit(clock, scheduler);
-        Assert.Empty(Find<PopupNode>(root).Children);
+        Assert.Empty(contentRoot.Children);
     }
 
     static void Layout(Node root)
@@ -300,6 +340,15 @@ public sealed class ComboBoxTests
         root.Measure(Constraints.Loose(500, 500), new MeasureContext());
         root.Place(Point.Zero, new PlacementContext());
     }
+
+    static void LayoutPopup(Node contentRoot)
+    {
+        contentRoot.Measure(Constraints.Loose(500, 500), new MeasureContext());
+        contentRoot.Place(Point.Zero, new PlacementContext());
+    }
+
+    static Point CenterOf(Node node) =>
+        new(node.Position.X + node.Size.Width / 2, node.Position.Y + node.Size.Height / 2);
 
     static void Click(PointerInputEventProcessor processor, Node root, Point position)
     {

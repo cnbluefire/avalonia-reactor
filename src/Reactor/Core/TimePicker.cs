@@ -513,7 +513,7 @@ internal sealed class TimePickerNode : Node
 
             var open = menu.HasContent;
             if (open && !_wasOpen)
-                FocusFirstColumn(menu);
+                FocusFirstColumn(menu.ContentRoot ?? menu);
 
             _wasOpen = open;
         }

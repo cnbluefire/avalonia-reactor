@@ -50,10 +50,11 @@ internal sealed class DropdownMenuNode : Node
             var open = menu.HasContent;
             if (open && !_wasOpen)
             {
-                // 弹窗树模式下焦点域在呈现层，先登记回调待弹窗树首次量测后执行；旧形态当场聚焦。
-                // （居中滚由 PopupNode 量测尾随手完成、同趟参与摆放，不在此重复。）
-                if (menu.Presenter is not null)
-                    menu.OnFirstPopupMeasure = () => FocusFirstMenuItem(menu);
+                // 配对形态下内容在独立弹窗树，先登记回调待内容根首次量测后聚焦；
+                // 独立内容根实例（单测/手动建树）当场聚焦。
+                // （居中滚由内容根量测完成，焦点域在弹窗树内，不在此重复。）
+                if (menu.Role == PopupRole.Host)
+                    menu.OnFirstPopupMeasure = () => FocusFirstMenuItem(menu.ContentRoot!);
                 else
                     FocusFirstMenuItem(menu);
             }

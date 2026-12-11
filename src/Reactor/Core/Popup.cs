@@ -38,9 +38,9 @@ public enum FlyoutPlacementMode
 }
 
 /// <summary>
-/// 浮层呈现接缝：把 <see cref="PopupNode"/> 的内容放到独立顶层呈现（桌面平台为单独弹窗窗，
+/// 浮层呈现接缝：把浮层内容根放到独立顶层呈现（桌面平台为单独弹窗窗，
 /// 单窗口平台回退为窗口内叠层），由渲染层实现，Core 只通过此接口同步开闭。
-/// 未接入呈现器时浮层按旧形态在宿主内占满测量（见 <see cref="PopupNode"/> 类说明）。
+/// 同步入参是宿主占位实例（<see cref="PopupNode.Role"/> 为 Host）：锚点取自它、内容取自其内容根。
 /// </summary>
 internal interface IPopupPresenter
 {
@@ -57,19 +57,75 @@ internal interface IPopupPresenter
 /// </summary>
 internal sealed record PopupDefaultButton(Focusable Focusable, Action Activate, bool Enabled);
 
+/// <summary>浮层节点角色（创建期定死、不可翻转）：宿主占位实例只留在宿主树（恒零尺寸），内容根实例是弹窗树的根。</summary>
+internal enum PopupRole
+{
+    /// <summary>宿主树占位：无内容子级、量测恒零，锚点信息挂在它身上。</summary>
+    Host,
+
+    /// <summary>弹窗树根：承载内容子级、按内容尺寸量测，挂外点/键盘处理器。</summary>
+    ContentRoot,
+}
+
 /// <summary>
-/// 窗口内浮层节点（对应 Compose 的 <c>Popup</c> 在本框架的适配形态）：占满宿主范围测量、
-/// 内容按 <see cref="Placement"/> 与偏移摆放并钳进宿主，自身不向父布局贡献流尺寸（须置于
-/// Box 一类叠层宿主的末子节点以获得最高绘制/命中层级；置于普通 Column/Row 会以宿主大小占位）。
-/// 无子内容时尺寸为 0、不拦截任何输入（关闭态）。
-///
-/// 打开期间模态：本节点占满宿主且不与兄弟共享命中，下层内容收不到指针（与 Compose 桌面端
-/// Popup 独立顶层层的效果一致）；外点关闭在 Initial 趟拦截并消费（下层不会同时响应这次点击）。
-/// 焦点在浮层内容内时 Escape 关闭。浮层须位于未裁剪的祖先之下——被 Clip 祖先包住时内容会被裁（同 Compose 语义）。
-/// 接入呈现器（<see cref="IPopupPresenter"/>，渲染层默认接入）后本节点在宿主树只占零尺寸、不再量测摆放内容，
-/// 内容改由独立弹窗树承载（桌面为单独弹窗窗、单窗口平台为窗口内叠层），摆放角与偏移由呈现层定位参数等价实现；
-/// 未接入呈现器时按上述旧形态在宿主内工作。
-/// <see cref="FocusTrapping"/> 开启时（对话框语义）：打开沿记住此前焦点并聚焦首个可聚焦后代，
+/// 浮层双实例共享的状态（对应 Compose 的 Popup 定位参数全集）：宿主实例与内容根实例各持一份
+/// 引用指向同一状态对象，工厂在创建/更新时一次写满，摆放与量测读同一份值，不存在双写漂移。
+/// </summary>
+internal sealed class PopupState
+{
+    /// <summary>放置模式（默认 Top：目标下方、左边缘对齐）。</summary>
+    public FlyoutPlacementMode PlacementMode { get; set; } = FlyoutPlacementMode.Top;
+
+    /// <summary>摆放偏移（像素，附加在模式计算位置上）。</summary>
+    public double OffsetX { get; set; }
+
+    /// <summary>摆放偏移（像素）。</summary>
+    public double OffsetY { get; set; }
+
+    /// <summary>居中项索引（ComboBox 非编辑形态的原地展开对齐，-1 关闭）。</summary>
+    public int CenterItemIndex { get; set; } = -1;
+
+    /// <summary>内容最大高度（像素；无上限为正无穷）。</summary>
+    public double MaxPopupHeight { get; set; } = double.PositiveInfinity;
+
+    /// <summary>阴影预留边距（像素，默认 0）：弹窗树尺寸按内容+2×边距、内容置于 (边距,边距)。</summary>
+    public double ShadowMargin { get; set; }
+
+    /// <summary>点击内容外是否请求关闭（默认是）。</summary>
+    public bool DismissOnOutsideClick { get; set; } = true;
+
+    /// <summary>请求关闭回调（外点/Escape 时调用，通常由声明层翻转打开状态）。</summary>
+    public Action? OnDismissRequest { get; set; }
+
+    /// <summary>焦点陷阱（对话框语义；默认关）：打开聚焦首项、Tab 内循环、关闭恢复原焦点。</summary>
+    public bool FocusTrapping { get; set; }
+
+    /// <summary>默认按钮（对话框语义；可空）：陷阱开启且焦点位于浮层内时 Enter 优先触发。</summary>
+    public PopupDefaultButton? DefaultButton { get; set; }
+
+    /// <summary>打开沿冻结的居中项中心位置（内容根量测时写入，宿主实例摆放计算时读）。</summary>
+    public double? PlacementItemCenterY { get; set; }
+
+    /// <summary>弹窗树首次量测回调（打开沿聚焦首项用，触发一次后由内容根清除）。</summary>
+    public Action? OnFirstPopupMeasure { get; set; }
+
+    /// <summary>
+    /// 跨树焦点捕获桥：内容根不在宿主父链上，打开沿的「此前焦点」不在其树内——
+    /// 渲染层建弹窗根时接线到宿主的焦点所有者；未接线（独立单测）时回落本树搜索。
+    /// </summary>
+    public Func<Focusable?>? CaptureExternalFocus { get; set; }
+}
+
+/// <summary>
+/// 浮层节点（对应 Compose 的 <c>Popup</c> 在本框架的适配形态）。Element 树与 Node 树不要求同构：
+/// 一个浮层在 Node 层是两个同类实例——宿主实例（<see cref="PopupRole.Host"/>）作为普通节点留在宿主树、
+/// 无子级、量测恒零，任意父容器（Column/Box/Scroll/虚拟列表）都安全；内容根实例
+///（<see cref="PopupRole.ContentRoot"/>）是独立弹窗树的根，承载内容量测与输入处理。
+/// 两实例创建期配对（<see cref="CreatePair"/>）、共持一份 <see cref="PopupState"/>，
+/// 角色终生不变，不再靠标志翻转在两棵树之间复用同一实例。
+/// 无参构造的独立实例默认内容根角色（单棵树内直接量测/命中，供 Core 单测与手动建树）。
+/// 内容根须置于未被 Clip 裁剪的独立树中（弹窗窗/叠层本身不裁剪）。
+/// <see cref="FocusTrapping"/> 开启时（对话框语义）：打开沿经焦点桥记住此前焦点并聚焦首个可聚焦后代，
 /// Tab/Shift+Tab 只在浮层内循环，关闭沿恢复此前焦点。
 /// </summary>
 internal sealed class PopupNode : Node
@@ -78,10 +134,43 @@ internal sealed class PopupNode : Node
     private bool _trapCaptured;
     private Focusable? _previousFocus;
 
-    public PopupNode() : base(NodeKind.Custom)
+    /// <summary>本实例角色（创建期定死）。</summary>
+    internal PopupRole Role { get; }
+
+    /// <summary>双实例共享状态（两实例同引用）。</summary>
+    internal PopupState State { get; }
+
+    /// <summary>宿主实例的内容根（配对另一半）；内容根实例本身为 null。</summary>
+    internal PopupNode? ContentRoot { get; private set; }
+
+    /// <summary>内容根实例的宿主实例（配对另一半）；宿主实例本身为 null。</summary>
+    internal PopupNode? Host { get; private set; }
+
+    /// <summary>无配对的独立实例：默认内容根角色（可直接放入任意树量测/命中，兼容手动建树与单测）。</summary>
+    public PopupNode() : this(PopupRole.ContentRoot, new PopupState())
     {
-        Modifiers.AddPinned(new PointerHandlerModifierNode { Handler = OnPopupPointer });
-        Modifiers.AddPinned(new KeyHandlerModifierNode { Handler = OnPopupKey });
+    }
+
+    private PopupNode(PopupRole role, PopupState state) : base(NodeKind.Custom)
+    {
+        Role = role;
+        State = state;
+        if (role == PopupRole.ContentRoot)
+        {
+            Modifiers.AddPinned(new PointerHandlerModifierNode { Handler = OnPopupPointer });
+            Modifiers.AddPinned(new KeyHandlerModifierNode { Handler = OnPopupKey });
+        }
+    }
+
+    /// <summary>创建配对双实例：宿主实例入宿主树占位，内容根实例入独立弹窗树；两实例共持同一状态。</summary>
+    internal static (PopupNode Host, PopupNode Root) CreatePair()
+    {
+        var state = new PopupState();
+        var host = new PopupNode(PopupRole.Host, state);
+        var root = new PopupNode(PopupRole.ContentRoot, state);
+        host.ContentRoot = root;
+        root.Host = host;
+        return (host, root);
     }
 
     /// <summary>外点监听（通用指针处理器转发至此）：Initial 趟观察按下事件，落在内容外且允许关闭时请求关闭并消费事件。</summary>
@@ -300,70 +389,104 @@ internal sealed class PopupNode : Node
             scroll.State.ScrollTo((float)(bottom - viewportHeight));
     }
 
+    // —— 以下定位参数全部转发共享状态，两实例读写一致（工厂只对宿主实例写入即可）。 ——
+
     /// <summary>放置模式（默认 Top：目标下方、左边缘对齐）。</summary>
-    public FlyoutPlacementMode PlacementMode { get; set; } = FlyoutPlacementMode.Top;
+    public FlyoutPlacementMode PlacementMode
+    {
+        get => State.PlacementMode;
+        set => State.PlacementMode = value;
+    }
 
     /// <summary>摆放偏移（像素，附加在模式计算位置上）。</summary>
-    public double OffsetX { get; set; }
+    public double OffsetX
+    {
+        get => State.OffsetX;
+        set => State.OffsetX = value;
+    }
 
     /// <summary>摆放偏移（像素）。</summary>
-    public double OffsetY { get; set; }
+    public double OffsetY
+    {
+        get => State.OffsetY;
+        set => State.OffsetY = value;
+    }
 
     /// <summary>
     /// 居中项索引（ComboBox 非编辑形态的原地展开对齐）：>=0 时内容移动到该项中心压住锚点中心，
     /// 项高由 <see cref="ComputePlacement"/> 的入参提供；-1 关闭（普通下落）。
     /// </summary>
-    public int CenterItemIndex { get; set; } = -1;
+    public int CenterItemIndex
+    {
+        get => State.CenterItemIndex;
+        set => State.CenterItemIndex = value;
+    }
 
     /// <summary>内容最大高度（像素；无上限为正无穷）。仅影响摆放计算（高度钳制与翻面判断）。</summary>
-    public double MaxPopupHeight { get; set; } = double.PositiveInfinity;
+    public double MaxPopupHeight
+    {
+        get => State.MaxPopupHeight;
+        set => State.MaxPopupHeight = value;
+    }
 
-    /// <summary>
-    /// 阴影预留边距（像素，默认 0）：仅呈现器模式生效——弹窗树尺寸按内容+2×边距、内容置于 (边距,边距)，
-    /// 让画到面板外的阴影不被窗口边缘裁掉；呈现器同步时从计算位置扣除本边距对齐。
-    /// </summary>
-    internal double ShadowMargin { get; set; }
+    /// <summary>阴影预留边距（像素；弹窗树尺寸按内容+2×边距、内容置于 (边距,边距)）。</summary>
+    internal double ShadowMargin
+    {
+        get => State.ShadowMargin;
+        set => State.ShadowMargin = value;
+    }
 
     /// <summary>点击内容外是否请求关闭（默认是）；为 false 时外点只被拦截、不关闭。</summary>
-    public bool DismissOnOutsideClick { get; set; } = true;
+    public bool DismissOnOutsideClick
+    {
+        get => State.DismissOnOutsideClick;
+        set => State.DismissOnOutsideClick = value;
+    }
 
     /// <summary>请求关闭回调（外点/Escape 时调用，通常由声明层翻转打开状态）。</summary>
-    public Action? OnDismissRequest { get; set; }
+    public Action? OnDismissRequest
+    {
+        get => State.OnDismissRequest;
+        set => State.OnDismissRequest = value;
+    }
 
     /// <summary>
     /// 焦点陷阱（对话框语义；默认关，菜单等场景保持原行为）：
     /// 打开时聚焦首个可聚焦后代并记住原焦点，Tab 只在浮层内循环，关闭时恢复原焦点。
     /// </summary>
-    public bool FocusTrapping { get; set; }
+    public bool FocusTrapping
+    {
+        get => State.FocusTrapping;
+        set => State.FocusTrapping = value;
+    }
 
     /// <summary>
     /// 默认按钮（对话框语义；可空）：陷阱开启且焦点位于浮层内时，Enter 优先触发本按钮
     ///（未设或已禁用时放行焦点按钮的既有激活）。打开沿优先聚焦本按钮。
     /// 声明层经 PopupElement.DefaultButton 元素引用传入，协调更新时同步。
     /// </summary>
-    internal PopupDefaultButton? DefaultButton { get; set; }
-
-    /// <summary>
-    /// 呈现器（渲染层接入后非空）：非空时本节点在宿主树中只占零尺寸，内容改由独立弹窗树承载；
-    /// 为空时按旧形态在宿主内占满测量（无渲染层或单元测试场景）。
-    /// </summary>
-    internal IPopupPresenter? Presenter { get; set; }
-
-    /// <summary>本节点当前是否为弹窗树的根（渲染层打开弹窗时置位，关闭时清除）。</summary>
-    internal bool IsPopupRoot { get; set; }
+    internal PopupDefaultButton? DefaultButton
+    {
+        get => State.DefaultButton;
+        set => State.DefaultButton = value;
+    }
 
     /// <summary>
     /// 弹窗树首次量测完成后的回调（下拉菜单打开沿聚焦首项用，量测时焦点域尚未重建、须延后）；
-    /// 内容在弹窗树中量测后触发一次并清除。
+    /// 内容根量测后触发一次并清除（登记在任一实例上都落到共享状态）。
     /// </summary>
-    internal Action? OnFirstPopupMeasure { get; set; }
+    internal Action? OnFirstPopupMeasure
+    {
+        get => State.OnFirstPopupMeasure;
+        set => State.OnFirstPopupMeasure = value;
+    }
 
     /// <summary>显式锚点节点（协调器合成下拉时指向锚点兄弟节点）；为空回落父节点。</summary>
     internal Node? AnchorNodeOverride { get; set; }
 
     /// <summary>
     /// 点锚点（父节点本地坐标，右键菜单的点击点）：非空时优先于节点锚点，锚矩形为该点零尺寸。
-    /// 内嵌路径直接以此作本地锚矩形（本节点按约定置于父原点，本地系与父本地系一致）；
+    /// 宿主占位按约定置于父原点，本地系与父本地系一致；
     /// 呈现器路径在访问时按父节点当前根坐标换算。
     /// </summary>
     internal Point? AnchorPointLocal { get; set; }
@@ -379,13 +502,17 @@ internal sealed class PopupNode : Node
             0, 0)
         : (AnchorNodeOverride ?? Parent ?? this).Bounds;
 
-    /// <summary>当前是否有内容（打开态）。</summary>
-    internal bool HasContent => Children.Count > 0;
+    /// <summary>当前是否有内容（打开态）：宿主实例转发其内容根，本体无子级。</summary>
+    internal bool HasContent => Role == PopupRole.Host
+        ? ContentRoot is { } root && root.Children.Count > 0
+        : Children.Count > 0;
 
-    /// <summary>内容在本地坐标的范围（测量时算出，供外点判定）。</summary>
-    internal Rect ContentBounds => _contentBounds;
+    /// <summary>内容在弹窗树本地坐标的范围（内容根量测时算出，供外点判定）；宿主实例转发。</summary>
+    internal Rect ContentBounds => Role == PopupRole.Host && ContentRoot is { } root
+        ? root.ContentBounds
+        : _contentBounds;
 
-    internal void RequestDismiss() => OnDismissRequest?.Invoke();
+    internal void RequestDismiss() => State.OnDismissRequest?.Invoke();
 
     /// <summary>Tab 循环：把焦点移到浮层内下一个（Shift 时上一个）可聚焦目标并环绕。</summary>
     internal void TrapTab(bool backwards)
@@ -456,9 +583,13 @@ internal sealed class PopupNode : Node
         }
     }
 
-    /// <summary>从本节点向上找根，再在整棵树里找当前持有焦点的目标。</summary>
+    /// <summary>打开沿的「此前焦点」：优先经跨树焦点桥取（内容根不在宿主父链上）；
+    /// 未接桥时从本节点向上找根、在整棵树里找当前持有焦点的目标（独立单测形态）。</summary>
     Focusable? FindFocusedFocusable()
     {
+        if (State.CaptureExternalFocus?.Invoke() is { } external)
+            return external;
+
         Node root = this;
         while (root.Parent is { } parent)
             root = parent;
@@ -503,9 +634,9 @@ internal sealed class PopupNode : Node
     }
 
     /// <summary>
-    /// 统一放置计算（宿主内嵌路径与呈现器路径共用）：按 <see cref="PlacementMode"/> 算内容左上角，
+    /// 统一放置计算（呈现器同步与摆放估算共用）：按 <see cref="PlacementMode"/> 算内容左上角，
     /// 主侧放不下且对侧放得下才翻面，居中项对齐优先于模式纵向位置，最后钳进宿主矩形（尺寸无界的轴不钳）。
-    /// 锚点与宿主矩形须在同一坐标系（内嵌路径用本节点本地系：宿主原点为本节点位置的负值，
+    /// 锚点与宿主矩形须在同一坐标系（宿主根坐标系，呈现器入参即此系；
     /// 居中对齐时面板可溢出到锚点上方、不被本地原点误钳）。
     /// 返回矩形高已按 <see cref="MaxPopupHeight"/> 钳制（内容本身的裁剪/滚动由内容层负责）。
     /// </summary>
@@ -624,8 +755,13 @@ internal sealed class PopupNode : Node
     /// 摆放用的冻结量：打开沿居中滚落位时「居中项中心在视口中的位置」（累计高 − 偏移）。
     /// 面板位置只在打开时按选中项定一次：之后用户滚动、甚至选中索引变化（关闭途中），
     /// 都用这对冻结值算位置——只冻结偏移本身会与新索引的累计高错配导致面板跳变。
+    /// 住在共享状态里（内容根量测时写入，宿主实例摆放计算时读）。
     /// </summary>
-    internal double? PlacementItemCenterY { get; private set; }
+    internal double? PlacementItemCenterY
+    {
+        get => State.PlacementItemCenterY;
+        private set => State.PlacementItemCenterY = value;
+    }
 
     /// <summary>
     /// 打开居中滚：量测得内容尺寸后、摆放计算前，把居中项滚到滚动视口中央。
@@ -646,7 +782,7 @@ internal sealed class PopupNode : Node
                 (_snappedCenterIndex != CenterItemIndex || Exiting || (Children.Count > 0 && Children[0].Exiting)))
             {
                 ScrollDiagnostics.Log(
-                    $"[popup] snap BLOCKED center={CenterItemIndex} selfExiting={Exiting} childExiting={(Children.Count > 0 && Children[0].Exiting)} snappedPair=({_snappedCenterIndex},{_snappedItemCount}) isPopupRoot={IsPopupRoot}");
+                    $"[popup] snap BLOCKED center={CenterItemIndex} selfExiting={Exiting} childExiting={(Children.Count > 0 && Children[0].Exiting)} snappedPair=({_snappedCenterIndex},{_snappedItemCount}) role={Role}");
             }
 
             return;
@@ -681,7 +817,7 @@ internal sealed class PopupNode : Node
         if (ScrollDiagnostics.Enabled)
         {
             ScrollDiagnostics.Log(
-                $"[popup] snap FIRED center={CenterItemIndex} offset {offsetBefore:F0}->{scroll.State.Offset:F0} frozenCenterY={PlacementItemCenterY:F0} isPopupRoot={IsPopupRoot}");
+                $"[popup] snap FIRED center={CenterItemIndex} offset {offsetBefore:F0}->{scroll.State.Offset:F0} frozenCenterY={PlacementItemCenterY:F0} role={Role}");
         }
     }
 
@@ -709,6 +845,10 @@ internal sealed class PopupNode : Node
         Size anchorSize,
         out Size contentSize, out double[]? itemHeights, out double scrollOffset)
     {
+        // 宿主实例无内容子级：估算转发内容根（结构在内容根子树上）。
+        if (Role == PopupRole.Host && ContentRoot is { } contentRoot)
+            return contentRoot.TryEstimateUnmeasuredContent(anchorSize, out contentSize, out itemHeights, out scrollOffset);
+
         contentSize = anchorSize;
         itemHeights = null;
         scrollOffset = 0;
@@ -749,6 +889,21 @@ internal sealed class PopupNode : Node
 
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
+        if (Role == PopupRole.Host)
+        {
+            // 宿主占位：恒零尺寸、无子级，与开闭/呈现器是否就绪无关——
+            // 这正是双实例解耦的要点：过去的撑开来自「条件分支量测」，现在分支不存在。
+            if (Children.Count > 0)
+            {
+                throw new InvalidOperationException(
+                    "PopupNode 宿主实例不得有内容子节点（内容归其 ContentRoot 子层）。");
+            }
+
+            var occupied = constraints.Constrain(Size.Zero);
+            return scope.Layout(occupied.Width, occupied.Height, _ => { });
+        }
+
+        // 内容根：尺寸取内容尺寸（含阴影边距），窗口位置由呈现层按宿主实例算得的摆放决定。
         UpdateFocusTrapEdges();
 
         if (Children.Count == 0)
@@ -765,70 +920,21 @@ internal sealed class PopupNode : Node
                 $"PopupNode 需要至多一个子节点（当前 {Children.Count} 个）。");
         }
 
-        if (IsPopupRoot)
-        {
-            // 弹窗树模式:尺寸取内容尺寸(含阴影边距)、位置由呈现层定位。
-            var popupPlaceable = scope.Measure(
-                Children[0],
-                Constraints.Loose(constraints.MaxWidth, Math.Min(constraints.MaxHeight, MaxPopupHeight)));
-            SnapScrollToCenterItem(Children[0]);
-            var margin = ShadowMargin;
-            var popupSize = constraints.Constrain(new Size(
-                popupPlaceable.MeasuredSize.Width + margin * 2,
-                popupPlaceable.MeasuredSize.Height + margin * 2));
-            _contentBounds = new Rect(
-                margin, margin,
-                popupPlaceable.MeasuredSize.Width, popupPlaceable.MeasuredSize.Height);
-            var firstMeasure = OnFirstPopupMeasure;
-            OnFirstPopupMeasure = null;
-            var popupResult = scope.Layout(popupSize.Width, popupSize.Height, s => s.Place(popupPlaceable, margin, margin));
-            firstMeasure?.Invoke();
-            return popupResult;
-        }
-
-        if (Presenter is not null)
-        {
-            // 宿主树模式：仅占位零尺寸；内容不参与宿主测量/摆放/命中（由弹窗树承载）。
-            var occupied = constraints.Constrain(Size.Zero);
-            return scope.Layout(occupied.Width, occupied.Height, _ => { });
-        }
-
-        var placeable = scope.Measure(
+        var popupPlaceable = scope.Measure(
             Children[0],
             Constraints.Loose(constraints.MaxWidth, Math.Min(constraints.MaxHeight, MaxPopupHeight)));
-        var contentW = placeable.MeasuredSize.Width;
-        var contentH = placeable.MeasuredSize.Height;
-
-        var hasBoundedWidth = !double.IsInfinity(constraints.MaxWidth);
-        var hasBoundedHeight = !double.IsInfinity(constraints.MaxHeight);
-        var hostW = hasBoundedWidth ? constraints.MaxWidth : contentW;
-        var hostH = hasBoundedHeight ? constraints.MaxHeight : contentH;
-
-        // 锚点在本地坐标：点锚直接用父本地坐标（本节点置于父原点、两系一致），
-        // 否则根坐标矩形平移到本节点原点；宿主矩形同系（原点为本位置负值），
-        // 面板可溢出到锚点上方（居中对齐），钳位下界是宿主根左上角而非本地原点。
-        var anchorLocal = AnchorPointLocal is { } anchorPoint
-            ? new Rect(anchorPoint.X, anchorPoint.Y, 0, 0)
-            : new Rect(
-                AnchorBounds.X - Position.X,
-                AnchorBounds.Y - Position.Y,
-                AnchorBounds.Width,
-                AnchorBounds.Height);
-        var hostLocal = new Rect(
-            -Position.X,
-            -Position.Y,
-            hasBoundedWidth ? hostW : double.PositiveInfinity,
-            hasBoundedHeight ? hostH : double.PositiveInfinity);
         SnapScrollToCenterItem(Children[0]);
-        var itemHeights = CenterItemIndex >= 0 ? ItemHeightsOf(Children[0]) : null;
-        var rect = ComputePlacement(
-            anchorLocal, hostLocal, new Size(contentW, contentH), itemHeights, 0, PlacementItemCenterY);
-        var x = rect.X;
-        var y = rect.Y;
-
-        _contentBounds = rect;
-
-        var size = constraints.Constrain(new Size(hostW, hostH));
-        return scope.Layout(size.Width, size.Height, s => s.Place(placeable, x, y));
+        var margin = ShadowMargin;
+        var popupSize = constraints.Constrain(new Size(
+            popupPlaceable.MeasuredSize.Width + margin * 2,
+            popupPlaceable.MeasuredSize.Height + margin * 2));
+        _contentBounds = new Rect(
+            margin, margin,
+            popupPlaceable.MeasuredSize.Width, popupPlaceable.MeasuredSize.Height);
+        var firstMeasure = OnFirstPopupMeasure;
+        OnFirstPopupMeasure = null;
+        var popupResult = scope.Layout(popupSize.Width, popupSize.Height, s => s.Place(popupPlaceable, margin, margin));
+        firstMeasure?.Invoke();
+        return popupResult;
     }
 }

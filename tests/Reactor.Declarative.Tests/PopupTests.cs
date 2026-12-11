@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Reactor.Declarative.Tests;
 
-/// <summary>声明层浮层：外点关闭翻转打开状态后内容离开节点树。</summary>
+/// <summary>声明层浮层：关闭请求翻转打开状态后内容离开内容根（外点关闭的指针路径在 Core 层覆盖）。</summary>
 public sealed class PopupTests
 {
     [Fact]
@@ -21,20 +21,18 @@ public sealed class PopupTests
         root.Measure(Constraints.Loose(500, 500), new MeasureContext());
         root.Place(Point.Zero, new PlacementContext());
 
+        // 宿主树中只有恒零占位实例；内容在配对的内容根上。
         var popup = Find<PopupNode>(root);
-        Assert.Single(popup.Children);
+        Assert.Equal(PopupRole.Host, popup.Role);
+        Assert.Empty(popup.Children);
+        Assert.Single(popup.ContentRoot!.Children);
 
-        var processor = new PointerInputEventProcessor();
-        processor.Process(root, new PointerEvent(
-            PointerEventType.Press,
-            new[]
-            {
-                // 宿主 200x200，内容在 (10,10) 起 80x40：点 (190,190) 为外点。
-                new PointerInputChange(1, new Point(190, 190), new Point(190, 190), pressed: true, previousPressed: false),
-            }));
+        // 无呈现器形态下，外点轻Dismiss由呈现层转 RequestDismiss 承接（Core 内容外按下路径见 Core.Tests）；
+        // 此处直接验证关闭回调 → 状态翻转 → 内容根摘除的协调链路。
+        popup.RequestDismiss();
         scheduler.RunFrame();
 
-        Assert.Empty(popup.Children);
+        Assert.Empty(popup.ContentRoot!.Children);
     }
 
     [Fact]
@@ -69,18 +67,20 @@ public sealed class PopupTests
         Assert.NotNull(popup.DefaultButton);
         Assert.True(popup.DefaultButton!.Enabled);
 
-        var buttons = FindAllButtons(root);
+        // 内容树是独立的弹窗树：按钮与焦点域都住在内容根上。
+        var contentRoot = popup.ContentRoot!;
+        var buttons = FindAllButtons(contentRoot);
         Assert.Equal(2, buttons.Count);
         var other = buttons.Single(b => !b.Props.IsDefault);
 
-        var owner = new FocusOwner(root);
+        var owner = new FocusOwner(contentRoot);
         Assert.True(owner.RequestFocus(other.FocusableNode));
         Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Enter, KeyEventType.KeyDown)));
         scheduler.RunFrame();
 
         Assert.True(Confirmed);
         Assert.False(OtherClicked);
-        Assert.Empty(popup.Children);
+        Assert.Empty(contentRoot.Children);
     }
 
     static System.Collections.Generic.List<ButtonComponent> FindAllButtons(Node node)

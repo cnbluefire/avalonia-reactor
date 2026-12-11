@@ -19,28 +19,33 @@ public sealed class FlyoutTooltipTests
         Layout(root);
         var processor = new PointerInputEventProcessor();
         var popup = Find<PopupNode>(root);
-        Assert.Empty(popup.Children);
+        var contentRoot = popup.ContentRoot!;
+        Assert.Empty(contentRoot.Children);
 
         Click(processor, root, new Point(50, 16));
         scheduler.RunFrame();
         Layout(root);
-        Assert.Single(popup.Children);
-        // Top 模式：面板贴锚点下沿（y=32）。
-        Assert.Equal(32, popup.Children[0].Position.Y);
+        Assert.Single(contentRoot.Children);
+        // Top 模式：统一摆放计算给出面板顶 = 锚点下沿 y=32（内容在独立弹窗树 (0,0) 起量测）。
+        LayoutPopup(contentRoot);
+        var rect = popup.ComputePlacement(
+            popup.AnchorBounds, new Rect(0, 0, 500, 500), contentRoot.Children[0].MeasuredSize, null);
+        Assert.Equal(32, rect.Y);
 
         Click(processor, root, new Point(50, 16));
         scheduler.RunFrame();
         Layout(root);
-        Assert.Empty(popup.Children);
+        Assert.Empty(contentRoot.Children);
 
         Click(processor, root, new Point(50, 16));
         scheduler.RunFrame();
         Layout(root);
-        Assert.Single(popup.Children);
+        Assert.Single(contentRoot.Children);
 
-        Send(processor, root, PointerEventType.Press, new Point(400, 400), PointerButtons.Primary);
+        // 外点关闭在呈现器模式下由轻Dismiss转 RequestDismiss 承接（Core 内容外按下已覆盖指针路径）。
+        popup.RequestDismiss();
         scheduler.RunFrame();
-        Assert.Empty(popup.Children);
+        Assert.Empty(contentRoot.Children);
     }
 
     [Fact]
@@ -56,7 +61,8 @@ public sealed class FlyoutTooltipTests
         Layout(root);
         var processor = new PointerInputEventProcessor();
         var popup = Find<PopupNode>(root);
-        Assert.Empty(popup.Children);
+        var contentRoot = popup.ContentRoot!;
+        Assert.Empty(contentRoot.Children);
 
         // 悬停进入（Move 合成 Enter）。
         Send(processor, root, PointerEventType.Move, new Point(50, 16), PointerButtons.None);
@@ -68,20 +74,20 @@ public sealed class FlyoutTooltipTests
             await Task.Delay(1);
         }
         scheduler.RunFrame();
-        Assert.Empty(popup.Children);
+        Assert.Empty(contentRoot.Children);
 
         // 延迟满后显示。
         await AdvanceClockUntil(clock, () =>
         {
             scheduler.RunFrame();
-            return popup.Children.Count > 0;
+            return contentRoot.Children.Count > 0;
         });
-        Assert.Single(popup.Children);
+        Assert.Single(contentRoot.Children);
 
         // 离开隐藏。
         Send(processor, root, PointerEventType.Move, new Point(300, 300), PointerButtons.None);
         scheduler.RunFrame();
-        Assert.Empty(popup.Children);
+        Assert.Empty(contentRoot.Children);
     }
 
     static async Task AdvanceClockUntil(ManualFrameClock clock, Func<bool> isDone)
@@ -97,6 +103,12 @@ public sealed class FlyoutTooltipTests
     {
         root.Measure(Constraints.Loose(500, 500), new MeasureContext());
         root.Place(Point.Zero, new PlacementContext());
+    }
+
+    static void LayoutPopup(Node contentRoot)
+    {
+        contentRoot.Measure(Constraints.Loose(500, 500), new MeasureContext());
+        contentRoot.Place(Point.Zero, new PlacementContext());
     }
 
     static void Click(PointerInputEventProcessor processor, Node root, Point position)

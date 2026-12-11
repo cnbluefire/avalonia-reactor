@@ -42,16 +42,25 @@ public sealed class DropdownTests
     {
         var dropdown = new DropdownMenuNode();
         var anchor = new ContainerNode(new FixedSize(100, 32));
-        var popup = new PopupNode();
-        popup.Add(new ContainerNode(new FixedSize(120, 90)));
-        dropdown.Add(anchor, popup);
+        var (host, popupRoot) = PopupNode.CreatePair();
+        popupRoot.Add(new ContainerNode(new FixedSize(120, 90)));
+        dropdown.Add(anchor, host);
 
         dropdown.Measure(Constraints.Loose(400, 300), new MeasureContext());
+        dropdown.Place(Point.Zero, new PlacementContext());
 
         Assert.Equal(100, dropdown.Size.Width);
         Assert.Equal(32, dropdown.Size.Height);
-        Assert.Equal(32, popup.ContentBounds.Y);
-        Assert.Equal(120, popup.ContentBounds.Width);
+        // 宿主占位恒零尺寸（内容不在宿主树量测）；内容根独立量测得内容尺寸。
+        Assert.Equal(new Size(0, 0), host.MeasuredSize);
+        Assert.Empty(host.Children);
+        popupRoot.Measure(Constraints.Loose(400, 300), new MeasureContext());
+        Assert.Equal(new Size(120, 90), popupRoot.MeasuredSize);
+        // 落位由统一放置计算给出：贴锚点下沿（y=32）、内容宽 120。
+        var rect = host.ComputePlacement(
+            host.AnchorBounds, new Rect(0, 0, 400, 300), popupRoot.MeasuredSize, null);
+        Assert.Equal(32, rect.Y);
+        Assert.Equal(120, rect.Width);
     }
 
     [Fact]

@@ -644,7 +644,7 @@ internal sealed class DatePickerNode : Node
 
             var open = menu.HasContent;
             if (open && !_wasOpen)
-                FocusSelectedCell(menu);
+                FocusSelectedCell(menu.ContentRoot ?? menu);
 
             _wasOpen = open;
         }

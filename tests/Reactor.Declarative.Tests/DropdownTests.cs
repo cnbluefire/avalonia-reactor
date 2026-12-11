@@ -25,8 +25,11 @@ public sealed class DropdownTests
 
         var dropdown = Find<DropdownMenuNode>(root);
         var popup = Find<PopupNode>(root);
-        Assert.Single(popup.Children);
-        var panel = Assert.IsType<ContainerNode>(popup.Children[0]);
+        var contentRoot = popup.ContentRoot!;
+        Assert.Empty(popup.Children);
+        Assert.Single(contentRoot.Children);
+        LayoutPopup(contentRoot);
+        var panel = Assert.IsType<ContainerNode>(contentRoot.Children[0]);
 
         // 菜单项是组件元素：面板直接子层是组件包装节点，组装根在其下——按子树数菜单项状态持有者。
         static int CountMenuItems(Node node) =>
@@ -35,14 +38,18 @@ public sealed class DropdownTests
 
         Assert.Equal(2, CountMenuItems(panel));
 
-        // 锚点高 32，菜单居其下方；第一项中心约 (30, 32+18)。
+        // 锚点高 32，菜单居其下方（摆放计算断言）；点击走弹窗树内第一项实际位置。
+        var rect = popup.ComputePlacement(
+            popup.AnchorBounds, new Rect(0, 0, 500, 500), panel.MeasuredSize, null);
+        Assert.Equal(32, rect.Y);
         var processor = new PointerInputEventProcessor();
-        Send(processor, root, PointerEventType.Press, new Point(30, 50));
-        Send(processor, root, PointerEventType.Release, new Point(30, 50));
+        var firstItem = Find<ScrollNode>(contentRoot).Children[0].Children[0];
+        Send(processor, contentRoot, PointerEventType.Press, CenterOf(firstItem));
+        Send(processor, contentRoot, PointerEventType.Release, CenterOf(firstItem));
         scheduler.RunFrame();
 
         Assert.Equal("甲", DropdownComponent.Choice);
-        Assert.Empty(popup.Children);
+        Assert.Empty(contentRoot.Children);
     }
 
     [Fact]
@@ -68,15 +75,18 @@ public sealed class DropdownTests
         root.Place(Point.Zero, new PlacementContext());
 
         var popup = Find<PopupNode>(root);
-        Assert.Single(popup.Children);
+        var contentRoot = popup.ContentRoot!;
+        Assert.Single(contentRoot.Children);
+        LayoutPopup(contentRoot);
 
-        // 第二项中心：锚点高 32 + 第一项 36 + 半项 18 = (10, 86)。
-        Send(processor, root, PointerEventType.Press, new Point(10, 86));
-        Send(processor, root, PointerEventType.Release, new Point(10, 86));
+        // 第二项中心在弹窗树内按实际位置取（宿主系锚点下沿 32 + 项高累计的等价位置）。
+        var items = Find<ScrollNode>(contentRoot).Children[0].Children;
+        Send(processor, contentRoot, PointerEventType.Press, CenterOf(items[1]));
+        Send(processor, contentRoot, PointerEventType.Release, CenterOf(items[1]));
         scheduler.RunFrame();
 
         Assert.Equal("乙", Choice);
-        Assert.Empty(popup.Children);
+        Assert.Empty(contentRoot.Children);
         Assert.Equal("乙", Find<ExposedDropdownAnchorNode>(root).Text);
     }
 
@@ -108,7 +118,7 @@ public sealed class DropdownTests
         scheduler.RunFrame();
 
         Assert.Equal("苹果", Choice);
-        Assert.Empty(Find<PopupNode>(root).Children);
+        Assert.Empty(Find<PopupNode>(root).ContentRoot!.Children);
     }
 
     [Fact]
@@ -134,18 +144,20 @@ public sealed class DropdownTests
         root.Place(Point.Zero, new PlacementContext());
 
         var popup = Find<PopupNode>(root);
-        Assert.Single(popup.Children);
-        var grid = Find<CalendarGridNode>(root);
+        var contentRoot = popup.ContentRoot!;
+        Assert.Single(contentRoot.Children);
+        LayoutPopup(contentRoot, 600);
+        var grid = Find<CalendarGridNode>(contentRoot);
         Assert.Equal(42, grid.Children.Count);
 
-        // 选择头高 32；月历格区从 y=32+56 起。2026-12-20：列 6、行 2，
-        // 中心 x=6*36+18=234，y=32+56+2*36+18=178。
-        Send(processor, root, PointerEventType.Press, new Point(234, 178));
-        Send(processor, root, PointerEventType.Release, new Point(234, 178));
+        // 2026-12-20：月历行 2、列 6 的格子——按弹窗树内实际位置点击。
+        var cell = grid.Children[2 * 7 + 6];
+        Send(processor, contentRoot, PointerEventType.Press, CenterOf(cell));
+        Send(processor, contentRoot, PointerEventType.Release, CenterOf(cell));
         scheduler.RunFrame();
 
         Assert.Equal(new DateOnly(2026, 12, 20), PickedDate);
-        Assert.Empty(popup.Children);
+        Assert.Empty(contentRoot.Children);
         Assert.Equal("2026-12-20", Find<ExposedDropdownAnchorNode>(root).Text);
     }
 
@@ -172,19 +184,31 @@ public sealed class DropdownTests
         root.Place(Point.Zero, new PlacementContext());
 
         var popup = Find<PopupNode>(root);
-        Assert.Single(popup.Children);
-        var panel = Find<TimePickerPanelNode>(root);
+        var contentRoot = popup.ContentRoot!;
+        Assert.Single(contentRoot.Children);
+        LayoutPopup(contentRoot, 600);
+        var panel = Find<TimePickerPanelNode>(contentRoot);
         Assert.Equal(2, panel.Children.Count);
 
-        // 选择头高 32；面板内边距 12，小时列上箭头中心 x=12+32=44，y=32+12+12=56。
-        Send(processor, root, PointerEventType.Press, new Point(44, 56));
-        Send(processor, root, PointerEventType.Release, new Point(44, 56));
+        // 小时列上箭头：列节点自带指针处理（无子节点），按面板实际位置 + 内边距 12 + 列宽64/2、箭头高24/2 取点。
+        var hourUp = new Point(panel.Position.X + 12 + 32, panel.Position.Y + 12 + 12);
+        Send(processor, contentRoot, PointerEventType.Press, hourUp);
+        Send(processor, contentRoot, PointerEventType.Release, hourUp);
         scheduler.RunFrame();
 
         Assert.Equal(new TimeOnly(11, 30), PickedTime);
-        Assert.Empty(popup.Children);
+        Assert.Empty(contentRoot.Children);
         Assert.Equal("11:30", Find<ExposedDropdownAnchorNode>(root).Text);
     }
+
+    static void LayoutPopup(Node contentRoot, double size = 500)
+    {
+        contentRoot.Measure(Constraints.Loose(size, size), new MeasureContext());
+        contentRoot.Place(Point.Zero, new PlacementContext());
+    }
+
+    static Point CenterOf(Node node) =>
+        new(node.Position.X + node.Size.Width / 2, node.Position.Y + node.Size.Height / 2);
 
     static void Send(PointerInputEventProcessor processor, Node root, PointerEventType type, Point position) =>
         processor.Process(root, new PointerEvent(

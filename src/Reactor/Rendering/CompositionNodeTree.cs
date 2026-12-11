@@ -107,9 +107,11 @@ internal sealed class CompositionNodeTree
         var visual = GetOrCreate(node);
 
         // 干净子树剪枝：本节点与后代的视觉输入都未变（SubtreeVisualDirty 为假）时整棵跳过，
-        // 只补记到访供 Prune 判定存活。Popup 节点例外——SyncPopup 依赖锚点实时位置，必须每趟同步。
+        // 只补记到访供 Prune 判定存活。浮层宿主占位例外——SyncPopup 依赖锚点实时位置，必须每趟同步
+        //（内容根在自己的弹窗树里正常剪枝，不在此列）。
         // 视觉对象刚创建（existed 为假）的节点永远完整处理一轮。
-        if (existed && !node.SubtreeVisualDirty && node is not PopupNode)
+        var isPopupHost = node is PopupNode popupHost && popupHost.Role == PopupRole.Host;
+        if (existed && !node.SubtreeVisualDirty && !isPopupHost)
         {
             if (ScrollDiagnostics.Enabled)
                 _prunedCount++;
@@ -139,21 +141,11 @@ internal sealed class CompositionNodeTree
             visual.SetContent(content, overlay, node.Position, node.Size);
         }
 
-        if (node is PopupNode popup && _popupPresenter is not null && !ReferenceEquals(node, _root))
+        if (node is PopupNode popup && popup.Role == PopupRole.Host && _popupPresenter is not null)
         {
-            // 浮层拦截：内容改由独立弹窗树承载，宿主树只保留空视觉占位并同步呈现状态。
-            // 本树的根就是浮层节点本身时（弹窗树内渲染根）不再拦截、正常建视觉；
-            // 其余情况（含浮层打开期间）都进呈现器同步：开关沿与锚点位置都靠这里更新，
-            // 用 IsPopupRoot 判会把打开期间的宿主同步全跳过、关窗后标记不清又让重开无人同步。
-            var firstAssign = popup.Presenter is null;
-            popup.Presenter ??= _popupPresenter;
-            if (firstAssign)
-            {
-                // 呈现器赋值前宿主量测走的是内联分支（按内容占位），赋值后须触发重量测走零占位，
-                // 否则已量测的面板高度会留在宿主布局里把后方内容顶下去，直到下次无关量测才恢复。
-                popup.InvalidateMeasure();
-            }
-
+            // 浮层拦截：宿主实例是恒零占位（无子级、无量测依赖），只向呈现器报告锚点与开闭；
+            // 内容在独立弹窗树（内容根其上）承载。呈现器由本树构造时持有、同步期直接使用，
+            // 不再回写节点——占位尺寸不依赖呈现器就绪时机，首趟量测即正确。
             _popupPresenter.SyncPopup(popup);
             visual.SyncChildren(new List<CompositionNodeVisual>());
             return;
@@ -226,7 +218,7 @@ internal sealed class CompositionNodeTree
         {
             _visuals.Remove(node);
             UnbindCompositionRef(node);
-            if (node is PopupNode popup && _popupPresenter is not null)
+            if (node is PopupNode popup && popup.Role == PopupRole.Host && _popupPresenter is not null)
                 _popupPresenter.ClosePopup(popup);
         }
     }

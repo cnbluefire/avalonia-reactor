@@ -130,8 +130,7 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
 
     /// <summary>
     /// 本节点是否为所在渲染树的根（由宿主在 SetRoot 时标记）：为根时坐标链到此为止，
-    /// 不再向上累加逻辑父级。弹窗场景下同一节点实例同时挂在宿主逻辑树（协调器父级）与
-    /// 弹窗渲染树（树根）中，靠此标记让 Position/坐标系只算弹窗树内的相对位置。
+    /// 不再向上累加逻辑父级。浮层内容根天生就是独立弹窗树的根（与宿主占位是配对双实例，互不挂靠）。
     /// </summary>
     internal bool IsTreeRoot { get; set; }
 

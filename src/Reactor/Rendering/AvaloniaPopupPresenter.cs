@@ -57,6 +57,7 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
 
     public void SyncPopup(PopupNode node)
     {
+        // 入参恒为宿主占位实例：开闭看其内容根是否有内容，锚点取自占位实例的宿主树坐标。
         if (!node.HasContent)
         {
             Hide(node);
@@ -64,10 +65,6 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         }
 
         var state = GetOrCreate(node);
-        // 每次打开都重assert弹窗树标记：Hide 关窗时已清除，复用旧状态（GetOrCreate 命中既有）
-        // 不走创建路径，不重assert的话量测分支会把本节点当宿主占位（零尺寸）。
-        node.IsPopupRoot = true;
-        node.IsTreeRoot = true;
         var popup = state.Popup;
         popup.PlacementTarget = _hostRoot;
         popup.Placement = PlacementMode.AnchorAndGravity;
@@ -132,6 +129,8 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
 
     public void ClosePopup(PopupNode node)
     {
+        // 节点离开宿主树：关窗并释放呈现对象。内容根实例本身不回写任何标记（角色终生不变），
+        // 其弹窗树随内容宿主关闭而无人再驱动；下次由新配对实例重新建树。
         if (_states.TryGetValue(node, out var state))
         {
             _states.Remove(node);
@@ -146,9 +145,6 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
                 _syncing = false;
             }
         }
-
-        node.IsPopupRoot = false;
-        node.IsTreeRoot = false;
     }
 
     private void Hide(PopupNode node)
@@ -166,10 +162,7 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
             }
         }
 
-        // 关窗后清弹窗树标记（同步关窗已把内容宿主摘下）：宿主量测回到零占位分支，
-        // 下次打开由 SyncPopup 重assert；不清的话宿主量测/拦截会一直按弹窗树模式走。
-        node.IsPopupRoot = false;
-        node.IsTreeRoot = false;
+        // 内容根实例保持弹窗树根角色不动（下次打开复用同一状态直接重开窗，无需重assert）。
     }
 
     private PopupState GetOrCreate(PopupNode node)
@@ -178,8 +171,11 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
             return existing;
 
         var contentRoot = new CompositionRoot(_shaper) { SizeToContent = true };
-        node.IsPopupRoot = true;
-        contentRoot.SetRoot(node);
+        // 弹窗树根是配对的内容根实例（宿主实例只作宿主树占位，不入此树）；
+        // 跨树焦点桥接线到宿主焦点域（每次求值现取宿主当前 FocusOwner）。
+        var popupRoot = node.ContentRoot ?? node;
+        popupRoot.State.CaptureExternalFocus = () => _hostRoot.FocusOwner?.Focused;
+        contentRoot.SetRoot(popupRoot);
         var popup = new Popup
         {
             Child = contentRoot,

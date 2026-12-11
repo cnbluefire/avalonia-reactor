@@ -100,7 +100,14 @@ internal sealed class Reconciler
             return;
 
         var children = ChildrenOf(element, parentIdentity);
-        ReconcileChildList(parent, children, i => SegmentOf(children[i], i), parentIdentity, mutator);
+
+        // 浮层双目标同步：Element 树上内容是 PopupElement 的子级，Node 层物理父节点却是配对的内容根
+        //（宿主占位实例恒无子级）。逻辑身份路径仍以 Popup 身份为父段（身份只表达逻辑树），
+        // 物理增删/离场/排序都发生在内容根子层。独立内容根实例无配对时物理父即自身（单测形态）。
+        var physicalParent = element is PopupElement && parent is PopupNode popupNode
+            ? popupNode.ContentRoot ?? popupNode
+            : parent;
+        ReconcileChildList(physicalParent, children, i => SegmentOf(children[i], i), parentIdentity, mutator);
     }
 
     /// <summary>
@@ -252,7 +259,11 @@ internal sealed class Reconciler
     static void RefreshPopupDefaultButton(Node node, Element element)
     {
         if (node is PopupNode popup && element is PopupElement popupElement)
-            popup.DefaultButton = NodeFactory.ResolveDefaultButton(popup, popupElement.DefaultButton);
+        {
+            // 内容子树在配对的内容根上解析，写回共享状态。
+            popup.DefaultButton = NodeFactory.ResolveDefaultButton(
+                popup.ContentRoot ?? popup, popupElement.DefaultButton);
+        }
     }
 
     /// <summary>

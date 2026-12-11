@@ -14,39 +14,44 @@ public sealed class PopupTests
     public void Placement_BottomEdgeAlignedRight_Positions_Content_At_Host_Corner()
     {
         var dismissed = 0;
-        var (root, popup, content, _) = Build(
+        var (root, host, popupRoot, content, _) = Build(
             placement: FlyoutPlacementMode.BottomEdgeAlignedRight, anchorFullHost: true, onDismiss: () => dismissed++);
         Layout(root);
+        LayoutPopup(popupRoot);
 
-        Assert.Equal(new Size(200, 200), popup.MeasuredSize);
-        Assert.Equal(120, content.Position.X);
-        // 上下两侧都放不下（锚占满宿主）：不翻面、保持偏好侧并钳到顶部。
-        Assert.Equal(0, content.Position.Y);
+        // 宿主占位恒零：内容不在宿主树量测，与摆放无关。
+        Assert.Equal(new Size(0, 0), host.MeasuredSize);
+        // 摆放矩形由宿主实例统一计算（锚占满宿主时右对齐 x=120，两侧都放不下钳顶 y=0）。
+        var rect = host.ComputePlacement(
+            host.AnchorBounds, new Rect(0, 0, 200, 200), content.MeasuredSize, null);
+        Assert.Equal(120, rect.X);
+        Assert.Equal(0, rect.Y);
     }
 
     [Fact]
-    public void Outside_Press_Dismisses_And_Blocks_Underlying()
+    public void Outside_Press_In_PopupTree_Dismisses()
     {
         var dismissed = 0;
-        var (root, _, _, underLog) = Build(onDismiss: () => dismissed++);
-        Layout(root);
+        var (_, _, popupRoot, _, _) = Build(onDismiss: () => dismissed++);
+        LayoutPopup(popupRoot);
         var processor = new PointerInputEventProcessor();
 
-        Press(processor, root, new Point(190, 190));
+        // 内容范围 (20, +offsets... 见 Build：边距 20，内容占 (20,20) 起 80x40；
+        // 按下点 (5,5) 落在内容外（阴影边距区）且在内容根界内 → 请求关闭并消费。
+        Press(processor, popupRoot, new Point(5, 5));
 
         Assert.Equal(1, dismissed);
-        Assert.Empty(underLog); // 模态：下层兄弟不在命中路径，收不到任何事件。
     }
 
     [Fact]
     public void Inside_Press_Does_Not_Dismiss()
     {
         var dismissed = 0;
-        var (root, _, _, _) = Build(onDismiss: () => dismissed++);
-        Layout(root);
+        var (_, _, popupRoot, _, _) = Build(onDismiss: () => dismissed++);
+        LayoutPopup(popupRoot);
         var processor = new PointerInputEventProcessor();
 
-        Press(processor, root, new Point(40, 20));
+        Press(processor, popupRoot, new Point(40, 40));
 
         Assert.Equal(0, dismissed);
     }
@@ -55,26 +60,26 @@ public sealed class PopupTests
     public void Outside_Press_Ignored_When_DismissOnOutsideClick_False()
     {
         var dismissed = 0;
-        var (root, popup, _, underLog) = Build(onDismiss: () => dismissed++, dismissOnOutsideClick: false);
-        Layout(root);
+        var (_, host, popupRoot, _, underLog) = Build(onDismiss: () => dismissed++, dismissOnOutsideClick: false);
+        LayoutPopup(popupRoot);
 
-        Press(new PointerInputEventProcessor(), root, new Point(190, 190));
+        Press(new PointerInputEventProcessor(), popupRoot, new Point(5, 5));
 
         Assert.Equal(0, dismissed);
-        Assert.NotNull(popup);
-        Assert.Empty(underLog); // 仍模态拦截，只是没被请求关闭。
+        Assert.NotNull(host);
+        Assert.Empty(underLog);
     }
 
     [Fact]
     public void Escape_Dismisses_When_Focus_Inside_Popup()
     {
         var dismissed = 0;
-        var (root, _, content, _) = Build(onDismiss: () => dismissed++);
-        Layout(root);
+        var (_, _, popupRoot, content, _) = Build(onDismiss: () => dismissed++);
+        LayoutPopup(popupRoot);
 
         var focusable = new Focusable();
         content.Modifiers.Add(focusable);
-        var owner = new FocusOwner(root);
+        var owner = new FocusOwner(popupRoot);
         Assert.True(owner.RequestFocus(focusable));
 
         Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Escape, KeyEventType.KeyDown)));
@@ -85,10 +90,12 @@ public sealed class PopupTests
     public void Closed_Popup_Does_Not_Block_Underlying()
     {
         var dismissed = 0;
-        var (root, popup, _, underLog) = Build(onDismiss: () => dismissed++, withContent: false);
+        var (root, host, popupRoot, _, underLog) = Build(onDismiss: () => dismissed++, withContent: false);
         Layout(root);
 
-        Assert.Equal(new Size(0, 0), popup.MeasuredSize);
+        Assert.Equal(new Size(0, 0), host.MeasuredSize);
+        Assert.Empty(host.Children);
+        Assert.Empty(popupRoot.Children);
 
         Press(new PointerInputEventProcessor(), root, new Point(100, 100));
 
@@ -96,7 +103,34 @@ public sealed class PopupTests
         Assert.Contains(underLog, e => e.Pass == PointerEventPass.Main && e.Type == PointerEventType.Press);
     }
 
-    static (ContainerNode Root, PopupNode Popup, FixedNode Content, List<(PointerEventPass Pass, PointerEventType Type)> UnderLog)
+    /// <summary>
+    /// 回归（M68）：浮层打开不得撑开宿主布局——占位实例在 Column 里恒零尺寸，
+    /// 下方兄弟位置开/关全程不变（旧同实例模型下右键菜单曾把下方内容顶下去）。
+    /// </summary>
+    [Fact]
+    public void Open_Popup_Does_Not_Push_Siblings_In_Column()
+    {
+        var (host, popupRoot) = PopupNode.CreatePair();
+        host.OnDismissRequest = () => { };
+        popupRoot.Add(new FixedNode(new Size(80, 96)));
+
+        var above = new FixedNode(new Size(50, 20));
+        var below = new FixedNode(new Size(50, 20));
+        var column = new ContainerNode(new ColumnLayout());
+        column.Add(above, host, below);
+        Layout(column);
+
+        Assert.Equal(new Size(0, 0), host.MeasuredSize);
+        Assert.Equal(20, below.Position.Y);
+
+        // 内容根在独立树量测/摆放后，宿主布局仍不变。
+        LayoutPopup(popupRoot);
+        Layout(column);
+        Assert.Equal(new Size(0, 0), host.MeasuredSize);
+        Assert.Equal(20, below.Position.Y);
+    }
+
+    static (ContainerNode Root, PopupNode Host, PopupNode PopupRoot, FixedNode Content, List<(PointerEventPass Pass, PointerEventType Type)> UnderLog)
         Build(
             Action onDismiss,
             FlyoutPlacementMode placement = FlyoutPlacementMode.Top,
@@ -109,47 +143,53 @@ public sealed class PopupTests
         under.Modifiers.Add(new RecordingPointerNode(underLog));
 
         var content = new FixedNode(new Size(80, 40));
-        var popup = new PopupNode
-        {
-            PlacementMode = placement,
-            OffsetX = 10,
-            OffsetY = 10,
-            DismissOnOutsideClick = dismissOnOutsideClick,
-            OnDismissRequest = onDismiss,
-        };
+        var (host, popupRoot) = PopupNode.CreatePair();
+        host.PlacementMode = placement;
+        host.OffsetX = 10;
+        host.OffsetY = 10;
+        host.DismissOnOutsideClick = dismissOnOutsideClick;
+        host.OnDismissRequest = onDismiss;
+        // 阴影边距 20：内容根界内有内容外区域，外点判定可测。
+        host.ShadowMargin = 20;
         if (withContent)
-            popup.Add(content);
+            popupRoot.Add(content);
 
-        // 锚点兄弟节点：默认零尺寸点锚（左上角），全宿主锚时占满根（对齐旧 BottomRight 角落用例）。
+        // 锚点兄弟节点：默认零尺寸点锚（左上角），全宿主锚时占满根。
         var anchor = new FixedNode(anchorFullHost ? new Size(200, 200) : new Size(0, 0));
-        popup.AnchorNodeOverride = anchor;
+        host.AnchorNodeOverride = anchor;
 
         var root = new ContainerNode(new BoxLayout());
-        root.Add(under, anchor, popup);
-        return (root, popup, content, underLog);
+        root.Add(under, anchor, host);
+        return (root, host, popupRoot, content, underLog);
+    }
+
+    static void LayoutPopup(Node popupRoot)
+    {
+        popupRoot.Measure(Constraints.Loose(200, 200), new MeasureContext());
+        popupRoot.Place(Point.Zero, new PlacementContext());
     }
 
     [Fact]
-    public void Presenter_Mode_HostTree_ZeroSize_And_Content_NotMeasured()
+    public void HostTree_ZeroSize_And_Content_NotMeasured()
     {
-        var presenter = new FakePresenter();
-        var (root, popup, content, _) = Build(onDismiss: () => { });
-        popup.Presenter = presenter;
+        var (root, host, popupRoot, content, _) = Build(onDismiss: () => { });
         Layout(root);
 
-        Assert.Equal(new Size(0, 0), popup.MeasuredSize);
+        Assert.Equal(PopupRole.Host, host.Role);
+        Assert.Equal(PopupRole.ContentRoot, popupRoot.Role);
+        Assert.Equal(new Size(0, 0), host.MeasuredSize);
+        Assert.Empty(host.Children);
         Assert.Equal(new Size(0, 0), content.Size);
     }
 
     [Fact]
-    public void Presenter_Mode_PopupRoot_Measures_Content_At_Origin_And_Fires_FirstMeasure()
+    public void PopupRoot_Measures_Content_At_Origin_And_Fires_FirstMeasure()
     {
-        var popup = new PopupNode();
+        var (host, popup) = PopupNode.CreatePair();
         var content = new FixedNode(new Size(80, 40));
         popup.Add(content);
-        popup.IsPopupRoot = true;
         var fired = 0;
-        popup.OnFirstPopupMeasure = () => fired++;
+        host.OnFirstPopupMeasure = () => fired++;
 
         popup.Measure(Constraints.Loose(200, 200), new MeasureContext());
         popup.Place(Point.Zero, new PlacementContext());
@@ -163,12 +203,12 @@ public sealed class PopupTests
     }
 
     [Fact]
-    public void Presenter_Mode_ShadowMargin_Inflates_Root_And_Offsets_Content()
+    public void PopupRoot_ShadowMargin_Inflates_Root_And_Offsets_Content()
     {
-        var popup = new PopupNode { ShadowMargin = 12 };
+        var (host, popup) = PopupNode.CreatePair();
+        host.ShadowMargin = 12;
         var content = new FixedNode(new Size(80, 40));
         popup.Add(content);
-        popup.IsPopupRoot = true;
 
         popup.Measure(Constraints.Loose(200, 200), new MeasureContext());
         popup.Place(Point.Zero, new PlacementContext());
@@ -177,14 +217,15 @@ public sealed class PopupTests
         Assert.Equal(new Size(104, 64), popup.MeasuredSize);
         Assert.Equal(new Point(12, 12), content.Position);
         Assert.Equal(new Rect(12, 12, 80, 40), popup.ContentBounds);
+        Assert.Equal(new Rect(12, 12, 80, 40), host.ContentBounds);
     }
 
     [Fact]
     public void AnchorBounds_Uses_Dropdown_Anchor_Or_Root()
     {
         var anchor = new FixedNode(new Size(50, 20));
-        var popup = new PopupNode();
-        popup.Add(new FixedNode(new Size(80, 40)));
+        var (popup, popupRoot) = PopupNode.CreatePair();
+        popupRoot.Add(new FixedNode(new Size(80, 40)));
         var dropdown = new DropdownMenuNode();
         dropdown.Add(anchor, popup);
         var root = new ContainerNode(new BoxLayout());
@@ -192,7 +233,7 @@ public sealed class PopupTests
         Layout(root);
         Assert.Equal(new Rect(0, 0, 50, 20), popup.AnchorBounds);
 
-        var (root2, standalone, _, _) = Build(onDismiss: () => { });
+        var (root2, standalone, _, _, _) = Build(onDismiss: () => { });
         Layout(root2);
         // 独立浮层：显式锚点（零尺寸点锚）优先于父节点。
         Assert.Equal(new Rect(0, 0, 0, 0), standalone.AnchorBounds);
@@ -393,14 +434,6 @@ public sealed class PopupTests
         Assert.True(focusables[1].IsFocused);
         // 无匹配字符放行。
         Assert.False(popup.OnPopupKey(new KeyEvent(Key.Unknown, KeyEventType.KeyDown, text: "z"), KeyEventPass.Main));
-    }
-
-    private sealed class FakePresenter : IPopupPresenter
-    {
-        public List<PopupNode> Synced { get; } = new();
-        public List<PopupNode> Closed { get; } = new();
-        public void SyncPopup(PopupNode popup) => Synced.Add(popup);
-        public void ClosePopup(PopupNode popup) => Closed.Add(popup);
     }
 
     static void Layout(Node root)

@@ -27,19 +27,25 @@ public sealed class ContextMenuTests
         Layout(root);
 
         var popup = Find<PopupNode>(root);
-        Assert.Single(popup.Children);
-        // 面板贴在点击点（50, 30）。
-        Assert.Equal(50, popup.Children[0].Position.X);
-        Assert.Equal(30, popup.Children[0].Position.Y);
+        var contentRoot = popup.ContentRoot!;
+        Assert.Empty(popup.Children);
+        Assert.Single(contentRoot.Children);
+        LayoutPopup(contentRoot);
+        // 摆放贴在点击点（50, 30）：由统一放置计算给出（面板在弹窗树内自边距起）。
+        var rect = popup.ComputePlacement(
+            popup.AnchorBounds, new Rect(0, 0, 500, 500), contentRoot.Children[0].MeasuredSize, null);
+        Assert.Equal(50, rect.X);
+        Assert.Equal(30, rect.Y);
 
-        // 首项中心：(50+10, 30+18)。
-        Click(processor, root, new Point(60, 48));
+        // 点首项（弹窗树内按其实际位置点击）。
+        var panel = contentRoot.Children[0];
+        Click(processor, contentRoot, CenterOf(panel.Children[0]));
         scheduler.RunFrame();
 
         Assert.Equal("甲", Activated);
         // 面板离场动画保留 167ms，推进时钟后才摘除。
         await AdvancePastExit(clock, scheduler);
-        Assert.Empty(popup.Children);
+        Assert.Empty(contentRoot.Children);
     }
 
     [Fact]
@@ -58,18 +64,21 @@ public sealed class ContextMenuTests
 
         Click(processor, root, new Point(50, 30));
         scheduler.RunFrame();
-        Assert.Empty(Find<PopupNode>(root).Children);
+        Assert.Empty(Find<PopupNode>(root).ContentRoot!.Children);
 
         Send(processor, root, PointerEventType.Press, new Point(50, 30), PointerButtons.Secondary);
         scheduler.RunFrame();
         Layout(root);
-        Assert.Single(Find<PopupNode>(root).Children);
+        var popup2 = Find<PopupNode>(root);
+        Assert.Single(popup2.ContentRoot!.Children);
 
-        Send(processor, root, PointerEventType.Press, new Point(400, 400), PointerButtons.Primary);
+        // 外点：弹窗树内、内容范围外（阴影边距区）按下 → Initial 趟请求关闭。
+        LayoutPopup(popup2.ContentRoot!);
+        Send(processor, popup2.ContentRoot!, PointerEventType.Press, new Point(2, 2), PointerButtons.Primary);
         scheduler.RunFrame();
 
         await AdvancePastExit(clock, scheduler);
-        Assert.Empty(Find<PopupNode>(root).Children);
+        Assert.Empty(popup2.ContentRoot!.Children);
         Assert.Null(Activated);
     }
 
@@ -89,6 +98,15 @@ public sealed class ContextMenuTests
         root.Measure(Constraints.Loose(500, 500), new MeasureContext());
         root.Place(Point.Zero, new PlacementContext());
     }
+
+    static void LayoutPopup(Node contentRoot)
+    {
+        contentRoot.Measure(Constraints.Loose(500, 500), new MeasureContext());
+        contentRoot.Place(Point.Zero, new PlacementContext());
+    }
+
+    static Point CenterOf(Node node) =>
+        new(node.Position.X + node.Size.Width / 2, node.Position.Y + node.Size.Height / 2);
 
     static void Click(PointerInputEventProcessor processor, Node root, Point position)
     {

@@ -147,30 +147,37 @@ internal sealed class NodeFactory
         return wrapper;
     }
 
-    /// <summary>浮层节点：打开时把内容元素建成唯一子节点（关闭时不建、节点尺寸为 0）；后续开闭由协调器按 ChildrenOf 增删子节点。</summary>
+    /// <summary>
+    /// 浮层配对节点：创建宿主占位+内容根双实例（定位参数写共享状态），打开时把内容建成内容根的唯一子节点
+    ///（宿主实例恒无子级、恒零尺寸）；后续开闭由协调器双目标同步按 ChildrenOf 增删内容根子层。
+    /// </summary>
     private PopupNode CreatePopup(PopupElement popup)
     {
-        var node = new PopupNode
-        {
-            PlacementMode = popup.PlacementMode,
-            CenterItemIndex = popup.CenterItemIndex,
-            AnchorPointLocal = popup.AnchorPoint,
-            ShadowMargin = popup.ShadowMargin,
-            MaxPopupHeight = popup.MaxPopupHeight,
-            OffsetX = popup.OffsetX,
-            OffsetY = popup.OffsetY,
-            DismissOnOutsideClick = popup.DismissOnOutsideClick,
-            OnDismissRequest = popup.OnDismissRequest,
-            FocusTrapping = popup.FocusTrapping,
-        };
+        var (host, root) = PopupNode.CreatePair();
+        ApplyPopupProps(host, popup);
 
         if (popup.IsOpen)
         {
-            node.Add(Create(popup.Content));
-            node.DefaultButton = ResolveDefaultButton(node, popup.DefaultButton);
+            root.Add(Create(popup.Content));
+            host.DefaultButton = ResolveDefaultButton(root, popup.DefaultButton);
         }
 
-        return node;
+        return host;
+    }
+
+    /// <summary>把浮层元素的定位参数写进配对实例的共享状态（宿主/内容根读同一份），锚点字段只落在宿主实例上。</summary>
+    private static void ApplyPopupProps(PopupNode host, PopupElement popup)
+    {
+        host.PlacementMode = popup.PlacementMode;
+        host.CenterItemIndex = popup.CenterItemIndex;
+        host.AnchorPointLocal = popup.AnchorPoint;
+        host.ShadowMargin = popup.ShadowMargin;
+        host.MaxPopupHeight = popup.MaxPopupHeight;
+        host.OffsetX = popup.OffsetX;
+        host.OffsetY = popup.OffsetY;
+        host.DismissOnOutsideClick = popup.DismissOnOutsideClick;
+        host.OnDismissRequest = popup.OnDismissRequest;
+        host.FocusTrapping = popup.FocusTrapping;
     }
 
     /// <summary>
@@ -430,17 +437,10 @@ internal sealed class NodeFactory
                 break;
 
             case PopupElement popup when node is PopupNode popupNode:
-                popupNode.PlacementMode = popup.PlacementMode;
-                popupNode.CenterItemIndex = popup.CenterItemIndex;
-                popupNode.AnchorPointLocal = popup.AnchorPoint;
-                popupNode.ShadowMargin = popup.ShadowMargin;
-                popupNode.MaxPopupHeight = popup.MaxPopupHeight;
-                popupNode.OffsetX = popup.OffsetX;
-                popupNode.OffsetY = popup.OffsetY;
-                popupNode.DismissOnOutsideClick = popup.DismissOnOutsideClick;
-                popupNode.OnDismissRequest = popup.OnDismissRequest;
-                popupNode.FocusTrapping = popup.FocusTrapping;
-                popupNode.DefaultButton = ResolveDefaultButton(popupNode, popup.DefaultButton);
+                ApplyPopupProps(popupNode, popup);
+                // 默认按钮在内容根子树解析（协调完成后的统一回填在协调器收尾，此处先按当前子树尝试）。
+                popupNode.DefaultButton =
+                    ResolveDefaultButton(popupNode.ContentRoot ?? popupNode, popup.DefaultButton);
                 popupNode.InvalidateMeasure();
                 break;
 
