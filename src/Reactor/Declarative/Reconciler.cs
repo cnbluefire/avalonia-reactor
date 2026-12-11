@@ -94,8 +94,9 @@ internal sealed class Reconciler
         if (element is LazyListElement or LazyGridElement or LazyStaggeredGridElement or PagerElement)
             return;
 
-        // 可编辑锚点、数值框、月历网格与时间面板的内嵌子节点是节点自持子层（同上），协调器不得删改其子层。
-        if (element is EditableExposedDropdownAnchorElement or NumericUpDownElement or CalendarGridElement or TimePickerPanelElement)
+        // 可编辑锚点、数值框、月历网格与时间面板的内嵌子节点是节点自持子层（同上），协调器不得删改其子层；
+        // 文本字段的光标子节点同理（节点自持并在自身量测里摆放）。
+        if (element is EditableExposedDropdownAnchorElement or NumericUpDownElement or CalendarGridElement or TimePickerPanelElement or TextFieldElement)
             return;
 
         var children = ChildrenOf(element, parentIdentity);

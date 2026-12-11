@@ -495,6 +495,52 @@ public sealed class CompositionPixelTests
         });
     }
 
+    /// <summary>
+    /// 文本光标由组合动画驱动不透明度闪烁：聚焦后两个时刻（间隔约 600ms，逾半个闪烁周期）
+    /// 光标像素明暗应有明显差异；回归护栏：闪烁不走 UI 线程逐帧循环、也不恒亮或恒灭。
+    /// </summary>
+    [Fact]
+    public void Caret_Blinks_Via_Composition_Opacity()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var node = new TextFieldNode(new AvaloniaTextShaper(), "hi");
+            var owner = new FocusOwner(node);
+            Assert.True(owner.RequestFocus(node.Modifiers.Find<Focusable>()!));
+
+            var control = new CompositionRoot(new AvaloniaTextShaper());
+            control.SetRoot(node);
+
+            var window = HeadlessComposition.Show(control, 200, 100);
+            try
+            {
+                var rect = node.GetCaretRectInRoot();
+                // 左列像素被 caret 全覆盖（rect.X=10 起宽 1.5），用它采样不被边缘覆盖率压扁峰值。
+                var cx = (int)Math.Floor(rect.X);
+                var cy = (int)Math.Round(rect.Y + rect.Height / 2);
+
+                // 多帧采样（100ms 步进覆盖两个闪烁周期）：亮灭两相都应采到，极值差足够大；
+                // 单帧相位不可靠，故不用两帧点位断言。
+                var samples = new System.Collections.Generic.List<int>();
+                for (var i = 0; i < 22; i++)
+                {
+                    using var frame = HeadlessComposition.Render(window);
+                    samples.Add(PixelReader.Read(frame, cx, cy).R);
+                    Thread.Sleep(100);
+                }
+
+                var range = samples.Max() - samples.Min();
+                Assert.True(
+                    range > 80,
+                    $"caret pixel should blink between frames, samples=[{string.Join(",", samples)}]");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     [Fact]
     public void Vector_Fill_Paints_Heart_Area()
     {

@@ -25,7 +25,7 @@ internal sealed class TextFieldNode : Node
     private const double PadRight = 6;
     private const double PadBottom = 6;
     private const double MinHeight = 32;
-    // 光标闪烁周期（毫秒）：亮 530ms / 灭 530ms，由子节点视觉的组合关键帧在服务端循环（无 UI 线程帧循环）。
+    // 光标硬闪烁周期（毫秒）：亮 530ms / 灭 530ms，由子节点视觉的组合关键帧在服务端循环（无 UI 线程帧循环）。
     private const double BlinkPeriodMs = 1060;
 
     private readonly TextMeasurer _measurer;
@@ -384,7 +384,7 @@ internal sealed class TextFieldNode : Node
         _caretBlinkVisual = null;
     }
 
-    /// <summary>在光标视觉上启动硬闪烁组合动画（亮 530ms / 灭 530ms 服务端循环，幂等）。</summary>
+    /// <summary>在光标视觉上启动硬闪烁组合动画（亮 530ms / 灭 530ms 服务端循环，幂等；显式关键帧不依赖隐式起点）。</summary>
     void StartCaretBlink(CompositionVisual visual)
     {
         if (ReferenceEquals(_caretBlinkVisual, visual))
