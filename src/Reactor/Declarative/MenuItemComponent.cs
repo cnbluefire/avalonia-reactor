@@ -4,15 +4,15 @@ using Reactor.Core;
 
 namespace Reactor.Declarative;
 
-/// <summary>菜单项参数（对应 Compose Material3 <c>DropdownMenuItem</c>）：激活回调 + 项内容。</summary>
+/// <summary>菜单项参数（对应 WinUI <c>MenuFlyoutItem</c>）：激活回调 + 项内容。
+/// 选择器弹出层的选中项归 <see cref="ComboBoxItemComponent"/>，本类型只服务菜单语义。</summary>
 public sealed record MenuItemProps(
     Action? OnClick,
     bool Enabled,
-    IReadOnlyList<Element> Children,
-    bool Selected = false);
+    IReadOnlyList<Element> Children);
 
 /// <summary>
-/// 菜单项组件（对应 Compose Material3 <c>DropdownMenuItem</c>）：底色绘制就在本组件
+/// 菜单项组件（对应 WinUI <c>MenuFlyoutItem</c> 模板）：底色绘制就在本组件
 /// （读交互快照决定三态底），参数全在 props 里，没有额外的状态对象。
 /// </summary>
 public class MenuItemComponent : Component<MenuItemProps>
@@ -45,18 +45,12 @@ public class MenuItemComponent : Component<MenuItemProps>
         var theme = ThemeAmbient.Current;
         var state = _source.CaptureState(theme, Props.Enabled);
         var bounds = scope.SpaceBounds;
+
+        // MenuFlyoutItem 三态底（MenuFlyoutItemBackground*）：PointerOver=Secondary、Pressed=Tertiary、Disabled=Transparent。
         Color? background;
         if (!state.Enabled)
         {
             background = null;
-        }
-        else if (Props.Selected)
-        {
-            // 选中行（ComboBox 语义）：强调色低透明度淡底（对齐 WinUI HighlightListAccentLow）+ 左侧强调竖条（见下）；
-            // 悬停/按下时加深一档，仍是强调色系而非普通子底色。
-            var alpha = state.Pressed ? 0.38 : state.Hovered || state.Focused ? 0.30 : 0.20;
-            var accent = theme.AccentFillColorDefault;
-            background = accent.WithAlpha((byte)(accent.A * alpha));
         }
         else
         {
@@ -67,13 +61,6 @@ public class MenuItemComponent : Component<MenuItemProps>
 
         if (background is { } color)
             scope.Fill(bounds, CornerRadius.All(UiTheme.ControlCornerRadius), color);
-
-        if (Props.Selected && state.Enabled)
-        {
-            // 选中指示竖条：行左缘内 3px 宽、上下各留 6px 的强调色圆角条（WinUI 组合框选中项左侧条）。
-            var bar = new Rect(bounds.X, bounds.Y + 6, 3, Math.Max(0, bounds.Height - 12));
-            scope.Fill(bar, CornerRadius.All(1.5), theme.AccentFillColorDefault);
-        }
     }
 
     public override Element Render()
@@ -83,7 +70,6 @@ public class MenuItemComponent : Component<MenuItemProps>
 
         var semantics = new SemanticsConfiguration();
         semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
-        semantics.Set(SemanticsProperties.Selected, Props.Selected);
 
         return new ContainerElement
         {

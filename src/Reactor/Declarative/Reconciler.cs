@@ -21,9 +21,9 @@ internal sealed class Reconciler
     private readonly Action<Node, long>? _onNodeExiting;
     private readonly Action<Node>? _onNodeExitCancelled;
 
-    // 合成菜单项的组件实例按索引缓存：组件实例是无状态的（状态在组装节点里），
+    // 合成下拉项的组件实例按索引缓存：组件实例是无状态的（状态在组装节点里），
     // 按索引复用同一实例避免每次合成新建记录（索引错位时实例无状态、props 仍以当次为准）。
-    private readonly Dictionary<int, MenuItemComponent> _synthesizedMenuItems = new();
+    private readonly Dictionary<int, ComboBoxItemComponent> _synthesizedComboBoxItems = new();
 
     // 合成下拉面板的滚动状态按宿主节点身份缓存：面板是协调期合成的元素树，每次渲染都是新元素实例，
     // 滚动状态却须长期持有（新实例会重置偏移）；键用下拉宿主的身份路径（树位置稳定即键稳定）。
@@ -261,15 +261,15 @@ internal sealed class Reconciler
     internal void ReconcileComponentSubtree(Node wrapper, Element componentElement, INodeMutator mutator) =>
         ReconcileChildren(wrapper, componentElement, wrapper.Identity ?? new NodeIdentity(null, 0), mutator);
 
-    Element SynthesizedMenuItem(int index, MenuItemProps props)
+    Element SynthesizedComboBoxItem(int index, ComboBoxItemProps props)
     {
-        if (!_synthesizedMenuItems.TryGetValue(index, out var component))
+        if (!_synthesizedComboBoxItems.TryGetValue(index, out var component))
         {
-            component = new MenuItemComponent();
-            _synthesizedMenuItems[index] = component;
+            component = new ComboBoxItemComponent();
+            _synthesizedComboBoxItems[index] = component;
         }
 
-        return new ComponentElement<MenuItemProps>(component, props);
+        return new ComponentElement<ComboBoxItemProps>(component, props);
     }
 
     IReadOnlyList<Element> ChildrenOf(Element element, NodeIdentity parentIdentity) => element switch
@@ -295,7 +295,7 @@ internal sealed class Reconciler
                 TypeAheadOnSelect = exposed.OnSelect,
             },
             exposed.Expanded,
-            exposed.Options.Select((option, index) => SynthesizedMenuItem(index, new MenuItemProps(
+            exposed.Options.Select((option, index) => SynthesizedComboBoxItem(index, new ComboBoxItemProps(
                 () => exposed.OnSelect(option), exposed.Enabled,
                 new Element[] { new TextElement { Text = option, Style = exposed.Style } },
                 Selected: index == exposed.SelectedIndex))).ToArray(),
@@ -383,7 +383,7 @@ internal sealed class Reconciler
             editable.OnSelect(matches.Length > 0 ? matches[0] : filter);
         }
 
-        var items = matches.Select((option, index) => SynthesizedMenuItem(index, new MenuItemProps(
+        var items = matches.Select((option, index) => SynthesizedComboBoxItem(index, new ComboBoxItemProps(
             () => editable.OnSelect(option), editable.Enabled,
             new Element[] { new TextElement { Text = option, Style = editable.Style } }))).ToArray();
 
@@ -517,9 +517,10 @@ internal sealed class Reconciler
                                             Layout = LayoutKind.Column,
                                             // 项横向拉满面板宽（WinUI 菜单项语义）：命中区与视觉一致，不只文字宽。
                                             HorizontalAlignment = HorizontalAlignment.Stretch,
-                                            // 面板内边距 4（WinUI 组合框下拉内容边距 0,4,0,4 + 项高亮内缩观感）：
-                                            // 居中滚/裁剪枢轴的累计高已把上内边距计入（见 PopupNode/SplitClip）。
-                                            Padding = new Thickness(4, 4, 4, 4),
+                                            // 面板内边距：选择器类（ComboBox）模板边框内边距为 0，项外边距由项绘制内缩承担；
+                                            // 菜单类沿用 4（呈现器内边距 + 项高亮内缩观感）。居中滚/裁剪枢轴的累计高
+                                            // 已把上内边距计入（见 PopupNode/SplitClip），改此值同步生效。
+                                            Padding = matchAnchorWidth ? new Thickness(0, 0, 0, 0) : new Thickness(4, 4, 4, 4),
                                             Modifier = columnModifier ?? Modifier.Empty,
                                             Children = items,
                                         },
