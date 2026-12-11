@@ -21,15 +21,14 @@ public sealed class PopupTests
         root.Measure(Constraints.Loose(500, 500), new MeasureContext());
         root.Place(Point.Zero, new PlacementContext());
 
-        // 宿主树中只有恒零占位实例；内容在配对的内容根上。
-        var popup = Find<PopupNode>(root);
-        Assert.Equal(PopupRole.Host, popup.Role);
-        Assert.Empty(popup.Children);
-        Assert.Single(popup.ContentRoot!.Children);
+        // 锚点节点挂着 modifier，内容在配对的内容根上。
+        var popup = FindPopupAnchor(root);
+        Assert.NotNull(popup.Host);
+        Assert.Single(popup.ContentRoot.Children);
 
         // 无呈现器形态下，外点轻Dismiss由呈现层转 RequestDismiss 承接（Core 内容外按下路径见 Core.Tests）；
         // 此处直接验证关闭回调 → 状态翻转 → 内容根摘除的协调链路。
-        popup.RequestDismiss();
+        popup.ContentRoot.RequestDismiss();
         scheduler.RunFrame();
 
         Assert.Empty(popup.ContentRoot!.Children);
@@ -51,10 +50,10 @@ public sealed class PopupTests
 
         var root = engine.Root!;
         Layout(root);
-        var popup = Find<PopupNode>(root);
+        var popup = FindPopupAnchor(root);
         var contentRoot = popup.ContentRoot!;
         Assert.Single(contentRoot.Children);
-        Assert.True(popup.IsMeasureValid);
+        Assert.True(popup.Host!.IsMeasureValid);
 
         // 关闭：内容进入离场保留（节点仍在内容根上）。
         ExitingPopupComponent.SetOpen!(false);
@@ -63,7 +62,7 @@ public sealed class PopupTests
 
         // 重新量测宿主树清掉一切脏标记，隔离「退出完成」这一次失效。
         Layout(root);
-        Assert.True(popup.IsMeasureValid);
+        Assert.True(popup.Host!.IsMeasureValid);
 
         for (var i = 0; i < 10; i++)
         {
@@ -73,7 +72,7 @@ public sealed class PopupTests
         }
 
         Assert.Empty(contentRoot.Children);
-        Assert.False(popup.IsMeasureValid);
+        Assert.False(popup.Host!.IsMeasureValid);
     }
 
     static void Layout(Node root)
@@ -94,18 +93,64 @@ public sealed class PopupTests
             return new ContainerElement
             {
                 Layout = LayoutKind.Box,
+                Modifier = new PopupAnchorElement
+                {
+                    IsOpen = open,
+                    Content = new ContainerElement
+                    {
+                        Layout = LayoutKind.Box,
+                        Modifier = new TransitionElement(
+                            Transition.Exit(Transition.Fade), new TweenSpec<float>(120)),
+                        Children = new Element[] { new TextElement { Text = "浮层内容" } },
+                    },
+                },
+            };
+        }
+    }
+
+    /// <summary>糖形态 PopupElement：零尺寸占位、锚回落父级矩形，内容随开关进出内容根。</summary>
+    [Fact]
+    public void PopupSugar_ParentIsAnchor_ContentSyncsWithOpenState()
+    {
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new SugarPopupComponent(), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var popup = FindPopupAnchor(root);
+        Assert.True(popup.State.AnchorToParent);
+        Assert.Single(popup.ContentRoot.Children);
+        // 锚回落父级：解析结果即父容器（根）矩形。
+        Assert.Equal(root.Bounds, popup.ResolveAnchorBounds());
+
+        SugarPopupComponent.SetOpen!(false);
+        scheduler.RunFrame();
+        Assert.Empty(popup.ContentRoot.Children);
+    }
+
+    private sealed class SugarPopupComponent : Component
+    {
+        internal static Action<bool>? SetOpen;
+
+        public override Element Render()
+        {
+            var (open, setOpen) = UseState(true);
+            SetOpen = setOpen;
+
+            return new ContainerElement
+            {
+                Layout = LayoutKind.Box,
+                Modifier = new SizeElement(120, 40),
                 Children = new Element[]
                 {
+                    new TextElement { Text = "锚点" },
                     new PopupElement
                     {
                         IsOpen = open,
-                        Content = new ContainerElement
-                        {
-                            Layout = LayoutKind.Box,
-                            Modifier = new TransitionElement(
-                                Transition.Exit(Transition.Fade), new TweenSpec<float>(120)),
-                            Children = new Element[] { new TextElement { Text = "浮层内容" } },
-                        },
+                        Content = new TextElement { Text = "浮层内容" },
+                        OnDismissRequest = () => setOpen(false),
                     },
                 },
             };
@@ -121,8 +166,8 @@ public sealed class PopupTests
             component, new FixedTextShaper(), scheduler: scheduler);
         engine.Mount();
 
-        var popup = Find<PopupNode>(engine.Root!);
-        Assert.True(popup.FocusTrapping);
+        var popup = FindPopupAnchor(engine.Root!);
+        Assert.True(popup.State.FocusTrapping);
     }
 
     [Fact]
@@ -140,9 +185,9 @@ public sealed class PopupTests
         root.Measure(Constraints.Loose(500, 500), new MeasureContext());
         root.Place(Point.Zero, new PlacementContext());
 
-        var popup = Find<PopupNode>(root);
-        Assert.NotNull(popup.DefaultButton);
-        Assert.True(popup.DefaultButton!.Enabled);
+        var popup = FindPopupAnchor(root);
+        Assert.NotNull(popup.State.DefaultButton);
+        Assert.True(popup.State.DefaultButton!.Enabled);
 
         // 内容树是独立的弹窗树：按钮与焦点域都住在内容根上。
         var contentRoot = popup.ContentRoot!;
@@ -197,27 +242,23 @@ public sealed class PopupTests
             return new ContainerElement
             {
                 Layout = LayoutKind.Box,
-                Modifier = new SizeElement(300, 200),
-                Children = new Element[]
+                Modifier = new SizeElement(300, 200).Then(new PopupAnchorElement
                 {
-                    new PopupElement
+                    IsOpen = open,
+                    FocusTrapping = true,
+                    DefaultButton = confirm,
+                    OnDismissRequest = () => setOpen(false),
+                    Content = new ContainerElement
                     {
-                        IsOpen = open,
-                        FocusTrapping = true,
-                        DefaultButton = confirm,
-                        OnDismissRequest = () => setOpen(false),
-                        Content = new ContainerElement
+                        Layout = LayoutKind.Column,
+                        Children = new Element[]
                         {
-                            Layout = LayoutKind.Column,
-                            Children = new Element[]
-                            {
-                                Button(ButtonVariant.Filled, () => OtherClicked = true, true, false,
-                                    new TextElement { Text = "其他" }),
-                                confirm,
-                            },
+                            Button(ButtonVariant.Filled, () => OtherClicked = true, true, false,
+                                new TextElement { Text = "其他" }),
+                            confirm,
                         },
                     },
-                },
+                }),
             };
         }
     }
@@ -225,12 +266,31 @@ public sealed class PopupTests
     private sealed class TrappingPopupComponent : Component
     {
         public override Element Render() =>
-            new PopupElement
+            new ContainerElement
             {
-                IsOpen = true,
-                FocusTrapping = true,
-                Content = new TextElement { Text = "对话框" },
+                Layout = LayoutKind.Box,
+                Modifier = new PopupAnchorElement
+                {
+                    IsOpen = true,
+                    FocusTrapping = true,
+                    Content = new TextElement { Text = "对话框" },
+                },
             };
+    }
+
+
+    static PopupAnchorModifierNode FindPopupAnchor(Node node)
+    {
+        if (node.Modifiers.Find<PopupAnchorModifierNode>() is { } found)
+            return found;
+
+        foreach (var child in node.Children)
+        {
+            try { return FindPopupAnchor(child); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException("未找到 PopupAnchorModifierNode。");
     }
 
     private static T Find<T>(Node node) where T : Node
@@ -261,18 +321,14 @@ public sealed class PopupTests
             return new ContainerElement
             {
                 Layout = LayoutKind.Box,
-                Modifier = new SizeElement(200, 200),
-                Children = new Element[]
+                Modifier = new SizeElement(200, 200).Then(new PopupAnchorElement
                 {
-                    new PopupElement
-                    {
-                        IsOpen = open,
-                        OffsetX = 10,
-                        OffsetY = 10,
-                        OnDismissRequest = () => setOpen(false),
-                        Content = new TextElement { Text = "浮层内容" },
-                    },
-                },
+                    IsOpen = open,
+                    OffsetX = 10,
+                    OffsetY = 10,
+                    OnDismissRequest = () => setOpen(false),
+                    Content = new TextElement { Text = "浮层内容" },
+                }),
             };
         }
     }

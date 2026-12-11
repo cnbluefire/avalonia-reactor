@@ -75,35 +75,46 @@ public class ContextMenuComponent : Component<ContextMenuProps>
             };
         }
 
+        // 面板自带装饰空间：外层 Padding 让量测尺寸含阴影扩散范围，阴影由内层 DropShadow 画在该空间内；
+        // 入场/离场过渡挂在最外层（保留期按直接子节点判定时认得着）。
+        var panel = new ContainerElement
+        {
+            Layout = LayoutKind.Column,
+            Padding = new Thickness(4, 4, 4, 4),
+            Modifier = new DropShadowElement(PopupShadow.Margin, radius: CornerRadius.All(8))
+                // 菜单浮层圆角 8（FlyoutPresenter 默认 CornerRadius）
+                .Then(new ClipElement(radius: CornerRadius.All(8)))
+                .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary))
+                .Then(new BorderElement(theme.CardStrokeColorDefault, 1)),
+            Children = wrappedItems,
+        };
+        var decorated = new ContainerElement
+        {
+            Layout = LayoutKind.Box,
+            Padding = new Thickness(PopupShadow.Margin, PopupShadow.Margin, PopupShadow.Margin, PopupShadow.Margin),
+            Modifier = new TransitionElement(Transition.Fade + Transition.Scale(0.9f), PanelAnimationSpec),
+            Children = new Element[] { panel },
+        };
+
+        // 浮层定义以 anchor modifier 挂在被右键的内容元素上（锚点=该元素，点锚取右键点）。
+        var anchoredContent = Props.Content with
+        {
+            Modifier = Props.Content.Modifier.Then(new PopupAnchorElement
+            {
+                Content = decorated,
+                IsOpen = open,
+                IsLightDismissEnabled = true,
+                OnDismissRequest = () => setOpen(false),
+                PlacementMode = Props.PlacementMode,
+                AnchorPoint = point,
+            }),
+        };
+
         return new ContainerElement
         {
             Layout = LayoutKind.Box,
             Modifier = new PointerHandlerElement(_handler),
-            Children = new Element[]
-            {
-                Props.Content,
-                new PopupElement
-                {
-                    IsOpen = open,
-                    DismissOnOutsideClick = true,
-                    OnDismissRequest = () => setOpen(false),
-                    PlacementMode = Props.PlacementMode,
-                    AnchorPoint = point,
-                    ShadowMargin = PopupShadow.Margin,
-                    Content = new ContainerElement
-                    {
-                        Layout = LayoutKind.Column,
-                        Padding = new Thickness(4, 4, 4, 4),
-                        Modifier = new DropShadowElement(PopupShadow.Margin, radius: CornerRadius.All(8))
-                            // 菜单浮层圆角 8（FlyoutPresenter 默认 CornerRadius）
-                            .Then(new ClipElement(radius: CornerRadius.All(8)))
-                            .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary))
-                            .Then(new BorderElement(theme.CardStrokeColorDefault, 1))
-                            .Then(new TransitionElement(Transition.Fade + Transition.Scale(0.9f), PanelAnimationSpec)),
-                        Children = wrappedItems,
-                    },
-                },
-            },
+            Children = new Element[] { anchoredContent },
         };
     }
 }

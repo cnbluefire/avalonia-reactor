@@ -66,7 +66,6 @@ internal sealed class Reconciler
         _factory.Update(root, element);
         root.Identity = identity;
         ReconcileChildren(root, element, identity, mutator);
-        RefreshPopupDefaultButton(root, element);
         return root;
     }
 
@@ -76,7 +75,6 @@ internal sealed class Reconciler
         node.Identity = identity;
         _factory.Update(node, element);
         ReconcileChildren(node, element, identity, mutator);
-        RefreshPopupDefaultButton(node, element);
         return node;
     }
 
@@ -91,28 +89,77 @@ internal sealed class Reconciler
     {
         // 虚拟列表的子层由窗口物化器在测量期同步（内容节点是列表节点自持的），不归元素树协调，
         // 否则协调器会把内部内容节点当作过期子节点删掉。
-        if (element is LazyListElement or LazyGridElement or LazyStaggeredGridElement or PagerElement)
+        var selfHeldChildren = element is LazyListElement or LazyGridElement or LazyStaggeredGridElement or PagerElement
+            // 可编辑锚点、数值框、月历网格与时间面板的内嵌子节点是节点自持子层（同上），协调器不得删改其子层；
+            // 文本字段的光标子节点同理（节点自持并在自身量测里摆放）。
+            || element is EditableExposedDropdownAnchorElement or NumericUpDownElement or CalendarGridElement or TimePickerPanelElement or TextFieldElement;
+
+        if (!selfHeldChildren)
+        {
+            var children = ChildrenOf(element, parentIdentity);
+            ReconcileChildList(parent, children, i => SegmentOf(children[i], i), parentIdentity, mutator);
+        }
+
+        // anchor modifier 双目标同步：元素链上带 PopupAnchorElement 时，内容 Element 同步进配对内容根
+        //（逻辑身份 = 锚身份 + "$popup" 段，物理父节点是内容根，与锚点正常子层互不干扰）。
+        // 自持子层元素同样适用（可编辑锚点即是）。
+        ReconcilePopupContent(parent, element, parentIdentity, mutator);
+    }
+
+    /// <summary>浮层内容同步：把锚 modifier 携带的内容元素协调进其内容根，回填默认按钮并标脏宿主链。
+    /// 糖形态（<see cref="PopupElement"/>）内容与定义直接来自元素字段，锚节点即糖自身节点。</summary>
+    void ReconcilePopupContent(Node anchorNode, Element element, NodeIdentity anchorIdentity, INodeMutator mutator)
+    {
+        Element? content = null;
+        Element? defaultButton = null;
+        var isOpen = false;
+        if (element is PopupElement sugar)
+        {
+            content = sugar.Content;
+            defaultButton = sugar.DefaultButton;
+            isOpen = sugar.IsOpen;
+        }
+        else if (FindPopupAnchorDescriptor(element.Modifier) is { } descriptor)
+        {
+            content = descriptor.Content;
+            defaultButton = descriptor.DefaultButton;
+            isOpen = descriptor.IsOpen;
+        }
+        else
+        {
+            return;
+        }
+
+        // 工厂 Update 已先行跑完 Modifiers.Set，modifier 节点必然存在（防御：缺失则等下一趟）。
+        if (anchorNode.Modifiers.Find<PopupAnchorModifierNode>() is not { } anchor)
             return;
 
-        // 可编辑锚点、数值框、月历网格与时间面板的内嵌子节点是节点自持子层（同上），协调器不得删改其子层；
-        // 文本字段的光标子节点同理（节点自持并在自身量测里摆放）。
-        if (element is EditableExposedDropdownAnchorElement or NumericUpDownElement or CalendarGridElement or TimePickerPanelElement or TextFieldElement)
-            return;
+        var contentRoot = anchor.ContentRoot;
+        var popupIdentity = new NodeIdentity(anchorIdentity, "$popup");
+        IReadOnlyList<Element> contentChildren = isOpen
+            ? new[] { content! }
+            : Array.Empty<Element>();
+        ReconcileChildList(contentRoot, contentChildren, i => SegmentOf(contentChildren[i], i), popupIdentity, mutator);
 
-        var children = ChildrenOf(element, parentIdentity);
+        // 默认按钮在内容子树同步完成后按已同步标记解析回填共享状态。
+        anchor.State.DefaultButton = NodeFactory.ResolveDefaultButton(contentRoot, defaultButton);
 
-        // 浮层双目标同步：Element 树上内容是 PopupElement 的子级，Node 层物理父节点却是配对的内容根
-        //（宿主占位实例恒无子级）。逻辑身份路径仍以 Popup 身份为父段（身份只表达逻辑树），
-        // 物理增删/离场/排序都发生在内容根子层。独立内容根实例无配对时物理父即自身（单测形态）。
-        var physicalParent = element is PopupElement && parent is PopupNode popupNode
-            ? popupNode.ContentRoot ?? popupNode
-            : parent;
-        ReconcileChildList(physicalParent, children, i => SegmentOf(children[i], i), parentIdentity, mutator);
+        // 内容结构变化只脏弹窗树；同步标脏锚点链，保证本次提交后的宿主同步能到达锚节点执行 SyncPopup
+        //（开闭/位置），不依赖其他状态变化顺带脏宿主树。
+        anchorNode.InvalidateMeasure();
+    }
 
-        // 内容子层结构变更只脏弹窗树；同步标脏配对宿主占位链，保证本次提交后的宿主同步能到达
-        // 占位节点执行 SyncPopup（开闭/位置），不依赖其他状态变化顺带脏宿主树。
-        if (physicalParent is PopupNode { Role: PopupRole.ContentRoot, Host: { } host })
-            host.InvalidateMeasure();
+    static PopupAnchorElement? FindPopupAnchorDescriptor(Modifier modifier)
+    {
+        var descriptors = new List<Modifier>();
+        modifier.Collect(descriptors);
+        foreach (var descriptor in descriptors)
+        {
+            if (descriptor is PopupAnchorElement popup)
+                return popup;
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -204,11 +251,6 @@ internal sealed class Reconciler
 
             _factory.Update(node, childElement);
 
-            // 下拉合成的浮层：锚点是同父的第一个子节点（锚点元素），显式接好锚点覆盖
-            // （浮层节点的父是下拉容器、Bounds 不等于锚头矩形）。
-            if (node is PopupNode popupNode && parent is DropdownMenuNode && parent.Children.Count > 0)
-                popupNode.AnchorNodeOverride = parent.Children[0];
-
             // 元素在离场保留期间重新出现：取消离场，回到正常参与。
             if (node.Exiting)
             {
@@ -217,7 +259,6 @@ internal sealed class Reconciler
             }
 
             ReconcileChildren(node, childElement, identity, mutator);
-            RefreshPopupDefaultButton(node, childElement);
             desired.Add(node);
         }
 
@@ -254,20 +295,6 @@ internal sealed class Reconciler
                 mutator.MoveChild(parent, desired[index], cursor);
 
             cursor++;
-        }
-    }
-
-    /// <summary>
-    /// 子树协调完成后回填浮层默认按钮：Update 在协调子节点之前执行，此时子树尚未同步，
-    /// 按 IsDefault 查找必然落空；故在 ReconcileChildren 返回后统一按已同步标记解析。
-    /// </summary>
-    static void RefreshPopupDefaultButton(Node node, Element element)
-    {
-        if (node is PopupNode popup && element is PopupElement popupElement)
-        {
-            // 内容子树在配对的内容根上解析，写回共享状态。
-            popup.DefaultButton = NodeFactory.ResolveDefaultButton(
-                popup.ContentRoot ?? popup, popupElement.DefaultButton);
         }
     }
 
@@ -323,7 +350,6 @@ internal sealed class Reconciler
         EditableExposedDropdownElement editable => EditableDropdownChildren(editable, parentIdentity),
         DatePickerElement datePicker => DatePickerChildren(datePicker, parentIdentity),
         TimePickerElement timePicker => TimePickerChildren(timePicker, parentIdentity),
-        PopupElement popup => popup.IsOpen ? new[] { popup.Content } : Array.Empty<Element>(),
         _ => Array.Empty<Element>(),
     };
 
@@ -493,55 +519,39 @@ internal sealed class Reconciler
                 new TransitionElement(Transition.Exit(Transition.Fade), SplitAnimationSpec));
         }
 
-        return new Element[]
+        // 阴影独立内层 element：通用 DropShadow modifier 绘制；外层 Padding 提供阴影扩散空间
+        //（装饰归内容：量测尺寸含该空间，定位按量测尺寸）。延时淡入过渡挂最外层（裂开播完后才浮现，
+        // 离场保留按直接子节点判定时认得着），裁剪模式的离场保活仍在面板本体（见 panelModifier）。
+        var shadowWrapper = new ContainerElement
         {
-            anchor,
-            new PopupElement
+            Layout = LayoutKind.Box,
+            Modifier = new DropShadowElement(PopupShadow.Margin, radius: CornerRadius.All(8)),
+            Children = new Element[]
             {
-                IsOpen = expanded,
-                DismissOnOutsideClick = true,
-                OnDismissRequest = onDismissRequest,
-                PlacementMode = placementMode,
-                CenterItemIndex = centerItemIndex,
-                ShadowMargin = PopupShadow.Margin,
-                MaxPopupHeight = maxPopupHeight,
-                // 阴影独立外层 element：通用 DropShadow modifier 绘制 + Transition 延时淡入
-                //（裂开播完后才浮现；离场保活淡出仅裁剪模式挂，其余面板保持即时移除旧行为）。
-                Content = new ContainerElement
+                new ContainerElement
                 {
                     Layout = LayoutKind.Box,
-                    Modifier = splitState is not null
-                        ? new DropShadowElement(PopupShadow.Margin, radius: CornerRadius.All(8))
-                            .Then(new TransitionElement(Transition.Fade, ShadowFadeSpec))
-                        : new DropShadowElement(PopupShadow.Margin, radius: CornerRadius.All(8)),
+                    Modifier = panelModifier,
                     Children = new Element[]
                     {
-                        new ContainerElement
+                        new ScrollElement
                         {
-                            Layout = LayoutKind.Box,
-                            Modifier = panelModifier,
+                            State = scrollState,
+                            FillCrossAxis = false,
                             Children = new Element[]
                             {
-                                new ScrollElement
+                                new ContainerElement
                                 {
-                                    State = scrollState,
-                                    FillCrossAxis = false,
-                                    Children = new Element[]
-                                    {
-                                        new ContainerElement
-                                        {
-                                            Layout = LayoutKind.Column,
-                                            // 项横向拉满面板宽（WinUI 菜单项语义）：命中区与视觉一致，不只文字宽。
-                                            HorizontalAlignment = HorizontalAlignment.Stretch,
-                                            // 面板内边距：选择器类（ComboBox）按模板 ItemsPresenter Margin(0,4)
-                                            // （上下 4、左右 0，项外边距 5,2 由项绘制内缩承担）；
-                                            // 菜单类沿用 4（呈现器内边距 + 项高亮内缩观感）。居中滚/裁剪枢轴的累计高
-                                            // 已把上内边距计入（见 PopupNode/SplitClip），改此值同步生效。
-                                            Padding = matchAnchorWidth ? new Thickness(0, 4, 0, 4) : new Thickness(4, 4, 4, 4),
-                                            Modifier = columnModifier ?? Modifier.Empty,
-                                            Children = items,
-                                        },
-                                    },
+                                    Layout = LayoutKind.Column,
+                                    // 项横向拉满面板宽（WinUI 菜单项语义）：命中区与视觉一致，不只文字宽。
+                                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                                    // 面板内边距：选择器类（ComboBox）按模板 ItemsPresenter Margin(0,4)
+                                    // （上下 4、左右 0，项外边距 5,2 由项绘制内缩承担）；
+                                    // 菜单类沿用 4（呈现器内边距 + 项高亮内缩观感）。居中滚/裁剪枢轴的累计高
+                                    // 已把上内边距计入（见 PopupNode/SplitClip），改此值同步生效。
+                                    Padding = matchAnchorWidth ? new Thickness(0, 4, 0, 4) : new Thickness(4, 4, 4, 4),
+                                    Modifier = columnModifier ?? Modifier.Empty,
+                                    Children = items,
                                 },
                             },
                         },
@@ -549,5 +559,34 @@ internal sealed class Reconciler
                 },
             },
         };
+        var decorated = new ContainerElement
+        {
+            Layout = LayoutKind.Box,
+            Padding = new Thickness(PopupShadow.Margin, PopupShadow.Margin, PopupShadow.Margin, PopupShadow.Margin),
+            Modifier = splitState is not null
+                ? new TransitionElement(Transition.Fade, ShadowFadeSpec)
+                : Modifier.Empty,
+            Children = new Element[] { shadowWrapper },
+        };
+
+        // 浮层定义以 anchor modifier 挂在锚点元素上（锚点=选择头/菜单锚）。
+        var anchored = anchor with
+        {
+            Modifier = anchor.Modifier.Then(new PopupAnchorElement
+            {
+                Content = decorated,
+                IsOpen = expanded,
+                IsLightDismissEnabled = true,
+                OnDismissRequest = onDismissRequest,
+                PlacementMode = placementMode,
+                CenterItemIndex = centerItemIndex,
+                // MaxPopupHeight 口径为面板可见高；装饰边距在内容里自带（Padding），上限须加回两倍边距，
+                // 使内容根量测时面板仍按 maxPopupHeight 封顶（视口高不被边距吃掉）。
+                MaxPopupHeight = double.IsFinite(maxPopupHeight)
+                    ? maxPopupHeight + PopupShadow.Margin * 2
+                    : maxPopupHeight,
+            }),
+        };
+        return new Element[] { anchored };
     }
 }

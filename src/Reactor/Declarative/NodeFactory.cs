@@ -114,7 +114,7 @@ internal sealed class NodeFactory
                 _frameClock,
                 pager.OverscrollEffect,
                 pager.NestedScrollConnection),
-            PopupElement popup => CreatePopup(popup),
+            PopupElement popup => CreatePopupSugar(popup),
             ContainerElement container => new ContainerNode(CreateLayout(container)),
             IComponentElementAccess componentElement => CreateComponentWrapper(componentElement),
             _ => throw new NotSupportedException($"Unsupported element type: {element.GetType().Name}"),
@@ -148,36 +148,34 @@ internal sealed class NodeFactory
     }
 
     /// <summary>
-    /// 浮层配对节点：创建宿主占位+内容根双实例（定位参数写共享状态），打开时把内容建成内容根的唯一子节点
-    ///（宿主实例恒无子级、恒零尺寸）；后续开闭由协调器双目标同步按 ChildrenOf 增删内容根子层。
+    /// 糖形态浮层：零尺寸占位容器节点 + 钉住的 popup anchor modifier 节点（锚回落父级）；
+    /// 内容由协调器按糖元素字段同步进 modifier 的内容根（见 Reconciler.ReconcilePopupContent）。
     /// </summary>
-    private PopupNode CreatePopup(PopupElement popup)
+    private ContainerNode CreatePopupSugar(PopupElement popup)
     {
-        var (host, root) = PopupNode.CreatePair();
-        ApplyPopupProps(host, popup);
-
-        if (popup.IsOpen)
-        {
-            root.Add(Create(popup.Content));
-            host.DefaultButton = ResolveDefaultButton(root, popup.DefaultButton);
-        }
-
-        return host;
+        var node = new ContainerNode(new BoxLayout());
+        var anchor = new PopupAnchorModifierNode();
+        node.Modifiers.AddPinned(anchor);
+        ApplyPopupDefinition(anchor, popup);
+        return node;
     }
 
-    /// <summary>把浮层元素的定位参数写进配对实例的共享状态（宿主/内容根读同一份），锚点字段只落在宿主实例上。</summary>
-    private static void ApplyPopupProps(PopupNode host, PopupElement popup)
+    /// <summary>把糖元素定义写进 modifier 节点共享状态（锚回落父级）。</summary>
+    static void ApplyPopupDefinition(PopupAnchorModifierNode anchor, PopupElement popup)
     {
-        host.PlacementMode = popup.PlacementMode;
-        host.CenterItemIndex = popup.CenterItemIndex;
-        host.AnchorPointLocal = popup.AnchorPoint;
-        host.ShadowMargin = popup.ShadowMargin;
-        host.MaxPopupHeight = popup.MaxPopupHeight;
-        host.OffsetX = popup.OffsetX;
-        host.OffsetY = popup.OffsetY;
-        host.DismissOnOutsideClick = popup.DismissOnOutsideClick;
-        host.OnDismissRequest = popup.OnDismissRequest;
-        host.FocusTrapping = popup.FocusTrapping;
+        anchor.IsOpen = popup.IsOpen;
+        var state = anchor.State;
+        state.PlacementMode = popup.PlacementMode;
+        state.PlacementStrategy = popup.PlacementStrategy;
+        state.OffsetX = popup.OffsetX;
+        state.OffsetY = popup.OffsetY;
+        state.CenterItemIndex = popup.CenterItemIndex;
+        state.MaxPopupHeight = popup.MaxPopupHeight;
+        state.AnchorPointLocal = popup.AnchorPoint;
+        state.AnchorToParent = true;
+        state.IsLightDismissEnabled = popup.IsLightDismissEnabled;
+        state.OnDismissRequest = popup.OnDismissRequest;
+        state.FocusTrapping = popup.FocusTrapping;
     }
 
     /// <summary>
@@ -235,7 +233,6 @@ internal sealed class NodeFactory
         ElementKind.Grid => NodeKind.Custom,
         ElementKind.StaggeredGrid => NodeKind.Custom,
         ElementKind.Pager => NodeKind.Custom,
-        ElementKind.Popup => NodeKind.Custom,
         ElementKind.Component => NodeKind.Component,
         _ => NodeKind.Container,
     };
@@ -254,6 +251,13 @@ internal sealed class NodeFactory
             case ContainerElement container when node is ContainerNode containerNode:
                 containerNode.MeasurePolicy = CreateLayout(container);
                 containerNode.InvalidateMeasure();
+                break;
+
+            case PopupElement popup when node is ContainerNode popupNode:
+                // 糖形态：定义刷新进钉住的 modifier 节点（内容同步在协调器收尾）。
+                if (popupNode.Modifiers.Find<PopupAnchorModifierNode>() is { } popupAnchor)
+                    ApplyPopupDefinition(popupAnchor, popup);
+                popupNode.InvalidateMeasure();
                 break;
 
             case TextFieldElement field when node is TextFieldNode fieldNode:
@@ -283,7 +287,7 @@ internal sealed class NodeFactory
                 break;
 
             case DropdownMenuElement:
-                // 无标量属性：展开与否经 ChildrenOf 合成的 PopupElement 子元素驱动。
+                // 无标量属性：展开与否经 ChildrenOf 合成的锚 modifier 定义驱动。
                 break;
 
             case ExposedDropdownAnchorElement anchor when node is ExposedDropdownAnchorNode anchorNode:
@@ -434,14 +438,6 @@ internal sealed class NodeFactory
                     new PagerMaterializer(this, pager),
                     pager.OverscrollEffect,
                     pager.NestedScrollConnection);
-                break;
-
-            case PopupElement popup when node is PopupNode popupNode:
-                ApplyPopupProps(popupNode, popup);
-                // 默认按钮在内容根子树解析（协调完成后的统一回填在协调器收尾，此处先按当前子树尝试）。
-                popupNode.DefaultButton =
-                    ResolveDefaultButton(popupNode.ContentRoot ?? popupNode, popup.DefaultButton);
-                popupNode.InvalidateMeasure();
                 break;
 
             case IComponentElementAccess componentElement when node is ContainerNode componentWrapper:

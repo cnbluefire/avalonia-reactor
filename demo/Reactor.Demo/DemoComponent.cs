@@ -528,56 +528,57 @@ public sealed class DemoComponent(
                             },
                         }.Size(332, 130).Clip(8).Background(Card),
                         Text("菜单与对话框（Popup 叠层：外点或浮层内按 Escape 关闭；多窗口另开）：", 12, Dim),
+                        // 菜单浮层挂在按钮列上、对话框浮层挂在外层卡片上（Center 与锚无关）——modifier 锚点形态。
                         new ContainerElement
                         {
                             Layout = LayoutKind.Box,
+                            Modifier = new PopupAnchorElement
+                            {
+                                Content = new ContainerElement
+                                {
+                                    Layout = LayoutKind.Column,
+                                    Spacing = 10,
+                                    Children = new Element[]
+                                    {
+                                        Text("这是对话框：外点或浮层内 Escape 关闭，Tab 循环在框内，Enter 触发默认按钮。", 13, Foreground),
+                                        dialogConfirm,
+                                    },
+                                }.Size(240, 110).Clip(8).Background(ButtonColor).Padding(14),
+                                IsOpen = showDialog,
+                                PlacementMode = FlyoutPlacementMode.Center,
+                                FocusTrapping = true,
+                                DefaultButton = dialogConfirm,
+                                OnDismissRequest = () => setShowDialog(false),
+                            },
                             Children = new Element[]
                             {
                                 new ContainerElement
                                 {
                                     Layout = LayoutKind.Column,
                                     Spacing = 8,
+                                    Modifier = new PopupAnchorElement
+                                    {
+                                        Content = new ContainerElement
+                                        {
+                                            Layout = LayoutKind.Column,
+                                            Spacing = 4,
+                                            Children = new Element[]
+                                            {
+                                                OutlinedButton("条目一", () => setShowMenu(false)),
+                                                OutlinedButton("条目二", () => setShowMenu(false)),
+                                                OutlinedButton("条目三", () => setShowMenu(false)),
+                                            },
+                                        }.Size(150, 140).Clip(6).Background(ButtonColor).Padding(6),
+                                        IsOpen = showMenu,
+                                        OffsetY = 38,
+                                        OnDismissRequest = () => setShowMenu(false),
+                                    },
                                     Children = new Element[]
                                     {
                                         OutlinedButton("菜单", () => setShowMenu(!showMenu)),
                                         OutlinedButton("打开对话框", () => setShowDialog(true)),
                                         OutlinedButton("打开第二窗口", () => _openSecondWindow?.Invoke()),
                                     },
-                                },
-                                new PopupElement
-                                {
-                                    IsOpen = showMenu,
-                                    OffsetY = 38,
-                                    OnDismissRequest = () => setShowMenu(false),
-                                    Content = new ContainerElement
-                                    {
-                                        Layout = LayoutKind.Column,
-                                        Spacing = 4,
-                                        Children = new Element[]
-                                        {
-                                            OutlinedButton("条目一", () => setShowMenu(false)),
-                                            OutlinedButton("条目二", () => setShowMenu(false)),
-                                            OutlinedButton("条目三", () => setShowMenu(false)),
-                                        },
-                                    }.Size(150, 140).Clip(6).Background(ButtonColor).Padding(6),
-                                },
-                                new PopupElement
-                                {
-                                    IsOpen = showDialog,
-                                    PlacementMode = FlyoutPlacementMode.Center,
-                                    FocusTrapping = true,
-                                    DefaultButton = dialogConfirm,
-                                    OnDismissRequest = () => setShowDialog(false),
-                                    Content = new ContainerElement
-                                    {
-                                        Layout = LayoutKind.Column,
-                                        Spacing = 10,
-                                        Children = new Element[]
-                                        {
-                                            Text("这是对话框：外点或浮层内 Escape 关闭，Tab 循环在框内，Enter 触发默认按钮。", 13, Foreground),
-                                            dialogConfirm,
-                                        },
-                                    }.Size(240, 110).Clip(8).Background(ButtonColor).Padding(14),
                                 },
                             },
                         }.Size(320, 190).Background(Card),

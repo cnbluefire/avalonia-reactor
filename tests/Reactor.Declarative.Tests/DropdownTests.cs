@@ -24,9 +24,9 @@ public sealed class DropdownTests
         root.Place(Point.Zero, new PlacementContext());
 
         var dropdown = Find<DropdownMenuNode>(root);
-        var popup = Find<PopupNode>(root);
+        var popup = FindPopupAnchor(root);
         var contentRoot = popup.ContentRoot!;
-        Assert.Empty(popup.Children);
+        Assert.NotNull(popup.Host);
         Assert.Single(contentRoot.Children);
         LayoutPopup(contentRoot);
         var panel = Assert.IsType<ContainerNode>(contentRoot.Children[0]);
@@ -40,7 +40,7 @@ public sealed class DropdownTests
 
         // 锚点高 32，菜单居其下方（摆放计算断言）；点击走弹窗树内第一项实际位置。
         var rect = popup.ComputePlacement(
-            popup.AnchorBounds, new Rect(0, 0, 500, 500), panel.MeasuredSize, null);
+            popup.ResolveAnchorBounds(), new Rect(0, 0, 500, 500), panel.MeasuredSize, null);
         Assert.Equal(32, rect.Y);
         var processor = new PointerInputEventProcessor();
         var firstItem = Find<ScrollNode>(contentRoot).Children[0].Children[0];
@@ -74,7 +74,7 @@ public sealed class DropdownTests
         root.Measure(Constraints.Loose(500, 500), new MeasureContext());
         root.Place(Point.Zero, new PlacementContext());
 
-        var popup = Find<PopupNode>(root);
+        var popup = FindPopupAnchor(root);
         var contentRoot = popup.ContentRoot!;
         Assert.Single(contentRoot.Children);
         LayoutPopup(contentRoot);
@@ -118,7 +118,7 @@ public sealed class DropdownTests
         scheduler.RunFrame();
 
         Assert.Equal("苹果", Choice);
-        Assert.Empty(Find<PopupNode>(root).ContentRoot!.Children);
+        Assert.Empty(FindPopupAnchor(root).ContentRoot!.Children);
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public sealed class DropdownTests
         root.Measure(Constraints.Loose(600, 600), new MeasureContext());
         root.Place(Point.Zero, new PlacementContext());
 
-        var popup = Find<PopupNode>(root);
+        var popup = FindPopupAnchor(root);
         var contentRoot = popup.ContentRoot!;
         Assert.Single(contentRoot.Children);
         LayoutPopup(contentRoot, 600);
@@ -183,7 +183,7 @@ public sealed class DropdownTests
         root.Measure(Constraints.Loose(600, 600), new MeasureContext());
         root.Place(Point.Zero, new PlacementContext());
 
-        var popup = Find<PopupNode>(root);
+        var popup = FindPopupAnchor(root);
         var contentRoot = popup.ContentRoot!;
         Assert.Single(contentRoot.Children);
         LayoutPopup(contentRoot, 600);
@@ -220,6 +220,21 @@ public sealed class DropdownTests
                     pressed: type == PointerEventType.Press,
                     previousPressed: type == PointerEventType.Release),
             }));
+
+
+    static PopupAnchorModifierNode FindPopupAnchor(Node node)
+    {
+        if (node.Modifiers.Find<PopupAnchorModifierNode>() is { } found)
+            return found;
+
+        foreach (var child in node.Children)
+        {
+            try { return FindPopupAnchor(child); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException("未找到 PopupAnchorModifierNode。");
+    }
 
     private static T Find<T>(Node node) where T : Node
     {

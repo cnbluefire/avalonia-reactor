@@ -18,7 +18,7 @@ public sealed class FlyoutTooltipTests
         var root = engine.Root!;
         Layout(root);
         var processor = new PointerInputEventProcessor();
-        var popup = Find<PopupNode>(root);
+        var popup = FindPopupAnchor(root);
         var contentRoot = popup.ContentRoot!;
         Assert.Empty(contentRoot.Children);
 
@@ -29,7 +29,7 @@ public sealed class FlyoutTooltipTests
         // Top 模式：统一摆放计算给出面板顶 = 锚点下沿 y=32（内容在独立弹窗树 (0,0) 起量测）。
         LayoutPopup(contentRoot);
         var rect = popup.ComputePlacement(
-            popup.AnchorBounds, new Rect(0, 0, 500, 500), contentRoot.Children[0].MeasuredSize, null);
+            popup.ResolveAnchorBounds(), new Rect(0, 0, 500, 500), contentRoot.Children[0].MeasuredSize, null);
         Assert.Equal(32, rect.Y);
 
         Click(processor, root, new Point(50, 16));
@@ -43,7 +43,7 @@ public sealed class FlyoutTooltipTests
         Assert.Single(contentRoot.Children);
 
         // 外点关闭在呈现器模式下由轻Dismiss转 RequestDismiss 承接（Core 内容外按下已覆盖指针路径）。
-        popup.RequestDismiss();
+        popup.ContentRoot.RequestDismiss();
         scheduler.RunFrame();
         Assert.Empty(contentRoot.Children);
     }
@@ -60,7 +60,7 @@ public sealed class FlyoutTooltipTests
         var root = engine.Root!;
         Layout(root);
         var processor = new PointerInputEventProcessor();
-        var popup = Find<PopupNode>(root);
+        var popup = FindPopupAnchor(root);
         var contentRoot = popup.ContentRoot!;
         Assert.Empty(contentRoot.Children);
 
@@ -129,6 +129,21 @@ public sealed class FlyoutTooltipTests
                     previousPressed: type == PointerEventType.Release),
             },
             buttons));
+
+
+    static PopupAnchorModifierNode FindPopupAnchor(Node node)
+    {
+        if (node.Modifiers.Find<PopupAnchorModifierNode>() is { } found)
+            return found;
+
+        foreach (var child in node.Children)
+        {
+            try { return FindPopupAnchor(child); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException("未找到 PopupAnchorModifierNode。");
+    }
 
     private static T Find<T>(Node node) where T : Node
     {

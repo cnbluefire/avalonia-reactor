@@ -34,9 +34,11 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
 
     private readonly CompositionRoot _hostRoot;
     private readonly AvaloniaTextShaper _shaper;
-    private readonly Dictionary<PopupNode, PopupState> _states = new();
+    private readonly Dictionary<PopupAnchorModifierNode, PopupState> _states = new();
     private bool _syncing;
     private string? _lastPlacementDiag;
+    private readonly HashSet<PopupAnchorModifierNode> _syncQueued = new();
+    private bool _followSubscribed;
 
     public AvaloniaPopupPresenter(CompositionRoot hostRoot, AvaloniaTextShaper shaper)
     {
@@ -51,7 +53,7 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         {
             foreach (var (node, state) in _states)
             {
-                if (node.FocusTrapping && node.HasContent && state.Popup.IsOpen)
+                if (node.State.FocusTrapping && node.HasContent && state.Popup.IsOpen)
                     return true;
             }
 
@@ -59,37 +61,45 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         }
     }
 
-    public void SyncPopup(PopupNode node)
+    public void SyncPopup(PopupAnchorModifierNode node)
     {
-        // 入参恒为宿主占位实例：开闭看其内容根是否有内容，锚点取自占位实例的宿主树坐标。
+        // 入参是锚点节点的 popup modifier：开闭看其内容根是否有内容，锚矩形由它按定义解析。
         if (!node.HasContent)
         {
             Hide(node);
             return;
         }
 
+        EnsureFollowSubscriptions();
         var state = GetOrCreate(node);
         var popup = state.Popup;
         popup.PlacementTarget = _hostRoot;
         popup.Placement = PlacementMode.AnchorAndGravity;
-        var anchor = node.AnchorBounds;
-        var (contentSize, itemHeights, scrollOffset, frozenCenterY) = EstimateContent(state, node, anchor);
+        var anchor = node.ResolveAnchorBounds();
         // 钳制界按呈现形态选：独立弹窗窗按屏幕工作区（可溢出宿主窗口，Avalonia 自身的
         // ManagedPopupPositioner 也是按屏幕 WorkingArea 翻转/滑动）；窗口内叠层回退按宿主窗口界；
         // Center 对话框按宿主窗口居中（与屏幕无关）。
         var hostRect = ComputeHostRect(node, state);
+        // 显示前测量：内容根未量测时先同步量测一遍（界尺寸作可用空间），摆放永远吃真实尺寸，
+        // 不再编造估算（首帧窗口尺寸亦由量测结果经 SizeToContent 得出）。
+        if (node.ContentRoot.Size.Width <= 0 && node.ContentRoot.Size.Height <= 0)
+        {
+            state.ContentRoot.Measure(new global::Avalonia.Size(
+                Math.Max(1, hostRect.Width), Math.Max(1, hostRect.Height)));
+        }
+
+        var (contentSize, itemHeights, scrollOffset, frozenCenterY) = EstimateContent(state, node, anchor);
         var rect = node.ComputePlacement(
             anchor, hostRect,
             contentSize, itemHeights, scrollOffset, frozenCenterY);
-        // 摆放已在 Core 按上述界算好（含翻面/钳位/居中对齐）：以左上角点锚定、内容向右下展开。
+        // 摆放已在 Core 按上述界算好（含翻面/钳位/居中对齐/自定义策略）：以左上角点锚定、内容向右下展开。
         // Popup 的 PlacementConstraintAdjustment 已置 None（见 GetOrCreate），Avalonia 不再按屏幕
         // 二次翻转/滑动/缩放——Core 的界已包含屏幕工作区，二次干预只会让面板偏离锚点并裁阴影。
-        // 内容含阴影预留边距时窗口左上角须后退一个边距，让窗口内 (边距,边距) 处的内容正落计算位置。
-        var margin = node.ShadowMargin;
-        popup.PlacementRect = new global::Avalonia.Rect(rect.X - margin, rect.Y - margin, 1, 1);
+        // 矩形即量测内容矩形本身（装饰由内容自带、含在量测尺寸内），窗口原点直用。
+        popup.PlacementRect = new global::Avalonia.Rect(rect.X, rect.Y, 1, 1);
         if (ScrollDiagnostics.Enabled)
         {
-            var diag = $"[popup] present center={node.CenterItemIndex} rect=({rect.X:F0},{rect.Y:F0} {rect.Width:F0}x{rect.Height:F0}) frozenCenterY={(node.PlacementItemCenterY?.ToString("F0") ?? "null")} content={contentSize.Width:F0}x{contentSize.Height:F0}";
+            var diag = $"[popup] present center={node.State.CenterItemIndex} rect=({rect.X:F0},{rect.Y:F0} {rect.Width:F0}x{rect.Height:F0}) frozenCenterY={(node.State.PlacementItemCenterY?.ToString("F0") ?? "null")} content={contentSize.Width:F0}x{contentSize.Height:F0}";
             if (diag != _lastPlacementDiag)
             {
                 _lastPlacementDiag = diag;
@@ -100,8 +110,8 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         popup.PlacementGravity = PopupGravity.BottomRight;
         popup.HorizontalOffset = 0;
         popup.VerticalOffset = 0;
-        popup.IsLightDismissEnabled = node.DismissOnOutsideClick;
-        popup.TakesFocusFromNativeControl = node.FocusTrapping;
+        popup.IsLightDismissEnabled = node.State.IsLightDismissEnabled;
+        popup.TakesFocusFromNativeControl = node.State.FocusTrapping;
         if (!popup.IsOpen && !state.OpenQueued)
         {
             // 延后到当前布局帧之后再打开：同步开窗发生在宿主排列中（UpdateTree 调用自 ArrangeOverride），
@@ -137,7 +147,7 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         }
     }
 
-    public void ClosePopup(PopupNode node)
+    public void ClosePopup(PopupAnchorModifierNode node)
     {
         // 节点离开宿主树：关窗并释放呈现对象。内容根实例本身不回写任何标记（角色终生不变），
         // 其弹窗树随内容宿主关闭而无人再驱动；下次由新配对实例重新建树。
@@ -157,7 +167,7 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         }
     }
 
-    private void Hide(PopupNode node)
+    private void Hide(PopupAnchorModifierNode node)
     {
         if (_states.TryGetValue(node, out var state) && state.Popup.IsOpen)
         {
@@ -175,17 +185,20 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         // 内容根实例保持弹窗树根角色不动（下次打开复用同一状态直接重开窗，无需重assert）。
     }
 
-    private PopupState GetOrCreate(PopupNode node)
+    private PopupState GetOrCreate(PopupAnchorModifierNode node)
     {
         if (_states.TryGetValue(node, out var existing))
             return existing;
 
         var contentRoot = new CompositionRoot(_shaper) { SizeToContent = true };
-        // 弹窗树根是配对的内容根实例（宿主实例只作宿主树占位，不入此树）；
+        // 弹窗树根是配对的内容根实例（锚点节点只作宿主树内的定位元素，不入此树）；
         // 跨树焦点桥接线到宿主焦点域（每次求值现取宿主当前 FocusOwner）。
-        var popupRoot = node.ContentRoot ?? node;
+        var popupRoot = node.ContentRoot;
         popupRoot.State.CaptureExternalFocus = () => _hostRoot.FocusOwner?.Focused;
         contentRoot.SetRoot(popupRoot);
+        // 内容尺寸变化跟随：内容根任一失效（量测/绘制变化冒泡到根）即合并投递一次重新同步，
+        // 按策略重算位置（不依赖宿主重排趟）。
+        popupRoot.Invalidated += (_, _) => QueueSync(node);
         var popup = new Popup
         {
             Child = contentRoot,
@@ -201,7 +214,7 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         {
             // 平台侧关闭（轻Dismiss 外点）同步给声明层翻转打开状态；程序化关闭（_syncing）不重复请求。
             if (!_syncing)
-                node.RequestDismiss();
+                popupRoot.RequestDismiss();
         };
         // 挂到宿主根的逻辑树：PopupRoot 的样式父链经本 Popup 回到宿主窗口，主题（透明背景等）才能生效；
         // 脱离树创建的 Popup 拿不到主题、PopupRoot 背景为默认白色，内容白字白底不可见。
@@ -215,10 +228,10 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
     /// 摆放钳制界（宿主坐标系）：独立弹窗窗按屏幕工作区（可溢出宿主窗口，与 WinUI 独立浮层窗一致）；
     /// 叠层回退与 Center 对话框按宿主窗口界；取不到屏幕信息时回落宿主窗口界。
     /// </summary>
-    Rect ComputeHostRect(PopupNode node, PopupState state)
+    Rect ComputeHostRect(PopupAnchorModifierNode node, PopupState state)
     {
         var hostBounds = new Rect(0, 0, _hostRoot.Bounds.Width, _hostRoot.Bounds.Height);
-        if (node.PlacementMode == FlyoutPlacementMode.Center || state.OverlayFallback)
+        if (node.State.PlacementMode == FlyoutPlacementMode.Center || state.OverlayFallback)
             return hostBounds;
 
         return ScreenWorkingAreaInHostCoords() ?? hostBounds;
@@ -262,37 +275,70 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
     }
 
     /// <summary>
-    /// 摆放计算的内容尺寸/逐项高估算：弹窗树量测完成后读根节点真实尺寸与每项高；
-    /// 首开未量测时回落锚点尺寸、居中项高按菜单项最小高 36 估算（后续同步会自动修正）。
+    /// 摆放计算的内容尺寸/逐项高：SyncPopup 已先行同步量测内容根，这里读真实尺寸；
+    /// 仍为零（空内容等异常形态）时回落锚尺寸兜底，避免零尺寸摆放。
     /// </summary>
     static (Size ContentSize, double[]? ItemHeights, double ScrollOffset, double? FrozenCenterY) EstimateContent(
-        PopupState state, PopupNode node, Rect anchor)
+        PopupState state, PopupAnchorModifierNode node, Rect anchor)
     {
-        var root = state.ContentRoot.Root;
-        if (root is null || (root.Size.Width <= 0 && root.Size.Height <= 0))
+        var root = node.ContentRoot;
+        if (root.Size.Width <= 0 && root.Size.Height <= 0)
         {
-            // 未量测首帧：按已建结构预估最终落位（居中滚偏移同步预估），避免开窗后跳一次。
-            if (node.TryEstimateUnmeasuredContent(
-                    new Size(anchor.Width, anchor.Height),
-                    out var estimatedSize, out var estimatedHeights, out var estimatedOffset))
-            {
-                return (estimatedSize, estimatedHeights, estimatedOffset, null);
-            }
-
-            var estimated = node.CenterItemIndex >= 0
-                ? Enumerable.Repeat(36.0, node.CenterItemIndex + 1).ToArray()
+            var estimated = node.State.CenterItemIndex >= 0
+                ? Enumerable.Repeat(36.0, node.State.CenterItemIndex + 1).ToArray()
                 : null;
             return (new Size(anchor.Width, anchor.Height), estimated, 0, null);
         }
 
         double[]? heights = null;
-        if (node.CenterItemIndex >= 0 && root.Children.Count > 0)
+        if (node.State.CenterItemIndex >= 0 && root.Children.Count > 0)
         {
             var panel = PopupNode.ItemsPanelOf(root.Children[0]);
             heights = panel.Children.Select(c => c.MeasuredSize.Height).ToArray();
         }
 
-        // 已量测：摆放走打开沿冻结的项中心位置（滚动/选中变化不漂移），见 PopupNode.PlacementItemCenterY。
-        return (root.Size, heights, 0, node.PlacementItemCenterY);
+        // 已量测：摆放走打开沿冻结的项中心位置（滚动/选中变化不漂移），见 PopupState.PlacementItemCenterY。
+        return (root.Size, heights, 0, node.State.PlacementItemCenterY);
+    }
+
+    /// <summary>
+    /// 跟随订阅（一次性，顶层可达时）：宿主窗口移动/缩放与屏幕变化时全部打开的浮层重新同步位置
+    ///（自定义策略亦在此重invoke）。窗口移动不会触发宿主布局趟，必须靠事件补。
+    /// </summary>
+    void EnsureFollowSubscriptions()
+    {
+        if (_followSubscribed)
+            return;
+
+        var top = TopLevel.GetTopLevel(_hostRoot);
+        if (top is null)
+            return;
+
+        if (top is WindowBase windowBase)
+            windowBase.PositionChanged += (_, _) => QueueAllSyncs();
+        _hostRoot.SizeChanged += (_, _) => QueueAllSyncs();
+        if (top.Screens is { } screens)
+            screens.Changed += (_, _) => QueueAllSyncs();
+        _followSubscribed = true;
+    }
+
+    void QueueAllSyncs()
+    {
+        foreach (var anchor in _states.Keys.ToArray())
+            QueueSync(anchor);
+    }
+
+    /// <summary>合并投递一次重新同步（失效事件在量测途中触发，同步重入会打架，故只排队）。</summary>
+    void QueueSync(PopupAnchorModifierNode anchor)
+    {
+        if (!_syncQueued.Add(anchor))
+            return;
+
+        global::Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            _syncQueued.Remove(anchor);
+            if (_states.ContainsKey(anchor))
+                SyncPopup(anchor);
+        });
     }
 }

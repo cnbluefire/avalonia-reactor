@@ -47,6 +47,21 @@ public class FlyoutComponent : Component<FlyoutProps>
         _setOpenState = setOpen;
         _toggleHandler ??= ObserveAnchorRelease;
 
+        // 浮层定义以 anchor modifier 挂在锚点元素上；外包一层观察容器只负责监听释放切换开闭。
+        var anchored = Props.Anchor with
+        {
+            Modifier = Props.Anchor.Modifier.Then(new PopupAnchorElement
+            {
+                Content = Props.Content,
+                IsOpen = open,
+                IsLightDismissEnabled = true,
+                OnDismissRequest = () => setOpen(false),
+                PlacementMode = Props.PlacementMode,
+                OffsetX = Props.OffsetX,
+                OffsetY = Props.OffsetY,
+            }),
+        };
+
         return new ContainerElement
         {
             Layout = LayoutKind.Box,
@@ -56,17 +71,7 @@ public class FlyoutComponent : Component<FlyoutProps>
                 {
                     Layout = LayoutKind.Box,
                     Modifier = new PointerHandlerElement(_toggleHandler),
-                    Children = new[] { Props.Anchor },
-                },
-                new PopupElement
-                {
-                    IsOpen = open,
-                    DismissOnOutsideClick = true,
-                    OnDismissRequest = () => setOpen(false),
-                    PlacementMode = Props.PlacementMode,
-                    OffsetX = Props.OffsetX,
-                    OffsetY = Props.OffsetY,
-                    Content = Props.Content,
+                    Children = new[] { anchored },
                 },
             },
         };

@@ -601,9 +601,9 @@ internal sealed class CalendarGridNode : Node
 
 /// <summary>
 /// 日期选择器节点（对应 WinUI <c>CalendarDatePicker</c> 的只读选择形）：
-/// 子节点约定为 [选择头锚点, 可选 PopupNode 月历]，本体只占选择头尺寸，
+/// 唯一子节点为选择头锚点，浮层定义挂在锚点节点的 PopupAnchorModifierNode 上，本体只占选择头尺寸，
 /// 月历浮层从选择头下方溢出展开；打开沿自动聚焦到选中日格（无选中时聚焦今天格）。
-/// 外点/Escape 关闭由 PopupNode 负责并经其 OnDismissRequest 上报。
+/// 外点/Escape 关闭由内容根负责并经其 OnDismissRequest 上报。
 /// </summary>
 internal sealed class DatePickerNode : Node
 {
@@ -614,9 +614,9 @@ internal sealed class DatePickerNode : Node
     {
     }
 
-    /// <summary>当前浮层（无浮层子节点时为 null）。</summary>
-    internal PopupNode? MenuPopup =>
-        Children.Count > 1 ? Children[1] as PopupNode : null;
+    /// <summary>当前浮层锚修饰符（锚点节点上有才有）。</summary>
+    internal PopupAnchorModifierNode? MenuAnchor =>
+        Children.Count > 0 ? Children[0].Modifiers.Find<PopupAnchorModifierNode>() : null;
 
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
@@ -629,22 +629,16 @@ internal sealed class DatePickerNode : Node
         var anchor = scope.Measure(Children[0], constraints);
         var size = constraints.Constrain(anchor.MeasuredSize);
 
-        Placeable? popup = null;
-        var menu = MenuPopup;
+        var menu = MenuAnchor;
         if (menu is not null)
         {
-            // 锚点显式指向锚头子节点（量测阶段父级尺寸未定，靠它取到刚量好的锚头矩形）。
-            menu.AnchorNodeOverride = Children[0];
-            menu.PlacementMode = FlyoutPlacementMode.Top;
-            menu.OffsetX = 0;
-            menu.OffsetY = 0;
-            popup = scope.Measure(
-                menu,
-                constraints with { MinWidth = 0, MinHeight = 0 });
+            menu.State.PlacementMode = FlyoutPlacementMode.Top;
+            menu.State.OffsetX = 0;
+            menu.State.OffsetY = 0;
 
             var open = menu.HasContent;
             if (open && !_wasOpen)
-                FocusSelectedCell(menu.ContentRoot ?? menu);
+                FocusSelectedCell(menu.ContentRoot);
 
             _wasOpen = open;
         }
@@ -653,12 +647,7 @@ internal sealed class DatePickerNode : Node
             _wasOpen = false;
         }
 
-        return scope.Layout(size.Width, size.Height, s =>
-        {
-            s.Place(anchor, 0, 0);
-            if (popup is not null)
-                s.Place(popup, 0, 0);
-        });
+        return scope.Layout(size.Width, size.Height, s => s.Place(anchor, 0, 0));
     }
 
     static void FocusSelectedCell(Node subtree)

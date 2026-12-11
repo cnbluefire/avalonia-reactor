@@ -26,20 +26,20 @@ public sealed class ContextMenuTests
         scheduler.RunFrame();
         Layout(root);
 
-        var popup = Find<PopupNode>(root);
+        var popup = FindPopupAnchor(root);
         var contentRoot = popup.ContentRoot!;
-        Assert.Empty(popup.Children);
+        Assert.NotNull(popup.Host);
         Assert.Single(contentRoot.Children);
         LayoutPopup(contentRoot);
         // 摆放贴在点击点（50, 30）：由统一放置计算给出（面板在弹窗树内自边距起）。
         var rect = popup.ComputePlacement(
-            popup.AnchorBounds, new Rect(0, 0, 500, 500), contentRoot.Children[0].MeasuredSize, null);
+            popup.ResolveAnchorBounds(), new Rect(0, 0, 500, 500), contentRoot.Children[0].MeasuredSize, null);
         Assert.Equal(50, rect.X);
         Assert.Equal(30, rect.Y);
 
-        // 点首项（弹窗树内按其实际位置点击）。
+        // 点首项（弹窗树内按其实际位置点击；层级：装饰层 → 面板列 → 首项包装）。
         var panel = contentRoot.Children[0];
-        Click(processor, contentRoot, CenterOf(panel.Children[0]));
+        Click(processor, contentRoot, CenterOf(panel.Children[0].Children[0]));
         scheduler.RunFrame();
 
         Assert.Equal("甲", Activated);
@@ -64,17 +64,18 @@ public sealed class ContextMenuTests
 
         Click(processor, root, new Point(50, 30));
         scheduler.RunFrame();
-        Assert.Empty(Find<PopupNode>(root).ContentRoot!.Children);
+        Assert.Empty(FindPopupAnchor(root).ContentRoot!.Children);
 
         Send(processor, root, PointerEventType.Press, new Point(50, 30), PointerButtons.Secondary);
         scheduler.RunFrame();
         Layout(root);
-        var popup2 = Find<PopupNode>(root);
+        var popup2 = FindPopupAnchor(root);
         Assert.Single(popup2.ContentRoot!.Children);
 
-        // 外点：弹窗树内、内容范围外（阴影边距区）按下 → Initial 趟请求关闭。
+        // 外点关闭在呈现器形态下由 Avalonia 轻Dismiss 转 RequestDismiss 承接（Core 内容外按下见 Core.Tests）；
+        // 此处直接验证关闭回调 → 状态翻转 → 内容根摘除链路。
         LayoutPopup(popup2.ContentRoot!);
-        Send(processor, popup2.ContentRoot!, PointerEventType.Press, new Point(2, 2), PointerButtons.Primary);
+        popup2.ContentRoot!.RequestDismiss();
         scheduler.RunFrame();
 
         await AdvancePastExit(clock, scheduler);
@@ -126,6 +127,21 @@ public sealed class ContextMenuTests
                     previousPressed: type == PointerEventType.Release),
             },
             buttons));
+
+
+    static PopupAnchorModifierNode FindPopupAnchor(Node node)
+    {
+        if (node.Modifiers.Find<PopupAnchorModifierNode>() is { } found)
+            return found;
+
+        foreach (var child in node.Children)
+        {
+            try { return FindPopupAnchor(child); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException("未找到 PopupAnchorModifierNode。");
+    }
 
     private static T Find<T>(Node node) where T : Node
     {

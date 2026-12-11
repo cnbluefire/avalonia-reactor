@@ -107,11 +107,11 @@ internal sealed class CompositionNodeTree
         var visual = GetOrCreate(node);
 
         // 干净子树剪枝：本节点与后代的视觉输入都未变（SubtreeVisualDirty 为假）时整棵跳过，
-        // 只补记到访供 Prune 判定存活。浮层宿主占位例外——SyncPopup 依赖锚点实时位置，必须每趟同步
-        //（内容根在自己的弹窗树里正常剪枝，不在此列）。
+        // 只补记到访供 Prune 判定存活。带浮层锚 modifier 的节点例外——SyncPopup 依赖锚点实时位置，
+        // 必须每趟同步（其自身子视觉仍正常建，只是不能因干净而整棵跳过）。
         // 视觉对象刚创建（existed 为假）的节点永远完整处理一轮。
-        var isPopupHost = node is PopupNode popupHost && popupHost.Role == PopupRole.Host;
-        if (existed && !node.SubtreeVisualDirty && !isPopupHost)
+        var popupAnchor = node.Modifiers.Find<PopupAnchorModifierNode>();
+        if (existed && !node.SubtreeVisualDirty && popupAnchor is null)
         {
             if (ScrollDiagnostics.Enabled)
                 _prunedCount++;
@@ -141,15 +141,10 @@ internal sealed class CompositionNodeTree
             visual.SetContent(content, overlay, node.Position, node.Size);
         }
 
-        if (node is PopupNode popup && popup.Role == PopupRole.Host && _popupPresenter is not null)
-        {
-            // 浮层拦截：宿主实例是恒零占位（无子级、无量测依赖），只向呈现器报告锚点与开闭；
-            // 内容在独立弹窗树（内容根其上）承载。呈现器由本树构造时持有、同步期直接使用，
-            // 不再回写节点——占位尺寸不依赖呈现器就绪时机，首趟量测即正确。
-            _popupPresenter.SyncPopup(popup);
-            visual.SyncChildren(new List<CompositionNodeVisual>());
-            return;
-        }
+        // 浮层同步：锚点节点自身照常渲染（它是真实内容的一部分），只额外向呈现器报告锚点与开闭；
+        // 内容在独立弹窗树（内容根其上）承载。根节点本身是弹窗树根时不经此路（无锚 modifier 或即自身树根）。
+        if (popupAnchor is not null && _popupPresenter is not null && !ReferenceEquals(node, _root))
+            _popupPresenter.SyncPopup(popupAnchor);
 
         SyncCompositionRef(node, visual);
 
@@ -218,8 +213,8 @@ internal sealed class CompositionNodeTree
         {
             _visuals.Remove(node);
             UnbindCompositionRef(node);
-            if (node is PopupNode popup && popup.Role == PopupRole.Host && _popupPresenter is not null)
-                _popupPresenter.ClosePopup(popup);
+            if (node.Modifiers.Find<PopupAnchorModifierNode>() is { } popupAnchor && _popupPresenter is not null)
+                _popupPresenter.ClosePopup(popupAnchor);
         }
     }
 

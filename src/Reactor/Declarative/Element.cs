@@ -723,8 +723,9 @@ public sealed record PagerElement : Element
 }
 
 /// <summary>
-/// 浮层元素（对应 Compose 的 <c>Popup</c>）：打开时在宿主内叠层显示 Content；须置于 Box 类叠层宿主中
-/// （靠后子节点层级更高）。关闭由 <see cref="OnDismissRequest"/> 翻转 <see cref="IsOpen"/> 驱动。
+/// 浮层糖形态元素（对应 Compose 的 <c>Popup</c>）：零尺寸占位，自身节点挂 popup modifier，
+/// 锚回落到**父级节点**矩形——须置于 Box 类裹锚容器内（与 Flyout 组装形态一致），与锚点内容同为父级子元素。
+/// 精确到任意元素的场景请直接给元素挂 <see cref="PopupAnchorElement"/> modifier。
 /// </summary>
 public sealed record PopupElement : Element
 {
@@ -733,20 +734,23 @@ public sealed record PopupElement : Element
     /// <summary>是否打开（关闭时不测量、不拦截输入）。</summary>
     public required bool IsOpen { get; init; }
 
-    /// <summary>浮层内容（打开时才进入节点树）。</summary>
+    /// <summary>浮层内容（打开时才进入弹窗树；装饰与阴影空间由内容自身提供）。</summary>
     public required Element Content { get; init; }
 
-    /// <summary>放置模式（默认 Top：目标下方、左边缘对齐）。</summary>
+    /// <summary>放置模式（默认 Top：锚点下方、左边缘对齐）。</summary>
     public FlyoutPlacementMode PlacementMode { get; init; } = FlyoutPlacementMode.Top;
+
+    /// <summary>自定义放置策略（可空）：返回内容左上角，系统不钳制。</summary>
+    public PopupPlacementStrategy? PlacementStrategy { get; init; }
 
     /// <summary>居中项索引（ComboBox 非编辑原地展开对齐用；-1 关闭）。</summary>
     public int CenterItemIndex { get; init; } = -1;
 
-    /// <summary>点锚点（父节点本地坐标，右键菜单点击点；为空回落父节点/锚点节点矩形）。</summary>
-    public Point? AnchorPoint { get; init; }
-
     /// <summary>内容最大高度（像素；无上限为正无穷）。</summary>
     public double MaxPopupHeight { get; init; } = double.PositiveInfinity;
+
+    /// <summary>点锚点（父级本地坐标，右键菜单点击点；为空回落父级矩形）。</summary>
+    public Point? AnchorPoint { get; init; }
 
     /// <summary>摆放偏移（像素）。</summary>
     public double OffsetX { get; init; }
@@ -754,22 +758,15 @@ public sealed record PopupElement : Element
     /// <summary>摆放偏移（像素）。</summary>
     public double OffsetY { get; init; }
 
-    /// <summary>阴影预留边距（像素；呈现器模式下弹窗树四边预留该宽，默认 0）。</summary>
-    public double ShadowMargin { get; init; }
+    /// <summary>轻触关闭（默认开，同时管外点与 Escape，对齐 WinUI `IsLightDismissEnabled`）。</summary>
+    public bool IsLightDismissEnabled { get; init; } = true;
 
-    /// <summary>点击内容外是否请求关闭（默认是）。</summary>
-    public bool DismissOnOutsideClick { get; init; } = true;
-
-    /// <summary>请求关闭回调（外点/Escape；通常翻转 IsOpen）。</summary>
+    /// <summary>请求关闭回调（外点/Escape，轻触关闭开启时）。</summary>
     public Action? OnDismissRequest { get; init; }
 
-    /// <summary>焦点陷阱（对话框语义；默认关）：打开聚焦首项、Tab 内循环、关闭恢复原焦点。</summary>
+    /// <summary>焦点陷阱（对话框语义；默认关）。</summary>
     public bool FocusTrapping { get; init; }
 
-    /// <summary>
-    /// 默认按钮元素（对话框语义；可空）：须为 <see cref="Content"/> 子树内的按钮组件元素，
-    /// 焦点陷阱开启时 Enter 优先触发它，打开沿优先聚焦它。
-    /// </summary>
+    /// <summary>默认按钮元素（对话框语义；可空，须为 Content 子树内的按钮组件元素）。</summary>
     public Element? DefaultButton { get; init; }
 }
-

@@ -81,32 +81,32 @@ public class TooltipComponent : Component<TooltipProps>
         _handler ??= OnPointer;
 
         var theme = ThemeAmbient.Current;
+        // 浮层定义以 anchor modifier 挂在被提示的内容元素上；
+        // 工具提示不参与轻触关闭（显隐由悬停状态驱动，离开即隐），IsLightDismissEnabled=false 同时关外点与 Escape。
+        var anchoredContent = Props.Content with
+        {
+            Modifier = Props.Content.Modifier.Then(new PopupAnchorElement
+            {
+                Content = new ContainerElement
+                {
+                    Layout = LayoutKind.Box,
+                    Modifier = new ClipElement(radius: CornerRadius.All(UiTheme.ControlCornerRadius))
+                        .Then(new BackgroundElement(theme.SolidBackgroundFillColorTertiary))
+                        .Then(new BorderElement(theme.CardStrokeColorDefault, 1))
+                        .Then(new PaddingElement(new Thickness(8, 4, 8, 4))),
+                    Children = new Element[] { new TextElement { Text = Props.Text } },
+                },
+                IsOpen = visible,
+                IsLightDismissEnabled = false,
+                PlacementMode = Props.PlacementMode,
+            }),
+        };
+
         return new ContainerElement
         {
             Layout = LayoutKind.Box,
             Modifier = new PointerHandlerElement(_handler),
-            Children = new Element[]
-            {
-                Props.Content,
-                new PopupElement
-                {
-                    IsOpen = visible,
-                    // 工具提示不参与外点关闭链（显隐由悬停状态驱动，失焦/离开即隐）；
-                    // 但须拦截误触穿透到下层控件——DismissOnOutsideClick 只影响是否请求关闭，
-                    // 模态拦截本身由 PopupNode 负责。
-                    DismissOnOutsideClick = false,
-                    PlacementMode = Props.PlacementMode,
-                    Content = new ContainerElement
-                    {
-                        Layout = LayoutKind.Box,
-                        Modifier = new ClipElement(radius: CornerRadius.All(UiTheme.ControlCornerRadius))
-                            .Then(new BackgroundElement(theme.SolidBackgroundFillColorTertiary))
-                            .Then(new BorderElement(theme.CardStrokeColorDefault, 1))
-                            .Then(new PaddingElement(new Thickness(8, 4, 8, 4))),
-                        Children = new Element[] { new TextElement { Text = Props.Text } },
-                    },
-                },
-            },
+            Children = new Element[] { anchoredContent },
         };
     }
 }

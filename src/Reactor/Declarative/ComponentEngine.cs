@@ -237,7 +237,7 @@ internal sealed class ComponentEngine : IDisposable
                 // 隐形弹窗窗滞留约 1s 吞掉宿主输入（M68 双树拆分后的失效断链，退出完成时补上）。
                 for (Node? cursor = parent; cursor is not null; cursor = cursor.Parent)
                 {
-                    if (cursor is PopupNode { Role: PopupRole.ContentRoot, Host: { } host })
+                    if (cursor is PopupNode { AnchorModifier: { } anchor } && anchor.Host is { } host)
                         host.InvalidateMeasure();
                 }
 
