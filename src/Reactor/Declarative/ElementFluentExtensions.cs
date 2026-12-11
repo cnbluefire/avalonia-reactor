@@ -46,14 +46,99 @@ public static class ModifierFluentExtensions
     public static Modifier Clip(this Modifier modifier, double radius) =>
         modifier.Clip(CornerRadius.All(radius));
 
-    public static Modifier GraphicsLayer(
+    /// <summary>视觉属性主入口（原 GraphicsLayer）：逐通道值 + 逐通道插值器 + 双枢轴全参可空，未写字段不碰先写值。</summary>
+    public static Modifier VisualProperties(
         this Modifier modifier,
-        double opacity = 1,
-        Matrix3x2? transform = null,
-        TransformOrigin transformOrigin = default,
-        LayerCachePolicy cachePolicy = LayerCachePolicy.None,
-        AnimationSpec<float>? animation = null) =>
-        modifier.Then(new GraphicsLayerElement(opacity, transform, transformOrigin, cachePolicy, animation));
+        double? opacity = null,
+        double? translationX = null,
+        double? translationY = null,
+        double? scaleX = null,
+        double? scaleY = null,
+        double? rotation = null,
+        PivotFraction? scalePivot = null,
+        PivotFraction? rotationPivot = null,
+        AnimationSpec<float>? opacityTransition = null,
+        AnimationSpec<float>? translationXTransition = null,
+        AnimationSpec<float>? translationYTransition = null,
+        AnimationSpec<float>? scaleXTransition = null,
+        AnimationSpec<float>? scaleYTransition = null,
+        AnimationSpec<float>? rotationTransition = null,
+        LayerCachePolicy? cachePolicy = null) =>
+        modifier.Then(new VisualPropertiesElement(
+            opacity, translationX, translationY, scaleX, scaleY, rotation,
+            scalePivot, rotationPivot,
+            opacityTransition, translationXTransition, translationYTransition,
+            scaleXTransition, scaleYTransition, rotationTransition,
+            cachePolicy));
+
+    /// <summary>整体不透明度（合并糖）：只写不透明度通道，可带插值器。</summary>
+    public static Modifier Opacity(
+        this Modifier modifier, double value, AnimationSpec<float>? transition = null) =>
+        modifier.Then(new VisualPropertiesElement(opacity: value, opacityTransition: transition));
+
+    /// <summary>平移（合并糖）：双轴各写值，可带逐轴插值器。</summary>
+    public static Modifier Translation(
+        this Modifier modifier, double x, double y,
+        AnimationSpec<float>? transitionX = null, AnimationSpec<float>? transitionY = null) =>
+        modifier.Then(new VisualPropertiesElement(
+            translationX: x, translationY: y,
+            translationXTransition: transitionX, translationYTransition: transitionY));
+
+    /// <summary>横向平移（合并糖）。</summary>
+    public static Modifier TranslationX(
+        this Modifier modifier, double value, AnimationSpec<float>? transition = null) =>
+        modifier.Then(new VisualPropertiesElement(translationX: value, translationXTransition: transition));
+
+    /// <summary>纵向平移（合并糖）。</summary>
+    public static Modifier TranslationY(
+        this Modifier modifier, double value, AnimationSpec<float>? transition = null) =>
+        modifier.Then(new VisualPropertiesElement(translationY: value, translationYTransition: transition));
+
+    /// <summary>均匀缩放（合并糖）：双轴同值、可带同一插值器与枢轴（缺省中心）。</summary>
+    public static Modifier Scale(
+        this Modifier modifier, double uniform,
+        AnimationSpec<float>? transition = null, PivotFraction? pivot = null) =>
+        modifier.Then(new VisualPropertiesElement(
+            scaleX: uniform, scaleY: uniform, scalePivot: pivot,
+            scaleXTransition: transition, scaleYTransition: transition));
+
+    /// <summary>双轴缩放（合并糖）：逐轴值与插值器，枢轴共用缩放枢轴（缺省中心）。</summary>
+    public static Modifier Scale(
+        this Modifier modifier, double x, double y,
+        AnimationSpec<float>? transitionX = null, AnimationSpec<float>? transitionY = null,
+        PivotFraction? pivot = null) =>
+        modifier.Then(new VisualPropertiesElement(
+            scaleX: x, scaleY: y, scalePivot: pivot,
+            scaleXTransition: transitionX, scaleYTransition: transitionY));
+
+    /// <summary>横向缩放（合并糖）。</summary>
+    public static Modifier ScaleX(
+        this Modifier modifier, double value,
+        AnimationSpec<float>? transition = null, PivotFraction? pivot = null) =>
+        modifier.Then(new VisualPropertiesElement(
+            scaleX: value, scalePivot: pivot, scaleXTransition: transition));
+
+    /// <summary>纵向缩放（合并糖）。</summary>
+    public static Modifier ScaleY(
+        this Modifier modifier, double value,
+        AnimationSpec<float>? transition = null, PivotFraction? pivot = null) =>
+        modifier.Then(new VisualPropertiesElement(
+            scaleY: value, scalePivot: pivot, scaleYTransition: transition));
+
+    /// <summary>旋转（弧度，顺时针为正；合并糖）：可带旋转枢轴（缺省中心）与插值器。</summary>
+    public static Modifier Rotation(
+        this Modifier modifier, double radians,
+        AnimationSpec<float>? transition = null, PivotFraction? pivot = null) =>
+        modifier.Then(new VisualPropertiesElement(
+            rotation: radians, rotationPivot: pivot, rotationTransition: transition));
+
+    /// <summary>缩放枢轴（合并糖）：只写缩放枢轴字段。</summary>
+    public static Modifier ScalePivot(this Modifier modifier, PivotFraction pivot) =>
+        modifier.Then(new VisualPropertiesElement(scalePivot: pivot));
+
+    /// <summary>旋转枢轴（合并糖）：只写旋转枢轴字段。</summary>
+    public static Modifier RotationPivot(this Modifier modifier, PivotFraction pivot) =>
+        modifier.Then(new VisualPropertiesElement(rotationPivot: pivot));
 
     public static Modifier Clickable(this Modifier modifier, Action? onClick = null, bool enabled = true, InteractionSource? source = null) =>
         modifier.Then(new ClickableElement(onClick) { Enabled = enabled, InteractionSource = source });
@@ -168,14 +253,96 @@ public static class ElementFluentExtensions
     public static T Clip<T>(this T element, double radius) where T : Element =>
         element.Clip(CornerRadius.All(radius));
 
-    public static T GraphicsLayer<T>(
+    /// <summary>视觉属性主入口（元素版）：逐通道值 + 逐通道插值器 + 双枢轴全参可空，未写字段不碰先写值。</summary>
+    public static T VisualProperties<T>(
         this T element,
-        double opacity = 1,
-        Matrix3x2? transform = null,
-        TransformOrigin transformOrigin = default,
-        LayerCachePolicy cachePolicy = LayerCachePolicy.None,
-        AnimationSpec<float>? animation = null) where T : Element =>
-        With(element, new GraphicsLayerElement(opacity, transform, transformOrigin, cachePolicy, animation));
+        double? opacity = null,
+        double? translationX = null,
+        double? translationY = null,
+        double? scaleX = null,
+        double? scaleY = null,
+        double? rotation = null,
+        PivotFraction? scalePivot = null,
+        PivotFraction? rotationPivot = null,
+        AnimationSpec<float>? opacityTransition = null,
+        AnimationSpec<float>? translationXTransition = null,
+        AnimationSpec<float>? translationYTransition = null,
+        AnimationSpec<float>? scaleXTransition = null,
+        AnimationSpec<float>? scaleYTransition = null,
+        AnimationSpec<float>? rotationTransition = null,
+        LayerCachePolicy? cachePolicy = null) where T : Element =>
+        With(element, new VisualPropertiesElement(
+            opacity, translationX, translationY, scaleX, scaleY, rotation,
+            scalePivot, rotationPivot,
+            opacityTransition, translationXTransition, translationYTransition,
+            scaleXTransition, scaleYTransition, rotationTransition,
+            cachePolicy));
+
+    /// <summary>不透明度（元素合并糖）。</summary>
+    public static T Opacity<T>(this T element, double value, AnimationSpec<float>? transition = null) where T : Element =>
+        With(element, new VisualPropertiesElement(opacity: value, opacityTransition: transition));
+
+    /// <summary>平移（元素合并糖）。</summary>
+    public static T Translation<T>(
+        this T element, double x, double y,
+        AnimationSpec<float>? transitionX = null, AnimationSpec<float>? transitionY = null) where T : Element =>
+        With(element, new VisualPropertiesElement(
+            translationX: x, translationY: y,
+            translationXTransition: transitionX, translationYTransition: transitionY));
+
+    /// <summary>横向平移（元素合并糖）。</summary>
+    public static T TranslationX<T>(this T element, double value, AnimationSpec<float>? transition = null) where T : Element =>
+        With(element, new VisualPropertiesElement(translationX: value, translationXTransition: transition));
+
+    /// <summary>纵向平移（元素合并糖）。</summary>
+    public static T TranslationY<T>(this T element, double value, AnimationSpec<float>? transition = null) where T : Element =>
+        With(element, new VisualPropertiesElement(translationY: value, translationYTransition: transition));
+
+    /// <summary>均匀缩放（元素合并糖）。</summary>
+    public static T Scale<T>(
+        this T element, double uniform,
+        AnimationSpec<float>? transition = null, PivotFraction? pivot = null) where T : Element =>
+        With(element, new VisualPropertiesElement(
+            scaleX: uniform, scaleY: uniform, scalePivot: pivot,
+            scaleXTransition: transition, scaleYTransition: transition));
+
+    /// <summary>双轴缩放（元素合并糖）。</summary>
+    public static T Scale<T>(
+        this T element, double x, double y,
+        AnimationSpec<float>? transitionX = null, AnimationSpec<float>? transitionY = null,
+        PivotFraction? pivot = null) where T : Element =>
+        With(element, new VisualPropertiesElement(
+            scaleX: x, scaleY: y, scalePivot: pivot,
+            scaleXTransition: transitionX, scaleYTransition: transitionY));
+
+    /// <summary>横向缩放（元素合并糖）。</summary>
+    public static T ScaleX<T>(
+        this T element, double value,
+        AnimationSpec<float>? transition = null, PivotFraction? pivot = null) where T : Element =>
+        With(element, new VisualPropertiesElement(
+            scaleX: value, scalePivot: pivot, scaleXTransition: transition));
+
+    /// <summary>纵向缩放（元素合并糖）。</summary>
+    public static T ScaleY<T>(
+        this T element, double value,
+        AnimationSpec<float>? transition = null, PivotFraction? pivot = null) where T : Element =>
+        With(element, new VisualPropertiesElement(
+            scaleY: value, scalePivot: pivot, scaleYTransition: transition));
+
+    /// <summary>旋转（弧度，顺时针为正；元素合并糖）。</summary>
+    public static T Rotation<T>(
+        this T element, double radians,
+        AnimationSpec<float>? transition = null, PivotFraction? pivot = null) where T : Element =>
+        With(element, new VisualPropertiesElement(
+            rotation: radians, rotationPivot: pivot, rotationTransition: transition));
+
+    /// <summary>缩放枢轴（元素合并糖）。</summary>
+    public static T ScalePivot<T>(this T element, PivotFraction pivot) where T : Element =>
+        With(element, new VisualPropertiesElement(scalePivot: pivot));
+
+    /// <summary>旋转枢轴（元素合并糖）。</summary>
+    public static T RotationPivot<T>(this T element, PivotFraction pivot) where T : Element =>
+        With(element, new VisualPropertiesElement(rotationPivot: pivot));
 
     public static T Clickable<T>(this T element, Action? onClick = null, bool enabled = true, InteractionSource? source = null) where T : Element =>
         With(element, new ClickableElement(onClick) { Enabled = enabled, InteractionSource = source });

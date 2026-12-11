@@ -14,8 +14,8 @@ namespace Reactor.Core;
 /// </list>
 ///
 /// 布局坐标和视觉坐标要分开：<see cref="Node.Position"/> / <see cref="Node.Bounds"/> 仍是
-/// 不含 <see cref="GraphicsLayer.Transform"/> 的布局结果，绘制和裁剪继续使用它们；
-/// 这里的矩阵额外把每一层 <see cref="GraphicsLayer.Transform"/> 算进去，供命中测试、
+/// 不含 <see cref="VisualProperties 变换"/> 的布局结果，绘制和裁剪继续使用它们；
+/// 这里的矩阵额外把每一层 <see cref="VisualProperties 变换"/> 算进去，供命中测试、
 /// 指针事件本地化和坐标查询使用。
 /// </summary>
 internal sealed class LayoutCoordinates
@@ -57,17 +57,17 @@ internal sealed class LayoutCoordinates
     public Point PositionInParent => _node.RelativePosition;
 
     /// <summary>
-    /// 节点原点在根坐标系里的位置。它包含祖先和自身的 GraphicsLayer 变换，
+    /// 节点原点在根坐标系里的位置。它包含祖先和自身的 VisualProperties 变换，
     /// 所以旋转/缩放后不再等于简单的 RelativePosition 累加。
     /// </summary>
     public Point PositionInRoot => LocalToWindow(Point.Zero);
 
-    /// <summary>本地坐标到父坐标的矩阵：先应用本节点的 GraphicsLayer（含变换原点），再平移到 RelativePosition。</summary>
+    /// <summary>本地坐标到父坐标的矩阵：先应用本节点的 VisualProperties（含变换原点），再平移到 RelativePosition。</summary>
     public Matrix3x2 LocalToParentMatrix
     {
         get
         {
-            var transform = _node.Layer?.GetTransformMatrix(_node.Size) ?? Matrix3x2.Identity;
+            var transform = _node.VisualProperties?.GetTransformMatrix(_node.Size) ?? Matrix3x2.Identity;
             return transform * Matrix3x2.CreateTranslation(
                 (float)_node.RelativePosition.X,
                 (float)_node.RelativePosition.Y);
@@ -82,7 +82,7 @@ internal sealed class LayoutCoordinates
             var matrix = Matrix3x2.Identity;
             for (var node = _node; node != null; node = node.Parent)
             {
-                var transform = node.Layer?.GetTransformMatrix(node.Size) ?? Matrix3x2.Identity;
+                var transform = node.VisualProperties?.GetTransformMatrix(node.Size) ?? Matrix3x2.Identity;
                 matrix *= transform;
                 matrix *= Matrix3x2.CreateTranslation(
                     (float)node.RelativePosition.X,

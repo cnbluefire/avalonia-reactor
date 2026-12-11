@@ -17,9 +17,9 @@ public sealed class LayoutCoordinatesTests
     public void PositionInRoot_Includes_Layer_Transform()
     {
         var child = new FixedNode(new Size(20, 20));
-        child.Modifiers.Add(new GraphicsLayer
+        child.Modifiers.Add(new VisualProperties
         {
-            Transform = Matrix3x2.CreateTranslation(5, 7),
+            TranslationX = 5, TranslationY = 7,
         });
         var root = new ContainerNode(new BoxLayout()).Add(child);
 
@@ -34,15 +34,15 @@ public sealed class LayoutCoordinatesTests
     public void WindowToLocal_Inverts_Nested_Transforms()
     {
         var child = new FixedNode(new Size(10, 10));
-        child.Modifiers.Add(new GraphicsLayer
+        child.Modifiers.Add(new VisualProperties
         {
-            Transform = Matrix3x2.CreateTranslation(20, 0),
+            TranslationX = 20, TranslationY = 0,
         });
 
         var parent = new ContainerNode(new BoxLayout()).Add(child);
-        parent.Modifiers.Add(new GraphicsLayer
+        parent.Modifiers.Add(new VisualProperties
         {
-            Transform = Matrix3x2.CreateTranslation(100, 0),
+            TranslationX = 100, TranslationY = 0,
         });
 
         var root = new ContainerNode(new BoxLayout()).Add(parent);
@@ -59,15 +59,15 @@ public sealed class LayoutCoordinatesTests
     public void LocalPositionOf_Maps_Between_Coordinate_Systems()
     {
         var first = new FixedNode(new Size(10, 10));
-        first.Modifiers.Add(new GraphicsLayer
+        first.Modifiers.Add(new VisualProperties
         {
-            Transform = Matrix3x2.CreateTranslation(50, 20),
+            TranslationX = 50, TranslationY = 20,
         });
 
         var second = new FixedNode(new Size(10, 10));
-        second.Modifiers.Add(new GraphicsLayer
+        second.Modifiers.Add(new VisualProperties
         {
-            Transform = Matrix3x2.CreateTranslation(10, 5),
+            TranslationX = 10, TranslationY = 5,
         });
 
         var root = new ContainerNode(new BoxLayout()).Add(first, second);
@@ -85,9 +85,9 @@ public sealed class LayoutCoordinatesTests
     public void LocalBoundingBoxOf_Rotation_Returns_Axis_Aligned_Box()
     {
         var child = new FixedNode(new Size(40, 20));
-        child.Modifiers.Add(new GraphicsLayer
+        child.Modifiers.Add(new VisualProperties
         {
-            Transform = Matrix3x2.CreateRotation(MathF.PI / 2),
+            Rotation = MathF.PI / 2,
         });
         var root = new ContainerNode(new PlaceAtPolicy(10, 10)).Add(child);
         Layout(root, 200, 200);
@@ -105,9 +105,9 @@ public sealed class LayoutCoordinatesTests
     public void LocalBoundingBoxOf_Clips_To_Local_Layout_Bounds()
     {
         var child = new FixedNode(new Size(40, 20));
-        child.Modifiers.Add(new GraphicsLayer
+        child.Modifiers.Add(new VisualProperties
         {
-            Transform = Matrix3x2.CreateRotation(MathF.PI / 2),
+            Rotation = MathF.PI / 2,
         });
         var root = new ContainerNode(new PlaceAtPolicy(10, 10)).Add(child);
         Layout(root, 200, 200);
@@ -122,9 +122,9 @@ public sealed class LayoutCoordinatesTests
     public void TransformFrom_Maps_Source_Local_To_Target_Local()
     {
         var child = new FixedNode(new Size(10, 10));
-        child.Modifiers.Add(new GraphicsLayer
+        child.Modifiers.Add(new VisualProperties
         {
-            Transform = Matrix3x2.CreateTranslation(20, 30),
+            TranslationX = 20, TranslationY = 30,
         });
         var root = new ContainerNode(new PlaceAtPolicy(5, 7)).Add(child);
         Layout(root, 100, 100);
@@ -141,7 +141,7 @@ public sealed class LayoutCoordinatesTests
     public void Singular_Transform_Has_No_Root_To_Local_Matrix()
     {
         var node = new FixedNode(new Size(10, 10));
-        node.Modifiers.Add(new GraphicsLayer { Transform = Matrix3x2.CreateScale(0, 1) });
+        node.Modifiers.Add(new VisualProperties { ScaleX = 0, ScaleY = 1 });
         Layout(node, 10, 10);
 
         Assert.Null(node.Coordinates.RootToLocalMatrix);

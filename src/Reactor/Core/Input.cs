@@ -587,7 +587,7 @@ internal sealed class HitPathTracker
 
     /// <summary>
     /// 事件坐标在根坐标系里；派发时必须走每一层的逆矩阵，而不是只减 Position。
-    /// 否则 GraphicsLayer 的旋转/缩放会得到错误的本地坐标。
+    /// 否则 VisualProperties 的旋转/缩放会得到错误的本地坐标。
     /// </summary>
     internal static Point ToNodeLocal(Node root, Node node, Point pointInRoot) =>
         node.Coordinates.WindowToLocal(pointInRoot)

@@ -236,7 +236,7 @@ public sealed class DemoComponent(
                                 Color = Foreground,
                             },
                         // 组合层演示：透明度由点击奇偶决定，变化由组合动画在服务端插值。
-                        }.GraphicsLayer(opacity: clicks % 2 == 0 ? 1 : 0.35, animation: FadeTween),
+                        }.VisualProperties(opacity: clicks % 2 == 0 ? 1 : 0.35, opacityTransition: FadeTween),
                         Text("自研布局 + 自研命中测试 + 自研绘制指令，Avalonia 只负责渲染管线", 13, Dim),
                         new ContainerElement
                         {
@@ -1017,10 +1017,12 @@ public sealed class DemoComponent(
                 {
                     Layout = LayoutKind.None,
                 }.Size(width, height)
-                .GraphicsLayer(
-                    transform: System.Numerics.Matrix3x2.CreateScale((float)Math.Max(Math.Clamp(value, 0, 1), 0.001), 1f),
-                    transformOrigin: new TransformOrigin(0, 0.5),
-                    animation: ProgressTween)
+                .VisualProperties(
+                    scaleX: Math.Max(Math.Clamp(value, 0, 1), 0.001),
+                    scaleY: 1,
+                    scalePivot: new PivotFraction(0, 0.5),
+                    scaleXTransition: ProgressTween,
+                    scaleYTransition: ProgressTween)
                 .Background(Accent),
             },
         }.Size(width, height).Clip(height / 2).Background(Track);

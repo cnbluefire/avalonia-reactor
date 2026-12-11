@@ -14,7 +14,7 @@ namespace Reactor.Rendering.Avalonia.PixelTests;
 /// 这些测试不直接调用 <c>NodeContentHandler</c>，而是把真实的
 /// <see cref="CompositionRoot"/> 放进 headless 窗口，让 <see cref="CompositionNodeTree"/>
 /// 创建视觉对象、合成器排序并输出像素。它覆盖的是“Node → CompositionVisual → 屏幕”的整条链路：
-/// 子视觉顺序、相对偏移、覆盖视觉、clip 和 GraphicsLayer 变换。
+/// 子视觉顺序、相对偏移、覆盖视觉、clip 和 VisualProperties 变换。
 /// </summary>
 public sealed class CompositionPixelTests
 {
@@ -160,16 +160,16 @@ public sealed class CompositionPixelTests
     }
 
     [Fact]
-    public void GraphicsLayer_Scale_Is_Applied_By_Composition()
+    public void VisualProperties_Scale_Is_Applied_By_Composition()
     {
         HeadlessComposition.Run(() =>
         {
             var red = new ContainerNode(new FixedSize(10, 10));
             red.Modifiers.Add(new Background(Color.FromRgb(255, 0, 0)));
-            red.Modifiers.Add(new GraphicsLayer
+            red.Modifiers.Add(new VisualProperties
             {
-                Transform = Matrix3x2.CreateScale(2, 2),
-                TransformOrigin = TransformOrigin.TopLeft,
+                ScaleX = 2, ScaleY = 2,
+                ScalePivot = PivotFraction.TopLeft,
             });
 
             var root = new ContainerNode(new BoxLayout());
@@ -195,13 +195,13 @@ public sealed class CompositionPixelTests
     }
 
     [Fact]
-    public void GraphicsLayer_Opacity_Is_Blended_On_Composition_Path()
+    public void VisualProperties_Opacity_Is_Blended_On_Composition_Path()
     {
         HeadlessComposition.Run(() =>
         {
             var faded = new ContainerNode(new FixedSize(20, 20));
             faded.Modifiers.Add(new Background(Color.FromRgb(255, 0, 0)));
-            faded.Modifiers.Add(new GraphicsLayer { Opacity = 0.5 });
+            faded.Modifiers.Add(new VisualProperties { Opacity = 0.5 });
 
             var root = new ContainerNode(new BoxLayout());
             root.Add(faded);

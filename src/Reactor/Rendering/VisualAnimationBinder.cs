@@ -125,6 +125,182 @@ internal sealed class VisualAnimationBinder
         _lastRotation = value;
     }
 
+    /// <summary>双轴向量（平移）逐轴插值器入口：见 <see cref="ApplyVectorAxes"/> 合成规则。</summary>
+    public void ApplyTranslationAxes(
+        CompositionVisual visual, AvaloniaVector3D value,
+        AnimationSpec<float>? specX, AnimationSpec<float>? specY) =>
+        ApplyVectorAxes(visual, "Translation", value, specX, specY,
+            ref _translationAnimation, ref _lastTranslation);
+
+    /// <summary>双轴向量（缩放）逐轴插值器入口：见 <see cref="ApplyVectorAxes"/> 合成规则。</summary>
+    public void ApplyScaleAxes(
+        CompositionVisual visual, AvaloniaVector3D value,
+        AnimationSpec<float>? specX, AnimationSpec<float>? specY) =>
+        ApplyVectorAxes(visual, "Scale", value, specX, specY,
+            ref _scaleAnimation, ref _lastScale);
+
+    /// <summary>
+    /// 双轴规格能否合成出组合动画（供过渡压制判定的逐通道查询）：
+    /// 任一轴规格可解析即真；双轴都可解析但迭代/无限不一致时合成不出、按立即生效处理（返回 false）。
+    /// </summary>
+    internal static bool SupportsAxis(AnimationSpec<float>? specX, AnimationSpec<float>? specY)
+    {
+        var hasX = TryResolve(specX, out var rx) && MapEasing(rx.Tween.Easing) is not null;
+        var hasY = TryResolve(specY, out var ry) && MapEasing(ry.Tween.Easing) is not null;
+        if (!hasX && !hasY)
+            return false;
+
+        if (hasX && hasY && !rx.Equals(ry))
+            return IsFiniteOnce(rx) && IsFiniteOnce(ry);
+
+        return true;
+    }
+
+    static bool IsFiniteOnce(Resolved resolved) => !resolved.Infinite && resolved.Iterations == 1;
+
+    /// <summary>
+    /// 双轴向量属性的逐轴插值合成：
+    /// 双轴无规格立即写入；双轴规格等值走单动画；单轴可播时另一轴在起始帧直接落终点（关键帧 0 即终点）；
+    /// 双轴有限单次但规格不同时按各自延迟/时长合成多关键帧（总时长取较晚结束，逐帧值由 Core 缓动委托求值，延迟取较小者作起始延迟）。
+    /// 双轴含重复/无限且不完全一致时合成不出，按立即生效处理。
+    /// </summary>
+    private void ApplyVectorAxes(
+        CompositionVisual visual, string property, AvaloniaVector3D value,
+        AnimationSpec<float>? specX, AnimationSpec<float>? specY,
+        ref Vector3DKeyFrameAnimation? slot, ref AvaloniaVector3D? last)
+    {
+        IEasing? easingX = null;
+        IEasing? easingY = null;
+        var hasX = TryResolve(specX, out var rx) && (easingX = MapEasing(rx.Tween.Easing)) is not null;
+        var hasY = TryResolve(specY, out var ry) && (easingY = MapEasing(ry.Tween.Easing)) is not null;
+        if (!hasX && !hasY)
+        {
+            Stop(visual, property, ref slot);
+            SetVector(visual, property, value);
+            last = value;
+            return;
+        }
+
+        if (last == value)
+            return;
+
+        var start = last ?? value;
+        if (start == value)
+        {
+            SetVector(visual, property, value);
+            last = value;
+            return;
+        }
+
+        // 双轴同规格或单轴可播：走单动画路径。
+        if (hasX && hasY && rx.Equals(ry) || hasX ^ hasY)
+        {
+            var resolved = hasX ? rx : ry;
+            var easing = hasX ? easingX! : easingY!;
+            var baseValue = hasX && hasY
+                ? EndValue(value, last, resolved)
+                : new AvaloniaVector3D(
+                    hasX ? EndValue((float)value.X, last is { } lx ? (float)lx.X : null, resolved) : value.X,
+                    hasY ? EndValue((float)value.Y, last is { } ly ? (float)ly.Y : null, resolved) : value.Y,
+                    value.Z);
+            SetVector(visual, property, baseValue);
+            var animation = _compositor.CreateVector3DKeyFrameAnimation();
+            Configure(animation, resolved);
+            if (hasX && hasY)
+            {
+                animation.InsertKeyFrame(1f, value, easing);
+            }
+            else
+            {
+                var from = new AvaloniaVector3D(
+                    hasX ? start.X : value.X,
+                    hasY ? start.Y : value.Y,
+                    value.Z);
+                animation.InsertKeyFrame(0f, from, easing);
+                animation.InsertKeyFrame(1f, value, easing);
+            }
+
+            Replace(ref slot, animation);
+            visual.StartAnimation(property, animation);
+            last = value;
+            return;
+        }
+
+        // 双轴有限单次异规格：关键帧合成。
+        if (!IsFiniteOnce(rx) || !IsFiniteOnce(ry))
+        {
+            Stop(visual, property, ref slot);
+            SetVector(visual, property, value);
+            last = value;
+            return;
+        }
+
+        var delayX = rx.Tween.DelayMillis;
+        var delayY = ry.Tween.DelayMillis;
+        var durX = rx.Tween.DurationMillis;
+        var durY = ry.Tween.DurationMillis;
+        var globalDelay = Math.Min(delayX, delayY);
+        var total = Math.Max(delayX + durX, delayY + durY) - globalDelay;
+        if (total <= 0)
+        {
+            Stop(visual, property, ref slot);
+            SetVector(visual, property, value);
+            last = value;
+            return;
+        }
+
+        SetVector(visual, property, value);
+        var synth = _compositor.CreateVector3DKeyFrameAnimation();
+        synth.Duration = TimeSpan.FromMilliseconds(Math.Max(1, total));
+        synth.DelayTime = TimeSpan.FromMilliseconds(globalDelay);
+        synth.DelayBehavior = globalDelay > 0
+            ? global::Avalonia.Rendering.Composition.Animations.AnimationDelayBehavior.SetInitialValueBeforeDelay
+            : default;
+        synth.IterationBehavior = global::Avalonia.Rendering.Composition.Animations.AnimationIterationBehavior.Count;
+        synth.IterationCount = 1;
+
+        var times = new SortedSet<int>
+        {
+            0, delayX - globalDelay, delayX + durX - globalDelay,
+            delayY - globalDelay, delayY + durY - globalDelay, total,
+        };
+        foreach (var time in times)
+        {
+            var global = time + globalDelay;
+            var vx = AxisValueAt(start.X, value.X, delayX, durX, rx.Tween.Easing, global);
+            var vy = AxisValueAt(start.Y, value.Y, delayY, durY, ry.Tween.Easing, global);
+            var easing = time + globalDelay == delayY + durY && time + globalDelay != delayX + durX
+                ? easingY!
+                : easingX!;
+            synth.InsertKeyFrame(total == 0 ? 1f : time / (float)total,
+                new AvaloniaVector3D(vx, vy, value.Z), easing);
+        }
+
+        Replace(ref slot, synth);
+        visual.StartAnimation(property, synth);
+        last = value;
+    }
+
+    static double AxisValueAt(double start, double target, int delayMs, int durationMs, CoreEasing easing, int globalMs)
+    {
+        var local = globalMs - delayMs;
+        if (local <= 0)
+            return start;
+        if (durationMs <= 0 || local >= durationMs)
+            return target;
+        return start + (target - start) * easing(local / (float)durationMs);
+    }
+
+    static void SetVector(CompositionVisual visual, string property, AvaloniaVector3D value)
+    {
+        switch (property)
+        {
+            case "Translation": visual.Translation = value; break;
+            case "Scale": visual.Scale = value; break;
+            default: throw new ArgumentOutOfRangeException(nameof(property), property, null);
+        }
+    }
+
     /// <summary>
     /// 播放入场：先把基础属性钉在自然值（终点），动画以两个显式关键帧从离场态播回自然值。
     /// 起始显式是因为新建节点没有“当前显示值”可继承。规格不支持组合动画时返回 false，

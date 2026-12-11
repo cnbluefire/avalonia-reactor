@@ -10,10 +10,10 @@ public sealed class CompositionPresenterTests
     public void Present_Writes_Opacity_Transform_And_Cache()
     {
         var visual = new global::Avalonia.Controls.Control();
-        var layer = new GraphicsLayer
+        var layer = new VisualProperties
         {
             Opacity = 0.5,
-            Transform = Matrix3x2.CreateTranslation(10, 20),
+            TranslationX = 10, TranslationY = 20,
             CachePolicy = LayerCachePolicy.Bitmap,
         };
 
@@ -30,24 +30,24 @@ public sealed class CompositionPresenterTests
     public void Present_Identity_Clears_Transform()
     {
         var visual = new global::Avalonia.Controls.Control();
-        CompositionPresenter.Present(visual, new GraphicsLayer
+        CompositionPresenter.Present(visual, new VisualProperties
         {
-            Transform = Matrix3x2.CreateTranslation(5, 5),
+            TranslationX = 5, TranslationY = 5,
         });
 
-        CompositionPresenter.Present(visual, new GraphicsLayer());
+        CompositionPresenter.Present(visual, new VisualProperties());
 
         Assert.Null(visual.RenderTransform);
     }
 
     [Fact]
-    public void Present_Maps_TransformOrigin_To_Relative_Point()
+    public void Present_Maps_ScalePivot_To_Relative_Point()
     {
         var visual = new global::Avalonia.Controls.Control();
-        CompositionPresenter.Present(visual, new GraphicsLayer
+        CompositionPresenter.Present(visual, new VisualProperties
         {
-            Transform = Matrix3x2.CreateScale(2, 2),
-            TransformOrigin = new TransformOrigin(0.25, 0.75),
+            ScaleX = 2, ScaleY = 2,
+            ScalePivot = new PivotFraction(0.25, 0.75),
         });
 
         Assert.Equal(0.25, visual.RenderTransformOrigin.Point.X, 3);

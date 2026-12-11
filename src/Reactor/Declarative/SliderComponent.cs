@@ -1,5 +1,4 @@
 using System;
-using System.Numerics;
 using Reactor.Core;
 
 namespace Reactor.Declarative;
@@ -33,8 +32,8 @@ public sealed record RangeSliderProps(
 public class SliderComponent : Component<SliderProps>
 {
     // 内点缩放规格两档（模板时长：常态/禁用 Fast 167ms，悬停/按下 Normal 250ms；缓动同为 FastOutSlowIn）。
-    private static readonly TweenSpec<float> InnerFastSpec = new(167, easing: EasingFunctions.FastOutSlowIn);
-    private static readonly TweenSpec<float> InnerNormalSpec = new(250, easing: EasingFunctions.FastOutSlowIn);
+    internal static readonly TweenSpec<float> InnerFastSpec = new(167, easing: EasingFunctions.FastOutSlowIn);
+    internal static readonly TweenSpec<float> InnerNormalSpec = new(250, easing: EasingFunctions.FastOutSlowIn);
 
     private SliderState? _state;
     private Focusable? _focusable;
@@ -73,11 +72,13 @@ public class SliderComponent : Component<SliderProps>
         state.Enabled = Props.Enabled;
         state.Value = Props.Value;
 
-        // 双层结构（模板原形）：轨道+拇指外圈一层快照，内点独立 element 经图层缩放承接状态动画
-        //（值变化时绑定器服务端补间，不再有 UI 线程逐帧状态）。内点恒定 12px 圆，图层缩放目标由状态派生。
+        // 双层结构（模板原形）：轨道+拇指外圈一层快照，内点独立 element 经视觉属性缩放承接状态动画
+        //（值变化时绑定器服务端补间，不再有 UI 线程逐帧状态）。内点恒定 12px 圆，缩放目标由状态派生；
+        // 平移通道同规格以保枢轴补偿同步（烘焙分解下平移含枢轴补偿项，异速会漂移约 1px）。
         var range = Props.Max - Props.Min;
         var fraction = range > 0 ? (state.Value - Props.Min) / range : 0f;
         var dotOffsetX = 11 + 178 * fraction - 6;
+        var innerSpec = state.InnerThumbFast ? InnerFastSpec : InnerNormalSpec;
 
         return new ContainerElement
         {
@@ -98,9 +99,13 @@ public class SliderComponent : Component<SliderProps>
                 {
                     Layout = LayoutKind.None,
                     Modifier = new OffsetElement(new Point(dotOffsetX, 6))
-                        .Then(new GraphicsLayerElement(
-                            transform: Matrix3x2.CreateScale(state.InnerThumbScale),
-                            animation: state.InnerThumbFast ? InnerFastSpec : InnerNormalSpec))
+                        .Then(new VisualPropertiesElement(
+                            scaleX: state.InnerThumbScale,
+                            scaleY: state.InnerThumbScale,
+                            scaleXTransition: innerSpec,
+                            scaleYTransition: innerSpec,
+                            translationXTransition: innerSpec,
+                            translationYTransition: innerSpec))
                         .Then(new CustomDrawElement(state, _dotDraw))
                         .Then(new SizeElement(12, 12)),
                 },
@@ -126,6 +131,8 @@ public class RangeSliderComponent : Component<RangeSliderProps>
     private Func<KeyEvent, KeyEventPass, bool>? _endThumbKey;
     private Node? _host;
     private Action<DrawScope>? _draw;
+    private Action<DrawScope>? _startDotDraw;
+    private Action<DrawScope>? _endDotDraw;
     private Func<MeasureScope, Measurable, Constraints, MeasureResult>? _measure;
 
     RangeSliderState State => _state ??= CreateState();
@@ -147,6 +154,8 @@ public class RangeSliderComponent : Component<RangeSliderProps>
             _host = scope.Node;
             state.Draw(scope);
         };
+        _startDotDraw = scope => state.DrawDot(scope, 0);
+        _endDotDraw = scope => state.DrawDot(scope, 1);
         _measure = MeasureRange;
         state.InvalidateDraw = () => _host?.InvalidateDraw();
         return state;
@@ -156,18 +165,19 @@ public class RangeSliderComponent : Component<RangeSliderProps>
             var size = constraints.Constrain(new Size(200, 24));
             return scope.Layout(size.Width, size.Height, place =>
             {
-                // 拇指子元素只为语义/焦点定位，放置在其拇指中心处（小且透明，不绘制）。
+                // 拇指语义子元素与双内点子元素都按拇指中心定位；内点恒 12px 圆由视觉属性缩放承接状态动画。
                 var childConstraints = Constraints.Tight(ThumbDiameter, ThumbDiameter);
                 var startPlaceable = scope.Measure(place.Owner.Children[0], childConstraints);
                 var endPlaceable = scope.Measure(place.Owner.Children[1], childConstraints);
-                place.Place(
-                    startPlaceable,
-                    state.ThumbCenterX(state.StartValue, 0, size.Width) - ThumbDiameter / 2,
-                    (size.Height - ThumbDiameter) / 2);
-                place.Place(
-                    endPlaceable,
-                    state.ThumbCenterX(state.EndValue, 0, size.Width) - ThumbDiameter / 2,
-                    (size.Height - ThumbDiameter) / 2);
+                var startCenter = state.ThumbCenterX(state.StartValue, 0, size.Width);
+                var endCenter = state.ThumbCenterX(state.EndValue, 0, size.Width);
+                place.Place(startPlaceable, startCenter - ThumbDiameter / 2, (size.Height - ThumbDiameter) / 2);
+                place.Place(endPlaceable, endCenter - ThumbDiameter / 2, (size.Height - ThumbDiameter) / 2);
+                var dotConstraints = Constraints.Tight(12, 12);
+                var startDot = scope.Measure(place.Owner.Children[2], dotConstraints);
+                var endDot = scope.Measure(place.Owner.Children[3], dotConstraints);
+                place.Place(startDot, startCenter - 6, (size.Height - 12) / 2);
+                place.Place(endDot, endCenter - 6, (size.Height - 12) / 2);
             });
         }
     }
@@ -194,6 +204,8 @@ public class RangeSliderComponent : Component<RangeSliderProps>
             {
                 Thumb(_startFocusable!, _startThumbKey!, _startSemantics!),
                 Thumb(_endFocusable!, _endThumbKey!, _endSemantics!),
+                Dot(0, _startDotDraw!),
+                Dot(1, _endDotDraw!),
             },
         };
     }
@@ -207,4 +219,22 @@ public class RangeSliderComponent : Component<RangeSliderProps>
             .Then(new KeyHandlerElement(keyHandler))
             .Then(new SemanticsElement(new SemanticsConfiguration(), semantics)),
     };
+
+    /// <summary>内点独立元素（同 Slider 模板形）：12px 圆 + 视觉属性缩放（平移通道同规格保枢轴补偿同步）。</summary>
+    ContainerElement Dot(int thumb, Action<DrawScope> draw)
+    {
+        var state = State;
+        var spec = state.InnerFastFor(thumb) ? SliderComponent.InnerFastSpec : SliderComponent.InnerNormalSpec;
+        var scale = state.InnerScaleFor(thumb);
+        return new ContainerElement
+        {
+            Layout = LayoutKind.None,
+            Modifier = new VisualPropertiesElement(
+                    scaleX: scale, scaleY: scale,
+                    scaleXTransition: spec, scaleYTransition: spec,
+                    translationXTransition: spec, translationYTransition: spec)
+                .Then(new CustomDrawElement(state, draw))
+                .Then(new SizeElement(12, 12)),
+        };
+    }
 }

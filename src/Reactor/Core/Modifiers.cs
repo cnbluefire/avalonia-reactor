@@ -462,6 +462,34 @@ public sealed class ModifierChain : IReadOnlyList<ModifierNode>
         }
     }
 
+    /// <summary>
+    /// 合并后的有效视觉属性：动态节点按链序逐字段覆盖，钉住节点（基础设施写入）最后生效；
+    /// 无任何视觉属性节点时返回 null。返回的副本不入链，每次调用新建。
+    /// </summary>
+    internal VisualProperties? EffectiveVisualProperties()
+    {
+        VisualProperties? result = null;
+        foreach (var entry in _items)
+        {
+            if (entry.Pinned || entry.Node is not VisualProperties node)
+                continue;
+
+            result ??= new VisualProperties();
+            node.CopySetFieldsTo(result);
+        }
+
+        foreach (var entry in _items)
+        {
+            if (!entry.Pinned || entry.Node is not VisualProperties node)
+                continue;
+
+            result ??= new VisualProperties();
+            node.CopySetFieldsTo(result);
+        }
+
+        return result;
+    }
+
     public IEnumerator<ModifierNode> GetEnumerator()
     {
         foreach (var entry in _items)
@@ -1756,124 +1784,273 @@ public sealed class SemanticsElement : ModifierNodeElement<Semantics>
 }
 
 /// <summary>
-/// 层变换的枢轴。两个分量都是节点本地尺寸的比例（0..1），对应 Compose 的
-/// <c>TransformOrigin</c>：<c>PivotFractionX = 0.5</c> 表示横向中心。
-/// 默认是 <see cref="Center"/>，与 Compose 的 <c>GraphicsLayer.transformOrigin</c> 一致。
+/// 视觉缩放/旋转的枢轴比例（分量为节点本地尺寸的比例，0..1）：<c>X = 0.5</c> 表示横向中心。
+/// 对应 Compose 的 <c>TransformOrigin</c>；缺省（<see cref="VisualProperties"/> 未声明时）取 <see cref="Center"/>。
 /// </summary>
-public readonly record struct TransformOrigin(double PivotFractionX, double PivotFractionY)
+public readonly record struct PivotFraction(double X, double Y)
 {
-    /// <summary>节点中心 (0.5, 0.5)。Compose 的默认值。</summary>
-    public static readonly TransformOrigin Center = new(0.5, 0.5);
+    /// <summary>节点中心 (0.5, 0.5)，缺省枢轴。</summary>
+    public static readonly PivotFraction Center = new(0.5, 0.5);
 
-    /// <summary>节点左上角 (0, 0)。需要“从原点缩放/旋转”时显式使用。</summary>
-    public static readonly TransformOrigin TopLeft = new(0, 0);
+    /// <summary>节点左上角 (0, 0)，从原点缩放/旋转时使用。</summary>
+    public static readonly PivotFraction TopLeft = new(0, 0);
 }
 
-/// <summary>显式要求把这个节点提升成独立层。</summary>
-public sealed class GraphicsLayer : ModifierNode
+/// <summary>
+/// 元素视觉属性的运行时节点（原 GraphicsLayer 改名并全拆通道）：不透明度、平移、缩放、旋转六个标量通道，
+/// 缩放/旋转双枢轴（默认均为中心），逐通道可选插值器，以及层缓存策略。
+/// 它不产生绘制指令，只控制宿主节点既有主视觉的呈现属性；渲染与命中测试共用 <see cref="GetTransformMatrix"/>。
+/// 链上可出现多个本节点（逐属性 fluent 糖各写各的字段）：有效值由
+/// <see cref="ModifierChain.EffectiveVisualProperties"/> 按链序合并（后写覆盖对应字段，钉住节点最后生效）。
+/// 直接写属性（描述符更新/命令式）即标记该字段为已设置，供合并读取。
+/// </summary>
+public sealed class VisualProperties : ModifierNode
 {
-    public double Opacity { get; set; } = 1;
+    private double _opacity = 1;
+    private double _translationX;
+    private double _translationY;
+    private double _scaleX = 1;
+    private double _scaleY = 1;
+    private double _rotation;
+    private PivotFraction _scalePivot = PivotFraction.Center;
+    private PivotFraction _rotationPivot = PivotFraction.Center;
+    private LayerCachePolicy _cachePolicy = LayerCachePolicy.None;
 
-    public Matrix3x2 Transform { get; set; } = Matrix3x2.Identity;
+    internal bool HasOpacity { get; private set; }
+    internal bool HasTranslationX { get; private set; }
+    internal bool HasTranslationY { get; private set; }
+    internal bool HasScaleX { get; private set; }
+    internal bool HasScaleY { get; private set; }
+    internal bool HasRotation { get; private set; }
+    internal bool HasScalePivot { get; private set; }
+    internal bool HasRotationPivot { get; private set; }
+    internal bool HasCachePolicy { get; private set; }
+
+    /// <summary>整体不透明度（默认 1），与节点自身不透明度相乘。</summary>
+    public double Opacity { get => _opacity; set { _opacity = value; HasOpacity = true; } }
+
+    /// <summary>横向平移（默认 0），不受任何枢轴影响。</summary>
+    public double TranslationX { get => _translationX; set { _translationX = value; HasTranslationX = true; } }
+
+    /// <summary>纵向平移（默认 0），不受任何枢轴影响。</summary>
+    public double TranslationY { get => _translationY; set { _translationY = value; HasTranslationY = true; } }
+
+    /// <summary>横向缩放（默认 1），绕 <see cref="ScalePivot"/>。</summary>
+    public double ScaleX { get => _scaleX; set { _scaleX = value; HasScaleX = true; } }
+
+    /// <summary>纵向缩放（默认 1），绕 <see cref="ScalePivot"/>。</summary>
+    public double ScaleY { get => _scaleY; set { _scaleY = value; HasScaleY = true; } }
+
+    /// <summary>旋转角（弧度，顺时针为正，默认 0），绕 <see cref="RotationPivot"/>。</summary>
+    public double Rotation { get => _rotation; set { _rotation = value; HasRotation = true; } }
+
+    /// <summary>缩放枢轴比例（默认中心），只影响缩放。</summary>
+    public PivotFraction ScalePivot { get => _scalePivot; set { _scalePivot = value; HasScalePivot = true; } }
+
+    /// <summary>旋转枢轴比例（默认中心），只影响旋转。</summary>
+    public PivotFraction RotationPivot { get => _rotationPivot; set { _rotationPivot = value; HasRotationPivot = true; } }
+
+    public LayerCachePolicy CachePolicy { get => _cachePolicy; set { _cachePolicy = value; HasCachePolicy = true; } }
+
+    /// <summary>逐通道插值器：非空且为 Tween 系时，该通道值变化走组合层服务端补间（终值先行）；为空立即生效；
+    /// 弹簧等其余规格按立即生效处理。同一属性只许一层驱动（组合或立即）。</summary>
+    public AnimationSpec<float>? OpacityTransition { get; set; }
+    public AnimationSpec<float>? TranslationXTransition { get; set; }
+    public AnimationSpec<float>? TranslationYTransition { get; set; }
+    public AnimationSpec<float>? ScaleXTransition { get; set; }
+    public AnimationSpec<float>? ScaleYTransition { get; set; }
+    public AnimationSpec<float>? RotationTransition { get; set; }
+
+    public override void Reset()
+    {
+        _opacity = 1; HasOpacity = false;
+        _translationX = 0; HasTranslationX = false;
+        _translationY = 0; HasTranslationY = false;
+        _scaleX = 1; HasScaleX = false;
+        _scaleY = 1; HasScaleY = false;
+        _rotation = 0; HasRotation = false;
+        _scalePivot = PivotFraction.Center; HasScalePivot = false;
+        _rotationPivot = PivotFraction.Center; HasRotationPivot = false;
+        _cachePolicy = LayerCachePolicy.None; HasCachePolicy = false;
+        OpacityTransition = null;
+        TranslationXTransition = null;
+        TranslationYTransition = null;
+        ScaleXTransition = null;
+        ScaleYTransition = null;
+        RotationTransition = null;
+    }
+
+    /// <summary>把本节点已设置的字段拷进目标（合并读取用，链序后写覆盖）。</summary>
+    internal void CopySetFieldsTo(VisualProperties target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (HasOpacity) target.Opacity = _opacity;
+        if (HasTranslationX) target.TranslationX = _translationX;
+        if (HasTranslationY) target.TranslationY = _translationY;
+        if (HasScaleX) target.ScaleX = _scaleX;
+        if (HasScaleY) target.ScaleY = _scaleY;
+        if (HasRotation) target.Rotation = _rotation;
+        if (HasScalePivot) target.ScalePivot = _scalePivot;
+        if (HasRotationPivot) target.RotationPivot = _rotationPivot;
+        if (HasCachePolicy) target.CachePolicy = _cachePolicy;
+        if (OpacityTransition is not null) target.OpacityTransition = OpacityTransition;
+        if (TranslationXTransition is not null) target.TranslationXTransition = TranslationXTransition;
+        if (TranslationYTransition is not null) target.TranslationYTransition = TranslationYTransition;
+        if (ScaleXTransition is not null) target.ScaleXTransition = ScaleXTransition;
+        if (ScaleYTransition is not null) target.ScaleYTransition = ScaleYTransition;
+        if (RotationTransition is not null) target.RotationTransition = RotationTransition;
+    }
 
     /// <summary>
-    /// 缩放/旋转的枢轴，默认节点中心。平移不受枢轴影响。
-    /// 对应 Compose 的 <c>GraphicsLayer.transformOrigin</c>。
-    /// </summary>
-    public TransformOrigin TransformOrigin { get; set; } = global::Reactor.Core.TransformOrigin.Center;
-
-    public LayerCachePolicy CachePolicy { get; set; } = LayerCachePolicy.None;
-
-    /// <summary>
-    /// 层属性变化时的动画规格。为空表示立即生效（默认行为不变）；
-    /// 非空且为 Tween 时，后端把不透明度/变换变化交给组合动画在服务端插值（终值先行写入、到点停播），
-    /// 弹簧等其余规格本期不走组合层、按立即生效处理。同一属性只许一层驱动（组合或立即）。
-    /// </summary>
-    public AnimationSpec<float>? Animation { get; set; }
-
-    /// <summary>
-    /// 把 <see cref="Transform"/> 换算成围绕 <see cref="TransformOrigin"/> 的本地矩阵。
-    /// 平移项会和枢轴抵消，只有缩放/旋转被移到枢轴周围。
-    /// 渲染和命中测试都必须用这个矩阵，避免两边对“绕哪里转”理解不一致。
+    /// 六通道值换算成本地矩阵：依次缩放（绕缩放枢轴）、旋转（绕旋转枢轴）、平移。
+    /// System.Numerics 用行向量约定：v' = v * M，绕枢轴变换为 T(-pivot) * M * T(pivot)。
+    /// 渲染和命中测试必须用同一矩阵，避免两边对“绕哪里转”理解不一致。
     /// </summary>
     public Matrix3x2 GetTransformMatrix(Size size)
     {
-        if (Transform.IsIdentity)
+        var scaleX = (float)_scaleX;
+        var scaleY = (float)_scaleY;
+        var rotation = (float)_rotation;
+        var tx = (float)_translationX;
+        var ty = (float)_translationY;
+        if (scaleX == 1f && scaleY == 1f && rotation == 0f && tx == 0f && ty == 0f)
             return Matrix3x2.Identity;
 
-        var pivotX = (float)(this.TransformOrigin.PivotFractionX * size.Width);
-        var pivotY = (float)(this.TransformOrigin.PivotFractionY * size.Height);
-        if (pivotX == 0 && pivotY == 0)
-            return Transform;
+        var spx = (float)(_scalePivot.X * size.Width);
+        var spy = (float)(_scalePivot.Y * size.Height);
+        var rpx = (float)(_rotationPivot.X * size.Width);
+        var rpy = (float)(_rotationPivot.Y * size.Height);
 
-        // System.Numerics 用行向量约定：v' = v * M。要让变换围绕枢轴，
-        // 顺序必须是“先平移到枢轴在原点、再变换、最后平移回去”，
-        // 也就是 T(-pivot) * Transform * T(pivot)。反过来会把枢轴镜像到负方向。
-        return Matrix3x2.CreateTranslation(-pivotX, -pivotY)
-            * Transform
-            * Matrix3x2.CreateTranslation(pivotX, pivotY);
+        var matrix = Matrix3x2.Identity;
+        if (scaleX != 1f || scaleY != 1f)
+        {
+            matrix *= Matrix3x2.CreateTranslation(-spx, -spy);
+            matrix *= Matrix3x2.CreateScale(scaleX, scaleY);
+            matrix *= Matrix3x2.CreateTranslation(spx, spy);
+        }
+
+        if (rotation != 0f)
+        {
+            matrix *= Matrix3x2.CreateTranslation(-rpx, -rpy);
+            matrix *= Matrix3x2.CreateRotation(rotation);
+            matrix *= Matrix3x2.CreateTranslation(rpx, rpy);
+        }
+
+        if (tx != 0f || ty != 0f)
+            matrix *= Matrix3x2.CreateTranslation(tx, ty);
+
+        return matrix;
     }
 }
 
 /// <summary>
-/// <see cref="GraphicsLayer"/> 的不可变描述符。声明层用它描述图层属性（含可选动画规格）；
-/// 规格实例应共享（相等性按引用），每次渲染新建规格实例会使描述符不等、可能重启动画。
+/// <see cref="VisualProperties"/> 的不可变描述符。声明层用它描述视觉属性值与逐通道插值器；
+/// 全部参数可空：null 表示本描述符不碰该字段（支持链上多次声明按字段合并，未写保留先写值）。
+/// 插值器实例应共享（相等性按引用），每次渲染新建规格实例会使描述符不等、可能重启动画。
 /// </summary>
-public sealed class GraphicsLayerElement : ModifierNodeElement<GraphicsLayer>
+public sealed class VisualPropertiesElement : ModifierNodeElement<VisualProperties>
 {
-    public GraphicsLayerElement(
-        double opacity = 1,
-        Matrix3x2? transform = null,
-        TransformOrigin transformOrigin = default,
-        LayerCachePolicy cachePolicy = LayerCachePolicy.None,
-        AnimationSpec<float>? animation = null)
+    public VisualPropertiesElement(
+        double? opacity = null,
+        double? translationX = null,
+        double? translationY = null,
+        double? scaleX = null,
+        double? scaleY = null,
+        double? rotation = null,
+        PivotFraction? scalePivot = null,
+        PivotFraction? rotationPivot = null,
+        AnimationSpec<float>? opacityTransition = null,
+        AnimationSpec<float>? translationXTransition = null,
+        AnimationSpec<float>? translationYTransition = null,
+        AnimationSpec<float>? scaleXTransition = null,
+        AnimationSpec<float>? scaleYTransition = null,
+        AnimationSpec<float>? rotationTransition = null,
+        LayerCachePolicy? cachePolicy = null)
     {
         Opacity = opacity;
-        Transform = transform ?? Matrix3x2.Identity;
-        TransformOrigin = transformOrigin;
+        TranslationX = translationX;
+        TranslationY = translationY;
+        ScaleX = scaleX;
+        ScaleY = scaleY;
+        Rotation = rotation;
+        ScalePivot = scalePivot;
+        RotationPivot = rotationPivot;
+        OpacityTransition = opacityTransition;
+        TranslationXTransition = translationXTransition;
+        TranslationYTransition = translationYTransition;
+        ScaleXTransition = scaleXTransition;
+        ScaleYTransition = scaleYTransition;
+        RotationTransition = rotationTransition;
         CachePolicy = cachePolicy;
-        Animation = animation;
     }
 
-    public double Opacity { get; }
+    public double? Opacity { get; }
+    public double? TranslationX { get; }
+    public double? TranslationY { get; }
+    public double? ScaleX { get; }
+    public double? ScaleY { get; }
+    public double? Rotation { get; }
+    public PivotFraction? ScalePivot { get; }
+    public PivotFraction? RotationPivot { get; }
+    public AnimationSpec<float>? OpacityTransition { get; }
+    public AnimationSpec<float>? TranslationXTransition { get; }
+    public AnimationSpec<float>? TranslationYTransition { get; }
+    public AnimationSpec<float>? ScaleXTransition { get; }
+    public AnimationSpec<float>? ScaleYTransition { get; }
+    public AnimationSpec<float>? RotationTransition { get; }
+    public LayerCachePolicy? CachePolicy { get; }
 
-    public Matrix3x2 Transform { get; }
-
-    public TransformOrigin TransformOrigin { get; }
-
-    public LayerCachePolicy CachePolicy { get; }
-
-    public AnimationSpec<float>? Animation { get; }
-
-    TransformOrigin ResolvedOrigin =>
-        TransformOrigin.Equals(default(TransformOrigin)) ? global::Reactor.Core.TransformOrigin.Center : TransformOrigin;
-
-    protected override GraphicsLayer Create() => new()
+    protected override VisualProperties Create()
     {
-        Opacity = Opacity,
-        Transform = Transform,
-        TransformOrigin = ResolvedOrigin,
-        CachePolicy = CachePolicy,
-        Animation = Animation,
-    };
+        var node = new VisualProperties();
+        Apply(node);
+        return node;
+    }
 
-    protected override void Update(GraphicsLayer node)
+    protected override void Update(VisualProperties node) => Apply(node);
+
+    /// <summary>只写本描述符已声明（非空）的字段；其余不动，支撑同链多次声明的字段级合并。</summary>
+    private void Apply(VisualProperties node)
     {
-        node.Opacity = Opacity;
-        node.Transform = Transform;
-        node.TransformOrigin = ResolvedOrigin;
-        node.CachePolicy = CachePolicy;
-        node.Animation = Animation;
+        if (Opacity is { } opacity) node.Opacity = opacity;
+        if (TranslationX is { } tx) node.TranslationX = tx;
+        if (TranslationY is { } ty) node.TranslationY = ty;
+        if (ScaleX is { } sx) node.ScaleX = sx;
+        if (ScaleY is { } sy) node.ScaleY = sy;
+        if (Rotation is { } rotation) node.Rotation = rotation;
+        if (ScalePivot is { } scalePivot) node.ScalePivot = scalePivot;
+        if (RotationPivot is { } rotationPivot) node.RotationPivot = rotationPivot;
+        if (OpacityTransition is not null) node.OpacityTransition = OpacityTransition;
+        if (TranslationXTransition is not null) node.TranslationXTransition = TranslationXTransition;
+        if (TranslationYTransition is not null) node.TranslationYTransition = TranslationYTransition;
+        if (ScaleXTransition is not null) node.ScaleXTransition = ScaleXTransition;
+        if (ScaleYTransition is not null) node.ScaleYTransition = ScaleYTransition;
+        if (RotationTransition is not null) node.RotationTransition = RotationTransition;
+        if (CachePolicy is { } cachePolicy) node.CachePolicy = cachePolicy;
     }
 
     public override bool Equals(object? obj) =>
-        obj is GraphicsLayerElement other &&
+        obj is VisualPropertiesElement other &&
         other.Opacity.Equals(Opacity) &&
-        other.Transform.Equals(Transform) &&
-        other.TransformOrigin.Equals(TransformOrigin) &&
-        other.CachePolicy == CachePolicy &&
-        ReferenceEquals(other.Animation, Animation);
+        other.TranslationX.Equals(TranslationX) &&
+        other.TranslationY.Equals(TranslationY) &&
+        other.ScaleX.Equals(ScaleX) &&
+        other.ScaleY.Equals(ScaleY) &&
+        other.Rotation.Equals(Rotation) &&
+        other.ScalePivot.Equals(ScalePivot) &&
+        other.RotationPivot.Equals(RotationPivot) &&
+        ReferenceEquals(other.OpacityTransition, OpacityTransition) &&
+        ReferenceEquals(other.TranslationXTransition, TranslationXTransition) &&
+        ReferenceEquals(other.TranslationYTransition, TranslationYTransition) &&
+        ReferenceEquals(other.ScaleXTransition, ScaleXTransition) &&
+        ReferenceEquals(other.ScaleYTransition, ScaleYTransition) &&
+        ReferenceEquals(other.RotationTransition, RotationTransition) &&
+        other.CachePolicy.Equals(CachePolicy);
 
-    public override int GetHashCode() =>
-        HashCode.Combine(Opacity, Transform, TransformOrigin, CachePolicy, Animation);
+    public override int GetHashCode() => HashCode.Combine(
+        HashCode.Combine(
+            Opacity, TranslationX, TranslationY, ScaleX, ScaleY, Rotation, ScalePivot, RotationPivot),
+        HashCode.Combine(
+            OpacityTransition, TranslationXTransition, TranslationYTransition, ScaleXTransition,
+            ScaleYTransition, RotationTransition, CachePolicy));
 }

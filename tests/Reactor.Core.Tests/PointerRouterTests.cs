@@ -52,9 +52,9 @@ public sealed class PointerRouterTests
         var pointerInput = new RecordingPointerInput();
         var child = new FixedNode(new Size(40, 20));
         child.Modifiers.Add(pointerInput);
-        child.Modifiers.Add(new GraphicsLayer
+        child.Modifiers.Add(new VisualProperties
         {
-            Transform = Matrix3x2.CreateRotation(MathF.PI / 2),
+            Rotation = MathF.PI / 2,
         });
 
         var root = new ContainerNode(new PlaceAtPolicy(10, 10)).Add(child);

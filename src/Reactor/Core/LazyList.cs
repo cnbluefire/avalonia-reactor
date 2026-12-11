@@ -624,10 +624,10 @@ internal sealed class LazyListNode : Node, IScrollViewport
         }
     }
 
-    /// <summary>单项的在途动画状态（位移与不透明度各一只动画值，共用一个 GraphicsLayer 与取消令牌）。</summary>
-    private sealed class ItemAnimationState(GraphicsLayer layer)
+    /// <summary>单项的在途动画状态（位移与不透明度各一只动画值，共用一个 VisualProperties 与取消令牌）。</summary>
+    private sealed class ItemAnimationState(VisualProperties layer)
     {
-        public GraphicsLayer Layer { get; } = layer;
+        public VisualProperties Layer { get; } = layer;
 
         public Animatable<float, AnimationVector1D> OffsetAnim { get; } = new(0f, TwoWayConverters.Float);
 
@@ -720,7 +720,11 @@ internal sealed class LazyListNode : Node, IScrollViewport
             if (entry.OffsetAnim.Value == 0f && !entry.OffsetAnim.IsRunning &&
                 entry.OpacityAnim.Value == 1f && !entry.OpacityAnim.IsRunning)
             {
-                entry.Layer.Transform = System.Numerics.Matrix3x2.Identity;
+                entry.Layer.TranslationX = 0;
+                entry.Layer.TranslationY = 0;
+                entry.Layer.ScaleX = 1;
+                entry.Layer.ScaleY = 1;
+                entry.Layer.Rotation = 0;
                 entry.Layer.Opacity = 1;
                 (settled ??= []).Add(pair.Key);
             }
@@ -739,11 +743,8 @@ internal sealed class LazyListNode : Node, IScrollViewport
     void ApplyEntry(ItemAnimationState entry)
     {
         var offset = entry.OffsetAnim.Value;
-        entry.Layer.Transform = offset == 0f
-            ? System.Numerics.Matrix3x2.Identity
-            : Orientation == ScrollOrientation.Vertical
-                ? System.Numerics.Matrix3x2.CreateTranslation(0f, offset)
-                : System.Numerics.Matrix3x2.CreateTranslation(offset, 0f);
+        entry.Layer.TranslationX = Orientation == ScrollOrientation.Vertical ? 0 : offset;
+        entry.Layer.TranslationY = Orientation == ScrollOrientation.Vertical ? offset : 0;
         entry.Layer.Opacity = entry.OpacityAnim.Value;
     }
 
@@ -752,9 +753,9 @@ internal sealed class LazyListNode : Node, IScrollViewport
         if (_itemAnimations.TryGetValue(item, out var existing))
             return existing;
 
-        // 项自带的 GraphicsLayer 若已存在则复用之（动画会写其变换/不透明度，项应避免同时用图层变换）。
-        var layer = item.Modifiers.Find<GraphicsLayer>() ?? new GraphicsLayer();
-        if (!item.Modifiers.FindAll<GraphicsLayer>().Contains(layer))
+        // 项自带的 VisualProperties 若已存在则复用之（动画会写其平移/不透明度，项应避免同时声明视觉属性）。
+        var layer = item.Modifiers.Find<VisualProperties>() ?? new VisualProperties();
+        if (!item.Modifiers.FindAll<VisualProperties>().Contains(layer))
             item.Modifiers.AddPinned(layer);
 
         var entry = new ItemAnimationState(layer)
@@ -849,7 +850,11 @@ internal sealed class LazyListNode : Node, IScrollViewport
         {
             entry.Stop?.Cancel();
             entry.Stop?.Dispose();
-            entry.Layer.Transform = System.Numerics.Matrix3x2.Identity;
+            entry.Layer.TranslationX = 0;
+            entry.Layer.TranslationY = 0;
+            entry.Layer.ScaleX = 1;
+            entry.Layer.ScaleY = 1;
+            entry.Layer.Rotation = 0;
             entry.Layer.Opacity = 1;
         }
 

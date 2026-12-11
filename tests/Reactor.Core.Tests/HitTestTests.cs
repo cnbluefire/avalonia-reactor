@@ -220,12 +220,12 @@ public sealed class HitTestTests
     }
 
     [Fact]
-    public void GraphicsLayer_Translation_Moves_Hit_Area()
+    public void VisualProperties_Translation_Moves_Hit_Area()
     {
         var child = WithPointerInput(new FixedNode(new Size(50, 50)), new RecordingPointerInput());
-        child.Modifiers.Add(new GraphicsLayer
+        child.Modifiers.Add(new VisualProperties
         {
-            Transform = Matrix3x2.CreateTranslation(100, 0),
+            TranslationX = 100, TranslationY = 0,
         });
         var root = new ContainerNode(new BoxLayout()).Add(child);
 
@@ -237,10 +237,10 @@ public sealed class HitTestTests
     }
 
     [Fact]
-    public void GraphicsLayer_Scale_Expands_Hit_Area_Around_Center()
+    public void VisualProperties_Scale_Expands_Hit_Area_Around_Center()
     {
         var child = WithPointerInput(new FixedNode(new Size(50, 50)), new RecordingPointerInput());
-        child.Modifiers.Add(new GraphicsLayer { Transform = Matrix3x2.CreateScale(2, 2) });
+        child.Modifiers.Add(new VisualProperties { ScaleX = 2, ScaleY = 2 });
         var root = new ContainerNode(new BoxLayout()).Add(child);
 
         Layout(root, 200, 200);
@@ -252,13 +252,13 @@ public sealed class HitTestTests
     }
 
     [Fact]
-    public void GraphicsLayer_TransformOrigin_TopLeft_Scales_From_Origin()
+    public void VisualProperties_TransformOrigin_TopLeft_Scales_From_Origin()
     {
         var child = WithPointerInput(new FixedNode(new Size(50, 50)), new RecordingPointerInput());
-        child.Modifiers.Add(new GraphicsLayer
+        child.Modifiers.Add(new VisualProperties
         {
-            Transform = Matrix3x2.CreateScale(2, 2),
-            TransformOrigin = TransformOrigin.TopLeft,
+            ScaleX = 2, ScaleY = 2,
+            ScalePivot = PivotFraction.TopLeft,
         });
         var root = new ContainerNode(new BoxLayout()).Add(child);
 
@@ -270,12 +270,12 @@ public sealed class HitTestTests
     }
 
     [Fact]
-    public void GraphicsLayer_Rotation_Maps_Point_Back_To_Local()
+    public void VisualProperties_Rotation_Maps_Point_Back_To_Local()
     {
         var child = WithPointerInput(new FixedNode(new Size(40, 20)), new RecordingPointerInput());
-        child.Modifiers.Add(new GraphicsLayer
+        child.Modifiers.Add(new VisualProperties
         {
-            Transform = Matrix3x2.CreateRotation(MathF.PI / 2),
+            Rotation = MathF.PI / 2,
         });
         var root = new ContainerNode(new PlaceAtPolicy(10, 10)).Add(child);
 
@@ -293,7 +293,7 @@ public sealed class HitTestTests
     {
         var child = WithPointerInput(new FixedNode(new Size(100, 100)), new RecordingPointerInput());
         child.Modifiers.Add(new Clip(Thickness.All(20)));
-        child.Modifiers.Add(new GraphicsLayer { Transform = Matrix3x2.CreateScale(2, 2) });
+        child.Modifiers.Add(new VisualProperties { ScaleX = 2, ScaleY = 2 });
         var root = new ContainerNode(new BoxLayout()).Add(child);
 
         Layout(root, 300, 300);
@@ -311,15 +311,15 @@ public sealed class HitTestTests
     public void Nested_Layer_Transforms_Are_Applied_From_Inner_To_Outer()
     {
         var child = WithPointerInput(new FixedNode(new Size(50, 50)), new RecordingPointerInput());
-        child.Modifiers.Add(new GraphicsLayer
+        child.Modifiers.Add(new VisualProperties
         {
-            Transform = Matrix3x2.CreateTranslation(20, 0),
+            TranslationX = 20, TranslationY = 0,
         });
 
         var parent = new ContainerNode(new BoxLayout()).Add(child);
-        parent.Modifiers.Add(new GraphicsLayer
+        parent.Modifiers.Add(new VisualProperties
         {
-            Transform = Matrix3x2.CreateTranslation(100, 0),
+            TranslationX = 100, TranslationY = 0,
         });
 
         var root = new ContainerNode(new BoxLayout()).Add(parent);
@@ -335,7 +335,7 @@ public sealed class HitTestTests
     public void Singular_Layer_Transform_Has_No_Hit_Area()
     {
         var child = WithPointerInput(new FixedNode(new Size(50, 50)), new RecordingPointerInput());
-        child.Modifiers.Add(new GraphicsLayer { Transform = Matrix3x2.CreateScale(0, 1) });
+        child.Modifiers.Add(new VisualProperties { ScaleX = 0, ScaleY = 1 });
         var root = new ContainerNode(new BoxLayout()).Add(child);
 
         Layout(root, 100, 100);

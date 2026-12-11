@@ -17,7 +17,7 @@ namespace Reactor.Rendering.Avalonia;
 /// <item>没有 <see cref="Clip"/> 时，这一层自己的内容由主视觉画，内容来自
 /// <see cref="Node.DrawSelfSections"/> 的快照；</item>
 /// <item>子节点按 <see cref="Node.ZSortedChildren"/> 排；</item>
-/// <item>Size / Offset / Opacity 从 Node 和 GraphicsLayer 同步；根视觉本身不带裁剪；</item>
+/// <item>Size / Offset / Opacity 从 Node 和 VisualProperties 同步；根视觉本身不带裁剪；</item>
 /// <item>有 <see cref="Clip"/> 时，主视觉不画内容也不带裁剪，而是把自内容拆到子视觉、
 /// 把子节点放进按顺序嵌套的 clip 容器，见 <see cref="SyncClips"/>。</item>
 /// </list>
@@ -83,11 +83,11 @@ public sealed class CompositionNodeVisual
     /// </summary>
     internal void UpdateVisual()
     {
-        var layer = _node.Modifiers.Find<GraphicsLayer>();
+        var props = _node.VisualProperties;
         var transition = _node.Modifiers.Find<EnterExitTransitionNode>();
         var clips = new List<Clip>(_node.Modifiers.FindAll<Clip>());
         var hasClips = clips.Count > 0;
-        var opacity = _node.Opacity * (layer?.Opacity ?? 1);
+        var opacity = _node.Opacity * (props?.Opacity ?? 1);
 
         // 自然值：节点不带过渡/图层时的基础属性。过渡动画围绕自然值播（进场从离场态、
         // 离场向离场态），图层矩阵先按既有约定拆解并把枢轴烘进平移项。
@@ -95,10 +95,10 @@ public sealed class CompositionNodeVisual
         var naturalTranslation = default(AvaloniaVector3D);
         var naturalScale = new AvaloniaVector3D(1, 1, 1);
         var naturalRotation = 0f;
-        if (layer is not null)
+        if (props is not null)
         {
             (naturalTranslation, naturalScale, naturalRotation) =
-                CompositionTransformMapper.Decompose(layer.GetTransformMatrix(_node.Size));
+                CompositionTransformMapper.Decompose(props.GetTransformMatrix(_node.Size));
         }
 
         // 裂开枢轴按视觉高换算，须在播放入场（按枢轴设 CenterPoint）前先同步尺寸；
@@ -151,13 +151,12 @@ public sealed class CompositionNodeVisual
         _hasClips = hasClips;
 
         Visual.Visible = _node.IsVisible;
-        var layerAnimation = layer?.Animation;
 
-        // 过渡进行中且图层没有 Tween 规格接管时跳过不透明度同步：基础值已由
+        // 过渡进行中且该通道没有可播插值器接管时跳过同步：基础值已由
         // PlayEnter/PlayExit 写好，立即路径的 Stop 会把过渡动画直接打掉。
-        // 图层带 Tween 时照常同步：自然值未变时绑定器直接返回，过渡不扰；变了则按既有约定接管该属性。
-        if (!(transitionActive && affectsOpacity && !VisualAnimationBinder.Supports(layerAnimation)))
-            _animationBinder.ApplyOpacity(Visual, naturalOpacity, layerAnimation);
+        // 通道带可播插值器时照常同步：自然值未变时绑定器直接返回，过渡不扰；变了则按既有约定接管该属性。
+        if (!(transitionActive && affectsOpacity && !VisualAnimationBinder.Supports(props?.OpacityTransition)))
+            _animationBinder.ApplyOpacity(Visual, naturalOpacity, props?.OpacityTransition);
         Visual.Size = new AvaloniaVector(_node.Size.Width, _node.Size.Height);
         Visual.Offset = new AvaloniaVector3D(_node.RelativePosition.X, _node.RelativePosition.Y, 0);
 
@@ -186,7 +185,7 @@ public sealed class CompositionNodeVisual
             _overlayVisual.Visible = _hasOverlayContent;
         }
 
-        if (layer is null)
+        if (props is null)
         {
             if (transitionActive)
             {
@@ -203,31 +202,21 @@ public sealed class CompositionNodeVisual
                 CompositionTransformMapper.Reset(Visual);
             }
         }
-        else if (VisualAnimationBinder.Supports(layerAnimation))
-        {
-            // 组合动画路径：终值先行写入基础属性，动画在服务端从当前显示值补间到终值。
-            // 过渡进行中自然值未变时 Apply* 直接返回、过渡不扰；变了则由图层动画接管该属性。
-            Visual.AnchorPoint = new AvaloniaVector(0, 0);
-            Visual.CenterPoint = default;
-            _animationBinder.ApplyTranslation(Visual, naturalTranslation, layerAnimation);
-            _animationBinder.ApplyScale(Visual, naturalScale, layerAnimation);
-            _animationBinder.ApplyRotation(Visual, naturalRotation, layerAnimation);
-        }
-        else if (transitionActive)
-        {
-            // 图层无动画规格的立即路径：跳过受影响属性的写入与 StopAll，只更新其余属性。
-            Visual.AnchorPoint = new AvaloniaVector(0, 0);
-            Visual.CenterPoint = default;
-            if (!affectsTranslation)
-                Visual.Translation = naturalTranslation;
-            if (!affectsScale)
-                Visual.Scale = naturalScale;
-            Visual.RotationAngle = naturalRotation;
-        }
         else
         {
-            _animationBinder.StopAll(Visual);
-            CompositionTransformMapper.Apply(layer.GetTransformMatrix(_node.Size), Visual);
+            // 逐通道同步：每通道按自身插值器走组合动画或立即写入（终值先行、服务端补间）；
+            // 过渡进行中且通道无可播插值器时跳过该通道写入，不打掉过渡动画。
+            Visual.AnchorPoint = new AvaloniaVector(0, 0);
+            Visual.CenterPoint = default;
+            if (!(transitionActive && affectsTranslation &&
+                    !VisualAnimationBinder.SupportsAxis(props.TranslationXTransition, props.TranslationYTransition)))
+                _animationBinder.ApplyTranslationAxes(Visual, naturalTranslation,
+                    props.TranslationXTransition, props.TranslationYTransition);
+            if (!(transitionActive && affectsScale &&
+                    !VisualAnimationBinder.SupportsAxis(props.ScaleXTransition, props.ScaleYTransition)))
+                _animationBinder.ApplyScaleAxes(Visual, naturalScale,
+                    props.ScaleXTransition, props.ScaleYTransition);
+            _animationBinder.ApplyRotation(Visual, naturalRotation, props.RotationTransition);
         }
     }
 

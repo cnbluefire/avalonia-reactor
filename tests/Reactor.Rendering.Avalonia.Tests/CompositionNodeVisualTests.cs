@@ -462,10 +462,10 @@ public sealed class CompositionNodeVisualTests
     public void Update_With_Layer_Animation_Writes_Final_Base_Value_Immediately()
     {
         var (root, first, _) = BuildColumn();
-        first.Modifiers.Add(new GraphicsLayer
+        first.Modifiers.Add(new VisualProperties
         {
             Opacity = 0.4,
-            Animation = new TweenSpec<float>(durationMillis: 600, easing: EasingFunctions.Linear),
+            OpacityTransition = new TweenSpec<float>(durationMillis: 600, easing: EasingFunctions.Linear),
         });
         first.Opacity = 1;
 
@@ -477,6 +477,29 @@ public sealed class CompositionNodeVisualTests
 
         // 终值先行：动画在服务端播的同时，基础属性已经是终值，停播无缝。
         Assert.Equal(0.4, visual.Opacity, 3);
+    }
+
+    [Fact]
+    public void Update_With_Axis_Transitions_Writes_Final_Base_Values()
+    {
+        var (root, first, _) = BuildColumn();
+        first.Modifiers.Add(new VisualProperties
+        {
+            ScaleX = 2,
+            ScaleY = 3,
+            ScaleXTransition = new TweenSpec<float>(100, easing: EasingFunctions.Linear),
+            ScaleYTransition = new TweenSpec<float>(600, easing: EasingFunctions.Linear),
+        });
+
+        var tree = new CompositionNodeTree(TestComposition.Compositor);
+        tree.SetRoot(root);
+        tree.Update();
+
+        var visual = tree.RootVisual!.Children[0].Visual;
+
+        // 双轴异速合成：基础值仍终值先行（动画在服务端按各自窗口补间）。
+        Assert.Equal(2, visual.Scale.X, 3);
+        Assert.Equal(3, visual.Scale.Y, 3);
     }
 
     [Fact]
@@ -605,10 +628,10 @@ public sealed class CompositionNodeVisualTests
     {
         var (root, first, _) = BuildColumn();
         first.Modifiers.Add(new Clip());
-        first.Modifiers.Add(new GraphicsLayer
+        first.Modifiers.Add(new VisualProperties
         {
             Opacity = 0.5,
-            Transform = Matrix3x2.CreateTranslation(3, 4),
+            TranslationX = 3, TranslationY = 4,
         });
         first.Opacity = 0.5;
 
@@ -636,9 +659,9 @@ public sealed class CompositionNodeVisualTests
     public void Update_Bakes_Default_Center_TransformOrigin_Into_Matrix()
     {
         var (root, first, _) = BuildColumn();
-        first.Modifiers.Add(new GraphicsLayer
+        first.Modifiers.Add(new VisualProperties
         {
-            Transform = Matrix3x2.CreateScale(2, 2),
+            ScaleX = 2, ScaleY = 2,
         });
 
         var tree = new CompositionNodeTree(TestComposition.Compositor);
@@ -659,10 +682,10 @@ public sealed class CompositionNodeVisualTests
     public void Update_Bakes_TopLeft_TransformOrigin_Into_Matrix()
     {
         var (root, first, _) = BuildColumn();
-        first.Modifiers.Add(new GraphicsLayer
+        first.Modifiers.Add(new VisualProperties
         {
-            Transform = Matrix3x2.CreateScale(2, 2),
-            TransformOrigin = TransformOrigin.TopLeft,
+            ScaleX = 2, ScaleY = 2,
+            ScalePivot = PivotFraction.TopLeft,
         });
 
         var tree = new CompositionNodeTree(TestComposition.Compositor);

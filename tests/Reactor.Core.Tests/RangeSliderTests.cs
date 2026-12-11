@@ -78,9 +78,9 @@ public sealed class RangeSliderTests
         Layout(engine.Root!, 200, 24);
 
         var owner = new FocusOwner(engine.Root!);
-        var focusables = node.Children.Select(c => c.Modifiers.Find<Focusable>()!).ToList();
+        var focusables = node.Children.Select(c => c.Modifiers.Find<Focusable>()).Where(f => f is not null).ToList();
         Assert.Equal(2, focusables.Count);
-        Assert.True(owner.RequestFocus(focusables[0]));
+        Assert.True(owner.RequestFocus(focusables[0]!));
 
         Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Home, KeyEventType.KeyDown)));
         Assert.Equal(0f, state.StartValue);
@@ -89,7 +89,7 @@ public sealed class RangeSliderTests
         Assert.Equal(80f, state.StartValue);
         Assert.Equal(2, finished);
 
-        Assert.True(owner.RequestFocus(focusables[1]));
+        Assert.True(owner.RequestFocus(focusables[1]!));
         // 结束拇指当前 80、起始拇指已顶到 80：PageDown 被钳在起始拇指处（不交叉），值不变但事件仍被消费。
         Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.PageDown, KeyEventType.KeyDown)));
         Assert.Equal(80f, state.EndValue);
@@ -136,8 +136,9 @@ public sealed class RangeSliderTests
         }, min: 0f, max: 100f);
         using var engine = MountRangeSlider(host, null, out var node, out state);
 
-        // 两拇指为内部子节点，各自一份语义（同节点两份配置会在语义树构建时键冲突）。
-        Assert.Equal(2, node.Children.Count);
+        // 两拇指为内部子节点，各自一份语义（同节点两份配置会在语义树构建时键冲突）；
+        // 后两个子节点为双内点（无语义），与 Slider 同形。
+        Assert.Equal(4, node.Children.Count);
         var startSemantics = node.Children[0].Modifiers.Find<Semantics>()!;
         var endSemantics = node.Children[1].Modifiers.Find<Semantics>()!;
 
@@ -172,8 +173,8 @@ public sealed class RangeSliderTests
         Assert.True(owner.RequestFocus(focusable));
         Assert.False(owner.DispatchKeyEvent(new KeyEvent(Key.Right, KeyEventType.KeyDown)));
 
-        foreach (var child in node.Children)
-            Assert.Null(child.Modifiers.Find<Semantics>()!.SetProgress);
+        foreach (var semantics in node.Children.Select(c => c.Modifiers.Find<Semantics>()).Where(s => s is not null))
+            Assert.Null(semantics!.SetProgress);
     }
 
     [Fact]
@@ -207,35 +208,27 @@ public sealed class RangeSliderTests
     }
 
     [Fact]
-    public async Task Hover_Enlarges_Only_Thumb_Under_Pointer()
+    public void Hover_Enlarges_Only_Thumb_Under_Pointer()
     {
-        var clock = new ManualFrameClock();
+        // 内点缩放改视觉属性通道：状态只给目标（组件设层矩阵，绑定器服务端补间），断言同步可见。
         var host = new RangeSliderHost(20f, 80f, (_, _) => { }, min: 0f, max: 100f);
-        using var engine = MountRangeSlider(host, clock, out var node, out var state);
+        using var engine = MountRangeSlider(host, null, out var node, out var state);
         Layout(node, 200, 24);
         var processor = new PointerInputEventProcessor();
 
-        // 移动到轨道中段（远离两拇指）：都不放大。
+        // 移动到轨道中段（远离两拇指）：都不放大（目标缩放 0.86、Fast 时长）。
         Send(processor, node, PointerEventType.Move, new Point(100, 12));
-        for (var i = 0; i < 20; i++)
-        {
-            clock.Advance(50_000_000);
-            await Task.Delay(2);
-        }
+        Assert.Equal(0.86f, state.InnerScaleFor(0));
+        Assert.Equal(0.86f, state.InnerScaleFor(1));
+        Assert.True(state.InnerFastFor(0));
+        Assert.True(state.InnerFastFor(1));
 
-        Assert.Equal(12 * 0.86f, state.StartInnerAnimValue);
-        Assert.Equal(12 * 0.86f, state.EndInnerAnimValue);
-
-        // 移动到结束拇指（中心 x≈153）：只放大结束拇指。
+        // 移动到结束拇指（中心 x≈153）：只放大结束拇指（目标 1.167、正常时长）。
         Send(processor, node, PointerEventType.Move, new Point(153, 12));
-        for (var i = 0; i < 40 && state.EndInnerAnimValue < 14f; i++)
-        {
-            clock.Advance(50_000_000);
-            await Task.Delay(2);
-        }
-
-        Assert.Equal(14f, state.EndInnerAnimValue);
-        Assert.Equal(12 * 0.86f, state.StartInnerAnimValue);
+        Assert.Equal(1.167f, state.InnerScaleFor(1));
+        Assert.False(state.InnerFastFor(1));
+        Assert.Equal(0.86f, state.InnerScaleFor(0));
+        Assert.True(state.InnerFastFor(0));
     }
 
     static ComponentEngine MountRangeSlider(

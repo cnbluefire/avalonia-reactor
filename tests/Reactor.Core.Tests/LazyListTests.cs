@@ -501,11 +501,11 @@ public sealed class LazyListTests
         node.InvalidateMeasure();
         Layout(node);
 
-        var layer0 = NodeOf(0).Modifiers.Find<GraphicsLayer>();
+        var layer0 = NodeOf(0).Modifiers.Find<VisualProperties>();
         Assert.NotNull(layer0);
-        Assert.Equal(-30f, layer0!.Transform.M32);
+        Assert.Equal(-30, layer0!.TranslationY, 3);
 
-        var layerNew = NodeOf(-1).Modifiers.Find<GraphicsLayer>();
+        var layerNew = NodeOf(-1).Modifiers.Find<VisualProperties>();
         Assert.NotNull(layerNew);
         Assert.Equal(0, layerNew!.Opacity);
 
@@ -515,12 +515,12 @@ public sealed class LazyListTests
             await Task.Delay(2);
             if (i % 10 == 9)
                 Layout(node);
-            if (layer0.Transform.M32 == 0f && layerNew.Opacity == 1)
+            if (layer0.TranslationY == 0 && layerNew.Opacity == 1)
                 break;
         }
 
         Layout(node);
-        Assert.Equal(0, layer0.Transform.M32);
+        Assert.Equal(0, layer0.TranslationY, 3);
         Assert.Equal(1, layerNew.Opacity);
     }
 
@@ -541,7 +541,7 @@ public sealed class LazyListTests
 
         // 纯滚动入窗的项没有图层、不淡入（文档坐标本就没变）。
         foreach (var child in node.Content.Children)
-            Assert.Null(child.Modifiers.Find<GraphicsLayer>());
+            Assert.Null(child.Modifiers.Find<VisualProperties>());
     }
 
     [Fact]
@@ -561,7 +561,7 @@ public sealed class LazyListTests
         Layout(node);
 
         foreach (var child in node.Content.Children)
-            Assert.Null(child.Modifiers.Find<GraphicsLayer>());
+            Assert.Null(child.Modifiers.Find<VisualProperties>());
     }
 
     static void Layout(LazyListNode node)
