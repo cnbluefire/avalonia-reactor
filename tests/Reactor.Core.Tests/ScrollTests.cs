@@ -449,6 +449,71 @@ public sealed class ScrollTests
     }
 
     [Fact]
+    public void Ancestor_Connection_PreScroll_Consumes_Before_Inner_Scrolls()
+    {
+        // 祖先链前置派发（M67）：外层连接先行消费 10px（内层尚未滚动时回调），内层只滚剩余 20。
+        var outerState = new ScrollState();
+        var innerState = new ScrollState();
+        var outerConnection = new RecordingConnection();
+        var offsetAtPre = -1f;
+        outerConnection.PreScroll = (available, _) =>
+        {
+            offsetAtPre = innerState.Offset;
+            return Math.Min(available, 10f);
+        };
+        var outer = BuildNested(outerState, innerState, outerConnection: outerConnection);
+        var processor = new PointerInputEventProcessor();
+
+        Send(processor, outer, PointerEventType.Press, new Point(10, 50), pressed: true, previousPressed: false, timestamp: 0);
+        Send(processor, outer, PointerEventType.Move, new Point(10, 20), pressed: true, previousPressed: true, timestamp: 16_000_000);
+
+        Assert.Equal(0, offsetAtPre);
+        Assert.Equal(20, innerState.Offset);
+        Assert.Equal(0, outerState.Offset);
+        Assert.Equal(new[] { (30f, NestedScrollSource.UserInput) }, outerConnection.PreScrollCalls);
+
+        Send(processor, outer, PointerEventType.Release, new Point(10, 20), pressed: false, previousPressed: true, timestamp: 32_000_000);
+    }
+
+    [Fact]
+    public void Nested_Drag_Partial_Hands_Off_Same_Move()
+    {
+        // 内层部分消费触顶后，剩余量在同一次移动内由链式后置派发交给外层（不再等下一次移动事件）。
+        var outerState = new ScrollState();
+        var innerState = new ScrollState();
+        var outer = BuildNested(outerState, innerState);
+        innerState.ScrollTo(140);
+        var processor = new PointerInputEventProcessor();
+
+        Send(processor, outer, PointerEventType.Press, new Point(10, 50), pressed: true, previousPressed: false, timestamp: 0);
+        Send(processor, outer, PointerEventType.Move, new Point(10, 20), pressed: true, previousPressed: true, timestamp: 16_000_000);
+
+        Assert.Equal(innerState.MaxValue, innerState.Offset);
+        Assert.Equal(20, outerState.Offset);
+
+        Send(processor, outer, PointerEventType.Release, new Point(10, 20), pressed: false, previousPressed: true, timestamp: 32_000_000);
+    }
+
+    [Fact]
+    public void BringIntoView_Bypasses_Connection()
+    {
+        // 程序化定位走纯逻辑滚动（M67）：连接全吃前置也不拦截，偏移照常滚到位。
+        var connection = new RecordingConnection
+        {
+            PreScroll = (available, _) => available,
+        };
+        var state = new ScrollState();
+        var node = BuildScrollNode(state, contentHeight: 1000, nestedScrollConnection: connection);
+        Layout(node);
+
+        var scrolled = node.Behavior.BringIntoView(new Rect(0, 300, 100, 50));
+
+        Assert.True(scrolled > 0);
+        Assert.Equal(250, state.Offset);
+        Assert.Empty(connection.PreScrollCalls);
+    }
+
+    [Fact]
     public async Task Nested_Fling_Chains_Remainder_To_Outer()
     {
         var clock = new ManualFrameClock();
@@ -933,13 +998,13 @@ public sealed class ScrollTests
         return change;
     }
 
-    static ScrollNode BuildNested(ScrollState outerState, ScrollState innerState, MonotonicFrameClock? clock = null, INestedScrollConnection? innerConnection = null)
+    static ScrollNode BuildNested(ScrollState outerState, ScrollState innerState, MonotonicFrameClock? clock = null, INestedScrollConnection? innerConnection = null, INestedScrollConnection? outerConnection = null)
     {
         var inner = new ScrollNode(innerState, ScrollOrientation.Vertical, clock, null, innerConnection);
         inner.Add(new FixedNode(new Size(100, 300)));
         var wrapper = new ContainerNode(new FixedSize(100, 150, new ColumnLayout()));
         wrapper.Add(inner);
-        var outer = new ScrollNode(outerState, ScrollOrientation.Vertical, clock);
+        var outer = new ScrollNode(outerState, ScrollOrientation.Vertical, clock, null, outerConnection);
         outer.Add(wrapper);
         outer.Measure(Constraints.Tight(100, 100), new MeasureContext());
         outer.Place(Point.Zero, new PlacementContext());

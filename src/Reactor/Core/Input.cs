@@ -68,6 +68,9 @@ public sealed class PointerInputChange
     private sealed class ConsumedState
     {
         public bool Value;
+
+        /// <summary>嵌套滚动链式派发已处理过本次变化（最内层追踪器驱动整条祖先链后置位，祖先追踪器据此跳过重复驱动；与消费标记共享同一跨节点翻译副本口径）。</summary>
+        public bool ScrollChainHandled;
     }
 
     private readonly ConsumedState _consumed;
@@ -143,6 +146,13 @@ public sealed class PointerInputChange
     public bool IsConsumed => _consumed.Value;
 
     public void Consume() => _consumed.Value = true;
+
+    /// <summary>嵌套滚动链式派发已处理标记（与消费标记同走共享状态，翻译副本间可见）。</summary>
+    internal bool ScrollChainHandled
+    {
+        get => _consumed.ScrollChainHandled;
+        set => _consumed.ScrollChainHandled = value;
+    }
 
     /// <summary>
     /// 只换坐标，不换消费状态。对应 Compose 的 copy() 共享 consumedDelegate 的行为，

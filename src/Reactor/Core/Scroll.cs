@@ -253,8 +253,9 @@ internal class ScrollBehavior
     /// <summary>
     /// 逻辑滚动（performScroll 实现）：把偏移增量钳到界内应用，返回实际消费的逻辑位移。
     /// 逻辑偏移恒在界内（State.Offset 本身），越界深度只归效果一份——不再有第二本账。
+    /// 程序化路径（BringIntoView 等）直调本方法：不经连接派发、不结算越界存量。
     /// </summary>
-    float PerformLogical(float delta)
+    internal float PerformLogical(float delta)
     {
         var before = State.Offset;
         var after = Math.Clamp(before + delta, 0f, State.MaxValue);
@@ -338,7 +339,8 @@ internal class ScrollBehavior
         CancelFling();
         CancelWheelAnimation();
         var before = State.Offset;
-        LogicalScrollBy(target - before);
+        // 程序化定位：纯逻辑滚动（不经连接派发、不触发链式传播与回弹结算，对标 Compose semanticsScrollBy）。
+        PerformLogical(target - before);
         return State.Offset - before;
     }
 
@@ -432,11 +434,75 @@ internal class ScrollBehavior
         return consumedPre + consumedChild + consumedPost;
     }
 
+    /// <summary>祖先滚动行为链（最近在前）：沿 <see cref="ParentResolver"/> 上溯，弹窗屏障在解析器内已处理，防环。</summary>
+    List<ScrollBehavior> AncestorBehaviors()
+    {
+        var result = new List<ScrollBehavior>();
+        var seen = new HashSet<ScrollBehavior> { this };
+        for (var ancestor = ParentResolver?.Invoke(); ancestor is not null && seen.Add(ancestor); ancestor = ancestor.ParentResolver?.Invoke())
+            result.Add(ancestor);
+
+        return result;
+    }
+
+    /// <summary>
+    /// 链式派发一次滚动增量（对标 Compose performScroll 的祖先派发次序）：
+    /// 前置由外向内——最外层祖先的连接先有消费机会（折叠头类场景），逐层递减可用量；
+    /// 本容器经 <see cref="DispatchRawDelta"/> 滚动；后置由内向外——每层祖先先连接后置、后自身逻辑滚动消化剩余（对标祖先连接的 onPostScroll 转发到自身 performRawScroll）。
+    /// 供拖动与滚轮直落路径（整数格即时截、触控板分数增量）使用；滚轮速度续行尾步仍走本容器派发（触底剩余速度吃掉，后续滚轮事件自然向上路由）。
+    /// 传 <paramref name="change"/> 时在入口标记已链处理，祖先追踪器据此跳过重复驱动。
+    /// </summary>
+    internal float DispatchChainDelta(float delta, NestedScrollSource source, PointerInputChange? change = null)
+    {
+        if (change is not null)
+            change.ScrollChainHandled = true;
+
+        var ancestors = AncestorBehaviors();
+        var consumed = 0f;
+        var remaining = delta;
+
+        for (var i = ancestors.Count - 1; i >= 0 && remaining != 0f; i--)
+        {
+            var pre = ancestors[i].Connection is { } connection
+                ? ClampConsumed(connection.OnPreScroll(remaining, source), remaining)
+                : 0f;
+            consumed += pre;
+            remaining -= pre;
+        }
+
+        var ownConsumed = DispatchRawDelta(remaining, source);
+        consumed += ownConsumed;
+        remaining -= ownConsumed;
+
+        foreach (var ancestor in ancestors)
+        {
+            if (remaining == 0f)
+                break;
+
+            var post = ancestor.Connection is { } connection
+                ? ClampConsumed(connection.OnPostScroll(consumed, remaining, source), remaining)
+                : 0f;
+            consumed += post;
+            remaining -= post;
+            if (remaining == 0f)
+                break;
+
+            var scrolled = ancestor.OverscrollEffect.CurrentOverscroll != 0f
+                ? ancestor.ApplyScroll(remaining, source)
+                : ancestor.PerformLogical(remaining);
+            consumed += scrolled;
+            remaining -= scrolled;
+        }
+
+        return consumed;
+    }
+
     /// <summary>
     /// 滚轮逻辑滚动：鼠标整数格走速度脉冲（即时一截+衰减续行，连滚叠加）、触控板分数经效果直落；
-    /// 已在边界时整数格不消费（留给外层容器），分数增量由效果吃成回弹（停滚后自动收回）。
+    /// 直落部分（分数增量、整数格即时截）经祖先链式派发，已在边界时整数格不消费（事件留给外层容器），
+    /// 分数增量由效果吃成回弹（停滚后自动收回）。<paramref name="change"/> 供链式派发标记已处理（防祖先追踪器重复驱动）。
     /// </summary>
-    internal virtual bool ScrollByWheel(float deltaPixels, bool animate)
+    internal virtual bool ScrollByWheel(float deltaPixels, bool animate, PointerInputChange? change = null)
     {
         if (State is LazyListState lazy)
             lazy.PendingScrollToItem = null;
@@ -454,17 +520,17 @@ internal class ScrollBehavior
         if (!animate || State.Animatable.BoundClock is null)
         {
             // 越界存续中：增量经效果结算（释放/累积）；否则只做逻辑位移（越界深度留给 Final 趟）。
-            // 两条路径统一经嵌套连接派发（无连接时行为与旧直通一致）。
+            // 两条路径统一经祖先链式派发（无祖先/无连接时行为与旧本容器派发一致）。
             if (amountAtEntry != 0f)
             {
-                var consumed = DispatchRawDelta(deltaPixels, NestedScrollSource.Wheel);
+                var consumed = DispatchChainDelta(deltaPixels, NestedScrollSource.Wheel, change);
                 if (OverscrollEffect.CurrentOverscroll != 0f)
                     ScheduleOverscrollReturn();
 
                 return consumed != 0f;
             }
 
-            return DispatchRawDelta(deltaPixels, NestedScrollSource.Wheel) != 0f;
+            return DispatchChainDelta(deltaPixels, NestedScrollSource.Wheel, change) != 0f;
         }
         if (amountAtEntry != 0f)
         {
@@ -472,7 +538,7 @@ internal class ScrollBehavior
             if (Math.Sign(deltaPixels) == Math.Sign(amountAtEntry))
                 return false;
 
-            return DispatchRawDelta(deltaPixels, NestedScrollSource.Wheel) != 0f;
+            return DispatchChainDelta(deltaPixels, NestedScrollSource.Wheel, change) != 0f;
         }
 
         // 鼠标整数格：速度脉冲模型（WinUI ScrollView 的 AddScrollVelocity 同款）——
@@ -482,8 +548,8 @@ internal class ScrollBehavior
             return false; // 已在边界：整数格不回弹，事件留给外层
 
         var immediate = logicalDelta * 0.35f;
-        // 即时一截经嵌套连接派发（此前直调 PerformLogical：整数格完全绕过连接，拦截连接挡不住滚轮）。
-        var consumedImmediate = DispatchRawDelta(immediate, NestedScrollSource.Wheel);
+        // 即时一截经祖先链式派发（此前直调 PerformLogical：整数格完全绕过连接，拦截连接挡不住滚轮）。
+        var consumedImmediate = DispatchChainDelta(immediate, NestedScrollSource.Wheel, change);
         _wheelVelocity = Math.Clamp(
             _wheelVelocity + (logicalDelta - immediate) / WheelTauSeconds,
             -20000f, 20000f);
@@ -935,8 +1001,8 @@ internal sealed class ScrollDragTracker
                 if (!_slopExceeded)
                     _accumulatedAxisDelta += delta;
 
-                // 内层已消费这次移动：只保持跟踪（位置与阈值累计已更新，不跳变），不滚动、不更新松手速度。
-                if (change.IsConsumed)
+                // 内层已消费这次移动（或内层链式派发已跑完整条祖先链）：只保持跟踪（位置与阈值累计已更新，不跳变），不滚动、不更新松手速度。
+                if (change.IsConsumed || change.ScrollChainHandled)
                     break;
 
                 if (!_slopExceeded)
@@ -951,10 +1017,11 @@ internal sealed class ScrollDragTracker
                     delta = _accumulatedAxisDelta - Math.Sign(_accumulatedAxisDelta) * TouchSlopPx;
                 }
 
-                var applied = _behavior.LogicalScrollBy(-delta);
+                // 链式派发（祖先连接前置机会 + 本容器 + 祖先消化剩余）；标记已链处理，祖先追踪器本帧跳过重复驱动。
+                var applied = _behavior.DispatchChainDelta(-delta, NestedScrollSource.UserInput, change);
                 AddVelocitySample(change.TimestampNanos, axisPos);
 
-                // 实际滚了才消费；到顶滚不动把事件留给外层容器（逻辑在同一趟、越界在 Final 趟）。
+                // 实际滚了才消费；到顶滚不动把事件留给 Final 趟回弹（链已跑完，祖先追踪器不再重复接手）。
                 if (applied != 0f)
                 {
                     change.Consume();
@@ -970,8 +1037,8 @@ internal sealed class ScrollDragTracker
                 break;
 
             case PointerEventType.Scroll:
-                // 内层已消费时外层不再重复滚；本容器滚不动（到顶）时不消费，外层在同一趟接住。
-                if (change.IsConsumed)
+                // 内层已消费时外层不再重复滚；内层链式派发已跑完时祖先追踪器同样跳过；本容器滚不动（到顶）时不消费，外层在同一趟接住。
+                if (change.IsConsumed || change.ScrollChainHandled)
                     break;
 
                 var notchDelta = WheelAxisDelta(pointerEvent, change);
@@ -981,7 +1048,7 @@ internal sealed class ScrollDragTracker
                 // Avalonia 的 PointerType 分不出触摸板（统一报 Mouse）：棘轮鼠标发整数格、
                 // 触控板发分数增量。整数格走动画补间、分数增量直接落点跟手——动画追连续小增量只会拖尾。
                 var animate = Math.Abs(notchDelta) >= 1 && notchDelta == Math.Round(notchDelta);
-                if (_behavior.ScrollByWheel((float)(-notchDelta * ScrollBehavior.WheelPixelsPerNotchValue), animate))
+                if (_behavior.ScrollByWheel((float)(-notchDelta * ScrollBehavior.WheelPixelsPerNotchValue), animate, change))
                 {
                     change.Consume();
                     CancelAncestorScrolling(host);

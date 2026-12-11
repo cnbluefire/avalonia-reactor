@@ -444,18 +444,19 @@ internal sealed class PagerScrollBehavior : ScrollBehavior
         CancelFling();
         CancelWheelAnimation();
         var before = State.Offset;
-        LogicalScrollBy(targetPx - before);
+        // 程序化定位：纯逻辑滚动（不经连接派发、不触发链式传播与回弹结算）。
+        PerformLogical(targetPx - before);
         return State.Offset - before;
     }
 
-    internal override bool ScrollByWheel(float deltaPixels, bool animate)
+    internal override bool ScrollByWheel(float deltaPixels, bool animate, PointerInputChange? change = null)
     {
         if (PageStepPx <= 0 || PageCount <= 0 || OverscrollEffect.CurrentOverscroll != 0f)
-            return base.ScrollByWheel(deltaPixels, animate);
+            return base.ScrollByWheel(deltaPixels, animate, change);
 
         if (!animate)
         {
-            var consumed = base.ScrollByWheel(deltaPixels, animate: false);
+            var consumed = base.ScrollByWheel(deltaPixels, animate: false, change);
             if (consumed)
                 ScheduleIdleSnap();
 
