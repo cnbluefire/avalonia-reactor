@@ -19,6 +19,15 @@ public sealed class DemoComponent(
     private readonly Action? _openSecondWindow = openSecondWindow;
     private readonly IImage? _demoImage = demoImage;
 
+    // 弹簧方块拖拽状态（指针 id 与抓取偏移，跨帧持有）：抓取点相对目标位置的偏移。
+    private long _springBoxDragId;
+    private Point _springBoxGrabOffset;
+
+    // 弹簧方块演示尺寸：外框 300×200，小方块 40×40。
+    private const double SpringBoxWidth = 300;
+    private const double SpringBoxHeight = 200;
+    private const double SpringBoxSmall = 40;
+
     // 整页语义色全部经当前主题现算（Peek 不登记观察；重订阅靠 Render 首行读 ThemeAmbient.Current）：
     // 页首深色开关切换时 Render 重跑一轮，这里取到的就是新主题的值。
     private static Color Page => ThemeAmbient.Peek.SolidBackgroundFillColorBase;
@@ -167,6 +176,50 @@ public sealed class DemoComponent(
             clicks % 2 == 1 ? 1f : 0f,
             new TweenSpec<float>(durationMillis: 600, easing: EasingFunctions.Linear),
             TwoWayConverters.Float);
+
+        // 弹簧方块：拖拽目标点（钳在框内）经 AnimateValueAsState + SpringSpec<Point> 弹簧追随，
+        // 显示位置再钳一次（撞界即停，不做碰撞；弹簧内部过冲不越界显示）。
+        var (springBoxTarget, setSpringBoxTarget) = UseState(new Point(20, 20));
+        var springBoxPos = AnimateValueAsState(
+            springBoxTarget,
+            new SpringSpec<Point>(dampingRatio: 0.75f, stiffness: 120f),
+            TwoWayConverters.Point);
+
+        void OnSpringBoxPointer(PointerEvent pointerEvent, PointerEventPass pass, Size _)
+        {
+            if (pass != PointerEventPass.Main || pointerEvent.Changes.Count == 0)
+                return;
+
+            var change = pointerEvent.Changes[0];
+            var displayed = springBoxPos.Value;
+            switch (pointerEvent.Type)
+            {
+                case PointerEventType.Press:
+                    if (change.IsConsumed)
+                        break;
+                    _springBoxDragId = change.Id;
+                    _springBoxGrabOffset = new Point(
+                        displayed.X + change.Position.X - springBoxTarget.X,
+                        displayed.Y + change.Position.Y - springBoxTarget.Y);
+                    change.Consume();
+                    break;
+                case PointerEventType.Move:
+                    if (change.Id != _springBoxDragId)
+                        break;
+                    setSpringBoxTarget(new Point(
+                        Math.Clamp(displayed.X + change.Position.X - _springBoxGrabOffset.X, 0, SpringBoxWidth - SpringBoxSmall),
+                        Math.Clamp(displayed.Y + change.Position.Y - _springBoxGrabOffset.Y, 0, SpringBoxHeight - SpringBoxSmall)));
+                    change.Consume();
+                    break;
+                case PointerEventType.Release:
+                case PointerEventType.Cancel:
+                    if (change.Id == _springBoxDragId)
+                        _springBoxDragId = 0;
+                    if (pointerEvent.Type == PointerEventType.Release)
+                        change.Consume();
+                    break;
+            }
+        }
 
         var click = OutlinedButton("点我 +1", () => setClicks(clicks + 1));
         var reset = OutlinedButton("重置", () => setClicks(0));
@@ -607,6 +660,37 @@ public sealed class DemoComponent(
                                     },
                                     min: 0f, max: 100f),
                                 Text($"区间 {rangeStart:0}–{rangeEnd:0}", 13, Foreground),
+                            },
+                        },
+                        Text("弹簧方块（拖动小方块，松手弹簧追随；撞界即停）：", 12, Dim),
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.None,
+                            Modifier = Modifier.Empty
+                                .Then(new SizeElement(SpringBoxWidth, SpringBoxHeight))
+                                .Then(new BackgroundElement(Card, CornerRadius.All(8)))
+                                .Then(new BorderElement(CardBorder, 1, CornerRadius.All(8))),
+                            Children = new Element[]
+                            {
+                                // 外层只偏移（定位小方块），内层挂绘制/拖拽/尺寸（同 Slider 内点嵌套形）。
+                                new ContainerElement
+                                {
+                                    Layout = LayoutKind.None,
+                                    Modifier = new OffsetElement(new Point(
+                                        Math.Clamp(springBoxPos.Value.X, 0, SpringBoxWidth - SpringBoxSmall),
+                                        Math.Clamp(springBoxPos.Value.Y, 0, SpringBoxHeight - SpringBoxSmall))),
+                                    Children = new Element[]
+                                    {
+                                        new ContainerElement
+                                        {
+                                            Layout = LayoutKind.None,
+                                            Modifier = Modifier.Empty
+                                                .Background(Accent, CornerRadius.All(6))
+                                                .Then(new PointerHandlerElement(OnSpringBoxPointer))
+                                                .Then(new SizeElement(SpringBoxSmall, SpringBoxSmall)),
+                                        },
+                                    },
+                                },
                             },
                         },
                         Text("数值步进框（双箭头或 ↑/↓ 步进，Page 大步；可直接打数字 Enter 提交）：", 12, Dim),

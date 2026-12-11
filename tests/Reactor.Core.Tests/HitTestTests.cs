@@ -399,6 +399,35 @@ public sealed class HitTestTests
         Assert.True(dispatched);
         Assert.Equal(2, tracker.NodeCount);
     }
+
+    [Fact]
+    public void Offset_Wrapper_Child_Receives_Pointer_At_Visual_Position()
+    {
+        // Demo 弹簧方块同形结构：外层 wrapper 只挂 OffsetElement 定位，内层节点挂指针处理与尺寸。
+        // 命中须落在偏移后的视觉位置（内层本地中心映射到根坐标偏移+半尺寸），而非 wrapper 原点。
+        var received = new List<PointerEventType>();
+        var inner = new ContainerNode(new BoxLayout());
+        inner.Modifiers.Set(
+            Modifier.Empty
+                .Then(new PointerHandlerElement((_, _, _) => received.Add(PointerEventType.Press)))
+                .Then(new SizeElement(40, 40)));
+        var wrapper = new ContainerNode(new BoxLayout()).Add(inner);
+        wrapper.Modifiers.Set(new OffsetElement(new Point(60, 30)));
+        var big = new ContainerNode(new BoxLayout()).Add(wrapper);
+
+        Layout(big, 300, 200);
+
+        var center = inner.Coordinates.LocalToWindow(new Point(20, 20));
+        Assert.Equal(80, center.X, 3);
+        Assert.Equal(50, center.Y, 3);
+
+        var processor = new PointerInputEventProcessor();
+        processor.Process(big, new PointerEvent(
+            PointerEventType.Press,
+            new[] { new PointerInputChange(1, new Point(80, 50), new Point(80, 50), pressed: true, previousPressed: false) }));
+
+        Assert.Contains(PointerEventType.Press, received);
+    }
 }
 
 internal sealed class RecordingPointerInput : PointerInputModifierNode
