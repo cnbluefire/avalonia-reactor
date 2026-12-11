@@ -474,11 +474,14 @@ public sealed class CompositionRoot : Control
 
     private bool _drawFlushing;
     private bool _drawFlushAgain;
+    private bool _drawFlushPending;
 
     /// <summary>
-    /// 仅绘制失效的合并刷新：同步更新节点树；更新期间重入的绘制失效记一面旗，
-    /// 当前趟结束后立即再刷一趟，直到无重入失效为止（不依赖调度器续期，
-    /// 避免合并标志因续期任务未被调度而卡死、后续失效被节点早退吞掉）。
+    /// 仅绘制失效的合并刷新：失效先登记待刷标志，投递到 Render 优先级统一刷一趟
+    /// （帧内多次失效只刷一次，呈现前完成同步）；更新期间重入的绘制失效记一面旗，
+    /// 当前趟结束后立即再刷一趟，直到无重入失效为止。
+    /// 延迟账：视觉同步最迟延一帧，但上屏本来要等 vsync，感知延迟不增（对标 Compose 帧首统一应用变更）；
+    /// 量测/排列失效不走这里（Avalonia 布局标志天然按帧合并）。
     /// </summary>
     private void ScheduleDrawFlush()
     {
@@ -492,6 +495,22 @@ public sealed class CompositionRoot : Control
             ScrollDiagnostics.NoteInvalidation("FlushSkip", 101);
             return;
         }
+
+        if (_drawFlushPending)
+        {
+            ScrollDiagnostics.NoteInvalidation("FlushSkip", 102);
+            return;
+        }
+
+        _drawFlushPending = true;
+        global::Avalonia.Threading.Dispatcher.UIThread.Post(FlushDrawPending, global::Avalonia.Threading.DispatcherPriority.Render);
+    }
+
+    private void FlushDrawPending()
+    {
+        _drawFlushPending = false;
+        if (_tree is null)
+            return;
 
         _drawFlushing = true;
         var watch = _frameStatsEnabled ? Stopwatch.StartNew() : null;
