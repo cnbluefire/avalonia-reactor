@@ -184,6 +184,36 @@ public sealed class SliderTests
         Assert.True(state.InnerThumbFast);
     }
 
+    [Fact]
+    public void Inner_Dot_Is_Centered_On_Thumb()
+    {
+        var host = new SliderHost(0.5f, _ => { });
+        using var engine = MountSlider(host, null, out var node, out _);
+        Layout(engine.Root!, 200, 24);
+
+        // 内点缩放节点本地中心 (6,6) 经坐标变换应落在拇指中心 (100,12)：
+        // 偏移量不得被卷入缩放枢轴（偏移与缩放不同节点时才成立）。
+        var dot = FindVisualPropertiesNode(engine.Root!);
+        Assert.NotNull(dot);
+        var center = dot!.Coordinates.LocalToWindow(new Point(6, 6));
+        Assert.Equal(100, center.X, 3);
+        Assert.Equal(12, center.Y, 3);
+    }
+
+    static Node? FindVisualPropertiesNode(Node root)
+    {
+        if (root.Modifiers.Find<VisualProperties>() is not null)
+            return root;
+
+        foreach (var child in root.Children)
+        {
+            if (FindVisualPropertiesNode(child) is { } found)
+                return found;
+        }
+
+        return null;
+    }
+
     static ComponentEngine MountSlider(
         SliderHost host, ManualFrameClock? clock,
         out ContainerNode node, out SliderState state)

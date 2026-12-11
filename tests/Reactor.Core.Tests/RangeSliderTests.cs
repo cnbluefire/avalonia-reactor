@@ -229,6 +229,26 @@ public sealed class RangeSliderTests
         Assert.False(state.InnerFastFor(1));
         Assert.Equal(0.86f, state.InnerScaleFor(0));
         Assert.True(state.InnerFastFor(0));
+
+        // 双内点本地中心 (6,6) 经坐标变换应落在各自拇指中心 (46.6,12) / (153.4,12)。
+        var dots = new List<Node>();
+        CollectVisualPropertiesNodes(engine.Root!, dots);
+        Assert.Equal(2, dots.Count);
+        var startCenter = dots[0].Coordinates.LocalToWindow(new Point(6, 6));
+        var endCenter = dots[1].Coordinates.LocalToWindow(new Point(6, 6));
+        Assert.Equal(46.6, startCenter.X, 3);
+        Assert.Equal(12, startCenter.Y, 3);
+        Assert.Equal(153.4, endCenter.X, 3);
+        Assert.Equal(12, endCenter.Y, 3);
+    }
+
+    static void CollectVisualPropertiesNodes(Node root, List<Node> output)
+    {
+        if (root.Modifiers.Find<VisualProperties>() is not null)
+            output.Add(root);
+
+        foreach (var child in root.Children)
+            CollectVisualPropertiesNodes(child, output);
     }
 
     static ComponentEngine MountRangeSlider(

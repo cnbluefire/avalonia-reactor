@@ -95,19 +95,28 @@ public class SliderComponent : Component<SliderProps>
                         .Then(new SemanticsElement(new SemanticsConfiguration(), _semantics))
                         .Then(new SizeElement(200, 24)),
                 },
+                // 偏移与缩放分属两层节点：偏移只定位外层 wrapper，缩放/绘制在内层节点（本地 12x12），
+                // 否则偏移后绘制坐标会被卷入缩放枢轴、内点随缩放漂移（同 RangeSlider 双内点放置形）。
                 new ContainerElement
                 {
                     Layout = LayoutKind.None,
-                    Modifier = new OffsetElement(new Point(dotOffsetX, 6))
-                        .Then(new VisualPropertiesElement(
-                            scaleX: state.InnerThumbScale,
-                            scaleY: state.InnerThumbScale,
-                            scaleXTransition: innerSpec,
-                            scaleYTransition: innerSpec,
-                            translationXTransition: innerSpec,
-                            translationYTransition: innerSpec))
-                        .Then(new CustomDrawElement(state, _dotDraw))
-                        .Then(new SizeElement(12, 12)),
+                    Modifier = new OffsetElement(new Point(dotOffsetX, 6)),
+                    Children = new Element[]
+                    {
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.None,
+                            Modifier = new VisualPropertiesElement(
+                                    scaleX: state.InnerThumbScale,
+                                    scaleY: state.InnerThumbScale,
+                                    scaleXTransition: innerSpec,
+                                    scaleYTransition: innerSpec,
+                                    translationXTransition: innerSpec,
+                                    translationYTransition: innerSpec)
+                                .Then(new CustomDrawElement(state, _dotDraw))
+                                .Then(new SizeElement(12, 12)),
+                        },
+                    },
                 },
             },
         };
