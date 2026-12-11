@@ -212,12 +212,24 @@ public sealed class DrawScope
     public int Depth => _depth;
 
     /// <summary>当前 layout 空间原点在根坐标系里的位置。</summary>
-    public Point SpaceOrigin =>
-        new(Node.Position.X + _spaceOffset.X, Node.Position.Y + _spaceOffset.Y);
+    public Point SpaceOrigin
+    {
+        get
+        {
+            var position = Node.Position;
+            return new Point(position.X + _spaceOffset.X, position.Y + _spaceOffset.Y);
+        }
+    }
 
     /// <summary>当前 layout 空间在根坐标系里的矩形。</summary>
-    public Rect SpaceBounds =>
-        new(SpaceOrigin.X, SpaceOrigin.Y, _spaceSize.Width, _spaceSize.Height);
+    public Rect SpaceBounds
+    {
+        get
+        {
+            var origin = SpaceOrigin;
+            return new Rect(origin.X, origin.Y, _spaceSize.Width, _spaceSize.Height);
+        }
+    }
 
     /// <summary>当前 layout 空间的尺寸。</summary>
     public Size SpaceSize => _spaceSize;

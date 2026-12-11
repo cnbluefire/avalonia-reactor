@@ -136,13 +136,29 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
     internal bool IsTreeRoot { get; set; }
 
     /// <summary>绝对位置（根坐标系）。绘制和兼容代码使用它；布局内部用 RelativePosition。</summary>
-    public Point Position => Parent == null || IsTreeRoot
-        ? _relativePosition
-        : new Point(Parent.Position.X + _relativePosition.X, Parent.Position.Y + _relativePosition.Y);
+    public Point Position
+    {
+        get
+        {
+            if (Parent == null || IsTreeRoot)
+                return _relativePosition;
+
+            // 父位置只求值一次：逐轴各求一次会让递归次数随深度指数增长（深层虚拟项尤甚）。
+            var parentPosition = Parent.Position;
+            return new Point(parentPosition.X + _relativePosition.X, parentPosition.Y + _relativePosition.Y);
+        }
+    }
 
     public Size Size => MeasuredSize;
 
-    public Rect Bounds => new(Position.X, Position.Y, Size.Width, Size.Height);
+    public Rect Bounds
+    {
+        get
+        {
+            var position = Position;
+            return new Rect(position.X, position.Y, Size.Width, Size.Height);
+        }
+    }
 
     public bool IsPlaced => _isPlaced;
 
