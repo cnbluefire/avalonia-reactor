@@ -16,21 +16,27 @@ internal sealed class NodeFactory
     internal MonotonicFrameClock? FrameClock => _frameClock;
     private readonly Func<IClipboard?>? _clipboardProvider;
     private readonly ComponentRegistry _components;
+    private readonly FrameRegistry _frames;
 
     public NodeFactory(
         AvaloniaTextShaper? textShaper = null,
         MonotonicFrameClock? frameClock = null,
         Func<IClipboard?>? clipboardProvider = null,
-        ComponentRegistry? components = null)
+        ComponentRegistry? components = null,
+        FrameRegistry? frames = null)
     {
         _textShaper = textShaper ?? new AvaloniaTextShaper();
         _frameClock = frameClock;
         _clipboardProvider = clipboardProvider;
         _components = components ?? new ComponentRegistry(frameClock, _ => { });
+        _frames = frames ?? new FrameRegistry(frameClock, _ => { });
     }
 
     /// <summary>子组件登记表（协调器读上次渲染产物、引擎按脏记录做子树重渲染时用）。</summary>
     internal ComponentRegistry Components => _components;
+
+    /// <summary>函数组件帧注册表（协调器展开时取帧、引擎按脏帧做子树重渲染时用）。</summary>
+    internal FrameRegistry Frames => _frames;
 
     public Node Create(Element element)
     {
@@ -229,6 +235,26 @@ internal sealed class NodeFactory
     };
 
 
+    /// <summary>
+    /// 函数组件展开的包装节点：单子透传容器（与组件包装同形态），
+    /// 认领给帧并应用元素自身的 Modifier 链（与 Create 尾部同序）。
+    /// </summary>
+    internal ContainerNode CreateWrapper(Element element, FrameRecord frame)
+    {
+        var wrapper = new ContainerNode(
+            new BoxLayout
+            {
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Stretch,
+                PropagateMinConstraints = element.PropagateMinConstraints,
+            },
+            NodeKind.Component);
+        _frames.AdoptWrapper(frame, wrapper);
+        wrapper.Tag = element.Key?.Value;
+        wrapper.Modifiers.Set(element.Modifier);
+        return wrapper;
+    }
+
     /// <summary>更新节点上与结构无关的属性。</summary>
     public void Update(Node node, Element element)
     {
@@ -404,6 +430,11 @@ internal sealed class NodeFactory
                     _components.RenderComponent(componentRecord, componentElement);
 
                 _components.AdoptWrapper(componentRecord, componentWrapper);
+                break;
+
+            case Element composable when composable.Traits.HasFlag(ElementTraits.Composable)
+                && node is ContainerNode:
+                // 展开型元素本身无字段可更新; Modifier 链由尾部 Set 应用(委托字段在此刷新)。
                 break;
 
             default:

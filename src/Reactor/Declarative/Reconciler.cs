@@ -104,6 +104,66 @@ internal sealed class Reconciler
     static object SegmentOf(Element element, int index) =>
         element.Key is { } key ? key.Value : index;
 
+    enum ExpansionKind { Structural, Empty, Subtree }
+
+    readonly record struct Expansion(ExpansionKind Kind, Element? Subtree, FrameRecord? Frame);
+
+    static Expansion StructuralExpansion => new(ExpansionKind.Structural, null, null);
+
+    /// <summary>展开判定：仅 Composable 标志的元素调 Render（帧按身份取/建并压环境上下文）。</summary>
+    Expansion ResolveExpansion(Element element, NodeIdentity identity)
+    {
+        if (!element.Traits.HasFlag(ElementTraits.Composable))
+            return StructuralExpansion;
+
+        var frame = _factory.Frames.GetOrCreate(identity, element);
+        frame.LastElement = element;
+        frame.Context.BeginRender();
+        using var scope = frame.Scope.Begin();
+        using var ambient = FrameAmbient.Push(frame.Context);
+        var result = element.Render(frame.Context);
+        frame.Dirty = false;
+        return result switch
+        {
+            null => new Expansion(ExpansionKind.Empty, null, frame),
+            Element.PassthroughElement => new Expansion(ExpansionKind.Structural, null, frame),
+            var subtree => new Expansion(ExpansionKind.Subtree, subtree, frame),
+        };
+    }
+
+    Node CreateForExpansion(Element element, Expansion expansion) =>
+        expansion.Kind == ExpansionKind.Structural
+            ? _factory.Create(element)
+            : _factory.CreateWrapper(element, expansion.Frame!);
+
+    /// <summary>展开型元素的子层同步：子树为单元素列表（专属 $render 段），空则清空（另带弹窗内容双目标）。</summary>
+    void ReconcileExpansionChildren(Node node, Element element, Expansion expansion, NodeIdentity identity, INodeMutator mutator)
+    {
+        if (expansion.Kind == ExpansionKind.Subtree)
+            ReconcileChildList(node, new[] { expansion.Subtree! }, _ => "$render", identity, mutator);
+        else
+            ReconcileChildList(node, Array.Empty<Element>(), _ => 0, identity, mutator);
+
+        ReconcilePopupContent(node, element, identity, mutator);
+    }
+
+    /// <summary>引擎脏帧重渲染入口：把已渲染展开结果同步进包装节点子层（组件子树入口的展开版）。</summary>
+    internal void ReconcileExpansionSubtree(Node wrapper, Element element, Element? expanded, NodeIdentity identity, INodeMutator mutator)
+    {
+        if (expanded is Element.PassthroughElement)
+        {
+            ReconcileChildren(wrapper, element, identity, mutator);
+            return;
+        }
+
+        if (expanded is null)
+            ReconcileChildList(wrapper, Array.Empty<Element>(), _ => 0, identity, mutator);
+        else
+            ReconcileChildList(wrapper, new[] { expanded }, _ => "$render", identity, mutator);
+
+        ReconcilePopupContent(wrapper, element, identity, mutator);
+    }
+
     private void ReconcileChildren(Node parent, Element element, NodeIdentity parentIdentity, INodeMutator mutator)
     {
         // 虚拟列表的子层由窗口物化器在测量期同步（内容节点是列表节点自持的），不归元素树协调，
@@ -255,6 +315,7 @@ internal sealed class Reconciler
         {
             var childElement = children[i];
             var identity = new NodeIdentity(parentIdentity, segmentOf(i));
+            var expansion = ResolveExpansion(childElement, identity);
             Node? node = null;
 
             if (byIdentity is not null &&
@@ -270,7 +331,7 @@ internal sealed class Reconciler
                 {
                     // 同身份换了类型：旧节点被替换（不走离场保留，与旧行为一致）。
                     EvictIdentity(keyed.Identity);
-                    node = _factory.Create(childElement);
+                    node = CreateForExpansion(childElement, expansion);
                     node.Identity = identity;
                     mutator.ReplaceChild(parent, keyed, node);
                 }
@@ -292,6 +353,11 @@ internal sealed class Reconciler
                         !ReferenceEquals(owner.Component, access.ComponentCore))
                         continue;
 
+                    if (expansion.Frame is { } frame &&
+                        _factory.Frames.RecordOfWrapper(candidate) is { } frameOwner &&
+                        !ReferenceEquals(frameOwner, frame))
+                        continue;
+
                     node = candidate;
                     used.Add(candidate);
                     break;
@@ -300,7 +366,7 @@ internal sealed class Reconciler
 
             if (node is null)
             {
-                node = _factory.Create(childElement);
+                node = CreateForExpansion(childElement, expansion);
                 node.Identity = identity;
                 mutator.AddChild(parent, node);
             }
@@ -318,7 +384,11 @@ internal sealed class Reconciler
                 _onNodeExitCancelled?.Invoke(node);
             }
 
-            ReconcileChildren(node, childElement, identity, mutator);
+            if (expansion.Kind == ExpansionKind.Structural)
+                ReconcileChildren(node, childElement, identity, mutator);
+            else
+                ReconcileExpansionChildren(node, childElement, expansion, identity, mutator);
+
             desired.Add(node);
         }
 

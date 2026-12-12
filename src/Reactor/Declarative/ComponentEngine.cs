@@ -23,6 +23,7 @@ internal sealed class ComponentEngine : IDisposable
     private readonly MonotonicFrameClock? _frameClock;
     private readonly ControlRegistry _controls;
     private readonly ComponentRegistry _components;
+    private readonly FrameRegistry _frames;
     private readonly Dictionary<Node, CancellationTokenSource> _exits = new();
     private bool _rootDirty;
 
@@ -39,8 +40,9 @@ internal sealed class ComponentEngine : IDisposable
         _mutator = mutator ?? new NodeMutator();
         _controls = controls ?? new ControlRegistry();
         _components = new ComponentRegistry(frameClock, MarkComponentDirty, _controls);
+        _frames = new FrameRegistry(frameClock, MarkFrameDirty);
         _reconciler = new Reconciler(
-            new NodeFactory(textShaper, frameClock, clipboardProvider, _components),
+            new NodeFactory(textShaper, frameClock, clipboardProvider, _components, _frames),
             onNodeExiting: OnNodeExiting,
             onNodeExitCancelled: OnNodeExitCancelled,
             sweepDetached: () => _components.SweepDetached(Root));
@@ -91,6 +93,7 @@ internal sealed class ComponentEngine : IDisposable
         _recomposer.Dispose();
         _context.DisposeEffects();
         _components.DisposeEffects();
+        _frames.DisposeEffects();
     }
 
     /// <summary>
@@ -99,9 +102,11 @@ internal sealed class ComponentEngine : IDisposable
     /// </summary>
     private void Compose()
     {
+        _frames.BeginGeneration();
         if (!_rootDirty && Root is not null)
         {
             ComposeDirtyComponents();
+            ComposeDirtyFrames();
             return;
         }
 
@@ -116,6 +121,7 @@ internal sealed class ComponentEngine : IDisposable
         Root = _reconciler.Reconcile(Root, element, commit);
         LastCommit = commit;
         _components.SweepDetached(Root);
+        _frames.SweepDetached(Root);
     }
 
     /// <summary>按深度浅先深后刷新脏子组件：祖先先渲染会顺带清掉后代的脏标记，后者自动跳过。</summary>
@@ -150,6 +156,45 @@ internal sealed class ComponentEngine : IDisposable
         LastCommit = commit;
         _components.SweepDetached(Root);
     }
+
+    /// <summary>按深度浅先深后刷新脏帧（与脏组件同语义；双路径过渡期两者先后各自提交）。</summary>
+    private void ComposeDirtyFrames()
+    {
+        var dirty = _frames.Records
+            .Where(record => record.Dirty)
+            .OrderBy(record => DepthOf(record.WrapperNode))
+            .ToList();
+        if (dirty.Count == 0)
+            return;
+
+        var commit = new Commit(_mutator);
+        foreach (var record in dirty)
+        {
+            if (!record.Dirty)
+                continue;
+
+            record.Dirty = false;
+            var wrapper = record.WrapperNode;
+            var element = record.LastElement;
+            if (wrapper is null || element is null)
+                continue;
+
+            if (!ReferenceEquals(wrapper, Root) && wrapper.Parent is null)
+                continue;
+
+            record.Context.BeginRender();
+            using var scope = record.Scope.Begin();
+            using var ambient = FrameAmbient.Push(record.Context);
+            var expanded = element.Render(record.Context);
+            _reconciler.ReconcileExpansionSubtree(wrapper, element, expanded, record.Identity, commit);
+        }
+
+        LastCommit = commit;
+        _frames.SweepDetached(Root);
+    }
+
+    /// <summary>帧状态写/其组合观察失效时的回调：记录已由注册表标脏，这里只请求下一轮组合。</summary>
+    private void MarkFrameDirty(FrameRecord record) => _recomposer.Invalidate();
 
     static int DepthOf(Node? node)
     {
