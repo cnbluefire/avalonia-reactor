@@ -351,7 +351,7 @@ public sealed class InteractionSourceTests
         scroll.Measure(Constraints.Tight(100, 36), new MeasureContext());
         scroll.Place(Point.Zero, new PlacementContext());
         var processor = new PointerInputEventProcessor();
-        _ = new FocusOwner(scroll);
+        var owner = new FocusOwner(scroll);
 
         var scrollFocusable = scroll.Modifiers.Find<Focusable>();
         Assert.NotNull(scrollFocusable);
@@ -359,6 +359,11 @@ public sealed class InteractionSourceTests
         Send(processor, scroll, PointerEventType.Press, new Point(10, 10));
 
         Assert.True(scrollFocusable!.IsFocused);
+
+        // 滚动容器不是 Tab 停靠点：键盘遍历跳过它（无其他目标时 MoveFocus 落空且不夺走其点击焦点）。
+        Assert.False(scrollFocusable.IsTabStop);
+        Assert.False(owner.MoveFocus(FocusDirection.Next));
+        Assert.True(scrollFocusable.IsFocused);
     }
 
     static ContainerNode MakeContainer(InteractionSource source, params ModifierNode[] extra)

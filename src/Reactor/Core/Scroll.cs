@@ -1363,7 +1363,9 @@ internal sealed class ScrollNode : Node, IScrollViewport
 
         Modifiers.AddPinned(new Clip());
         ScrollPins.Attach(this, _behavior);
-        Modifiers.AddPinned(new Focusable());
+        // 滚动容器可点击聚焦（键盘滚动的落点），但不是 Tab 停靠点（WinUI ScrollViewer IsTabStop 默认关）：
+        // 首个 Tab 应落到第一个真实控件上，而非这个无环的容器本身。
+        Modifiers.AddPinned(new Focusable { IsTabStop = false });
         Modifiers.AddPinned(_semantics);
         ScrollSemantics.Refresh(_semantics, _behavior);
     }

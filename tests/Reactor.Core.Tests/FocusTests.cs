@@ -56,6 +56,25 @@ public sealed class FocusTests
         Assert.Same(firstFocus, owner.Focused);
     }
 
+    /// <summary>回归：FocusableElement 预置实例（existingNode）构造时接好的 InteractionSource
+    /// 不得被描述符 Apply 以 null 覆盖——覆盖会让焦点环永远读不到聚焦态（Tab 无环的根因）。</summary>
+    [Fact]
+    public void FocusableElement_Preserves_Preset_InteractionSource()
+    {
+        var source = new InteractionSource();
+        var focusable = new Focusable { InteractionSource = source };
+        var node = new ContainerNode(new BoxLayout());
+
+        node.Modifiers.Set(new FocusableElement(existingNode: focusable));
+        Assert.Same(focusable, node.Modifiers.Find<Focusable>());
+        Assert.Same(source, focusable.InteractionSource);
+
+        // 描述符变化触发 Update 后同样不得清掉来源。
+        node.Modifiers.Set(new FocusableElement(canFocus: false, existingNode: focusable));
+        Assert.Same(source, focusable.InteractionSource);
+        Assert.False(focusable.CanFocus);
+    }
+
     [Fact]
     public void Save_And_RestoreSavedFocus_RoundTrips()
     {

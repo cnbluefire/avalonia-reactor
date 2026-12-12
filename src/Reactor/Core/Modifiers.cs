@@ -1184,6 +1184,12 @@ public sealed class Focusable : FocusModifierNode
     /// <summary>一维焦点遍历的排序权重；数值小的在前，相同值保持文档顺序。</summary>
     public int TabIndex { get; set; }
 
+    /// <summary>
+    /// 是否是 Tab 遍历的停靠点（WinUI IsTabStop 语义）：false 时 Tab 跳过它，
+    /// 但点击/编程式请求仍可聚焦（滚动容器即此形态）。
+    /// </summary>
+    public bool IsTabStop { get; set; } = true;
+
     /// <summary>是否正好是当前焦点目标。等于 <c>FocusState == Active</c>。</summary>
     public bool IsFocused { get; internal set; }
 
@@ -1242,12 +1248,13 @@ public sealed class FocusableElement : ModifierNodeElement<Focusable>
 {
     public FocusableElement(
         InteractionSource? interactionSource = null, bool canFocus = true, int tabIndex = 0,
-        Focusable? existingNode = null)
+        Focusable? existingNode = null, bool isTabStop = true)
     {
         InteractionSource = interactionSource;
         CanFocus = canFocus;
         TabIndex = tabIndex;
         ExistingNode = existingNode;
+        IsTabStop = isTabStop;
     }
 
     public InteractionSource? InteractionSource { get; }
@@ -1255,6 +1262,8 @@ public sealed class FocusableElement : ModifierNodeElement<Focusable>
     public bool CanFocus { get; }
 
     public int TabIndex { get; }
+
+    public bool IsTabStop { get; }
 
     /// <summary>预置节点（状态对象已持有的那一实例）；为空则由描述符新建。</summary>
     public Focusable? ExistingNode { get; }
@@ -1272,9 +1281,14 @@ public sealed class FocusableElement : ModifierNodeElement<Focusable>
 
     void Apply(Focusable node)
     {
-        node.InteractionSource = InteractionSource;
+        // 描述符未给来源时不覆盖节点既有来源：预置实例（existingNode）常在构造时接好来源，
+        // 无条件写回 null 会在创建时就抹掉接线，焦点环绘制永远读不到聚焦态（Tab 环不亮的根因）。
+        if (InteractionSource is not null)
+            node.InteractionSource = InteractionSource;
+
         node.CanFocus = CanFocus;
         node.TabIndex = TabIndex;
+        node.IsTabStop = IsTabStop;
     }
 
     public override bool Equals(object? obj) =>
@@ -1282,9 +1296,10 @@ public sealed class FocusableElement : ModifierNodeElement<Focusable>
         ReferenceEquals(other.ExistingNode, ExistingNode) &&
         ReferenceEquals(other.InteractionSource, InteractionSource) &&
         other.CanFocus == CanFocus &&
-        other.TabIndex == TabIndex;
+        other.TabIndex == TabIndex &&
+        other.IsTabStop == IsTabStop;
 
-    public override int GetHashCode() => HashCode.Combine(ExistingNode, InteractionSource, CanFocus, TabIndex);
+    public override int GetHashCode() => HashCode.Combine(ExistingNode, InteractionSource, CanFocus, TabIndex, IsTabStop);
 }
 
 /// <summary>

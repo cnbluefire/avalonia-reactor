@@ -378,7 +378,7 @@ internal sealed class FocusOwner
         RebuildTargets();
 
         var ordered = _targets
-            .Where(target => CanFocus(target) && target.Host is { IsPlaced: true })
+            .Where(target => target.IsTabStop && CanFocus(target) && target.Host is { IsPlaced: true })
             .OrderBy(target => target.TabIndex)
             .ToList();
 
