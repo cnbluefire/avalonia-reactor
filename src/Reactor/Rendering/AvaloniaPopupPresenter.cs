@@ -162,17 +162,22 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
                 var delta = PopupNode.VerticalSlideDeltaFor(rect, anchor);
                 if (!state.SlideLaunched && delta != Point.Zero)
                 {
-                    visualProps.TranslationX = delta.X;
-                    visualProps.TranslationY = delta.Y;
-                    // 字段直写不走声明层失效：必须显式触发绘制同步，绑定器才会应用新偏移。
-                    // 尤其开窗后同步由 Dispatcher 投递驱动（不在排列趟内），无后续趟跟进时
-                    // 翻面改写的偏移永远到不了视觉（等待循环盯旧靶 → 面板卡在偏移处空白）。
-                    decorated.InvalidateDraw();
-                    if (ScrollDiagnostics.Enabled)
+                    if (visualProps.TranslationX != delta.X || visualProps.TranslationY != delta.Y)
                     {
-                        var vis = state.ContentRoot.GetNodeVisual(decorated);
-                        ScrollDiagnostics.Log(
-                            $"[slide] write delta=({delta.X:F0},{delta.Y:F0}) open={popup.IsOpen} waiting={state.SlideWaiting} visualT={(vis is null ? "null" : $"({vis.Translation.X:F0},{vis.Translation.Y:F0})")}");
+                        visualProps.TranslationX = delta.X;
+                        visualProps.TranslationY = delta.Y;
+                        // 字段直写不走声明层失效：必须显式触发绘制同步，绑定器才会应用新偏移。
+                        // 尤其开窗后同步由 Dispatcher 投递驱动（不在排列趟内），无后续趟跟进时
+                        // 翻面改写的偏移永远到不了视觉（等待循环盯旧靶 → 面板卡在偏移处空白）。
+                        // 只在偏移真变化时写+失效：锚点节点每趟刷新必同步，无条件失效会自激成
+                        // 刷新永动循环（同步→失效→刷新→同步…）饿死消息泵。
+                        decorated.InvalidateDraw();
+                        if (ScrollDiagnostics.Enabled)
+                        {
+                            var vis = state.ContentRoot.GetNodeVisual(decorated);
+                            ScrollDiagnostics.Log(
+                                $"[slide] write delta=({delta.X:F0},{delta.Y:F0}) open={popup.IsOpen} waiting={state.SlideWaiting} visualT={(vis is null ? "null" : $"({vis.Translation.X:F0},{vis.Translation.Y:F0})")}");
+                        }
                     }
 
                     if (popup.IsOpen)
