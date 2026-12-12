@@ -394,9 +394,10 @@ internal sealed class PopupNode : Node
 
         if (keyEvent.Key == Key.Escape && (IsLightDismissEnabled || HasLightDismissOwner()))
         {
-            // 子菜单等后代浮层自身轻Dismiss 关闭时，借链上祖先的开关决定 Escape 归属：
-            // 焦点在本级时先关本级 (RequestDismiss 只翻本级声明态)，再按一次才轮到父级。
-            RequestDismiss();
+            // 子菜单等后代浮层自身轻Dismiss 关闭时，借链上祖先的开关决定 Escape 归属；
+            // 且逐级关：焦点可能停留在父级（悬停开窗不移焦），故先关链上最深的已开后代，
+            // 再按一次才轮到本级（RequestDismiss 只翻目标级声明态）。
+            (FindDeepestOpenDescendant() ?? this).RequestDismiss();
             return true;
         }
 
@@ -415,6 +416,44 @@ internal sealed class PopupNode : Node
             return true;
 
         return false;
+    }
+
+    /// <summary>
+    /// 本浮层内容树内最深的已开后代浮层内容根（沿配对内容根逐级下钻）：无后代已开时为 null。
+    /// 供 Escape 逐级关闭（焦点在父级时也能先关最深子级）。
+    /// </summary>
+    private PopupNode? FindDeepestOpenDescendant()
+    {
+        PopupNode? deepest = null;
+        CollectDeepestOpenDescendant(this, ref deepest);
+        return deepest;
+    }
+
+    private static void CollectDeepestOpenDescendant(PopupNode owner, ref PopupNode? deepest)
+    {
+        var deepestDepth = 0;
+        CollectDeepestOpenDescendant(owner, owner, 1, ref deepest, ref deepestDepth);
+    }
+
+    private static void CollectDeepestOpenDescendant(
+        Node subtree, PopupNode owner, int depth, ref PopupNode? deepest, ref int deepestDepth)
+    {
+        foreach (var node in subtree.Children)
+        {
+            if (node.Modifiers.Find<PopupAnchorModifierNode>() is { HasContent: true } anchor &&
+                !ReferenceEquals(anchor.ContentRoot, owner))
+            {
+                if (depth > deepestDepth)
+                {
+                    deepest = anchor.ContentRoot;
+                    deepestDepth = depth;
+                }
+
+                CollectDeepestOpenDescendant(anchor.ContentRoot, anchor.ContentRoot, depth + 1, ref deepest, ref deepestDepth);
+            }
+
+            CollectDeepestOpenDescendant(node, owner, depth, ref deepest, ref deepestDepth);
+        }
     }
 
     /// <summary>链上是否有轻Dismiss 祖先浮层（OwnerAnchor 归属链上任一开启即是）。</summary>

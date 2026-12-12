@@ -134,6 +134,55 @@ public sealed class PopupTests
     }
 
     [Fact]
+    public void Escape_Closes_DeepestLevel_First_When_Focus_In_Parent()
+    {
+        // 三级链（手动配对）：L3/L2 轻Dismiss 关、L1 开；焦点在 L1 内容内（悬停开窗不移焦的形态）。
+        // Escape 应逐级先关 L3 → L2 → L1，不一次全关。
+        var dismissals = new List<int>();
+        PopupAnchorModifierNode MakeLevel(PopupAnchorModifierNode? owner, int id, bool lightDismiss)
+        {
+            var mod = new PopupAnchorModifierNode();
+            mod.State.IsLightDismissEnabled = lightDismiss;
+            mod.State.OwnerAnchor = owner;
+            mod.State.OnDismissRequest = () =>
+            {
+                dismissals.Add(id);
+                // 模拟声明层翻转摘除内容（HasContent 转假，下一级 Escape 才轮到上层）
+                while (mod.ContentRoot.Children.Count > 0)
+                    mod.ContentRoot.Children.RemoveAt(0);
+            };
+            mod.ContentRoot.Add(new ContainerNode(new FixedSize(80, 40)));
+            return mod;
+        }
+
+        var l1 = MakeLevel(null, 1, true);
+        var l2 = MakeLevel(l1, 2, false);
+        var l3 = MakeLevel(l2, 3, false);
+
+        var item2 = new ContainerNode(new FixedSize(60, 20));
+        item2.Modifiers.Add(l2);
+        l1.ContentRoot.Children[0].Add(item2);
+        var item3 = new ContainerNode(new FixedSize(60, 20));
+        item3.Modifiers.Add(l3);
+        l2.ContentRoot.Children[0].Add(item3);
+        LayoutPopup(l1.ContentRoot);
+
+        var focusable = new Focusable();
+        l1.ContentRoot.Children[0].Modifiers.Add(focusable);
+        var owner = new FocusOwner(l1.ContentRoot);
+        Assert.True(owner.RequestFocus(focusable));
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Escape, KeyEventType.KeyDown)));
+        Assert.Equal(new[] { 3 }, dismissals);
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Escape, KeyEventType.KeyDown)));
+        Assert.Equal(new[] { 3, 2 }, dismissals);
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Escape, KeyEventType.KeyDown)));
+        Assert.Equal(new[] { 3, 2, 1 }, dismissals);
+    }
+
+    [Fact]
     public void Closed_Popup_Does_Not_Block_Underlying()
     {
         var dismissed = 0;
