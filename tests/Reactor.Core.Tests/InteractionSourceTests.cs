@@ -59,7 +59,7 @@ public sealed class InteractionSourceTests
     }
 
     [Fact]
-    public void FocusRing_Draws_Double_Ring_Only_When_Focused()
+    public void FocusRing_Draws_Double_Ring_Only_When_KeyboardFocused()
     {
         var source = new InteractionSource();
         var container = MakeContainer(source, new FocusRingModifierNode { Source = source });
@@ -67,7 +67,11 @@ public sealed class InteractionSourceTests
 
         Assert.Empty(DrawOps(container).OfType<StrokeRoundedRectOp>());
 
+        // 逻辑聚焦（点击/编程式）不亮环；只有键盘焦点来源才亮。
         source.SetFocused(true);
+        Assert.Empty(DrawOps(container).OfType<StrokeRoundedRectOp>());
+
+        source.SetKeyboardFocused(true);
         var strokes = DrawOps(container).OfType<StrokeRoundedRectOp>().ToList();
         Assert.Equal(2, strokes.Count);
         Assert.Equal(ThemeAmbient.Peek.FocusStrokeColorOuter, SolidOf(strokes[0].Stroke));
@@ -86,7 +90,7 @@ public sealed class InteractionSourceTests
         Layout(container);
         var owner = new FocusOwner(container);
 
-        Assert.True(owner.RequestFocus(focusable));
+        Assert.True(owner.MoveFocus(FocusDirection.Next));
         Assert.Equal(2, DrawOps(container).OfType<StrokeRoundedRectOp>().Count());
     }
 

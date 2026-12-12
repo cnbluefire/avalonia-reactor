@@ -561,7 +561,7 @@ internal sealed class CalendarGridNode : Node
                     radius,
                     _enabled ? theme.AccentFillColorDefault : theme.AccentFillColorDisabled);
             }
-            else if (Focusable.IsFocused)
+            else if (Focusable.IsKeyboardFocused)
             {
                 // WinUI 焦点视觉：外圈 FocusStrokeColorOuter + 内圈 FocusStrokeColorInner。
                 scope.Stroke(bounds.Inflate(Thickness.All(1)), CornerRadius.All(UiTheme.ControlCornerRadius + 1), theme.FocusStrokeColorOuter, 1);

@@ -219,7 +219,7 @@ public class RangeSliderComponent : Component<RangeSliderProps>
         };
     }
 
-    bool HasThumbFocus() => _startFocusable!.IsFocused || _endFocusable!.IsFocused;
+    bool HasThumbFocus() => _startFocusable!.IsKeyboardFocused || _endFocusable!.IsKeyboardFocused;
 
     static ContainerElement Thumb(Focusable focusable, Func<KeyEvent, KeyEventPass, bool> keyHandler, Semantics semantics) => new()
     {

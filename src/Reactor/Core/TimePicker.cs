@@ -306,7 +306,7 @@ internal sealed class TimePickerPanelNode : Node
             DrawPart(scope, theme, bounds, 1);
             DrawPart(scope, theme, bounds, 2);
 
-            if (_focusable.IsFocused)
+            if (_focusable.IsKeyboardFocused)
             {
                 // WinUI 焦点视觉：外圈 FocusStrokeColorOuter + 内圈 FocusStrokeColorInner。
                 scope.Stroke(bounds.Inflate(Thickness.All(1)), CornerRadius.All(UiTheme.ControlCornerRadius + 1), theme.FocusStrokeColorOuter, 1);

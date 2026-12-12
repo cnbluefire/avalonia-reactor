@@ -448,7 +448,7 @@ internal sealed class SliderState
         scope.Fill(thumbRect, thumbRadius, theme.ControlSolidFillColorDefault);
         scope.Stroke(thumbRect, thumbRadius, theme.ControlStrokeColorDefault, 1);
         // 内点不再在此绘制：独立 element（12px 圆）+ 图层缩放承接（模板 SliderInnerThumb 同形）。
-        if (_focusable.IsFocused)
+        if (_focusable.IsKeyboardFocused)
         {
             // 焦点视觉为整控件外框（模板 FocusBorder），不是拇指圈。
             scope.Stroke(

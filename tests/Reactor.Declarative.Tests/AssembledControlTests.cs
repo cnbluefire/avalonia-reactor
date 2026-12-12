@@ -48,7 +48,7 @@ public sealed class AssembledControlTests
         host.Root!.Measure(Constraints.Loose(500, 500), new MeasureContext());
         host.Root.Place(Point.Zero, new PlacementContext());
         var owner = new FocusOwner(host.Root);
-        Assert.True(owner.RequestFocus(focusable!));
+        Assert.True(owner.MoveFocus(FocusDirection.Next));
 
         var list = new DrawList();
         rootNode.Draw(list, new DrawContext());

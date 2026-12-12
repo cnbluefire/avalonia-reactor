@@ -251,7 +251,8 @@ public sealed class RangeSliderTests
 
         var owner = new FocusOwner(engine.Root!);
         var startFocusable = node.Children[0].Modifiers.Find<Focusable>()!;
-        Assert.True(owner.RequestFocus(startFocusable));
+        Assert.True(owner.MoveFocus(FocusDirection.Next));
+        Assert.True(startFocusable.IsKeyboardFocused);
 
         var list = new DrawList();
         node.Draw(list, new DrawContext());

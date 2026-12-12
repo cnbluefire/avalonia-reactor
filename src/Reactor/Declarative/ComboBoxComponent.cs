@@ -598,7 +598,7 @@ public class ComboBoxComponent : Component<ComboBoxProps>
             radius,
             enabled ? theme.ControlStrokeColorDefault : theme.ControlFillColorDisabled,
             1);
-        if (enabled && state.Focused)
+        if (enabled && state.KeyboardFocused)
         {
             scope.Fill(
                 new Rect(bounds.X + 1, bounds.Bottom - 3, Math.Max(0, bounds.Width - 2), 2),

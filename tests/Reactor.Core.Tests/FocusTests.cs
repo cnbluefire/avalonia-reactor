@@ -93,6 +93,65 @@ public sealed class FocusTests
         Assert.False(firstFocus.IsFocused);
     }
 
+    /// <summary>焦点来源门控（焦点框只认键盘）：编程式落焦不标键盘位，Tab 遍历与键盘派发标键盘位，
+    /// 逻辑焦点（IsFocused）在三种来源下均为真。</summary>
+    [Fact]
+    public void KeyboardOrigin_Only_Marks_Traversal_And_KeyDispatch()
+    {
+        var (root, first, second, _) = BuildRow();
+        var firstFocus = AddFocusable(first);
+        var secondFocus = AddFocusable(second);
+        var owner = new FocusOwner(root);
+
+        Assert.True(owner.RequestFocus(firstFocus));
+        Assert.True(firstFocus.IsFocused);
+        Assert.False(firstFocus.IsKeyboardFocused);
+
+        Assert.True(owner.MoveFocus(FocusDirection.Next));
+        Assert.Same(secondFocus, owner.Focused);
+        Assert.False(firstFocus.IsKeyboardFocused);
+        Assert.True(secondFocus.IsKeyboardFocused);
+
+        // 键盘派发里的 Shift+Tab 同样是键盘来源（回到首项并亮框；末项正向 Tab 是越界不回卷）。
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Tab, KeyEventType.KeyDown, KeyboardModifiers.Shift)));
+        Assert.Same(firstFocus, owner.Focused);
+        Assert.True(firstFocus.IsKeyboardFocused);
+        Assert.False(secondFocus.IsKeyboardFocused);
+    }
+
+    /// <summary>指针按下是来源：点击落焦不亮框；已键盘亮框的元素被再次点中时框熄灭（同目标来源翻转）。</summary>
+    [Fact]
+    public void PointerPress_Origin_NoRing_And_Flips_Keyboard_Ring_Off()
+    {
+        var (root, first, second, _) = BuildRow();
+        var firstFocus = AddFocusable(first);
+        var secondFocus = AddFocusable(second);
+        // 命中路径只收带指针输入修饰的节点：两行都挂 Clickable 才会被点中。
+        first.Modifiers.Add(new Clickable());
+        second.Modifiers.Add(new Clickable());
+        var owner = new FocusOwner(root);
+        var processor = new PointerInputEventProcessor();
+
+        static PointerEvent PressAt(Point position) => new(
+            PointerEventType.Press,
+            new[] { new PointerInputChange(1, position, position, pressed: true, previousPressed: false) });
+
+        processor.Process(root, PressAt(new Point(10, 10)));
+        Assert.Same(firstFocus, owner.Focused);
+        Assert.True(firstFocus.IsFocused);
+        Assert.False(firstFocus.IsKeyboardFocused);
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Tab, KeyEventType.KeyDown)));
+        Assert.Same(secondFocus, owner.Focused);
+        Assert.True(secondFocus.IsKeyboardFocused);
+
+        // 再点中同一元素：焦点不变，来源翻为指针，键盘位熄灭。
+        processor.Process(root, PressAt(new Point(30, 10)));
+        Assert.Same(secondFocus, owner.Focused);
+        Assert.True(secondFocus.IsFocused);
+        Assert.False(secondFocus.IsKeyboardFocused);
+    }
+
     /// <summary>获取焦点的元素自动移入视口（BringIntoViewOnFocusChange）：视口外元素被聚焦时
     /// 祖先滚动器最小滚动把它带入可见区；已聚焦元素重复请求不再滚动。</summary>
     [Fact]

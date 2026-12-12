@@ -66,7 +66,7 @@ public class TabComponent : Component<TabProps>
                 state.Enabled ? theme.AccentFillColorDefault : theme.AccentFillColorDisabled);
         }
 
-        if (state.Focused)
+        if (state.KeyboardFocused)
         {
             scope.Stroke(bounds.Inflate(Thickness.All(1)), CornerRadius.All(UiTheme.ControlCornerRadius + 1), theme.FocusStrokeColorOuter, 1);
             scope.Stroke(bounds, radius, theme.FocusStrokeColorInner, 1);

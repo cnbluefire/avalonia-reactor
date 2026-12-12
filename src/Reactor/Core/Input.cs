@@ -796,7 +796,12 @@ internal sealed class PointerInputEventProcessor
             {
                 for (var node = path[i].Node; node is not null; node = node.Parent)
                 {
-                    if (node.Modifiers.Find<Focusable>() is { } target && owner.RequestFocus(target))
+                    if (node.Modifiers.Find<Focusable>() is not { } target)
+                        continue;
+
+                    // 点击落焦是来源：焦点框不亮（同目标再点中亦须熄灭键盘来源的框）。
+                    using var originScope = owner.BeginOriginScope(FocusOrigin.Pointer);
+                    if (owner.RequestFocus(target))
                         return;
                 }
             }

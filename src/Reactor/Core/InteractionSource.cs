@@ -13,6 +13,7 @@ public sealed class InteractionSource
     private readonly SnapshotState<bool> _hovered = new(false);
     private readonly SnapshotState<bool> _pressed = new(false);
     private readonly SnapshotState<bool> _focused = new(false);
+    private readonly SnapshotState<bool> _keyboardFocused = new(false);
 
     /// <summary>指针悬停中（在跟踪上下文中读取会建立观察关系）。</summary>
     public bool IsHovered => _hovered.Value;
@@ -23,6 +24,9 @@ public sealed class InteractionSource
     /// <summary>获得焦点中（在跟踪上下文中读取会建立观察关系）。</summary>
     public bool IsFocused => _focused.Value;
 
+    /// <summary>以键盘导航获得焦点中（焦点框门控；点击/编程式落焦为 false）。</summary>
+    public bool IsKeyboardFocused => _keyboardFocused.Value;
+
     /// <summary>任一状态实际变化时的即时通知（供动画驱动方在事件时刻启动补间；绘制期读取另走快照订阅）。</summary>
     internal event Action? Changed;
 
@@ -31,6 +35,8 @@ public sealed class InteractionSource
     internal void SetPressed(bool value) => Apply(_pressed, value);
 
     internal void SetFocused(bool value) => Apply(_focused, value);
+
+    internal void SetKeyboardFocused(bool value) => Apply(_keyboardFocused, value);
 
     void Apply(SnapshotState<bool> state, bool value)
     {
@@ -43,7 +49,7 @@ public sealed class InteractionSource
 
     /// <summary>组装视觉状态参数（绘制期调用；源为空时三态皆假）。</summary>
     internal VisualState CaptureState(UiTheme theme, bool enabled) =>
-        new(IsHovered, IsPressed, IsFocused, enabled, theme);
+        new(IsHovered, IsPressed, IsFocused, enabled, theme, IsKeyboardFocused);
 }
 
 /// <summary>
@@ -51,4 +57,4 @@ public sealed class InteractionSource
 /// 把“控件的颜色规则”留在组装层，视觉节点保持通用（只负责拿解析结果画）。
 /// 启用态由视觉节点自身的 `Enabled` 属性提供（非交互状态本身）。
 /// </summary>
-public readonly record struct VisualState(bool Hovered, bool Pressed, bool Focused, bool Enabled, UiTheme Theme);
+public readonly record struct VisualState(bool Hovered, bool Pressed, bool Focused, bool Enabled, UiTheme Theme, bool KeyboardFocused = false);

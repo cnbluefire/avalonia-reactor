@@ -34,6 +34,20 @@ public enum FocusState
     Captured,
 }
 
+/// <summary>焦点落到目标的途径（对标 WinUI FocusState 的 Keyboard/Pointer/Programmatic 子类）：
+/// 只有 <see cref="Keyboard"/> 来源才绘制焦点框，其余来源只改变逻辑焦点。</summary>
+internal enum FocusOrigin
+{
+    /// <summary>编程式请求（RequestFocus、开窗夺焦、恢复存档等默认来源）。</summary>
+    Programmatic,
+
+    /// <summary>指针按下命中（点击落焦）。</summary>
+    Pointer,
+
+    /// <summary>键盘遍历/键盘派发中移动（Tab、方向键、菜单上下键等）。</summary>
+    Keyboard,
+}
+
 /// <summary>键盘按键。这里是 Compose <c>Key</c> 的常用子集，后续可按需扩充。</summary>
 public enum Key
 {
@@ -306,6 +320,35 @@ internal sealed class FocusOwner
         return new FocusTransaction(this);
     }
 
+    /// <summary>当前在途落焦的来源（无范围时为编程式）；<see cref="SetFocus"/> 落焦时读它决定是否亮焦点框。</summary>
+    private FocusOrigin _origin = FocusOrigin.Programmatic;
+
+    /// <summary>在一个操作范围内把在途落焦来源钉为给定值（键盘遍历/键盘派发钉 Keyboard、指针按下钉 Pointer）。</summary>
+    internal OriginScope BeginOriginScope(FocusOrigin origin)
+    {
+        var previous = _origin;
+        _origin = origin;
+        return new OriginScope(this, previous);
+    }
+
+    internal readonly struct OriginScope : IDisposable
+    {
+        private readonly FocusOwner? _owner;
+        private readonly FocusOrigin _previous;
+
+        internal OriginScope(FocusOwner owner, FocusOrigin previous)
+        {
+            _owner = owner;
+            _previous = previous;
+        }
+
+        public void Dispose()
+        {
+            if (_owner is not null)
+                _owner._origin = _previous;
+        }
+    }
+
     /// <summary>请求把焦点给某个节点的第一个焦点目标。</summary>
     public bool RequestFocus(Node node)
     {
@@ -348,8 +391,9 @@ internal sealed class FocusOwner
 
     internal void SaveFocusForRestore() => _savedFocus = Focused;
 
-    /// <summary>返回焦点域时恢复存下的焦点（仍存活且可聚焦才恢复；已有焦点时不越权）。</summary>
-    public bool RestoreSavedFocus()
+    /// <summary>返回焦点域时恢复存下的焦点（仍存活且可聚焦才恢复；已有焦点时不越权）。
+    /// <paramref name="origin"/> 为渲染层按导航方式换算的来源（Tab/方向键回来时为键盘）。</summary>
+    public bool RestoreSavedFocus(FocusOrigin origin = FocusOrigin.Programmatic)
     {
         if (Focused is not null)
             return true;
@@ -360,6 +404,7 @@ internal sealed class FocusOwner
             return false;
 
         using var transaction = BeginTransaction();
+        using var originScope = BeginOriginScope(origin);
         RebuildTargets();
         return _targets.Contains(saved) && CanFocus(saved) && SetFocus(saved);
     }
@@ -373,6 +418,13 @@ internal sealed class FocusOwner
     /// <see cref="FocusRequester.Cancel"/> 会直接阻止该方向。
     /// </summary>
     public bool MoveFocus(FocusDirection direction)
+    {
+        // 遍历即键盘导航：范围内的落焦（默认搜索与 FocusProperties 自定义目标）都是键盘来源。
+        using var originScope = BeginOriginScope(FocusOrigin.Keyboard);
+        return MoveFocusCore(direction);
+    }
+
+    bool MoveFocusCore(FocusDirection direction)
     {
         using var transaction = BeginTransaction();
         RebuildTargets();
@@ -416,6 +468,13 @@ internal sealed class FocusOwner
     /// 任一节点消费后立即停止。未消费的 Tab 键按下会触发焦点移动。
     /// </summary>
     public bool DispatchKeyEvent(KeyEvent keyEvent)
+    {
+        // 键盘派发期间的任何落焦（Tab 默认移动、菜单上下键、陷阱循环等）都是键盘来源。
+        using var originScope = BeginOriginScope(FocusOrigin.Keyboard);
+        return DispatchKeyEventCore(keyEvent);
+    }
+
+    bool DispatchKeyEventCore(KeyEvent keyEvent)
     {
         ArgumentNullException.ThrowIfNull(keyEvent);
 
@@ -560,9 +619,20 @@ internal sealed class FocusOwner
         if (path is null)
             return false;
 
-        // 焦点没有变化时不重复发事件，避免无谓的语义树刷新。
+        // 焦点没有变化时不重复发事件，避免无谓的语义树刷新；仅来源变化时同步键盘焦点标记
+        //（如已键盘聚焦的元素被鼠标再次点中，焦点框须熄灭；反之亦然）。
         if (ReferenceEquals(Focused, target))
+        {
+            var keyboardFocused = _origin == FocusOrigin.Keyboard;
+            if (target.IsKeyboardFocused != keyboardFocused)
+            {
+                target.SetKeyboardFocused(keyboardFocused);
+                for (var node = targetNode; node is not null; node = node.Parent)
+                    node.InvalidateDraw();
+            }
+
             return true;
+        }
 
         Focused = target;
         _commitPending = true;
@@ -582,7 +652,8 @@ internal sealed class FocusOwner
                 {
                     focusable.SetFocusState(ReferenceEquals(focusable, target)
                         ? FocusState.Active
-                        : FocusState.ActiveParent);
+                        : FocusState.ActiveParent,
+                    keyboardFocused: ReferenceEquals(focusable, target) && _origin == FocusOrigin.Keyboard);
                 }
             }
         }

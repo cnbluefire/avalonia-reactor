@@ -1193,6 +1193,9 @@ public sealed class Focusable : FocusModifierNode
     /// <summary>是否正好是当前焦点目标。等于 <c>FocusState == Active</c>。</summary>
     public bool IsFocused { get; internal set; }
 
+    /// <summary>当前焦点是否由键盘导航获得（只有键盘焦点绘制焦点框；点击/编程式落焦为 false）。</summary>
+    public bool IsKeyboardFocused { get; internal set; }
+
     /// <summary>当前焦点状态；由 <see cref="FocusOwner"/> 维护。</summary>
     public FocusState FocusState { get; internal set; } = FocusState.Inactive;
 
@@ -1227,14 +1230,27 @@ public sealed class Focusable : FocusModifierNode
         return Owner?.RequestFocus(this) == true;
     }
 
-    internal void SetFocusState(FocusState state)
+    internal void SetKeyboardFocused(bool value)
+    {
+        if (IsKeyboardFocused == value)
+            return;
+
+        IsKeyboardFocused = value;
+        InteractionSource?.SetKeyboardFocused(value);
+    }
+
+    internal void SetFocusState(FocusState state, bool keyboardFocused = false)
     {
         if (FocusState == state)
+        {
+            SetKeyboardFocused(state == FocusState.Active && keyboardFocused);
             return;
+        }
 
         FocusState = state;
         IsFocused = state == FocusState.Active;
         InteractionSource?.SetFocused(IsFocused);
+        SetKeyboardFocused(state == FocusState.Active && keyboardFocused);
         FocusStateChanged?.Invoke(state);
     }
 }

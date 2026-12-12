@@ -709,11 +709,16 @@ public sealed class CompositionRoot : Control
         _focusOwner?.SaveFocusForRestore();
     }
 
-    /// <summary>焦点返回本宿主：恢复离开前的核心焦点（无存档时由首个 Tab 在分发里落首项，不在此抢先）。</summary>
+    /// <summary>焦点返回本宿主：恢复离开前的核心焦点（无存档时由首个 Tab 在分发里落首项，不在此抢先）。
+    /// Tab/方向键回来按键盘来源恢复（焦点框亮），其余按编程式（不亮）。</summary>
     protected override void OnGotFocus(global::Avalonia.Input.FocusChangedEventArgs e)
     {
         base.OnGotFocus(e);
-        _focusOwner?.RestoreSavedFocus();
+        var origin = e.NavigationMethod is global::Avalonia.Input.NavigationMethod.Tab
+            or global::Avalonia.Input.NavigationMethod.Directional
+            ? FocusOrigin.Keyboard
+            : FocusOrigin.Programmatic;
+        _focusOwner?.RestoreSavedFocus(origin);
     }
 
     protected override void OnKeyUp(KeyEventArgs e)
