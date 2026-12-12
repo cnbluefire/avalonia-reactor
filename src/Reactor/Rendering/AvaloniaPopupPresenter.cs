@@ -380,7 +380,7 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         if (ScrollDiagnostics.Enabled)
         {
             ScrollDiagnostics.Log(
-                $"[diag-popup] hide wasOpen={openState is not null} contentChildren={node.ContentRoot.Children.Count}");
+                $"[diag-popup] hide node={System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(node)} wasOpen={openState is not null} contentChildren={node.ContentRoot.Children.Count}");
         }
 
         // 内容根实例保持弹窗树根角色不动（下次打开复用同一状态直接重开窗，无需重assert）。
@@ -413,6 +413,12 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         };
         popup.Closed += (_, _) =>
         {
+            if (ScrollDiagnostics.Enabled)
+            {
+                ScrollDiagnostics.Log(
+                    $"[diag-popup] avalonia-closed node={System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(node)} syncing={_syncing}");
+            }
+
             // 外部关闭（宿主窗关闭等）同步给声明层翻转打开状态；程序化关闭（_syncing）不重复请求。
             // 平台轻Dismiss 已恒关，外点不再从这里关窗。
             if (!_syncing)
@@ -426,7 +432,7 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         if (ScrollDiagnostics.Enabled)
         {
             ScrollDiagnostics.Log(
-                $"[diag-popup] popup-created contentChildren={popupRoot.Children.Count} contentSize={popupRoot.Size.Width:F0}x{popupRoot.Size.Height:F0}");
+                $"[diag-popup] popup-created node={System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(node)} contentChildren={popupRoot.Children.Count} contentSize={popupRoot.Size.Width:F0}x{popupRoot.Size.Height:F0}");
         }
 
         return state;
