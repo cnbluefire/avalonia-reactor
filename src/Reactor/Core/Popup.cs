@@ -61,6 +61,13 @@ internal interface IPopupPresenter
 
     /// <summary>当前是否有焦点陷阱型浮层打开（供宿主根拦截输入）。</summary>
     bool HasModalPopup { get; }
+
+    /// <summary>
+    /// 当前是否有轻Dismiss 浮层打开（IsLightDismissEnabled 开启的浮层，如右键菜单/下拉菜单）：
+    /// 供宿主根抑制底层悬停——WinUI 语义下轻Dismiss 开启时浮层阻断其他所有元素的交互
+    ///（按下被吞、悬停不合成），关闭时其他元素正常处理事件（普通交互浮层多半轻Dismiss 关，不抑制）。
+    /// </summary>
+    bool HasHoverSuppressingPopup { get; }
 }
 
 /// <summary>

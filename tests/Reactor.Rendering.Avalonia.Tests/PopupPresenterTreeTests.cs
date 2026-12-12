@@ -37,6 +37,7 @@ public sealed class PopupPresenterTreeTests
         public void ClosePopup(PopupAnchorModifierNode anchor) => Closed.Add(anchor);
         public bool RequestDismissFromOutside() => false;
         public bool HasModalPopup => false;
+        public bool HasHoverSuppressingPopup => false;
     }
 
     [Fact]

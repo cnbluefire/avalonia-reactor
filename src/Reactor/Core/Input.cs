@@ -691,6 +691,13 @@ internal sealed class PointerInputEventProcessor
     private readonly List<HitTestEntry> _hovered = new();
     private Point? _lastPointerPosition;
 
+    /// <summary>
+    /// 悬停准入过滤（宿主根注入）：返回 false 的节点不进入悬停合成（不发 Enter、已悬停的在下一次
+    /// 合成时补发 Exit）。菜单类浮层打开期间宿主用它抑制底层元素悬停（见 CompositionRoot）。
+    /// null 表示不设限。过滤只作用于悬停合成，按下/移动主派发不受影响。
+    /// </summary>
+    internal Func<Node, bool>? HoverAllowed { get; set; }
+
     public PointerInputEventProcessor(IHitTester? hitTester = null)
     {
         _hitTester = hitTester ?? new HitTester();
@@ -836,7 +843,8 @@ internal sealed class PointerInputEventProcessor
             var next = new List<HitTestEntry>();
             foreach (var entry in result.Entries)
             {
-                if (!Contains(next, entry.PointerInputNode))
+                if (!Contains(next, entry.PointerInputNode) &&
+                    (HoverAllowed is null || HoverAllowed(entry.Node)))
                     next.Add(entry);
             }
 

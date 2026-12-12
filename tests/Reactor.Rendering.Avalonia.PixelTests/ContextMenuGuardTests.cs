@@ -24,7 +24,8 @@ public sealed class ContextMenuGuardTests
         HeadlessComposition.Run(() =>
         {
             var counter = 0;
-            var host = new ReactorHost(new GuardHost(() => counter++));
+            var guardHost = new GuardHost(() => counter++);
+            var host = new ReactorHost(guardHost);
             var window = new Window
             {
                 Width = 400,
@@ -71,6 +72,11 @@ public sealed class ContextMenuGuardTests
                 PumpUntil(() => contentRoot.Children.Count == 1);
                 Assert.Single(contentRoot.Children);
 
+                // 菜单开着（轻Dismiss 开启）：底层计数元素不合成悬停。
+                window.MouseMove(new global::Avalonia.Point(50, 125));
+                PumpUntil(() => guardHost.CounterSource.IsHovered);
+                Assert.False(guardHost.CounterSource.IsHovered);
+
                 // 右键按下（仅按下）：旧菜单立即消失，且按下被放行到元素。
                 // 按下点须在盒子内且不落在已开菜单面板上（面板自 (60,40) 向下展开，取其左上未遮区）。
                 window.MouseDown(new global::Avalonia.Point(20, 15), MouseButton.Right);
@@ -82,6 +88,17 @@ public sealed class ContextMenuGuardTests
                 PumpUntil(() => contentRoot.Children.Count == 1);
                 Assert.Single(contentRoot.Children);
                 Assert.Equal(0, counter);
+
+                // 左键点计数元素：菜单关闭且被吞（计数不增）；关后悬停恢复。
+                window.MouseDown(new global::Avalonia.Point(50, 125), MouseButton.Left);
+                window.MouseUp(new global::Avalonia.Point(50, 125), MouseButton.Left);
+                PumpUntil(() => contentRoot.Children.Count == 0);
+                Assert.Empty(contentRoot.Children);
+                Assert.Equal(0, counter);
+
+                window.MouseMove(new global::Avalonia.Point(50, 125));
+                PumpUntil(() => guardHost.CounterSource.IsHovered);
+                Assert.True(guardHost.CounterSource.IsHovered);
             }
             finally
             {
@@ -106,6 +123,8 @@ public sealed class ContextMenuGuardTests
 
     private sealed class GuardHost(Action onCounter) : Component
     {
+        /// <summary>计数元素的悬停源（守卫断言用）。</summary>
+        public readonly InteractionSource CounterSource = new();
         public override Element Render() =>
             new ContainerElement
             {
@@ -127,7 +146,7 @@ public sealed class ContextMenuGuardTests
                     {
                         Layout = LayoutKind.Box,
                         Modifier = new SizeElement(100, 50)
-                            .Then(new ClickableElement(onCounter)),
+                            .Then(new ClickableElement(onCounter) { InteractionSource = CounterSource }),
                         Children = new Element[] { new TextElement { Text = "counter" } },
                     },
                 },

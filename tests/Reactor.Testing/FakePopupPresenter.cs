@@ -122,6 +122,10 @@ public sealed class FakePopupPresenter : IPopupPresenter
         }
     }
 
+    /// <summary>当前是否有轻Dismiss 浮层打开（镜像真实实现）。</summary>
+    public bool HasHoverSuppressingPopup =>
+        _states.Any(kv => kv.Key.State.IsLightDismissEnabled && kv.Value.IsOpen);
+
     public bool HasModalPopup
     {
         get

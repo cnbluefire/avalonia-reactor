@@ -86,6 +86,10 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
     }
 
 
+    /// <summary>当前是否有轻Dismiss 浮层打开（供宿主根抑制底层悬停，见 IPopupPresenter.HasHoverSuppressingPopup）。</summary>
+    public bool HasHoverSuppressingPopup =>
+        _states.Any(kv => kv.Key.State.IsLightDismissEnabled && kv.Value.Popup.IsOpen);
+
     /// <summary>当前是否有模态浮层（焦点陷阱型）打开，供宿主根拦截输入。</summary>
     public bool HasModalPopup
     {

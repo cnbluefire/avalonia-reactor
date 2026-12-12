@@ -55,6 +55,27 @@ public sealed class CompositionRoot : Control
 
     /// <summary>是否有模态浮层（焦点陷阱型）经本宿主打开：打开期间宿主输入被拦截（弹窗窗/叠层之外的点击不落到下层控件）。</summary>
     private bool IsModalPopupOpen => _popupPresenter?.HasModalPopup == true;
+
+    /// <summary>
+    /// 悬停准入（轻Dismiss 浮层打开期间抑制底层悬停，WinUI 语义）：本树即弹窗树时全放行；
+    /// 宿主树内放行命中 PopupNode 子树者（叠层内容），其余抑制。无轻Dismiss 浮层打开时全放行。
+    /// </summary>
+    private bool IsHoverAllowed(Node target)
+    {
+        if (_popupPresenter is not { HasHoverSuppressingPopup: true })
+            return true;
+
+        if (_root is PopupNode)
+            return true;
+
+        for (Node? node = target; node is not null; node = node.Parent)
+        {
+            if (node is PopupNode)
+                return true;
+        }
+
+        return false;
+    }
     private TextFieldTextInputMethodClient? _imeClient;
 
     // 上次已通知 IME 管理器重查的焦点文本框（变化时才发重查事件，避免逐帧骚扰）。
@@ -121,6 +142,7 @@ public sealed class CompositionRoot : Control
         _textShaper = textShaper ?? new AvaloniaTextShaper();
         _measureContext = new MeasureContext { TextShaper = _textShaper };
         _inputTranslator = new InputTranslator(this);
+        _inputProcessor.HoverAllowed = IsHoverAllowed;
         _semanticsBridge = new AvaloniaSemanticsBridge(this);
 
         // 这个 Control 就是输入表面。渲染仍由 CompositionVisual 完成；

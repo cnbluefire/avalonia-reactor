@@ -291,6 +291,33 @@ public sealed class InteractionSourceTests
         Assert.Equal(200_000_000L, node.GetExitDurationNanos());
     }
 
+    /// <summary>悬停准入过滤（菜单类浮层打开期间抑制底层悬停）：拒入时不合成 Enter、翻转拒入时补发 Exit、恢复后重新进入。</summary>
+    [Fact]
+    public void Hover_Filter_Suppresses_Enter_And_Exits_OnFlip()
+    {
+        var source = new InteractionSource();
+        var container = MakeContainer(source);
+        Layout(container);
+        var processor = new PointerInputEventProcessor();
+
+        Send(processor, container, PointerEventType.Move, new Point(10, 10));
+        Assert.True(source.IsHovered);
+
+        var allow = true;
+        processor.HoverAllowed = _ => allow;
+
+        allow = false;
+        processor.RefreshHover(container);
+        Assert.False(source.IsHovered);
+
+        Send(processor, container, PointerEventType.Move, new Point(20, 10));
+        Assert.False(source.IsHovered);
+
+        allow = true;
+        processor.RefreshHover(container);
+        Assert.True(source.IsHovered);
+    }
+
     static ContainerNode MakeContainer(InteractionSource source, params ModifierNode[] extra)
     {
         var container = new ContainerNode(new BoxLayout(), NodeKind.Container);
