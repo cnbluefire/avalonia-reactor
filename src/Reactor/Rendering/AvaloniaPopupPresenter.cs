@@ -278,7 +278,13 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
 
                 // 入场滑动必须在开沿立即启动：开窗后宿主不再自动重排，迟到一趟 SyncPopup 才起步动画就丢了。
                 if (popup.IsOpen)
+                {
                     SyncPopup(node);
+
+                    // 需要键盘的浮层把 Avalonia 焦点放到内容宿主：独立弹窗窗激活后无人聚焦时
+                    // 键盘事件进不了任何 CompositionRoot（对话框里按 Tab/Enter 无反应）。
+                    FocusContentRoot(node, state);
+                }
             });
         }
     }
@@ -378,8 +384,14 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
     /// 置硬终止位、硬拆除声明层内容（组件效应同趟销毁）、真机关窗、摘状态、级联终止内容树内后代锚点。
     /// 内部关闭（声明翻转→退场播完→Hide）不走此路，配对直接复用下一会话。幂等可重复调用。
     /// </summary>
-    private void TerminateSession(PopupAnchorModifierNode node)
+    private void TerminateSession(PopupAnchorModifierNode node, bool restoreAvaloniaFocus = true)
     {
+        // 关窗后 Avalonia 焦点回锚点所在树的根宿主（主树回主宿主、级联回父弹窗内容宿主），
+        // 须在硬拆除前解析（拆完树形不在）；级联后代不还：最外层关窗者统一还，避免还给正在关的父窗。
+        var returnRoot = restoreAvaloniaFocus && _states.ContainsKey(node)
+            ? ResolveFocusReturnRoot(node)
+            : null;
+
         node.State.HardClosed = true;
         _openOrder.Remove(node);
         _syncQueued.Remove(node);
@@ -405,6 +417,8 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         }
 
         node.ContentRoot.RestoreCapturedFocus();
+        if (returnRoot is not null)
+            FocusRoot(returnRoot);
         CloseDescendantAnchors(node);
     }
 
@@ -423,11 +437,51 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         }
 
         foreach (var descendant in descendants)
-            TerminateSession(descendant);
+            TerminateSession(descendant, restoreAvaloniaFocus: false);
+    }
+
+    /// <summary>焦点归还目标：锚点在弹窗树内（级联）且父窗尚开时回父弹窗的内容宿主，否则回主宿主根。</summary>
+    CompositionRoot ResolveFocusReturnRoot(PopupAnchorModifierNode node)
+    {
+        if (node.HostTreeTop() is PopupNode popupTop && popupTop.AnchorModifier is { } owner
+            && _states.TryGetValue(owner, out var ownerState) && ownerState.Popup.IsOpen)
+            return ownerState.ContentRoot;
+
+        return _hostRoot;
+    }
+
+    static void FocusRoot(CompositionRoot root)
+    {
+        if (!root.IsFocused)
+            root.Focus();
+    }
+
+    /// <summary>需要键盘才能用的浮层（陷阱对话框 / 轻Dismiss 菜单·下拉·Flyout）开窗要落 Avalonia 焦点；
+    /// 纯悬停浮层（Tooltip：两者皆关）不抢焦点。级联子菜单自身轻Dismiss 关闭、靠父窗内容宿主已聚焦承接键盘。</summary>
+    static bool WantsKeyboardFocus(PopupAnchorModifierNode node) =>
+        node.State.FocusTrapping || node.State.IsLightDismissEnabled;
+
+    void FocusContentRoot(PopupAnchorModifierNode node, PopupState state)
+    {
+        if (!WantsKeyboardFocus(node) || state.ContentRoot.IsFocused)
+            return;
+
+        if (state.ContentRoot.Focus())
+            return;
+
+        // 刚开窗时内容可能尚未挂树（Focus 被拒）：下一调度趟补一次，窗已关则放弃。
+        global::Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (state.Popup.IsOpen && !state.ContentRoot.IsFocused)
+                state.ContentRoot.Focus();
+        });
     }
 
     private void Hide(PopupAnchorModifierNode node)
     {
+        // 关窗后 Avalonia 焦点回锚点树的根宿主（仅本窗真开过时还，重复 Hide 不抢焦点）；须在关窗前解析。
+        var returnRoot = ResolveFocusReturnRoot(node);
+
         // 关窗复位入场滑动发射标志：下次打开重新写挂载偏移（声明值此时为 0，不复位就永不再播）。
         if (_states.TryGetValue(node, out var closingState))
         {
@@ -458,8 +512,11 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         if (openState is not null)
             node.State.OnClosed?.Invoke();
 
-        // 焦点回打开前位置（量测沿恢复在原生窗关后轮不到，关窗收口必须在此确定性触发）。
+        // 焦点回打开前位置（量测沿恢复在原生窗关后轮不到，关窗收口必须在此确定性触发）；
+        // Avalonia 焦点同步回该位置所在树的根宿主，否则逻辑焦点已回、键盘却无人接收。
         node.ContentRoot.RestoreCapturedFocus();
+        if (openState is not null)
+            FocusRoot(returnRoot);
 
         if (ScrollDiagnostics.Enabled)
         {

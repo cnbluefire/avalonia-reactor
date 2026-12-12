@@ -1,10 +1,12 @@
 using System;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Reactor.Core;
 using Reactor.Declarative;
 using Xunit;
@@ -104,6 +106,73 @@ public sealed class ContextMenuGuardTests
                 window.MouseMove(new global::Avalonia.Point(50, 125));
                 PumpUntil(() => guardHost.CounterSource.IsHovered);
                 Assert.True(guardHost.CounterSource.IsHovered);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    /// <summary>开窗后 Avalonia 键盘焦点落到弹窗内容宿主（ReactorHost 的弹窗根），关窗后回到主宿主根：
+    /// 独立弹窗窗不激活时若无人聚焦，键盘事件根本进不了 Core（对话框按钮按 Tab/Enter 无反应）。</summary>
+    [Fact]
+    public void PopupOpen_Focuses_PopupContentRoot_AndClose_ReturnsToHost()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var guardHost = new GuardHost(() => { });
+            var host = new ReactorHost(guardHost);
+            var window = new Window
+            {
+                Width = 400,
+                Height = 300,
+                Content = host.View,
+            };
+            window.Styles.Add(new FluentTheme());
+            window.Show();
+            try
+            {
+                var surface = (CompositionRoot)host.View;
+                var root = host.Root!;
+                var popup = FindPopupAnchor(root);
+                var contentRoot = popup.ContentRoot!;
+
+                void PumpUntil(Func<bool> condition)
+                {
+                    for (var attempt = 0; attempt < 30 && !condition(); attempt++)
+                    {
+                        Dispatcher.UIThread.RunJobs();
+                        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                        Dispatcher.UIThread.RunJobs();
+                    }
+                }
+
+                PumpUntil(() => root.Size.Width > 0 && root.Size.Height > 0);
+
+                CompositionRoot? PopupSurface() =>
+                    window.GetVisualDescendants().OfType<CompositionRoot>()
+                        .FirstOrDefault(static candidate => candidate.IsPopupContentRoot);
+
+                // 右键完整手势开菜单。
+                window.MouseDown(new global::Avalonia.Point(60, 40), MouseButton.Right);
+                window.MouseUp(new global::Avalonia.Point(60, 40), MouseButton.Right);
+                PumpUntil(() => contentRoot.Children.Count == 1);
+                Assert.Single(contentRoot.Children);
+
+                var popupSurface = PopupSurface();
+                Assert.NotNull(popupSurface);
+                PumpUntil(() => popupSurface!.IsFocused);
+                Assert.True(popupSurface!.IsFocused);
+                Assert.False(surface.IsFocused);
+
+                // 左键点外关闭：焦点回主宿主根（后续键盘仍直达框架）。
+                window.MouseDown(new global::Avalonia.Point(50, 125), MouseButton.Left);
+                window.MouseUp(new global::Avalonia.Point(50, 125), MouseButton.Left);
+                PumpUntil(() => contentRoot.Children.Count == 0);
+                Assert.Empty(contentRoot.Children);
+                PumpUntil(() => surface.IsFocused);
+                Assert.True(surface.IsFocused);
             }
             finally
             {
