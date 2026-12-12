@@ -832,7 +832,7 @@ public sealed class DemoComponent(
                                                     new ContainerElement
                                                     {
                                                         Layout = LayoutKind.Column,
-                                                        Padding = new Thickness(4, 4, 4, 4),
+                                                        Padding = new Thickness(0, 2, 0, 2),
                                                         HorizontalAlignment = HorizontalAlignment.Stretch,
                                                         Children = new Element[]
                                                         {

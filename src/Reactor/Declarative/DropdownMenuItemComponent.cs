@@ -21,7 +21,10 @@ public sealed record DropdownMenuItemProps(
 /// <summary>
 /// 下拉菜单项组件（对应 WinUI <c>MenuFlyoutItem</c> 模板，右键菜单与 MenuBar 下拉菜单共用）：
 /// LayoutRoot 外边距 (4,2,4,2)、圆角 ControlCornerRadius；内边距取窄档 (11,4,11,5)
-/// （模板 NarrowPadding 状态——桌面鼠标/键盘调用口径，触摸宽档待调用来源接线后补）；
+/// （模板 NarrowPadding 状态——桌面鼠标/键盘调用口径，触摸宽档待调用来源接线后补）。
+/// 与 ComboBoxItem 同模式：Margin 与 Padding 合并为行内边距 (15,6,15,7)，底色由绘制内缩
+/// Margin (4,2) 画出——宿主面板须按模板 Presenter 内边距 (0,2,0,2) 组装
+///（ContextMenu 与级联子面板已按此，模板文本总内缩 = Presenter 0/2 + Margin 4/2 + Padding 11/4）；
 /// 状态底色 PointerOver=Secondary、Pressed=Tertiary、Disabled=Transparent。
 /// 前置占位按模板状态机：勾选/单选指示列与图标列各占 28（MenuFlyoutItemPlaceholderThemeThickness），
 /// 指示字形 12px（勾选多段线 / 单选实心点），颜色常态 TextFillColorSecondary、
@@ -36,8 +39,9 @@ public class DropdownMenuItemComponent : Component<DropdownMenuItemProps>
     // 菜单行语义：面板列拉伸时整行同宽（命中区/底色拉满），须把最小宽传到行根。
     internal override bool PropagateMinConstraints => true;
 
-    // WinUI MenuFlyoutItem 窄档（鼠标/键盘调用）：Padding 11,4,11,5；行高下限对齐 MenuFlyoutThemeMinHeight 32。
-    private static readonly Thickness ItemPadding = new(11, 4, 11, 5);
+    // WinUI MenuFlyoutItem 窄档（鼠标/键盘调用）：Margin(4,2,4,2)+Padding(11,4,11,5) 合并 = (15,6,15,7)
+    //（底色由 Draw 内缩 Margin 画出，见 Draw 的 fillBounds）；行高下限对齐 MenuFlyoutThemeMinHeight 32。
+    private static readonly Thickness ItemPadding = new(15, 6, 15, 7);
     private const double ItemMinHeight = 32;
 
     // 占位列宽（MenuFlyoutItemPlaceholderThemeThickness 左值 28）：图标列与勾选列各占一份。
@@ -321,7 +325,8 @@ public class DropdownMenuItemComponent : Component<DropdownMenuItemProps>
             Layout = LayoutKind.Column,
             // 项拉伸填满面板宽（面板宽跟随父项锚宽时行同步顶满，不缩到文字宽）。
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            Padding = new Thickness(4, 4, 4, 4),
+            // Presenter 内边距 (0,2,0,2)（MenuFlyoutPresenterThemePadding）；项 Margin 在项内合并（见 ItemPadding）。
+            Padding = new Thickness(0, 2, 0, 2),
             Modifier = new PointerHandlerElement(_panelHandler)
                 .Then(new DropShadowElement(CornerRadius.All(8), PopupShadow.ShadowsFor(theme.Variant == ThemeVariant.Dark)))
                 .Then(new ClipElement(radius: CornerRadius.All(8)))

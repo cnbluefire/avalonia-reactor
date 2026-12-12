@@ -91,7 +91,8 @@ public class ContextMenuComponent : Component<ContextMenuProps>
             // 项拉伸填满面板宽（对齐模板 HorizontalContentAlignment=Stretch：行宽一致、快捷键右对齐同线、
             // 子菜单锚宽取面板内宽而非行内容宽）。
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            Padding = new Thickness(4, 4, 4, 4),
+            // Presenter 内边距 (0,2,0,2)（MenuFlyoutPresenterThemePadding）；项 Margin (4,2,4,2) 在项内合并。
+            Padding = new Thickness(0, 2, 0, 2),
             Modifier = new DropShadowElement(CornerRadius.All(8), PopupShadow.ShadowsFor(theme.Variant == ThemeVariant.Dark))
                 // 菜单浮层圆角 8（FlyoutPresenter 默认 CornerRadius）
                 .Then(new ClipElement(radius: CornerRadius.All(8)))

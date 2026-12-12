@@ -171,7 +171,7 @@ public sealed class ContextMenuTests
             $"leaf row arranged width {leafRow.Size.Width} < submenu panel inner {submenuPanel.Size.Width - 8}");
     }
 
-    /// <summary>快捷键文本右对齐：右缘贴行右内边距（11），与文本左缘构成两端对齐。</summary>
+    /// <summary>快捷键文本右对齐：右缘贴行右内边距（Margin+Padding 合并 15），与文本左缘构成两端对齐。</summary>
     [Fact]
     public void ShortcutText_RightAligns_At_Row_Right_Edge()
     {
@@ -194,7 +194,7 @@ public sealed class ContextMenuTests
         var firstRow = panel.Children[0].Children[0].Children[0];
         var shortcut = FindText(firstRow, "Ctrl+9");
         Assert.NotNull(shortcut);
-        Assert.Equal(firstRow.Bounds.Right - 11, shortcut!.Bounds.Right, 6);
+        Assert.Equal(firstRow.Bounds.Right - 15, shortcut!.Bounds.Right, 6);
 
         // 非最宽行同样右对齐（Spacer 吸收剩余宽）：第二行行宽顶满面板内宽、快捷键贴右内边距。
         var secondRow = panel.Children[1].Children[0].Children[0];
@@ -202,8 +202,42 @@ public sealed class ContextMenuTests
         Assert.NotNull(shortcut2);
         Assert.True(
             Math.Abs(firstRow.Bounds.Width - secondRow.Bounds.Width) < 0.01 &&
-            Math.Abs(secondRow.Bounds.Right - 11 - shortcut2!.Bounds.Right) < 0.01,
+            Math.Abs(secondRow.Bounds.Right - 15 - shortcut2!.Bounds.Right) < 0.01,
             $"firstRowW={firstRow.Bounds.Width:F0} secondRowW={secondRow.Bounds.Width:F0} secondRowRight={secondRow.Bounds.Right:F0} shortcutRight={shortcut2.Bounds.Right:F0} secondMeasured={secondRow.MeasuredSize.Width:F0} kids=[{string.Join(" ", secondRow.Children.Select(c => $"{c.Kind}:{c.MeasurePolicy.GetType().Name}:{(c.MeasurePolicy as BoxLayout)?.HorizontalAlignment}:x{c.Position.X:F0}w{c.Size.Width:F0}"))}]");
+    }
+
+    /// <summary>
+    /// 文本左右内缩对齐模板（MenuFlyoutItem，窄档）：左缘 = Presenter(0)+Margin(4)+Padding(11)=15；
+    /// 快捷键右缘同为 15；面板高 = Presenter 上下 2+2 + 3 行 × 32（MenuFlyoutThemeMinHeight）。
+    /// </summary>
+    [Fact]
+    public void MenuItem_TextInsets_Match_Template()
+    {
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new CascadeHost(), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var processor = new PointerInputEventProcessor();
+
+        Send(processor, root, PointerEventType.Press, new Point(50, 30), PointerButtons.Secondary);
+        scheduler.RunFrame();
+        Layout(root);
+        var contentRoot = FindPopupAnchor(root).ContentRoot!;
+        LayoutPopup(contentRoot);
+
+        var panel = contentRoot.Children[0].Children[0];
+        var firstRow = panel.Children[0].Children[0].Children[0];
+        var label = FindText(firstRow, "宽项");
+        Assert.NotNull(label);
+        Assert.Equal(15, label!.Bounds.X - panel.Bounds.X, 1);
+
+        var shortcut = FindText(firstRow, "Ctrl+9");
+        Assert.NotNull(shortcut);
+        Assert.Equal(15, panel.Bounds.Right - shortcut!.Bounds.Right, 1);
+        Assert.Equal(100, panel.Bounds.Height, 1);
     }
 
     static TextNode? FindText(Node node, string text)
