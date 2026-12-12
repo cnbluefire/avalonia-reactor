@@ -10,6 +10,7 @@ namespace Reactor.Rendering.Avalonia.Tests;
 [Collection("RenderingSerial")]
 public sealed class InputTranslatorTests
 {
+    static InputTranslatorTests() => TestPlatform.Initialize();
     [Theory]
     [InlineData(AvaloniaMouseButton.Left, PointerButtons.Primary)]
     [InlineData(AvaloniaMouseButton.Middle, PointerButtons.Tertiary)]

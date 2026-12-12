@@ -13,6 +13,7 @@ namespace Reactor.Rendering.Avalonia.Tests;
 [Collection("RenderingSerial")]
 public sealed class SemanticsBridgeTests
 {
+    static SemanticsBridgeTests() => TestPlatform.Initialize();
     [Fact]
     public void Root_Peer_Exposes_Top_Level_Semantics_Nodes()
     {

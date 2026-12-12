@@ -119,13 +119,6 @@ public class ComboBoxComponent : Component<ComboBoxProps>
         _closedTickNow = closedTick;
         _setClosedTick = setClosedTick;
 
-        // 真正关闭收尾：浮层退场播完并关窗后经 OnClosed 计数到此，展开态以其为准同步为关。
-        UseEffect(() =>
-        {
-            if (closedTick > 0)
-                expandedState.Value = false;
-        }, closedTick);
-
         var options = Props.Options;
         // 高度封顶：显式 MaxPopupHeight 优先；MaxVisibleItems>0 时按菜单项最小高 36 折算（面板内滚）；
         // 都未给时用 WinUI MaxDropDownHeight 默认 504（再长也只滚、不无限长高）。
@@ -159,6 +152,22 @@ public class ComboBoxComponent : Component<ComboBoxProps>
         }
 
         _currentDisplay = displayOptions;
+
+        // 真正关闭收尾：浮层退场播完并关窗后经 OnClosed 计数到此，展开态以其为准同步为关。
+        UseEffect(() =>
+        {
+            if (closedTick > 0)
+                expandedState.Value = false;
+        }, closedTick);
+
+        // 打开沿居中（提交后、量测前）：与窗口内列表同一机制——项锚在首测按当时尺寸知识解析
+        //（面板不需在量测尾写偏移；摆放冻结由呈现器持有）。面板高以封顶值为估算（短列表由列表钳制吸收）。
+        UseEffect(() =>
+        {
+            if (expanded && !Props.IsEditable && centerIndex >= 0)
+                _lazyState.ScrollToItem(centerIndex, (float)(4 + 18 - maxPopupHeight / 2));
+        }, expanded);
+
 
         // 打开沿：新建裂开/阴影淡入状态（会话内复用保描述符稳定，与协调器合成路径同沿语义）。
         if (expanded && !_wasExpanded)

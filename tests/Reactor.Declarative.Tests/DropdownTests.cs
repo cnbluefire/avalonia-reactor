@@ -9,7 +9,6 @@ namespace Reactor.Declarative.Tests;
 /// <summary>声明层下拉菜单：合成浮层、菜单项点击选值并关闭。</summary>
 public sealed class DropdownTests
 {
-    private static string? Choice;
     [Fact]
     public void Menu_Item_Click_Selects_And_Closes_Menu()
     {

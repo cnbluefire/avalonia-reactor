@@ -124,21 +124,11 @@ internal sealed class PopupState
     /// </summary>
     public bool MatchAnchorWidth { get; set; }
 
-    /// <summary>
-    /// 打开沿居中滚武装：声明打开态假→真时置位（见 <see cref="PopupAnchorModifierNode.IsOpen"/> setter），
-    /// 内容根首次量测消费（落位居中）；量测前无法算偏移，故武装在展开沿、落位在首次量测。
-    /// 默认 true：手动建树（无锚配对）首测亦居中。
-    /// </summary>
-    public bool SnapArmed { get; set; } = true;
-
     /// <summary>焦点陷阱（对话框语义；默认关）：打开聚焦首项、Tab 内循环、关闭恢复原焦点。</summary>
     public bool FocusTrapping { get; set; }
 
     /// <summary>默认按钮（对话框语义；可空）：陷阱开启且焦点位于浮层内时 Enter 优先触发。</summary>
     public PopupDefaultButton? DefaultButton { get; set; }
-
-    /// <summary>打开沿冻结的居中项中心位置（内容根量测时写入，摆放计算时读）。</summary>
-    public double? PlacementItemCenterY { get; set; }
 
     /// <summary>弹窗树首次量测回调（打开沿聚焦首项用，触发一次后由内容根清除）。</summary>
     public Action? OnFirstPopupMeasure { get; set; }
@@ -210,7 +200,6 @@ public sealed class PopupAnchorModifierNode : ModifierNode
         {
             if (!_isOpen && value)
             {
-                State.SnapArmed = true;
                 // 打开居中焦武装（目标在消费时读当前 CenterItemIndex，见 FocusCenterItemOnOpen 注释）。
                 if (State.FocusCenterItemOnOpen)
                     State.FocusCenterArmed = true;
@@ -236,9 +225,6 @@ public sealed class PopupAnchorModifierNode : ModifierNode
 
     /// <summary>内容子树任意深度是否还有节点在退场保留（关窗须等其播完：全部播完才真正关窗）。</summary>
     internal bool HasExitingDescendant => ContentRoot.HasExitingDescendant;
-
-    /// <summary>打开沿冻结的居中项中心位置（共享状态转发）。</summary>
-    internal double? PlacementItemCenterY => State.PlacementItemCenterY;
 
     /// <summary>
     /// 锚矩形（宿主根坐标）：优先点锚（父节点结果坐标 + 点击点，零尺寸），
@@ -943,23 +929,6 @@ internal sealed class PopupNode : Node
             : contentPanel;
     }
 
-    private int _snappedCenterIndex = -2;
-
-    /// <summary>虚拟居中滚本趟量测刚写入偏移（排列后显式失效一趟让列表按新偏移重测物化，见 ArrangeAt 覆写）。</summary>
-    private bool _snapFired;
-    private int _snappedItemCount = -1;
-
-    /// <summary>
-    /// 摆放用的冻结量：打开沿居中滚落位时「居中项中心在视口中的位置」（累计高 − 偏移）。
-    /// 面板位置只在打开时按选中项定一次：之后用户滚动、甚至选中索引变化（关闭途中），
-    /// 都用这对冻结值算位置——只冻结偏移本身会与新索引的累计高错配导致面板跳变。
-    /// 住在共享状态里（内容根量测时写入，宿主实例摆放计算时读）。
-    /// </summary>
-    internal double? PlacementItemCenterY
-    {
-        get => State.PlacementItemCenterY;
-        private set => State.PlacementItemCenterY = value;
-    }
 
     /// <summary>子树任意深度是否还有退场保留中的节点（协调器只在被摘节点上置 <see cref="Node.Exiting"/>，
     /// 遍历命中的最高被摘层即代表整段退场仍在进行；深度任意）。</summary>
@@ -988,117 +957,6 @@ internal sealed class PopupNode : Node
         }
 
         return false;
-    }
-
-    /// <summary>
-    /// 打开居中滚：量测得内容尺寸后、摆放计算前，把居中项滚到滚动视口中央。
-    /// 仅在（居中项, 项数）组合变化时执行——用户手动滚动后的例行量测不回拉。
-    /// 无滚动视口或内容不足一屏时偏移钳为 0，退化为按累计高居中对齐。
-    /// </summary>
-    void SnapScrollToCenterItem(Node contentPanel)
-    {
-        // 离场期间绝不重滚：点选关闭时选中索引变化会触发本逻辑——那一刻内容必须保持用户点击时的
-        // 滚动位置原样收拢（瞬移一个居中偏移再收缩就是肉眼可见的“先跳再缩”）。
-        // 离场节点可能在任意深度（面板退场时挂在顶层子节点、内层项退场时挂在更深处），整子树查。
-        if (CenterItemIndex < 0 || Exiting || HasExitingDescendant)
-        {
-            if (ScrollDiagnostics.Enabled && CenterItemIndex >= 0 &&
-                (_snappedCenterIndex != CenterItemIndex || Exiting || HasExitingDescendant))
-            {
-                ScrollDiagnostics.Log(
-                    $"[popup] snap BLOCKED center={CenterItemIndex} selfExiting={Exiting} subtreeExiting={HasExitingDescendant} snappedPair=({_snappedCenterIndex},{_snappedItemCount})");
-            }
-
-            return;
-        }
-
-        // 虚拟化面板：无全量项表，走数据索引估算落位（两趟收敛：本趟量测已给尺寸缓存均值，
-        // ScrollToItem 同步落位并在下趟量测按真实尺寸精炼；冻结值与全量路径同口径）。
-        if (FindLazyListNode(contentPanel) is { } lazy)
-        {
-            SnapLazyListToCenter(lazy);
-            return;
-        }
-
-        var scroll = FindScrollNode(contentPanel);
-        if (scroll is null || scroll.Children.Count == 0)
-            return;
-
-        var itemsNode = ItemsPanelOf(contentPanel);
-        var items = itemsNode.Children;
-        if (CenterItemIndex >= items.Count)
-            return;
-
-        // 非打开沿（未武装）且（居中项,项数）未变：例行量测不回拉（用户手动滚动保留）。
-        if (!State.SnapArmed && _snappedCenterIndex == CenterItemIndex && _snappedItemCount == items.Count)
-            return;
-
-        State.SnapArmed = false;
-        _snappedCenterIndex = CenterItemIndex;
-        _snappedItemCount = items.Count;
-
-        // 累计高含列容器上内边距（面板视觉内边距的一部分，项在内容坐标里的真实起点）。
-        var above = (itemsNode.MeasurePolicy as Padding)?.Insets.Top ?? 0;
-        for (var i = 0; i < CenterItemIndex; i++)
-            above += items[i].MeasuredSize.Height;
-
-        var target = above + items[CenterItemIndex].MeasuredSize.Height / 2 - scroll.MeasuredSize.Height / 2;
-        var offsetBefore = scroll.State.Offset;
-        scroll.State.ScrollTo((float)target);
-        PlacementItemCenterY = above + items[CenterItemIndex].MeasuredSize.Height / 2 - scroll.State.Offset;
-        if (ScrollDiagnostics.Enabled)
-        {
-            ScrollDiagnostics.Log(
-                $"[popup] snap FIRED center={CenterItemIndex} offset {offsetBefore:F0}->{scroll.State.Offset:F0} frozenCenterY={PlacementItemCenterY:F0}");
-        }
-    }
-
-    /// <summary>虚拟化面板的打开居中滚：按数据索引估算落位（ScrollToItem 已测过时同步写入偏移），
-    /// 并把居中项中心位置（视口坐标）冻结进共享状态供摆放读取。</summary>
-    void SnapLazyListToCenter(LazyListNode lazy)
-    {
-        var state = lazy.State;
-        var count = state.LastItemCount;
-        if (count <= 0 || CenterItemIndex >= count)
-            return;
-
-        if (!State.SnapArmed && _snappedCenterIndex == CenterItemIndex && _snappedItemCount == count)
-            return;
-
-        State.SnapArmed = false;
-        _snappedCenterIndex = CenterItemIndex;
-        _snappedItemCount = count;
-        _snapFired = true;
-
-        var padTop = VirtualPanelTopPadding(lazy);
-        var padBottom = (lazy.Parent?.MeasurePolicy as Padding)?.Insets.Bottom ?? 0;
-        var itemHeight = EstimateVirtualItemHeight(state, CenterItemIndex);
-        // 居中对称轴是面板可见高（含上下内边距），不是列表视口高——与全量路径的面板口径一致。
-        var panelHeight = lazy.MeasuredSize.Height + padTop + padBottom;
-        var offsetBefore = state.Offset;
-        state.ScrollToItem(CenterItemIndex, (float)(padTop + itemHeight / 2 - panelHeight / 2));
-        var start = state.EstimateItemStartPx(CenterItemIndex);
-        PlacementItemCenterY = padTop + start + itemHeight / 2 - state.Offset;
-        if (ScrollDiagnostics.Enabled)
-        {
-            ScrollDiagnostics.Log(
-                $"[popup] snap-lazy FIRED center={CenterItemIndex}/{count} offset {offsetBefore:F0}->{state.Offset:F0} frozenCenterY={PlacementItemCenterY:F0}");
-        }
-    }
-
-    /// <summary>
-    /// 排列收尾：虚拟居中滚在本趟量测尾写入了偏移，列表须在下一趟量测才按新偏移物化窗口——
-    /// 量测内的自失效会被 MeasureInternal 尾行覆盖（有效位恒置真），故在排列后（量测已完成）
-    /// 显式失效一趟，下一趟量测必达（居中对守卫保证只多一趟、不循环）。
-    /// </summary>
-    public override void ArrangeAt(double x, double y, Size arrangedSize)
-    {
-        base.ArrangeAt(x, y, arrangedSize);
-        if (_snapFired)
-        {
-            _snapFired = false;
-            InvalidateMeasure();
-        }
     }
 
     /// <summary>
@@ -1179,6 +1037,19 @@ internal sealed class PopupNode : Node
     internal static float EstimateVirtualItemHeight(LazyListState state, int index) =>
         state.SizeCache.TryGetValue(index, out var measured) ? measured : state.AverageItemSize;
 
+    /// <summary>虚拟居中项中心在面板（排除装饰、含列上内边距）坐标中的位置：摆放冻结值的计算口径
+    ///（呈现器持有冻结值，内容根只做纯计算、不在量测尾写任何偏移）；数据未就绪时为 null。</summary>
+    internal static double? FrozenCenterYFor(LazyListNode lazy, int centerIndex)
+    {
+        var state = lazy.State;
+        if (centerIndex < 0 || state.LastItemCount <= 0 || centerIndex >= state.LastItemCount)
+            return null;
+
+        var padTop = VirtualPanelTopPadding(lazy);
+        var itemHeight = EstimateVirtualItemHeight(state, centerIndex);
+        return padTop + state.EstimateItemStartPx(centerIndex) + itemHeight / 2 - state.Offset;
+    }
+
     /// <summary>虚拟列表视口上方的包装内边距（面板列上内边距，居中/枢轴口径与全量路径的列 Padding.Top 一致）。</summary>
     internal static double VirtualPanelTopPadding(LazyListNode lazy) =>
         (lazy.Parent?.MeasurePolicy as Padding)?.Insets.Top ?? 0;
@@ -1241,7 +1112,6 @@ internal sealed class PopupNode : Node
         }
 
         var popupPlaceable = scope.Measure(Children[0], childConstraints);
-        SnapScrollToCenterItem(Children[0]);
         var popupSize = constraints.Constrain(popupPlaceable.MeasuredSize);
         _contentBounds = new Rect(0, 0, popupPlaceable.MeasuredSize.Width, popupPlaceable.MeasuredSize.Height);
         var firstMeasure = OnFirstPopupMeasure;

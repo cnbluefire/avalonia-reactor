@@ -40,6 +40,10 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         /// <summary>上一趟同步时窗口是否已开（开窗沿检测：false→true 时复位发射标志并重写挂载偏移）。</summary>
         public bool WasOpen;
 
+        /// <summary>本次打开的摆放冻结中心位置（首次摆放时按当时估算/偏移算出后钉住，关窗复位）：
+        /// 用户滚动/选中变化不让面板漂移。虚拟面板在 EstimateContent 内计算；全量面板不使用。</summary>
+        public double? FrozenCenterY;
+
         /// <summary>等待视觉就绪的滑动等待循环是否在跑。</summary>
         public bool SlideWaiting;
 
@@ -169,7 +173,7 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         popup.PlacementRect = new global::Avalonia.Rect(rect.X - insets.Left, rect.Y - insets.Top, 1, 1);
         if (ScrollDiagnostics.Enabled)
         {
-            var diag = $"[popup] present center={node.State.CenterItemIndex} rect=({rect.X:F0},{rect.Y:F0} {rect.Width:F0}x{rect.Height:F0}) frozenCenterY={(node.State.PlacementItemCenterY?.ToString("F0") ?? "null")} content={contentSize.Width:F0}x{contentSize.Height:F0}";
+            var diag = $"[popup] present center={node.State.CenterItemIndex} rect=({rect.X:F0},{rect.Y:F0} {rect.Width:F0}x{rect.Height:F0}) frozenCenterY={(frozenCenterY?.ToString("F0") ?? "null")} content={contentSize.Width:F0}x{contentSize.Height:F0}";
             if (diag != _lastPlacementDiag)
             {
                 _lastPlacementDiag = diag;
@@ -309,8 +313,11 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
     private void Hide(PopupAnchorModifierNode node)
     {
         // 关窗复位入场滑动发射标志：下次打开重新写挂载偏移（声明值此时为 0，不复位就永不再播）。
-        if (_states.TryGetValue(node, out var state))
-            CancelSlide(state);
+        if (_states.TryGetValue(node, out var closingState))
+        {
+            CancelSlide(closingState);
+            closingState.FrozenCenterY = null;
+        }
 
         PopupState? openState = null;
         if (_states.TryGetValue(node, out var found) && found.Popup.IsOpen)
@@ -538,6 +545,8 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
                     estimated[i] = PopupNode.EstimateVirtualItemHeight(lazy.State, i);
                 heights = estimated;
                 scrollOffset = lazy.State.Offset;
+                // 冻结值只在本次打开的首次摆放计算（偏移此刻即打开落位）：之后同步复用，滚动不漂移。
+                state.FrozenCenterY ??= PopupNode.FrozenCenterYFor(lazy, node.State.CenterItemIndex);
             }
             else
             {
@@ -546,8 +555,9 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
             }
         }
 
-        // 已量测：摆放走打开沿冻结的项中心位置（滚动/选中变化不漂移），见 PopupState.PlacementItemCenterY。
-        return (root.Size, heights, scrollOffset, node.State.PlacementItemCenterY);
+        // 已量测：虚拟面板走呈现器持有的冻结中心（首次摆放时按当时偏移算出，关窗复位），
+        // 滚动/选中变化不让面板漂移；全量面板冻结恒空、摆放走 itemHeights+scrollOffset 现算回退。
+        return (root.Size, heights, scrollOffset, state.FrozenCenterY);
     }
 
     /// <summary>

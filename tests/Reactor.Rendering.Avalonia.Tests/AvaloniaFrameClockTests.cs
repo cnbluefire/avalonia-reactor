@@ -10,6 +10,7 @@ namespace Reactor.Rendering.Avalonia.Tests;
 [Collection("RenderingSerial")]
 public sealed class AvaloniaFrameClockTests
 {
+    static AvaloniaFrameClockTests() => TestPlatform.Initialize();
     private const long MillisecondNanos = 1_000_000;
 
     [Fact]

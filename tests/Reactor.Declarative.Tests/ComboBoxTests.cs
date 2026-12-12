@@ -41,11 +41,12 @@ public sealed class ComboBoxTests
         // 阴影为独立内层 element（通用 DropShadow modifier）：挂在阴影层上，延时淡入过渡在最外层。
         Assert.NotNull(shadowWrapper.Modifiers.Find<DropShadow>());
         // 选中项（第二项）中心压住锚点中心 116：统一摆放计算面板顶 = 116 − (上内边距 4 + 36 + 18) = 58。
+        var lazyExpand = Find<LazyListNode>(contentRoot);
         var rect = popup.ComputePlacement(
             popup.ResolveAnchorBounds(), new Rect(0, 0, 500, 500), panel.MeasuredSize,
-            PopupNode.ItemHeightsOf(panel), 0, popup.PlacementItemCenterY);
+            PopupNode.ItemHeightsOf(panel), 0, PopupNode.FrozenCenterYFor(lazyExpand, 1));
         Assert.Equal(58, rect.Y);
-        var items = Find<LazyListNode>(contentRoot).MaterializedItems;
+        var items = lazyExpand.MaterializedItems;
         // 弹窗树内：装饰上边距 2 + 上内边距 4 + 首项 36 = 第二项顶 42。
         Assert.Equal(42, items[1].Position.Y);
     }
@@ -194,9 +195,10 @@ public sealed class ComboBoxTests
         // 大列表的窗口化由 Virtualized_LargeList 测试覆盖。
         Assert.Equal(10, lazy.State.LastItemCount);
         // 宿主系面板顶 = 116 − 72 = 44（统一摆放计算断言；选中项中心压锚中心）。
+        var frozen = PopupNode.FrozenCenterYFor(lazy, 6);
         var rect = popup.ComputePlacement(
             popup.ResolveAnchorBounds(), new Rect(0, 0, 500, 500), panel.MeasuredSize,
-            PopupNode.ItemHeightsOf(panel), 0, popup.PlacementItemCenterY);
+            PopupNode.ItemHeightsOf(panel), 0, frozen);
         Assert.Equal(44, rect.Y);
         // 弹窗树内选中项顶 = 装饰上边距 2 + 内边距 4 + 216 − 偏移 166 = 56。
         Assert.Equal(56, lazy.MaterializedItemAt(6)!.Position.Y);
@@ -206,7 +208,7 @@ public sealed class ComboBoxTests
         LayoutPopup(contentRoot);
         var rectAfterScroll = popup.ComputePlacement(
             popup.ResolveAnchorBounds(), new Rect(0, 0, 500, 500), panel.MeasuredSize,
-            PopupNode.ItemHeightsOf(panel), 0, popup.PlacementItemCenterY);
+            PopupNode.ItemHeightsOf(panel), 0, frozen);
         Assert.Equal(44, rectAfterScroll.Y);
         Assert.Equal(222, lazy.MaterializedItemAt(6)!.Position.Y);
     }
@@ -384,6 +386,7 @@ public sealed class ComboBoxTests
 
         var lazy = Find<LazyListNode>(contentRoot);
         Assert.Equal(166, lazy.State.Offset);
+        var frozen = PopupNode.FrozenCenterYFor(lazy, 6);
 
         // 用户手动滚一点（宿主系面板顶冻结在 44）：偏移 50。
         lazy.State.ScrollTo(50f);
@@ -401,7 +404,7 @@ public sealed class ComboBoxTests
         var panel = contentRoot.Children[0];
         var rect = popup.ComputePlacement(
             popup.ResolveAnchorBounds(), new Rect(0, 0, 500, 500), panel.MeasuredSize,
-            PopupNode.ItemHeightsOf(panel), 0, popup.PlacementItemCenterY);
+            PopupNode.ItemHeightsOf(panel), 0, frozen);
         Assert.Equal(44, rect.Y);
 
         await AdvancePastExit(clock, scheduler);

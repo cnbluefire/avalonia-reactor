@@ -6,6 +6,7 @@ namespace Reactor.Rendering.Avalonia.Tests;
 
 public sealed class CompositionTransformMapperTests
 {
+    static CompositionTransformMapperTests() => TestPlatform.Initialize();
     [Fact]
     public void Apply_Maps_Translation()
     {
