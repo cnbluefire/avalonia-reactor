@@ -82,10 +82,8 @@ public sealed class FocusTrapTests
         var owner = new FocusOwner(root);
         var clicksA = 0;
         var clicksB = 0;
-        var compA = ComponentOf(buttonA);
-        compA.Props = compA.Props with { OnClick = () => clicksA++ };
-        var compB = ComponentOf(buttonB);
-        compB.Props = compB.Props with { OnClick = () => clicksB++, IsDefault = true };
+        StateOf(buttonA).Activate = () => clicksA++;
+        StateOf(buttonB).Activate = () => clicksB++;
         popup.DefaultButton = DefaultOf(buttonB);
 
         Assert.True(owner.RequestFocus(FocusOf(buttonA)));
@@ -102,10 +100,10 @@ public sealed class FocusTrapTests
         var owner = new FocusOwner(root);
         var clicksA = 0;
         var clicksB = 0;
-        var compA = ComponentOf(buttonA);
-        compA.Props = compA.Props with { OnClick = () => clicksA++ };
-        var compB = ComponentOf(buttonB);
-        compB.Props = compB.Props with { OnClick = () => clicksB++, IsDefault = true, Enabled = false };
+        StateOf(buttonA).Activate = () => clicksA++;
+        var stateB = StateOf(buttonB);
+        stateB.Activate = () => clicksB++;
+        stateB.Enabled = false;
         popup.DefaultButton = DefaultOf(buttonB);
 
         Assert.True(owner.RequestFocus(FocusOf(buttonA)));
@@ -122,8 +120,7 @@ public sealed class FocusTrapTests
         var owner = new FocusOwner(root);
         var clicksB = 0;
         var dismissed = false;
-        var compB = ComponentOf(buttonB);
-        compB.Props = compB.Props with { OnClick = () => clicksB++, IsDefault = true };
+        StateOf(buttonB).Activate = () => clicksB++;
         popup.DefaultButton = DefaultOf(buttonB);
         popup.OnDismissRequest = () => dismissed = true;
 
@@ -139,8 +136,6 @@ public sealed class FocusTrapTests
     {
         var (root, popup, buttonA, buttonB, buttonC) = Build(trapping: true, open: false);
         var owner = new FocusOwner(root);
-        var compB = ComponentOf(buttonB);
-        compB.Props = compB.Props with { IsDefault = true };
         popup.DefaultButton = DefaultOf(buttonB);
 
         // 先把焦点放到浮层外（没有先前焦点时新目标无 Owner 可借，请求必然失败）。
@@ -190,7 +185,7 @@ public sealed class FocusTrapTests
 
     static ContainerNode FindButton(Node root)
     {
-        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ButtonComponent)
+        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ButtonComponent or Controls.ButtonState)
             return (ContainerNode)root;
 
         foreach (var child in root.Children)
@@ -209,13 +204,18 @@ public sealed class FocusTrapTests
                 new ContainerElement { Modifier = new SizeElement(60, 20) });
     }
 
-    static ButtonComponent ComponentOf(Node node) =>
-        (ButtonComponent)node.Modifiers.Find<KeyActivateModifierNode>()!.Holder!;
+    static Controls.ButtonState StateOf(Node node) =>
+        (Controls.ButtonState)node.Modifiers.Find<KeyActivateModifierNode>()!.Holder!;
 
     static PopupDefaultButton DefaultOf(Node node)
     {
-        var component = ComponentOf(node);
-        return new PopupDefaultButton(component.FocusableNode, component.Activate, component.Props.Enabled);
+        var holder = node.Modifiers.Find<KeyActivateModifierNode>()!.Holder!;
+        return holder switch
+        {
+            Controls.ButtonState state => new PopupDefaultButton(state.Focusable, state.Activate, state.Enabled),
+            ButtonComponent component => new PopupDefaultButton(component.FocusableNode, component.Activate, component.Props.Enabled),
+            _ => throw new InvalidOperationException("未知按钮持有者类型: " + holder.GetType().Name),
+        };
     }
 
     static Focusable FocusOf(Node node) => node.Modifiers.Find<Focusable>()!;

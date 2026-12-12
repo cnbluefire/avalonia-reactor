@@ -196,6 +196,9 @@ internal sealed class NodeFactory
 
     static PopupDefaultButton? FindDefaultButton(Node node)
     {
+        if (node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.ButtonState { IsDefault: true } buttonState)
+            return new PopupDefaultButton(buttonState.Focusable, buttonState.Activate, buttonState.Enabled);
+
         if (node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ButtonComponent { Props.IsDefault: true } component)
             return new PopupDefaultButton(component.FocusableNode, component.Activate, component.Props.Enabled);
 

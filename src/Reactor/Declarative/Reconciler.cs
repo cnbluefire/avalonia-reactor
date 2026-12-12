@@ -79,22 +79,38 @@ internal sealed class Reconciler
     public Node Reconcile(Node? root, Element element, INodeMutator mutator)
     {
         var identity = new NodeIdentity(null, SegmentOf(element, 0));
-        if (root is null || !Matches(root, element, identity))
-            return Create(element, identity, mutator);
+        var expansion = ResolveExpansion(element, identity);
+        if (root is null || !MatchesForExpansion(root, element, identity, expansion))
+            return Create(element, identity, mutator, expansion);
 
         _factory.Update(root, element);
         root.Identity = identity;
-        ReconcileChildren(root, element, identity, mutator);
+        SyncChildren(root, element, expansion, identity, mutator);
         return root;
     }
 
-    private Node Create(Element element, NodeIdentity identity, INodeMutator mutator)
+    private Node Create(Element element, NodeIdentity identity, INodeMutator mutator, Expansion expansion)
     {
-        var node = _factory.Create(element);
+        var node = CreateForExpansion(element, expansion);
         node.Identity = identity;
         _factory.Update(node, element);
-        ReconcileChildren(node, element, identity, mutator);
+        SyncChildren(node, element, expansion, identity, mutator);
         return node;
+    }
+
+    bool MatchesForExpansion(Node node, Element element, NodeIdentity identity, Expansion expansion) =>
+        expansion.Kind == ExpansionKind.Structural
+            ? Matches(node, element, identity)
+            : node.GetType() == typeof(ContainerNode) &&
+              (node.Identity is null || identity.Equals(node.Identity));
+
+    /// <summary>子层同步分发（根与子元素共用）：结构型走声明子层，展开型走展开结果（空则清空）。</summary>
+    void SyncChildren(Node node, Element element, Expansion expansion, NodeIdentity identity, INodeMutator mutator)
+    {
+        if (expansion.Kind == ExpansionKind.Structural)
+            ReconcileChildren(node, element, identity, mutator);
+        else
+            ReconcileExpansionChildren(node, element, expansion, identity, mutator);
     }
 
     bool Matches(Node node, Element element, NodeIdentity identity) =>
@@ -384,10 +400,7 @@ internal sealed class Reconciler
                 _onNodeExitCancelled?.Invoke(node);
             }
 
-            if (expansion.Kind == ExpansionKind.Structural)
-                ReconcileChildren(node, childElement, identity, mutator);
-            else
-                ReconcileExpansionChildren(node, childElement, expansion, identity, mutator);
+            SyncChildren(node, childElement, expansion, identity, mutator);
 
             desired.Add(node);
         }

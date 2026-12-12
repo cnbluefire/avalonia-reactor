@@ -131,7 +131,7 @@ public sealed class ButtonTests
 
     static ContainerNode FindButton(Node root)
     {
-        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ButtonComponent)
+        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ButtonComponent or Controls.ButtonState)
             return (ContainerNode)root;
 
         foreach (var child in root.Children)

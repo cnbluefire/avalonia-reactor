@@ -224,7 +224,7 @@ public sealed class PopupTests
         var contentRoot = popup.ContentRoot!;
         var buttons = FindAllButtons(contentRoot);
         Assert.Equal(2, buttons.Count);
-        var other = buttons.Single(b => !b.Props.IsDefault);
+        var other = buttons.Single(b => !b.IsDefault);
 
         var owner = new FocusOwner(contentRoot);
         Assert.True(owner.RequestFocus(other.FocusableNode));
@@ -236,16 +236,25 @@ public sealed class PopupTests
         Assert.Empty(contentRoot.Children);
     }
 
-    static System.Collections.Generic.List<ButtonComponent> FindAllButtons(Node node)
+    sealed record FoundButton(Focusable FocusableNode, bool IsDefault);
+
+    static System.Collections.Generic.List<FoundButton> FindAllButtons(Node node)
     {
-        var result = new System.Collections.Generic.List<ButtonComponent>();
+        var result = new System.Collections.Generic.List<FoundButton>();
         Collect(node);
         return result;
 
         void Collect(Node current)
         {
-            if (current.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ButtonComponent component)
-                result.Add(component);
+            switch (current.Modifiers.Find<KeyActivateModifierNode>()?.Holder)
+            {
+                case Controls.ButtonState state:
+                    result.Add(new FoundButton(state.Focusable, state.IsDefault));
+                    break;
+                case ButtonComponent component:
+                    result.Add(new FoundButton(component.FocusableNode, component.Props.IsDefault));
+                    break;
+            }
             foreach (var child in current.Children)
                 Collect(child);
         }

@@ -331,8 +331,7 @@ public sealed class RenderContext
     public Element Button(
         ButtonVariant variant, Action? onClick, bool enabled = true, bool isDefault = false,
         params Element[] content) =>
-        new ComponentElement<ButtonProps>(UseMemo(() => ResolveControl<ButtonComponent>(ControlSlot.Button)),
-            new ButtonProps(variant, onClick, enabled, isDefault, content));
+        new Controls.Button(variant, onClick, enabled, isDefault, content);
 
     /// <summary>标签（对应 Compose Material3 <c>Tab</c>）。</summary>
     public Element Tab(bool selected, Action? onClick, bool enabled = true, params Element[] content) =>

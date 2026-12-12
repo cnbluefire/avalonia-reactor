@@ -167,10 +167,10 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 
 ### 6.1 作者面与生成器
 
-- [ ] Declarative 落三个公共属性：[Composable]（标函数，亦为分析器作用域判据）、[ReactorHook]（标自定义 hook 函数）、[RenderImplementation]（生成类型头部，nameof 引用 builder 供 F12 跳转）。
-- [ ] 生成器工程：netstandard2.0 分析器工程（IsRoslynComponent、Microsoft.CodeAnalysis.CSharp），职责一：扫描 [Composable] 静态函数生成嵌套 Element 类型。
-- [ ] 生成类型规则：嵌套于 Builder 所在类型内且该类型必须 partial；函数名 <Component>_Render 剥后缀得裸类名；参数逐个变 init 属性（ctx 参数除外、默认值与 params 保留）；Render(ctx) 转发调 Builder 并把 Builder 返回值原样透传（含 null）。（注：引擎不做类型注册表、不需要 ModuleInitializer——匹配靠虚 Render 调用 + 哨兵分流自足，帧懒创建于首次 hook；命名空间规则就此关闭，无需单独议生成子命名空间。）
-- [ ] 生成器形状诊断（error）：函数名非 <Component>_Render 结尾（强制约束，不得省略后缀裸用）；Builder 非 static 或在顶层语句里；容器类型非 partial；含 ref/out/in、async、迭代器、重载同名多义、泛型形状生成失败时明确报不支持并给出改写方向。
+- [x] Declarative 落三个公共属性：[Composable]（标函数，亦为分析器作用域判据）、[ReactorHook]（标自定义 hook 函数）、[RenderImplementation]（生成类型头部，nameof 引用 builder 供 F12 跳转）。
+- [x] 生成器工程：netstandard2.0 分析器工程（IsRoslynComponent、Microsoft.CodeAnalysis.CSharp），职责一：扫描 [Composable] 静态函数生成嵌套 Element 类型。
+- [x] 生成类型规则：嵌套于 Builder 所在类型内且该类型必须 partial；函数名 <Component>_Render 剥后缀得裸类名；参数逐个变 init 属性（ctx 参数除外、默认值与 params 保留）；Render(ctx) 转发调 Builder 并把 Builder 返回值原样透传（含 null）。（注：引擎不做类型注册表、不需要 ModuleInitializer——匹配靠虚 Render 调用 + 哨兵分流自足，帧懒创建于首次 hook；命名空间规则就此关闭，无需单独议生成子命名空间。）
+- [x] 生成器形状诊断（error）：函数名非 <Component>_Render 结尾（强制约束，不得省略后缀裸用）；Builder 非 static 或在顶层语句里；容器类型非 partial；含 ref/out/in、async、迭代器、重载同名多义、泛型形状生成失败时明确报不支持并给出改写方向。
 - [x] 同步上下文：生成 Render 内压 ThreadStatic 当前帧并以 System.Threading.Lock（可重入，官方文档确认：同线程可递归进入）保护，调完 Builder 还原（try/finally）；Hooks.* 读环境栈顶，Builder 签名不强制带 ctx 参数（显式传 ctx 亦允许，二者等价，以最终签名定案为准落到生成模板）。
 
 ### 6.2 运行时基座（Element / Traits / 帧 / 协调器）

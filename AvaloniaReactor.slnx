@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Reactor/Reactor.csproj" />
+    <Project Path="src/Reactor.Generator/Reactor.Generator.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Reactor.Testing/Reactor.Testing.csproj" />
