@@ -158,6 +158,10 @@ public sealed class CompositionRoot : Control
         _inputProcessor.HoverAllowed = IsHoverAllowed;
         _semanticsBridge = new AvaloniaSemanticsBridge(this);
 
+        // 关掉 Avalonia 默认焦点装饰框：键盘焦点进本控件时 Avalonia 会按其默认模板在控件周围画选中框，
+        // 整窗即宿主边界，框会变成绕全窗的一圈——Reactor 内部有自己的焦点环（Core 绘制），不需要这层。
+        FocusAdorner = null;
+
         // 这个 Control 就是输入表面。渲染仍由 CompositionVisual 完成；
         // 打开命中只是为了让 Avalonia 把指针事件送到 OnPointer*，命中路径由 Core 自己算。
         IsHitTestVisible = true;

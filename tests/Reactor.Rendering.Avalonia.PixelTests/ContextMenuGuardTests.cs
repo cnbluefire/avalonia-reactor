@@ -34,6 +34,11 @@ public sealed class ContextMenuGuardTests
             };
             window.Styles.Add(new FluentTheme());
             window.Show();
+
+            // 宿主不画 Avalonia 默认焦点装饰框（整窗一圈选中框）：显式置空模板。
+            var surface = (CompositionRoot)host.View;
+            Assert.True(surface.IsSet(global::Avalonia.Controls.Control.FocusAdornerProperty));
+            Assert.Null(surface.FocusAdorner);
             try
             {
                 var root = host.Root!;
