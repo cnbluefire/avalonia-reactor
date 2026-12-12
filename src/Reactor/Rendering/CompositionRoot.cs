@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Rendering.Composition;
+using Avalonia.VisualTree;
 using Reactor.Core;
 using Reactor.Declarative;
 
@@ -759,6 +760,44 @@ public sealed class CompositionRoot : Control
         }
 
         EnsureTree();
+        TryAutoFocus();
+    }
+
+    /// <summary>
+    /// 无显式 Avalonia 焦点时宿主自聚焦：窗口里还没有任何控件被明确聚焦（用户代码 Focus、点击、
+    /// Tab 导航都算）时，本宿主拿 Avalonia 焦点，键盘事件一开始就进 Reactor——直接嵌窗时首个
+    /// Tab 不再先落空、混排在 Avalonia 控件中时不必先点一下宿主。弹窗内容根除外（由呈现器开窗落焦）。
+    /// 只在挂树时试一次（外加未就绪时补投递一次且复查无明确焦点），不做常驻抢夺：Tab 遍历出宿主
+    /// 落到 Avalonia 同级控件后不会被拉回。
+    /// </summary>
+    private void TryAutoFocus()
+    {
+        if (IsPopupContentRoot || IsFocused || HasExplicitFocusInThisRoot())
+            return;
+
+        if (Focus())
+            return;
+
+        // 刚挂树时可能尚未可见/可聚焦（Focus 被拒）：下一调度趟复查后再补一次，期间若已有明确焦点则放弃。
+        global::Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (!IsPopupContentRoot && this.IsAttachedToVisualTree() && !IsFocused && !HasExplicitFocusInThisRoot())
+                Focus();
+        });
+    }
+
+    /// <summary>本顶层窗口内是否已有明确的 Avalonia 焦点目标（别人的窗口里有不算本窗的）。</summary>
+    private bool HasExplicitFocusInThisRoot()
+    {
+        var topLevel = TopLevel.GetTopLevel(this);
+        if (topLevel?.FocusManager?.GetFocusedElement() is not { } focused)
+            return false;
+
+        if (ReferenceEquals(focused, this) || ReferenceEquals(focused, topLevel))
+            return false;
+
+        return focused is not Visual focusedVisual
+            || ReferenceEquals(TopLevel.GetTopLevel(focusedVisual), topLevel);
     }
 
     /// <summary>
