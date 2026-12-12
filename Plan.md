@@ -162,7 +162,7 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 > 已装本地技能（.opencode/skills，未入库）：官方 csharp-expert、社区 dotnet-csharp-source-generators（生成器工程外壳可参考；拦截器与 hooks 分析器须另查 Roslyn 官方设计文档）。
 >
 > 注意事项（讨论中纠正过的关键点，非任务项）：
-> - 模型是 React 式而非 Compose 式：函数体由框架调用（生成类型是凭据），不是调用点直调发射。Compose 的直调发身靠 Kotlin 编译器插件组键+记忆化织入，C# 无此机制，不复制。
+> - 模型是 React 式而非 Compose 式：函数体由框架调用（生成类型是凭据），不是调用点直调发射。Compose 的直调发射靠 Kotlin 编译器插件组键+记忆化织入，C# 无此机制，不复制。
 > - 生成器只能新增文件、不能改写已有代码；拦截器只能拦普通方法调用，构造函数、运算符（含隐式转换）、委托转换明确禁拦。lambda 身份注入若将来真要做，只能落在显式普通方法调用点上。
 
 ### 6.1 作者面与生成器
