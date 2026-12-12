@@ -185,11 +185,11 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 
 ### 6.3 分析器（独立诊断工程，与生成器同仓不同程序集或同工程双类）
 
-- [ ] hooks 作用域规则：hook 调用（含对 [ReactorHook] 函数的调用）只能出现在无条件顶层、且宿主为 [Composable] 函数 / [ReactorHook] 函数 / 生成 Render；事件回调、普通函数、非栈式 lambda 内调用一律报错。
-- [ ] hooks 分支规则：v1 语法启发式（if/else、switch 分支、循环、条件访问、&&/|| 右侧、条件早退之后用 hook）拦截，CFG 判定（支配出口）作增强；循环与早退不靠空 hook 占位绕过。（注：lambda 捕获父层快照值进子树内部的错误形态在此拦——捕获的是非槽对象的参数/局部值时给警告；自有状态的 handler 靠脏标记自愈，不拦。）
-- [ ] 直调禁令：直接调用 [Composable] 函数体报 error（只许经生成类型展开）；[Composable] 函数缺 EditorBrowsable(Never) 时给提示（隐藏补全靠该属性本身，分析器只查缺失不负责隐藏，同程序集补全抑制的 IDE 限制在文档注明）。
-- [ ] 元素可变成员检查：Element 派生类型出现非 init 可变字段/set 属性（静态可变字段同禁）报警告以上；只读字段引用状态对象（ScrollState 等）豁免；内部桥接元素的只读状态引用同豁免。
-- [ ] CA1707 压制器：DiagnosticSuppressor 仅对 *_Render 方法抑制命名下划线警告（抑制 ID 独立、可审计可关闭）；其余下划线命名照报。
+- [x] hooks 作用域规则：hook 调用（含对 [ReactorHook] 函数的调用）只能出现在无条件顶层、且宿主为 [Composable] 函数 / [ReactorHook] 函数 / 生成 Render；事件回调、普通函数、非栈式 lambda 内调用一律报错。
+- [x] hooks 分支规则：v1 语法启发式（if/else、switch 分支、循环、条件访问、&&/|| 右侧、条件早退之后用 hook）拦截，CFG 判定（支配出口）作增强；循环与早退不靠空 hook 占位绕过。（注：lambda 捕获父层快照值进子树内部的错误形态在此拦——捕获的是非槽对象的参数/局部值时给警告；自有状态的 handler 靠脏标记自愈，不拦。）
+- [x] 直调禁令：直接调用 [Composable] 函数体报 error（只许经生成类型展开）；[Composable] 函数缺 EditorBrowsable(Never) 时给提示（隐藏补全靠该属性本身，分析器只查缺失不负责隐藏，同程序集补全抑制的 IDE 限制在文档注明）。
+- [x] 元素可变成员检查：Element 派生类型出现非 init 可变字段/set 属性（静态可变字段同禁）报警告以上；只读字段引用状态对象（ScrollState 等）豁免；内部桥接元素的只读状态引用同豁免。
+- [x] CA1707 压制器：DiagnosticSuppressor 仅对 *_Render 方法抑制命名下划线警告（抑制 ID 独立、可审计可关闭）；其余下划线命名照报。
 - [ ] 运行时兜底：钩子槽位带种类标签，次序错位时抛明确异常（不用强转失败的含糊错误）。
 
 ### 6.4 控件迁移（双路径过渡，旧 Component 路径保留到删层为止）

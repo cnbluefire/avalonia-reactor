@@ -13,3 +13,8 @@ REACTOR_GEN005 | Reactor.Generator | Error | [ComposableGenerator](https://githu
 REACTOR_GEN006 | Reactor.Generator | Error | [ComposableGenerator](https://github.com/dotnet/roslyn/blob/main/docs/features/incremental-generators.md)
 REACTOR_GEN007 | Reactor.Generator | Error | [ComposableGenerator](https://github.com/dotnet/roslyn/blob/main/docs/features/incremental-generators.md)
 REACTOR_GEN008 | Reactor.Generator | Error | [ComposableGenerator](https://github.com/dotnet/roslyn/blob/main/docs/features/incremental-generators.md)
+REACTOR_HOOK001 | Reactor.Hooks | Error | [HooksAnalyzer](https://github.com/dotnet/roslyn/blob/main/docs/features/incremental-generators.md)
+REACTOR_HOOK002 | Reactor.Hooks | Error | [HooksAnalyzer](https://github.com/dotnet/roslyn/blob/main/docs/features/incremental-generators.md)
+REACTOR_HOOK003 | Reactor.Hooks | Error | [HooksAnalyzer](https://github.com/dotnet/roslyn/blob/main/docs/features/incremental-generators.md)
+REACTOR_ELEM001 | Reactor.Elements | Error | [HooksAnalyzer](https://github.com/dotnet/roslyn/blob/main/docs/features/incremental-generators.md)
+REACTOR_ELEM002 | Reactor.Elements | Warning | [HooksAnalyzer](https://github.com/dotnet/roslyn/blob/main/docs/features/incremental-generators.md)
