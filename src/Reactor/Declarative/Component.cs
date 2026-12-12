@@ -284,18 +284,15 @@ public sealed class RenderContext
 
     /// <summary>开关（对应 Compose Material3 <c>Switch</c>）。</summary>
     public Element Switch(bool @checked, Action<bool>? onCheckedChange, bool enabled = true) =>
-        new ComponentElement<ToggleProps>(UseMemo(() => ResolveControl<ToggleComponent>(ControlSlot.Switch)),
-            new ToggleProps(ToggleKind.Switch, @checked, false, enabled, onCheckedChange));
+        new Controls.Toggle(ToggleKind.Switch, @checked, false, enabled, onCheckedChange);
 
     /// <summary>复选框（对应 Compose Material3 <c>Checkbox</c>）。</summary>
     public Element Checkbox(bool @checked, Action<bool>? onCheckedChange, bool indeterminate = false, bool enabled = true) =>
-        new ComponentElement<ToggleProps>(UseMemo(() => ResolveControl<ToggleComponent>(ControlSlot.Checkbox)),
-            new ToggleProps(ToggleKind.Checkbox, @checked, indeterminate, enabled, onCheckedChange));
+        new Controls.Toggle(ToggleKind.Checkbox, @checked, indeterminate, enabled, onCheckedChange);
 
     /// <summary>单选按钮（对应 Compose Material3 <c>RadioButton</c>）。</summary>
     public Element RadioButton(bool selected, Action<bool>? onSelectedChange, bool enabled = true) =>
-        new ComponentElement<ToggleProps>(UseMemo(() => ResolveControl<ToggleComponent>(ControlSlot.RadioButton)),
-            new ToggleProps(ToggleKind.RadioButton, selected, false, enabled, onSelectedChange));
+        new Controls.Toggle(ToggleKind.RadioButton, selected, false, enabled, onSelectedChange);
 
     /// <summary>滑杆（对应 Compose Material3 <c>Slider</c>）。</summary>
     public Element Slider(
@@ -315,13 +312,11 @@ public sealed class RenderContext
 
     /// <summary>线性进度指示器（对应 Compose Material3 <c>LinearProgressIndicator</c>；null 为不确定型）。</summary>
     public Element LinearProgress(float? progress) =>
-        new ComponentElement<ProgressProps>(UseMemo(() => ResolveControl<ProgressComponent>(ControlSlot.LinearProgress)),
-            new ProgressProps(ProgressKind.Linear, progress));
+        new Controls.Progress(ProgressKind.Linear, progress);
 
     /// <summary>圆形进度指示器（对应 Compose Material3 <c>CircularProgressIndicator</c>；null 为不确定型）。</summary>
     public Element CircularProgress(float? progress) =>
-        new ComponentElement<ProgressProps>(UseMemo(() => ResolveControl<ProgressComponent>(ControlSlot.CircularProgress)),
-            new ProgressProps(ProgressKind.Circular, progress));
+        new Controls.Progress(ProgressKind.Circular, progress);
 
     /// <summary>按钮（对应 Compose Material3 <c>Button</c>，默认实心变体）。</summary>
     public Element Button(Action? onClick, params Element[] content) =>
@@ -335,16 +330,14 @@ public sealed class RenderContext
 
     /// <summary>标签（对应 Compose Material3 <c>Tab</c>）。</summary>
     public Element Tab(bool selected, Action? onClick, bool enabled = true, params Element[] content) =>
-        new ComponentElement<TabProps>(UseMemo(() => ResolveControl<TabComponent>(ControlSlot.Tab)),
-            new TabProps(selected, onClick, enabled, content));
+        new Controls.Tab(selected, onClick, enabled, content);
 
     /// <summary>标签行（对应 Compose Material3 <c>TabRow</c>）。</summary>
     public Element TabRow(params Element[] children) => TabRow(0, children);
 
     /// <summary>标签行（对应 Compose Material3 <c>TabRow</c>）。</summary>
     public Element TabRow(double spacing, params Element[] children) =>
-        new ComponentElement<TabRowProps>(UseMemo(() => ResolveControl<TabRowComponent>(ControlSlot.TabRow)),
-            new TabRowProps(spacing, children));
+        new Controls.TabRow(spacing, children);
 
     /// <summary>下拉菜单项（对应 WinUI <c>MenuFlyoutItem</c>，右键菜单与 MenuBar 下拉共用）。
     /// <paramref name="submenuItems"/> 非空时本项带级联子菜单（悬停延时展开、点击切换），箭头自动出现。</summary>

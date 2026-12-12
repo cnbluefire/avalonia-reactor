@@ -27,6 +27,7 @@ public sealed class ComposableGenerator : IIncrementalGenerator
     static readonly DiagnosticDescriptor Gen006 = Desc("REACTOR_GEN006", "Unsupported parameter shape (ref/out/in is not supported)");
     static readonly DiagnosticDescriptor Gen007 = Desc("REACTOR_GEN007", "Duplicate generated element type name in the same containing type");
     static readonly DiagnosticDescriptor Gen008 = Desc("REACTOR_GEN008", "Unsupported parameter default value shape");
+    static readonly DiagnosticDescriptor Gen009 = Desc("REACTOR_GEN009", "Parameter name collides with a reserved member name");
 
     static DiagnosticDescriptor Desc(string id, string title) => new(
         id, title, title + ": '{0}'", "Reactor.Generator", DiagnosticSeverity.Error, isEnabledByDefault: true);
@@ -91,6 +92,7 @@ public sealed class ComposableGenerator : IIncrementalGenerator
             return Fail("REACTOR_GEN005", method.Name);
 
         // 参数
+        var componentName = method.Name.Substring(0, method.Name.Length - suffix.Length);
         var hasCtx = false;
         var parms = ImmutableArray.CreateBuilder<ParamModel>();
         for (int i = 0; i < method.Parameters.Length; i++)
@@ -104,6 +106,10 @@ public sealed class ComposableGenerator : IIncrementalGenerator
 
             if (p.RefKind != RefKind.None)
                 return Fail("REACTOR_GEN006", p.Name);
+
+            var propName = PropName(p.Name).TrimStart('@');
+            if (ReservedMemberNames.Contains(propName) || propName == componentName)
+                return Fail("REACTOR_GEN009", p.Name);
 
             if (!TryFormatDefault(p, out var defaultText))
                 return Fail("REACTOR_GEN008", p.Name);
@@ -132,7 +138,6 @@ public sealed class ComposableGenerator : IIncrementalGenerator
         var ns = method.ContainingNamespace is { IsGlobalNamespace: false } n
             ? n.ToDisplayString()
             : "";
-        var componentName = method.Name.Substring(0, method.Name.Length - suffix.Length);
         var hint = (ns.Length > 0 ? ns + "." : "") +
             string.Join(".", chain.Select(c => c.Name)) + "." + componentName + ".g.cs";
 
@@ -211,6 +216,12 @@ public sealed class ComposableGenerator : IIncrementalGenerator
         }
     }
 
+    static readonly HashSet<string> ReservedMemberNames = new()
+    {
+        "Kind", "Modifier", "Key", "Traits", "HasDelegates",
+        "PropagateMinConstraints", "MatchesInTree", "Render",
+    };
+
     static string PropName(string paramName)
     {
         var trimmed = paramName.TrimStart('_');
@@ -275,6 +286,7 @@ public sealed class ComposableGenerator : IIncrementalGenerator
         "REACTOR_GEN005" => Gen005,
         "REACTOR_GEN006" => Gen006,
         "REACTOR_GEN007" => Gen007,
+        "REACTOR_GEN009" => Gen009,
         _ => Gen008,
     };
 

@@ -121,7 +121,7 @@ public sealed class TabTests
 
     static ContainerNode FindTab(Node root)
     {
-        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is TabComponent)
+        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is TabComponent or Controls.TabState)
             return (ContainerNode)root;
 
         foreach (var child in root.Children)
