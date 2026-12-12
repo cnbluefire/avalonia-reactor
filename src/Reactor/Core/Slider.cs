@@ -41,7 +41,6 @@ internal sealed class SliderState
         int steps = 0,
         Action? onValueChangeFinished = null,
         bool enabled = true,
-        MonotonicFrameClock? clock = null,
         Focusable? focusable = null,
         Semantics? semantics = null)
     {
@@ -59,7 +58,6 @@ internal sealed class SliderState
         OnValueChangeFinished = onValueChangeFinished;
         _focusable = focusable ?? new Focusable();
         _semantics = semantics ?? new Semantics();
-        _ = clock; // 时钟不再直接用于内点动画（图层服务端补间由绑定器承接）；保留参数兼容既有接线。
         _value = Resolve(value);
 
         _semantics.Role = SemanticsRole.Slider;

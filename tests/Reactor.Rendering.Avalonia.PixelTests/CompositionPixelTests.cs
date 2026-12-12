@@ -516,7 +516,7 @@ public sealed class CompositionPixelTests
             try
             {
                 var rect = node.GetCaretRectInRoot();
-                // 左列像素被 caret 全覆盖（rect.X=10 起宽 1.5），用它采样不被边缘覆盖率压扁峰值。
+                // 左列像素被 caret 全覆盖（rect.X 起宽 1.5），用它采样不被边缘覆盖率压扁峰值。
                 var cx = (int)Math.Floor(rect.X);
                 var cy = (int)Math.Round(rect.Y + rect.Height / 2);
 

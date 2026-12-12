@@ -31,7 +31,7 @@ public static partial class Controls
             var semantics = new Semantics();
             var state = new SliderState(
                 value, onValueChange, min, max, steps,
-                onValueChangeFinished, enabled, ctx.FrameClock, focusable, semantics);
+                onValueChangeFinished, enabled, focusable, semantics);
             var s = new SliderSlot { State = state, Focusable = focusable, Semantics = semantics };
             s.Draw = scope =>
             {
@@ -127,7 +127,7 @@ public static partial class Controls
             var endSemantics = new Semantics();
             var state = new RangeSliderState(
                 startValue, endValue, onValueChange, min, max, steps,
-                onValueChangeFinished, enabled, ctx.FrameClock,
+                onValueChangeFinished, enabled,
                 startFocusable, endFocusable, startSemantics, endSemantics);
             var s = new RangeSliderSlot
             {

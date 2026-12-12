@@ -75,7 +75,6 @@ internal sealed class TextInputNode : Node
         string value = "",
         Action<string>? onValueChange = null,
         TextStyle style = default,
-        MonotonicFrameClock? clock = null,
         bool enabled = true,
         bool singleLine = true,
         bool password = false,
@@ -86,7 +85,6 @@ internal sealed class TextInputNode : Node
     {
         ArgumentNullException.ThrowIfNull(shaper);
         _measurer = new TextMeasurer(shaper);
-        _ = clock; // 闪烁改组合动画后不再需要宿主时钟；参数保留兼容既有接线。
         _style = style.Equals(default(TextStyle)) ? TextStyle.Default : style;
         _value = value ?? string.Empty;
         (_padLeft, _padTop, _padRight, _padBottom) = (textInsets.Left, textInsets.Top, textInsets.Right, textInsets.Bottom);

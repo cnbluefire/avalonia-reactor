@@ -273,7 +273,7 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
         }
     }
 
-    /// <summary>兼容字段。Compose 的命中目标由 pointer input modifier 决定，不看这个值。</summary>
+    /// <summary>命中可见性：false 时本节点不参与命中（HitTestCore 检查），不影响量测/绘制。</summary>
     public bool IsHitTestVisible { get; set; } = true;
 
     /// <summary>父容器可以通过 ParentData 读取的附加数据。Compose 的 ParentDataModifierNode 的简化版。</summary>

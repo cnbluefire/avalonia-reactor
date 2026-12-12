@@ -64,14 +64,6 @@ public interface IPropagateMinConstraints
     bool PropagateMinConstraints { get; }
 }
 
-/// <summary>树同步判等分发：实现了 <see cref="ITreeMatchableElement"/> 走接口判等，否则走记录 Equals。</summary>
-internal static class ElementTreeMatching
-{
-    internal static bool MatchesInTree(Element element, Element other) =>
-        element is ITreeMatchableElement matchable
-            ? matchable.MatchesInTree(other)
-            : element.Equals(other);
-}
 
 /// <summary>
 /// 一次渲染的不可变 UI 描述。它便宜、可丢弃、不保存运行时状态。

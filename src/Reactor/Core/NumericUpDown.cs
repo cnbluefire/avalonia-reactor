@@ -48,8 +48,7 @@ internal sealed class NumericUpDownNode : Node
         float step = 1f,
         bool enabled = true,
         double width = 160,
-        TextStyle style = default,
-        MonotonicFrameClock? clock = null)
+        TextStyle style = default)
         : base(NodeKind.Custom)
     {
         ArgumentNullException.ThrowIfNull(shaper);
@@ -70,7 +69,7 @@ internal sealed class NumericUpDownNode : Node
 
         // 纯输入无自带边框（外壳统一绘制）；WinUI 文本内边距由构造参数复现原几何。
         _field = new TextInputNode(
-            shaper, _editText, OnFieldTextChanged, style: Style, clock: clock,
+            shaper, _editText, OnFieldTextChanged, style: Style,
             enabled: enabled, singleLine: true,
             onDone: CommitFromField, textInsets: new Thickness(10, 5, 6, 6));
         Add(_field);

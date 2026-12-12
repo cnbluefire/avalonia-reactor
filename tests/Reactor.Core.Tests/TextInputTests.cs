@@ -6,13 +6,12 @@ using Xunit;
 
 namespace Reactor.Core.Tests;
 
-/// <summary>文本输入契约：受控打字/删除/方向/选区替换、Home/End/Ctrl+A、点选拖选、占位符与禁用。</summary>
-public sealed class TextFieldTests
+/// <summary>纯文本输入（TextInputNode）契约：受控打字/删除/方向/选区替换、Home/End/Ctrl+A、点选拖选、占位符与禁用。</summary>
+public sealed class TextInputTests
 {
     private static (TextInputNode Node, FocusOwner Owner, Func<string?> Changed) Build(
         string initial = "", bool enabled = true, IClipboard? clipboard = null, bool password = false)
     {
-        var clock = new ManualFrameClock();
         string? changed = null;
         TextInputNode node = null!;
         node = new TextInputNode(
@@ -22,7 +21,7 @@ public sealed class TextFieldTests
                 changed = v;
                 node.Value = v;
             },
-            clock: clock, enabled: enabled,
+            enabled: enabled,
             password: password, textInsets: new Thickness(10, 5, 6, 6));
         node.ClipboardProvider = clipboard is null ? null : () => clipboard;
         node.Measure(Constraints.Loose(200, 100), new MeasureContext());
@@ -297,7 +296,7 @@ public sealed class TextFieldTests
         // 回归：SetText 先推进光标再回调时，父级未回写（拒绝/异步）期间绘制会越界抛错。
         string? reported = null;
         var node = new TextInputNode(
-            new FixedTextShaper(), "abcd", v => reported = v, clock: new ManualFrameClock());
+            new FixedTextShaper(), "abcd", v => reported = v);
         node.Measure(Constraints.Loose(200, 100), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
         var owner = new FocusOwner(node);
@@ -320,7 +319,7 @@ public sealed class TextFieldTests
     {
         string? reported = null;
         var node = new TextInputNode(
-            new FixedTextShaper(), "abcd", v => reported = v, clock: new ManualFrameClock());
+            new FixedTextShaper(), "abcd", v => reported = v);
         node.Measure(Constraints.Loose(200, 100), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
         var owner = new FocusOwner(node);
@@ -541,7 +540,6 @@ public sealed class TextFieldTests
 
     static (TextInputNode Node, FocusOwner Owner, Func<string?> Changed) BuildMultiline(string initial, double height = 200)
     {
-        var clock = new ManualFrameClock();
         string? changed = null;
         TextInputNode node = null!;
         node = new TextInputNode(
@@ -551,7 +549,7 @@ public sealed class TextFieldTests
                 changed = v;
                 node.Value = v;
             },
-            clock: clock, singleLine: false, textInsets: new Thickness(10, 5, 6, 6));
+            singleLine: false, textInsets: new Thickness(10, 5, 6, 6));
         node.Measure(Constraints.Loose(56, height), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
         var owner = new FocusOwner(node);
@@ -564,12 +562,11 @@ public sealed class TextFieldTests
     [Fact]
     public void Multiline_ArrangeNarrower_RelayoutsAtSlotWidth()
     {
-        var clock = new ManualFrameClock();
         TextInputNode node = null!;
         node = new TextInputNode(
             new WrapShaper(), "abcdefghijklmnopqrst",
             v => node.Value = v,
-            clock: clock, singleLine: false, textInsets: new Thickness(10, 5, 6, 6));
+            singleLine: false, textInsets: new Thickness(10, 5, 6, 6));
         node.Measure(Constraints.Loose(200, 200), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
         node.FocusAndPlaceCaretAtEnd();
@@ -586,12 +583,11 @@ public sealed class TextFieldTests
     [Fact]
     public void SingleLine_ArrangeNarrower_ScrollsHorizontallyToKeepCaretVisible()
     {
-        var clock = new ManualFrameClock();
         TextInputNode node = null!;
         node = new TextInputNode(
             new WrapShaper(), "abcdefghijklmnopqrst",
             v => node.Value = v,
-            clock: clock, textInsets: new Thickness(10, 5, 6, 6));
+            textInsets: new Thickness(10, 5, 6, 6));
         node.Measure(Constraints.Loose(200, 100), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
         node.FocusAndPlaceCaretAtEnd();

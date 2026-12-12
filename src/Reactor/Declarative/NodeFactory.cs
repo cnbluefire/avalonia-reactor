@@ -39,7 +39,7 @@ internal sealed class NodeFactory
         {
             Text text => new TextNode(_textShaper, text.Value, text.Style, text.MaxWidth),
             TextInput field => new TextInputNode(
-                _textShaper, field.Value, field.OnValueChange, field.Style, _frameClock, field.Enabled, field.SingleLine, field.Password, field.OnDone,
+                _textShaper, field.Value, field.OnValueChange, field.Style, field.Enabled, field.SingleLine, field.Password, field.OnDone,
                 interactionSource: field.InteractionSource),
             Image image => new ImageNode(image.Value, image.ContentDescription)
             {
@@ -52,7 +52,7 @@ internal sealed class NodeFactory
                 TintColor = vector.TintColor,
                 DesiredSize = vector.DesiredSize,
             },
-            NumericUpDown numeric => new NumericUpDownNode(_textShaper, numeric.Value, numeric.OnValueChange, numeric.Min, numeric.Max, numeric.Step, numeric.Enabled, numeric.Width, numeric.Style, _frameClock),
+            NumericUpDown numeric => new NumericUpDownNode(_textShaper, numeric.Value, numeric.OnValueChange, numeric.Min, numeric.Max, numeric.Step, numeric.Enabled, numeric.Width, numeric.Style),
             TimePickerPanel panel => new TimePickerPanelNode(_textShaper, panel.Value, panel.OnValueChange, panel.MinuteStep, panel.Enabled, panel.Style),
             CalendarGrid calendar => new CalendarGridNode(_textShaper, calendar.SelectedDate, calendar.Today ?? DateOnly.FromDateTime(DateTime.Today), calendar.OnDateSelected, calendar.Enabled, calendar.Style),
             Scroll scroll => new ScrollNode(scroll.State, scroll.Orientation, _frameClock, scroll.OverscrollEffect, scroll.NestedScrollConnection)

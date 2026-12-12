@@ -37,7 +37,6 @@ internal sealed class RangeSliderState
         int steps = 0,
         Action? onValueChangeFinished = null,
         bool enabled = true,
-        MonotonicFrameClock? clock = null,
         Focusable? startFocusable = null,
         Focusable? endFocusable = null,
         Semantics? startSemantics = null,
@@ -53,7 +52,6 @@ internal sealed class RangeSliderState
         _max = max;
         _steps = steps;
         _enabled = enabled;
-        _ = clock; // 时钟不再直接用于内点动画（图层服务端补间由绑定器承接）；保留参数兼容既有接线。
         OnValueChange = onValueChange;
         OnValueChangeFinished = onValueChangeFinished;
         StartFocusable = startFocusable ?? new Focusable();
