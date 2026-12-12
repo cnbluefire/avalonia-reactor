@@ -13,6 +13,8 @@ namespace Reactor.Declarative;
 /// </summary>
 public sealed class PopupAnchorElement : ModifierNodeElement<PopupAnchorModifierNode>
 {
+    public override ModifierTraits Traits => ModifierTraits.HasDelegates;
+
     /// <summary>浮层内容（打开时进入独立弹窗树；装饰与阴影空间由内容自身提供）。</summary>
     public required Element Content { get; init; }
 

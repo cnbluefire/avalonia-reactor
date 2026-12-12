@@ -58,6 +58,20 @@ public readonly record struct ElementKey(string Value)
     public override string ToString() => Value;
 }
 
+/// <summary>元素的同步快检标志位。HasDelegates 表示该元素（类型或实例）携带委托，
+/// 同步时不能用相等短路跳过更新。Composable 表示该类型是可组合的生成类型（经 Render 展开）。</summary>
+[Flags]
+public enum ElementTraits
+{
+    None = 0,
+
+    /// <summary>携带委托字段/参数，同步复用时必须刷新（见计划 §6）。</summary>
+    HasDelegates = 1 << 0,
+
+    /// <summary>可组合类型：协调器调其 Render 返回子树（生成类型恒置此位）。</summary>
+    Composable = 1 << 1,
+}
+
 /// <summary>
 /// 一次渲染的不可变 UI 描述。它便宜、可丢弃、不保存运行时状态。
 /// </summary>
@@ -70,6 +84,35 @@ public abstract record Element
     /// <c>Node.Modifiers.Set</c> 创建或复用运行时节点。
     /// </summary>
     public Modifier Modifier { get; init; } = global::Reactor.Core.Modifier.Empty;
+
+    /// <summary>同步快检标志位（见 <see cref="ElementTraits"/>）。生成类型按参数静态计算，结构元素按实例计算。</summary>
+    public virtual ElementTraits Traits => ElementTraits.None;
+
+    /// <summary>是否携带委托（同步时决定相等短路是否安全，见 <see cref="ElementTraits.HasDelegates"/>）。</summary>
+    public bool HasDelegates => Traits.HasFlag(ElementTraits.HasDelegates);
+
+    /// <summary>是否需要把最小约束透传给展开根（菜单行拉伸等）。</summary>
+    public virtual bool PropagateMinConstraints { get; init; }
+
+    /// <summary>树同步等价判断（决定复用/跳过），与记录值相等分离、不参与哈希。默认走 Equals。</summary>
+    public virtual bool MatchesInTree(Element other) => Equals(other);
+
+    /// <summary>展开入口：默认返回透传哨兵（按声明结构同步）；生成类型重写为转发调函数体。
+    /// 返回 null 表示展开为空（帧在、子层为空）。</summary>
+    public virtual Element? Render(RenderContext ctx) => PassthroughElement.Instance;
+
+    /// <summary>内部哨兵元素：Render 返回它表示不使用展开结果、按声明结构同步。仅框架基类默认产生，
+    /// 用户无法构造（私有构造 + internal 类型）。到工厂必抛错（误入工厂的防线）。</summary>
+    internal sealed record PassthroughElement : Element
+    {
+        public static readonly PassthroughElement Instance = new();
+
+        private PassthroughElement()
+        {
+        }
+
+        public override ElementKind Kind => ElementKind.Container;
+    }
 
     public abstract ElementKind Kind { get; }
 }
@@ -88,7 +131,7 @@ public sealed record ContainerElement : Element
     public HorizontalAlignment HorizontalAlignment { get; init; } = HorizontalAlignment.Left;
 
     /// <summary>把量测最小宽/高透传给子层（组件包装与菜单行包装用：外层定宽时行根同步顶满，不断链在中间 Box）。</summary>
-    public bool PropagateMinConstraints { get; init; }
+    public override bool PropagateMinConstraints { get; init; }
 
     public VerticalAlignment VerticalAlignment { get; init; } = VerticalAlignment.Top;
 

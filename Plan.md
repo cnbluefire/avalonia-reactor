@@ -175,8 +175,8 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 
 ### 6.2 运行时基座（Element / Traits / 帧 / 协调器）
 
-- [ ] Element 基类：保持 record 形态，加 Render 三态虚方法（哨兵=结构同步仅对框架结构类型；null=展开为空、子树=展开）与内部哨兵元素类型（internal sealed、私有构造）；加 MatchesInTree 虚方法（默认走记录 Equals、不参与哈希），含委托参数的生成类型重写为元组 Equals（集合参数单独 SequenceEqual 分支）。（注：不加基类 Children 虚属性——结构子元素继续由协调器类型分发取得，生成类型一律经 Render 展开不走哨兵；PropagateMinConstraints 落 Element 基类属性是另一件事，保留。）
-- [ ] Traits 标志位：Element 与 Modifier 描述符各一套 [Flags] 枚举（HasDelegates 首位，后续可扩展），基类虚属性 Traits + HasDelegates 便利访问器；生成类型静态算标志，结构元素实例级扫 Modifier 链计算；带委托的框架描述符（Clickable/KeyActivate/指针处理/绘制/焦点探针等）逐个标记。（注：HasDelegates 只是分流开关，不记录任何委托身份——无委托时相等可跳过，有委托时同步必 Update 进修饰节点；ComposableDelegate 包装与 MethodHandle/拦截器/Caller 信息键三案均不需要，仅留作实测抖动成热点时的备选。）
+- [x] Element 基类：保持 record 形态，加 Render 三态虚方法（哨兵=结构同步仅对框架结构类型；null=展开为空、子树=展开）与内部哨兵元素类型（internal sealed、私有构造）；加 MatchesInTree 虚方法（默认走记录 Equals、不参与哈希），含委托参数的生成类型重写为元组 Equals（集合参数单独 SequenceEqual 分支）。（注：不加基类 Children 虚属性——结构子元素继续由协调器类型分发取得，生成类型一律经 Render 展开不走哨兵；PropagateMinConstraints 落 Element 基类属性是另一件事，保留。）
+- [x] Traits 标志位：Element 与 Modifier 描述符各一套 [Flags] 枚举（HasDelegates 首位，后续可扩展），基类虚属性 Traits + HasDelegates 便利访问器；生成类型静态算标志，结构元素实例级扫 Modifier 链计算；带委托的框架描述符（Clickable/KeyActivate/指针处理/绘制/焦点探针等）逐个标记。（注：HasDelegates 只是分流开关，不记录任何委托身份——无委托时相等可跳过，有委托时同步必 Update 进修饰节点；ComposableDelegate 包装与 MethodHandle/拦截器/Caller 信息键三案均不需要，仅留作实测抖动成热点时的备选。）
 - [ ] Modifiers.Set 语义改造：同位置同类型复用必 UpdateNode（刷新委托字段）、仅结构变化（类型/预置实例/身份项变化）才 Reset；改前审计全部 Reset() 重写点副作用（动画类节点优先）。
 - [ ] 帧运行时：帧记录按身份路径键控（父路径 + Key/下标段 + 元素类型判据，类型/Key 不一致强制重置并跑旧帧效应清理）；懒创建于首次 hook 调用；脏帧浅先深后渲染（祖先清后代）；双清理路径统一（身份代际清扫 + 包装脱离清扫，离场保留豁免、弹窗硬拆除同趟、孤儿帧可扫）；观察作用域挂帧。（注：v1 不做相等跳过——父同步无条件重调 Render 并取最新版，React 默认语义，状态跟位置走；容器回收/分支互换的状态延续还是重置只由类型+Key 判据决定。）
 - [ ] 协调器顺序：Render 调用提前到选型判断之前（返回值哨兵/空/子树决定节点形态），Matches 以期望节点类型（元素 CLR 类型 switch）为准；展开子树根用专属身份段与声明子层隔离（防模式切换串位）。

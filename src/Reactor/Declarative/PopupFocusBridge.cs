@@ -30,6 +30,8 @@ internal sealed class PopupFocusBridgeNode : ModifierNode
 /// </summary>
 internal sealed class PopupFocusBridgeElement : ModifierNodeElement<PopupFocusBridgeNode>
 {
+    public override ModifierTraits Traits => ModifierTraits.HasDelegates;
+
     private readonly Func<Node, bool> _focus;
 
     internal PopupFocusBridgeElement(Func<Node, bool> focus) => _focus = focus;

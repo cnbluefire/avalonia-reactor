@@ -113,6 +113,17 @@ public abstract class FocusModifierNode : ModifierNode
 {
 }
 
+/// <summary>修饰描述符的同步快检标志位。HasDelegates 表示该描述符携带委托字段，
+/// 同步复用时必须刷新字段（不能用相等短路跳过）。</summary>
+[Flags]
+public enum ModifierTraits
+{
+    None = 0,
+
+    /// <summary>携带委托字段（回调/解析器/探针等），复用时必须 Update 刷新。</summary>
+    HasDelegates = 1 << 0,
+}
+
 /// <summary>
 /// 不可变的 modifier 描述符。对应 Compose 的 <c>Modifier</c>：它只描述“想要什么”，
 /// 本身不持有运行时状态；真正的行为在 <see cref="ModifierNode"/> 里。
@@ -125,6 +136,12 @@ public abstract class Modifier
 {
     /// <summary>空链。加到空链上等价于什么都不加。</summary>
     public static readonly Modifier Empty = EmptyModifier.Instance;
+
+    /// <summary>同步快检标志位（见 <see cref="ModifierTraits"/>）。</summary>
+    public virtual ModifierTraits Traits => ModifierTraits.None;
+
+    /// <summary>是否携带委托字段（复用时必须刷新，见 <see cref="ModifierTraits.HasDelegates"/>）。</summary>
+    public bool HasDelegates => Traits.HasFlag(ModifierTraits.HasDelegates);
 
     public Modifier Then(Modifier next)
     {
@@ -355,6 +372,12 @@ public sealed class ModifierChain : IReadOnlyList<ModifierNode>
                     existingNode.Reset();
                     element.UpdateNode(existingNode);
                     changed = true;
+                }
+                else if (element.HasDelegates)
+                {
+                    // 带委托的描述符: 身份相等也必须刷新字段(最新闭包), 但不 Reset、不标脏——
+                    // 委托替换不影响量测, 节点内部状态(按下追踪等)也不因相等而失效。
+                    element.UpdateNode(existingNode);
                 }
 
                 rebuilt.Add(new Entry(element, existingNode));
@@ -1455,6 +1478,8 @@ public sealed class FocusEventNode : FocusEventModifierNode
 /// <summary><see cref="FocusPropertiesModifierNode"/> 的不可变描述符。</summary>
 public sealed class FocusPropertiesElement : ModifierNodeElement<FocusPropertiesModifierNode>
 {
+    public override ModifierTraits Traits => ModifierTraits.HasDelegates;
+
     private readonly Action<FocusProperties> _scope;
 
     public FocusPropertiesElement(Action<FocusProperties> scope)
@@ -1515,6 +1540,8 @@ public sealed class FocusRequesterElement : ModifierNodeElement<FocusRequesterMo
 /// <summary><see cref="FocusEventNode"/> 的不可变描述符。</summary>
 public sealed class FocusEventElement : ModifierNodeElement<FocusEventNode>
 {
+    public override ModifierTraits Traits => ModifierTraits.HasDelegates;
+
     public FocusEventElement(Action<FocusState> handler)
     {
         Handler = handler ?? throw new ArgumentNullException(nameof(handler));
@@ -1778,6 +1805,8 @@ public sealed class Semantics : SemanticsModifierNode
 /// </summary>
 public sealed class SemanticsElement : ModifierNodeElement<Semantics>
 {
+    public override ModifierTraits Traits => ModifierTraits.HasDelegates;
+
     public SemanticsElement(SemanticsConfiguration configuration, Semantics? existingNode = null)
     {
         Configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));

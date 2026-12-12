@@ -44,6 +44,8 @@ public sealed class StatefulBackgroundModifierNode : DrawModifierNode
 /// <summary><see cref="StatefulBackgroundModifierNode"/> 的不可变描述符。</summary>
 public sealed class StatefulBackgroundElement : ModifierNodeElement<StatefulBackgroundModifierNode>
 {
+    public override ModifierTraits Traits => ModifierTraits.HasDelegates;
+
     public StatefulBackgroundElement(Func<VisualState, Color?>? colorResolver = null)
     {
         ColorResolver = colorResolver;
@@ -137,6 +139,8 @@ public sealed class StatefulBorderModifierNode : DrawModifierNode
 /// <summary><see cref="StatefulBorderModifierNode"/> 的不可变描述符。</summary>
 public sealed class StatefulBorderElement : ModifierNodeElement<StatefulBorderModifierNode>
 {
+    public override ModifierTraits Traits => ModifierTraits.HasDelegates;
+
     public StatefulBorderElement(Func<VisualState, Color?>? colorResolver = null)
     {
         ColorResolver = colorResolver;
@@ -225,6 +229,8 @@ public sealed class FocusRingModifierNode : DrawModifierNode
 /// <summary><see cref="FocusRingModifierNode"/> 的不可变描述符（单例模式同 FocusGroup）。</summary>
 public sealed class FocusRingElement : ModifierNodeElement<FocusRingModifierNode>
 {
+    public override ModifierTraits Traits => ModifierTraits.HasDelegates;
+
     public static readonly FocusRingElement Instance = new();
 
     public FocusRingElement()
@@ -284,6 +290,8 @@ public sealed class KeyActivateModifierNode : KeyInputModifierNode
 /// <summary><see cref="KeyActivateModifierNode"/> 的不可变描述符。</summary>
 public sealed class KeyActivateElement : ModifierNodeElement<KeyActivateModifierNode>
 {
+    public override ModifierTraits Traits => ModifierTraits.HasDelegates;
+
     public KeyActivateElement(Action? callback = null)
     {
         Callback = callback;
@@ -328,6 +336,8 @@ public sealed class KeyHandlerModifierNode : KeyInputModifierNode
 /// <summary><see cref="KeyHandlerModifierNode"/> 的不可变描述符。</summary>
 public sealed class KeyHandlerElement : ModifierNodeElement<KeyHandlerModifierNode>
 {
+    public override ModifierTraits Traits => ModifierTraits.HasDelegates;
+
     public KeyHandlerElement(Func<KeyEvent, KeyEventPass, bool>? handler = null)
     {
         Handler = handler;
@@ -366,6 +376,8 @@ public sealed class PointerHandlerModifierNode : PointerInputModifierNode
 /// <summary><see cref="PointerHandlerModifierNode"/> 的不可变描述符。</summary>
 public sealed class PointerHandlerElement : ModifierNodeElement<PointerHandlerModifierNode>
 {
+    public override ModifierTraits Traits => ModifierTraits.HasDelegates;
+
     public PointerHandlerElement(Action<PointerEvent, PointerEventPass, Size>? handler = null)
     {
         Handler = handler;
@@ -451,6 +463,8 @@ public static class ModifierCustomDrawExtensions
 /// </summary>
 internal sealed class CustomDrawElement : ModifierNodeElement<CustomDrawModifierNode>
 {
+    public override ModifierTraits Traits => ModifierTraits.HasDelegates;
+
     public CustomDrawElement(
         object? holder,
         Action<DrawScope>? drawAction = null,

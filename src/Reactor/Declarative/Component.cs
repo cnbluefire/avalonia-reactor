@@ -33,6 +33,9 @@ public sealed class HookSlot
 /// 每个组件实例一份的钩子上下文。它保证同一位置的钩子跨渲染拿到同一个槽位�?///
 /// 状态写入只通知 <see cref="Recomposer"/>“需要重组合”，
 /// 具体在本批的哪一次组合里生效由它决定（见 <see cref="Recomposer"/>）�?/// </summary>
+/// <summary>预绑定交互状态对：同一帧槽内跨渲染稳定，Source 与 Focusable 互绑。</summary>
+public readonly record struct InteractionState(InteractionSource Source, Focusable Focusable);
+
 public sealed class RenderContext
 {
     private readonly List<HookSlot> _slots = new();
@@ -177,6 +180,14 @@ public sealed class RenderContext
 
         return result;
     }
+
+    /// <summary>取当前帧槽位的预绑定交互状态对（Source/Focusable 互绑、跨渲染同实例）。</summary>
+    public InteractionState UseInteraction() =>
+        UseMemo(() =>
+        {
+            var source = new InteractionSource();
+            return new InteractionState(source, new Focusable { InteractionSource = source });
+        });
 
     public T UseMemo<T>(Func<T> factory, params object?[] dependencies)
     {
@@ -460,6 +471,9 @@ public abstract class Component
     /// <summary>见 <see cref="RenderContext.UseTransition{S}"/>。</summary>
     protected StateTransitionScope<S> UseTransition<S>(S state) =>
         RequireContext().UseTransition(state);
+
+    /// <summary>见 <see cref="RenderContext.UseInteraction"/>。</summary>
+    protected InteractionState UseInteraction() => RequireContext().UseInteraction();
 
     protected T UseMemo<T>(Func<T> factory, params object?[] dependencies) =>
         RequireContext().UseMemo(factory, dependencies);

@@ -362,6 +362,8 @@ public sealed class Clickable : PointerInputModifierNode
 /// </summary>
 public sealed class ClickableElement : ModifierNodeElement<Clickable>
 {
+    public override ModifierTraits Traits => ModifierTraits.HasDelegates;
+
     public ClickableElement(Action? onClick = null)
     {
         OnClick = onClick;
