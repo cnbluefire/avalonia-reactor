@@ -93,4 +93,78 @@ public sealed class PopupOverlayPresenterTests
             }
         });
     }
+
+    /// <summary>
+    /// 入场滑动 delta 翻面回归：首同步在下方摆放写入 −50，开窗前锚点移至下沿使开窗同步
+    /// 翻面上方、字段改写为 +50。修复前字段改写不触发绘制失效、绑定器滞留 −50，
+    /// 等待循环永不命中而放弃，面板卡在偏移处空白；修复后偏移写入带失效、
+    /// 等待循环以实时字段为靶（或放弃恢复归零），字段终点必须为 0。
+    /// </summary>
+    [Fact]
+    public void Overlay_Slide_DeltaFlip_Recovers_To_Zero()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var mod = new PopupAnchorModifierNode();
+            mod.State.EntranceSlide = true;
+            var visualProps = new VisualProperties
+            {
+                TranslationYTransition = PopupShadow.EntranceSlideSpec,
+            };
+            var decorated = new ContainerNode(new FixedSize(80, 40));
+            decorated.Modifiers.Add(visualProps);
+            mod.ContentRoot.Add(decorated);
+            var anchor = new ContainerNode(new FixedSize(50, 20));
+            anchor.Modifiers.Add(mod);
+            var root = new ContainerNode(new BoxLayout());
+            root.Add(anchor);
+
+            var control = new CompositionRoot(new AvaloniaTextShaper());
+            var presenter = new AvaloniaPopupPresenter(control, new AvaloniaTextShaper());
+            control.PopupPresenterOverride = presenter;
+            control.SetRoot(root);
+
+            var window = new Window
+            {
+                Width = 400,
+                Height = 300,
+                Background = new global::Avalonia.Media.SolidColorBrush(
+                    global::Avalonia.Media.Color.FromRgb(0, 0, 0)),
+                Content = control,
+            };
+            window.Styles.Add(new FluentTheme());
+            window.Show();
+            try
+            {
+                // 布局趟首同步：下方摆放写入 −50（开窗延后，等待循环未启）。
+                Assert.Equal(-50, visualProps.TranslationY);
+                Assert.False(presenter.IsOpenFor(mod));
+
+                // 锚点移至下沿 → 开窗同步摆放翻面上方，delta 改写为 +50。
+                anchor.Place(new Point(0, 1060), new PlacementContext());
+
+                for (var attempt = 0; attempt < 20 && !presenter.IsOpenFor(mod); attempt++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                }
+
+                Assert.True(presenter.IsOpenFor(mod));
+
+                // 推进足够帧数让过渡（250ms）与等待循环（或放弃恢复）完成。
+                for (var attempt = 0; attempt < 150; attempt++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                }
+
+                Assert.Equal(0, visualProps.TranslationY);
+            }
+            finally
+            {
+                presenter.ClosePopup(mod);
+                window.Close();
+            }
+        });
+    }
 }

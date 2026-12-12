@@ -210,6 +210,37 @@ public sealed class FakePopupPresenterTests
         Assert.Equal(0, visualProps.TranslationY);
     }
 
+    /// <summary>滑动等待期间摆放翻面改写字段（锚点移动）：等待循环以实时字段为靶，终点归零、不卡偏移。</summary>
+    [Fact]
+    public async Task EntranceSlide_DeltaFlip_During_Wait_Still_Zeroes()
+    {
+        var clock = new ManualFrameClock();
+        var (_, mod, anchor) = BuildHost();
+        mod.State.EntranceSlide = true;
+        var visualProps = new VisualProperties();
+        var decorated = new ContainerNode(new FixedSize(80, 40));
+        decorated.Modifiers.Add(visualProps);
+        mod.ContentRoot.Add(decorated);
+
+        var fake = new FakePopupPresenter(clock) { SlideReadyFrames = 10 };
+        fake.SyncPopup(mod);
+        fake.Pump();
+        Assert.Equal(-50, visualProps.TranslationY);
+
+        // 锚点移到屏幕下沿：摆放翻面上方，字段改写为 +50（真实呈现器同场景下旧靶等待会卡死）。
+        anchor.Place(new Point(0, 1060), new PlacementContext());
+        fake.SyncPopup(mod);
+        Assert.Equal(50, visualProps.TranslationY);
+
+        for (var i = 0; i < 12; i++)
+        {
+            clock.Advance(16_000_000);
+            await Task.Delay(5);
+        }
+
+        Assert.Equal(0, visualProps.TranslationY);
+    }
+
     [Fact]
     public void ClosePopup_Releases_State_And_Allows_Reopen()
     {

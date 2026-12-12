@@ -164,6 +164,10 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
                 {
                     visualProps.TranslationX = delta.X;
                     visualProps.TranslationY = delta.Y;
+                    // 字段直写不走声明层失效：必须显式触发绘制同步，绑定器才会应用新偏移。
+                    // 尤其开窗后同步由 Dispatcher 投递驱动（不在排列趟内），无后续趟跟进时
+                    // 翻面改写的偏移永远到不了视觉（等待循环盯旧靶 → 面板卡在偏移处空白）。
+                    decorated.InvalidateDraw();
                     if (ScrollDiagnostics.Enabled)
                     {
                         var vis = state.ContentRoot.GetNodeVisual(decorated);
@@ -422,11 +426,17 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
                 await _hostRoot.FrameClock.WithFrameNanos(time => time, token);
 
                 var visual = state.ContentRoot.GetNodeVisual(decorated);
+
+                // 目标取实时字段值而非启动时的 delta：两次同步间摆放翻面（锚点移动/宿主移位）
+                // 会改写字段（如 −50→+50），盯旧靶永远等不到（面板卡在偏移处空白）。
+                var liveProps = decorated.Modifiers.Find<VisualProperties>();
+                var wantX = liveProps?.TranslationX ?? delta.X;
+                var wantY = liveProps?.TranslationY ?? delta.Y;
                 if (visual is not null &&
-                    System.Math.Abs(visual.Translation.X - delta.X) < 0.5 &&
-                    System.Math.Abs(visual.Translation.Y - delta.Y) < 0.5)
+                    System.Math.Abs(visual.Translation.X - wantX) < 0.5 &&
+                    System.Math.Abs(visual.Translation.Y - wantY) < 0.5)
                 {
-                    if (decorated.Modifiers.Find<VisualProperties>() is { } visualProps)
+                    if (liveProps is { } visualProps)
                     {
                         visualProps.TranslationX = 0;
                         visualProps.TranslationY = 0;
@@ -449,8 +459,22 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
                 }
             }
 
-            if (ScrollDiagnostics.Enabled)
-                ScrollDiagnostics.Log("[slide] GIVEUP");
+            if (!token.IsCancellationRequested)
+            {
+                // 放弃等待也要恢复：滞留挂载偏移会把面板顶出窗口（空白卡住），
+                // 归零后由绑定器播为滑入，至少面板可见。
+                if (ScrollDiagnostics.Enabled)
+                    ScrollDiagnostics.Log("[slide] GIVEUP-RECOVER zeroing mount offset");
+
+                if (decorated.Modifiers.Find<VisualProperties>() is { } giveUpProps)
+                {
+                    giveUpProps.TranslationX = 0;
+                    giveUpProps.TranslationY = 0;
+                }
+
+                decorated.InvalidateDraw();
+                state.SlideLaunched = true;
+            }
         }
         catch (OperationCanceledException)
         {
