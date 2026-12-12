@@ -220,7 +220,6 @@ internal sealed class ComponentEngine : IDisposable
 
                 var commit = new Commit(_mutator);
                 commit.RemoveChild(parent, node);
-                _reconciler.EvictIdentity(node.Identity);
                 node.Exiting = false;
                 LastCommit = commit;
                 Committed?.Invoke(commit);

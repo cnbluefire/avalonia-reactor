@@ -53,8 +53,6 @@ internal sealed class NodeFactory
                 DesiredSize = vector.DesiredSize,
             },
             NumericUpDown numeric => new NumericUpDownNode(_textShaper, numeric.Value, numeric.OnValueChange, numeric.Min, numeric.Max, numeric.Step, numeric.Enabled, numeric.Width, numeric.Style, _frameClock),
-            DatePicker datePicker => new ContainerNode(new BoxLayout()),
-            TimePicker timePicker => new ContainerNode(new BoxLayout()),
             TimePickerPanel panel => new TimePickerPanelNode(_textShaper, panel.Value, panel.OnValueChange, panel.MinuteStep, panel.Enabled, panel.Style),
             CalendarGrid calendar => new CalendarGridNode(_textShaper, calendar.SelectedDate, calendar.Today ?? DateOnly.FromDateTime(DateTime.Today), calendar.OnDateSelected, calendar.Enabled, calendar.Style),
             Scroll scroll => new ScrollNode(scroll.State, scroll.Orientation, _frameClock, scroll.OverscrollEffect, scroll.NestedScrollConnection)
@@ -290,10 +288,6 @@ internal sealed class NodeFactory
                 numericNode.Value = numeric.Value;
                 break;
 
-            case DatePicker:
-                // 无标量属性：同 DropdownMenu，经 ChildrenOf 合成驱动。
-                break;
-
             case CalendarGrid calendar when node is CalendarGridNode calendarNode:
                 calendarNode.SelectedDate = calendar.SelectedDate;
                 calendarNode.Today = calendar.Today ?? DateOnly.FromDateTime(DateTime.Today);
@@ -301,10 +295,6 @@ internal sealed class NodeFactory
                 calendarNode.Enabled = calendar.Enabled;
                 calendarNode.Style = calendar.Style;
                 calendarNode.InvalidateMeasure();
-                break;
-
-            case TimePicker:
-                // 无标量属性：同 DropdownMenu，经 ChildrenOf 合成驱动。
                 break;
 
             case TimePickerPanel panel when node is TimePickerPanelNode panelNode:

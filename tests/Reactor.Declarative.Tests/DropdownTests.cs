@@ -213,20 +213,14 @@ public sealed class DropdownTests
             var (open, setOpen) = ctx.UseState(false);
             var (value, setValue) = ctx.UseState(new TimeOnly(10, 30));
 
-            return new TimePicker
-            {
-                Value = value,
-                Expanded = open,
-                OnToggleExpand = () => setOpen(!open),
-                OnValueChange = picked =>
+            return ctx.TimePicker(value, open, () => setOpen(!open), picked =>
                 {
                     PickedTime = picked;
                     setValue(picked);
                     setOpen(false);
                 },
-                OnDismissRequest = () => setOpen(false),
-                MinuteStep = 15,
-            };
+                onDismissRequest: () => setOpen(false),
+                minuteStep: 15);
         }
     }
 
@@ -238,21 +232,15 @@ public sealed class DropdownTests
             var (open, setOpen) = ctx.UseState(false);
             var (selected, setSelected) = ctx.UseState<DateOnly?>(new DateOnly(2026, 12, 15));
 
-            return new DatePicker
-            {
-                SelectedDate = selected,
-                Expanded = open,
-                OnToggleExpand = () => setOpen(!open),
-                OnDateSelected = date =>
+            return ctx.DatePicker(selected, open, () => setOpen(!open), date =>
                 {
                     PickedDate = date;
                     setSelected(date);
                     setOpen(false);
                 },
-                OnDismissRequest = () => setOpen(false),
-                Today = new DateOnly(2026, 12, 10),
-                Placeholder = "选择日期",
-            };
+                onDismissRequest: () => setOpen(false),
+                today: new DateOnly(2026, 12, 10),
+                placeholder: "选择日期");
         }
     }
     private sealed record DropdownComponent : Element, IComposableElement, IHasDelegatesElement

@@ -386,6 +386,22 @@ public sealed class RenderContext
         bool password = false, Action? onDone = null) =>
         new Controls.TextField(value, onValueChange, placeholder, style, enabled, singleLine, password, onDone);
 
+    /// <summary>日期选择器（对应 WinUI <c>CalendarDatePicker</c> 只读形；展开态调用方持有）。</summary>
+    public Element DatePicker(
+        DateOnly? selectedDate, bool expanded, Action onToggleExpand, Action<DateOnly> onDateSelected,
+        Action? onDismissRequest = null, Action? onClosed = null, DateOnly? today = null,
+        string placeholder = "", double width = 200, bool enabled = true, TextStyle style = default) =>
+        new Controls.DatePicker(selectedDate, expanded, onToggleExpand, onDateSelected,
+            onDismissRequest, onClosed, today, placeholder, width, enabled, style);
+
+    /// <summary>时间选择器（对应 WinUI <c>TimePicker</c> 只读形；展开态调用方持有）。</summary>
+    public Element TimePicker(
+        TimeOnly value, bool expanded, Action onToggleExpand, Action<TimeOnly> onValueChange,
+        Action? onDismissRequest = null, Action? onClosed = null, int minuteStep = 1,
+        double width = 200, bool enabled = true, TextStyle style = default) =>
+        new Controls.TimePicker(value, expanded, onToggleExpand, onValueChange,
+            onDismissRequest, onClosed, minuteStep, width, enabled, style);
+
     /// <summary>组件卸载时调用所有已注册的清理函数�?/summary>
     public void DisposeEffects()
     {

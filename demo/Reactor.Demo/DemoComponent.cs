@@ -958,35 +958,23 @@ public sealed record DemoComponent(
                             },
                             "这是一个工具提示"),
                         Text("日期选择器（点选择头展开月历，点日期回写并关闭；展开后方向键移动、Space 选定）：", 12, Dim),
-                        new DatePicker
-                        {
-                            SelectedDate = pickedDate,
-                            Expanded = dateOpen,
-                            OnToggleExpand = () => setDateOpen(!dateOpen),
-                            OnDateSelected = date =>
+                        ctx.DatePicker(pickedDate, dateOpen, () => setDateOpen(!dateOpen), date =>
                             {
                                 setPickedDate(date);
                                 setDateOpen(false);
                             },
-                            OnDismissRequest = () => setDateOpen(false),
-                            Placeholder = "选择日期",
-                            Style = TextStyle.Default with { FontSize = 13, Color = Foreground },
-                        },
+                            onDismissRequest: () => setDateOpen(false),
+                            placeholder: "选择日期",
+                            style: TextStyle.Default with { FontSize = 13, Color = Foreground }),
                         Text("时间选择器（点选择头展开步进面板，点箭头步进即回写；展开后 ↑/↓ 按列步进、Space 确认）：", 12, Dim),
-                        new TimePicker
-                        {
-                            Value = pickedTime,
-                            Expanded = timeOpen,
-                            OnToggleExpand = () => setTimeOpen(!timeOpen),
-                            OnValueChange = value =>
+                        ctx.TimePicker(pickedTime, timeOpen, () => setTimeOpen(!timeOpen), value =>
                             {
                                 setPickedTime(value);
                                 setTimeOpen(false);
                             },
-                            OnDismissRequest = () => setTimeOpen(false),
-                            MinuteStep = 15,
-                            Style = TextStyle.Default with { FontSize = 13, Color = Foreground },
-                        },
+                            onDismissRequest: () => setTimeOpen(false),
+                            minuteStep: 15,
+                            style: TextStyle.Default with { FontSize = 13, Color = Foreground }),
                         Text("矢量图标（SVG 路径数据：同一数据多尺寸缩放；含染色、EvenOdd 镂空与组裁剪）：", 12, Dim),
                         new Container
                         {

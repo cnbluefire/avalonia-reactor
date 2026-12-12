@@ -1,0 +1,315 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using Reactor.Core;
+
+namespace Reactor.Declarative;
+
+/// <summary>日期/时间选择器（函数组件）：只读选择头 + 模态浮层面板，组装自通用元素与纯输入件，
+/// 无专属节点。选择头与面板组装自原协调器合成路径平移（交互对与面板滚动状态改槽位持有）。</summary>
+public static partial class Controls
+{
+    [Composable]
+    public static Element DatePicker_Render(
+        RenderContext ctx, DateOnly? selectedDate, bool expanded,
+        Action onToggleExpand, Action<DateOnly> onDateSelected,
+        Action? onDismissRequest = null, Action? onClosed = null,
+        DateOnly? today = null, string placeholder = "", double width = 200,
+        bool enabled = true, TextStyle style = default)
+    {
+        var interaction = ctx.UseInteraction();
+        var slot = ctx.UseMemo(() => new SelectionHeaderSlot(interaction));
+        slot.Enabled = enabled;
+        slot.Expanded = expanded;
+        slot.OnToggle = onToggleExpand;
+
+        var headerText = selectedDate is { } date
+            ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+            : placeholder;
+
+        var header = SelectionHeader(slot, headerText, expanded, enabled, width, style, FocusSelectedCell);
+        var items = new Element[]
+        {
+            new CalendarGrid
+            {
+                SelectedDate = selectedDate,
+                Today = today,
+                OnDateSelected = onDateSelected,
+                Enabled = enabled,
+                Style = style,
+            },
+        };
+        var scrollState = ctx.UseMemo(() => new ScrollState());
+        return AttachSelectionPopup(header, scrollState, expanded, items, onDismissRequest, onClosed);
+    }
+
+    [Composable]
+    public static Element TimePicker_Render(
+        RenderContext ctx, TimeOnly value, bool expanded,
+        Action onToggleExpand, Action<TimeOnly> onValueChange,
+        Action? onDismissRequest = null, Action? onClosed = null,
+        int minuteStep = 1, double width = 200,
+        bool enabled = true, TextStyle style = default)
+    {
+        var interaction = ctx.UseInteraction();
+        var slot = ctx.UseMemo(() => new SelectionHeaderSlot(interaction));
+        slot.Enabled = enabled;
+        slot.Expanded = expanded;
+        slot.OnToggle = onToggleExpand;
+
+        var headerText = value.ToString("HH:mm", CultureInfo.InvariantCulture);
+
+        var header = SelectionHeader(slot, headerText, expanded, enabled, width, style, FocusFirstColumn);
+        var items = new Element[]
+        {
+            new TimePickerPanel
+            {
+                Value = value,
+                OnValueChange = onValueChange,
+                MinuteStep = minuteStep,
+                Enabled = enabled,
+                Style = style,
+            },
+        };
+        var scrollState = ctx.UseMemo(() => new ScrollState());
+        return AttachSelectionPopup(header, scrollState, expanded, items, onDismissRequest, onClosed);
+    }
+
+    /// <summary>选择头合成（与 ComboBox 只读头同形）：文本+箭头行 + 点击/聚焦/键盘/语义件 +
+    /// 开焦桥接（排在浮层修饰器之前）。头样式按 WinUI 选择头口径（SolidBackground 按钮样底、
+    /// 聚焦下边框 Accent、箭头字形居中距右 16）。</summary>
+    static Element SelectionHeader(
+        SelectionHeaderSlot slot, string text, bool expanded, bool enabled, double width, TextStyle style,
+        Func<Node, bool> focusOnOpen)
+    {
+        var semantics = new SemanticsConfiguration();
+        semantics.Set(SemanticsProperties.Role, SemanticsRole.DropDownList);
+        semantics.Set(SemanticsProperties.Expanded, expanded);
+        semantics.Set(SemanticsProperties.Text, text);
+        semantics.Set(SemanticsProperties.OnExpand, (Action)(() =>
+        {
+            if (!expanded)
+                slot.OnToggle?.Invoke();
+        }));
+        semantics.Set(SemanticsProperties.OnCollapse, (Action)(() =>
+        {
+            if (expanded)
+                slot.OnToggle?.Invoke();
+        }));
+
+        var chevron = new Container
+        {
+            Layout = LayoutKind.Box,
+            Modifier = new CustomDrawElement(slot, slot.DrawChevron)
+                .Then(new SizeElement(12, 12)),
+        };
+        var spacer = new Container
+        {
+            Layout = LayoutKind.Box,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        var row = new Container
+        {
+            Layout = LayoutKind.Row,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children = new Element[]
+            {
+                new Text { Value = text, Style = style },
+                spacer,
+                chevron,
+            },
+        };
+
+        return new Container
+        {
+            Layout = LayoutKind.Box,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            Modifier = new ClickableElement(slot.OnToggle!) { Enabled = enabled, InteractionSource = slot.Interaction.Source }
+                .Then(new FocusableElement(interactionSource: slot.Interaction.Source, existingNode: slot.Interaction.Focusable))
+                .Then(new KeyHandlerElement(slot.OnKey))
+                .Then(new SemanticsElement(semantics))
+                .Then(new PopupFocusBridgeElement(focusOnOpen))
+                .Then(new SizeElement(width > 0 ? width : 200, null))
+                .Then(new MinSizeElement(null, 32))
+                .Then(new CustomDrawElement(slot, slot.DrawHeader))
+                .Then(new PaddingElement(new Thickness(12, 8, 10, 8))),
+            Children = new Element[] { row },
+        };
+    }
+
+    /// <summary>浮层组装：锚点 + 模态浮层面板（竖排、阴影/圆角裁剪、装饰边距归内容），
+    /// 面板本体实色底（独立弹窗窗背后是桌面，半透明会透出底色发灰）。</summary>
+    static Element AttachSelectionPopup(
+        Element anchor, ScrollState scrollState, bool expanded, IReadOnlyList<Element> items,
+        Action? onDismissRequest, Action? onClosed)
+    {
+        var theme = ThemeAmbient.Current;
+
+        Modifier panelModifier = Modifier.Empty;
+        panelModifier = panelModifier.Then(new DropShadowElement(
+            CornerRadius.All(8), PopupShadow.ShadowsFor(theme.Variant == ThemeVariant.Dark)));
+        panelModifier = panelModifier
+            .Then(new ClipElement(radius: CornerRadius.All(8)))
+            .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary))
+            .Then(new BorderElement(theme.CardStrokeColorDefault, 1));
+
+        var panelBody = new Container
+        {
+            Layout = LayoutKind.Box,
+            Modifier = panelModifier,
+            Children = new Element[]
+            {
+                new Scroll
+                {
+                    State = scrollState,
+                    FillCrossAxis = false,
+                    Children = new Element[]
+                    {
+                        new Container
+                        {
+                            Layout = LayoutKind.Column,
+                            HorizontalAlignment = HorizontalAlignment.Stretch,
+                            Padding = new Thickness(4, 4, 4, 4),
+                            Children = items,
+                        },
+                    },
+                },
+            },
+        };
+        var decorated = new Container
+        {
+            Layout = LayoutKind.Box,
+            Padding = PopupShadow.Insets,
+            Modifier = Modifier.Empty,
+            Children = new Element[] { panelBody },
+        };
+
+        return anchor with
+        {
+            Modifier = anchor.Modifier.Then(new PopupAnchorElement
+            {
+                Content = decorated,
+                IsOpen = expanded,
+                IsLightDismissEnabled = true,
+                OnDismissRequest = onDismissRequest,
+                OnClosed = onClosed,
+                PlacementMode = FlyoutPlacementMode.Top,
+                CenterItemIndex = -1,
+                DecorationInsets = PopupShadow.Insets,
+            }),
+        };
+    }
+
+    /// <summary>开浮层落焦：选中日格优先，其次今天格，其次首格。</summary>
+    static bool FocusSelectedCell(Node subtree)
+    {
+        CalendarGridNode.CalendarDayCellNode? first = null;
+        CalendarGridNode.CalendarDayCellNode? todayCell = null;
+        CalendarGridNode.CalendarDayCellNode? selectedCell = null;
+        CollectCells(subtree);
+
+        void CollectCells(Node node)
+        {
+            foreach (var child in node.Children)
+            {
+                if (child is CalendarGridNode.CalendarDayCellNode cell)
+                {
+                    first ??= cell;
+                    if (cell.IsToday)
+                        todayCell = cell;
+                    if (cell.Selected)
+                        selectedCell = cell;
+                }
+
+                CollectCells(child);
+            }
+        }
+
+        var target = selectedCell ?? todayCell ?? first;
+        return target is not null && target.Focusable.RequestFocus();
+    }
+
+    /// <summary>开浮层落焦：首列。</summary>
+    static bool FocusFirstColumn(Node subtree)
+    {
+        foreach (var child in subtree.Children)
+        {
+            if (child is TimePickerPanelNode.TimeColumnNode column)
+                return column.Focusable.RequestFocus();
+
+            if (FocusFirstColumn(child))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>选择头槽位：交互对跨渲染稳定；开关回调/展开态/启用态每渲染刷新，绘制与键盘委托稳定。</summary>
+    internal sealed class SelectionHeaderSlot
+    {
+        internal SelectionHeaderSlot(InteractionState interaction) => Interaction = interaction;
+
+        internal InteractionState Interaction { get; }
+
+        internal bool Enabled { get; set; } = true;
+
+        internal bool Expanded { get; set; }
+
+        internal Action? OnToggle { get; set; }
+
+        internal bool OnKey(KeyEvent keyEvent, KeyEventPass pass)
+        {
+            if (!Enabled || pass != KeyEventPass.Main || keyEvent.Type != KeyEventType.KeyDown)
+                return false;
+
+            switch (keyEvent.Key)
+            {
+                case Key.Space:
+                case Key.Enter:
+                    OnToggle?.Invoke();
+                    return true;
+                case Key.Down when !Expanded:
+                    OnToggle?.Invoke();
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        internal void DrawHeader(DrawScope scope)
+        {
+            var theme = ThemeAmbient.Current;
+            var bounds = scope.SpaceBounds;
+            var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
+            var state = Interaction.Source.CaptureState(theme, Enabled);
+            var fill = !Enabled ? theme.ControlFillColorDisabled
+                : state.Pressed ? theme.SolidBackgroundFillColorSecondary
+                : state.Hovered ? theme.SolidBackgroundFillColorTertiary
+                : theme.SolidBackgroundFillColorBase;
+            scope.Fill(bounds, radius, fill);
+            scope.Stroke(
+                bounds,
+                radius,
+                Enabled ? theme.ControlStrokeColorDefault : theme.ControlFillColorDisabled,
+                1);
+            if (Enabled && state.KeyboardFocused)
+            {
+                scope.Fill(
+                    new Rect(bounds.X + 1, bounds.Bottom - 3, Math.Max(0, bounds.Width - 2), 2),
+                    CornerRadius.Zero,
+                    theme.AccentFillColorDefault);
+            }
+        }
+
+        internal void DrawChevron(DrawScope scope)
+        {
+            var theme = ThemeAmbient.Current;
+            var bounds = scope.SpaceBounds;
+            scope.FillGlyph(
+                Expanded ? IconGlyphs.ChevronUp12 : IconGlyphs.ChevronDown12,
+                new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2),
+                Enabled ? theme.TextFillColorSecondary : theme.TextFillColorDisabled);
+        }
+    }
+}
