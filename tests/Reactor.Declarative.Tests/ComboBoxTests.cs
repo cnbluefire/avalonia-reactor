@@ -623,7 +623,7 @@ public sealed class ComboBoxTests
         var root = engine.Root!;
         Layout(root);
 
-        var field = Find<TextFieldNode>(root);
+        var field = Find<TextInputNode>(root);
         var owner = new FocusOwner(root);
         Assert.True(owner.RequestFocus(field.Modifiers.Find<Focusable>()!));
 

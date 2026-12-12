@@ -9,21 +9,21 @@ namespace Reactor.Core.Tests;
 /// <summary>文本输入契约：受控打字/删除/方向/选区替换、Home/End/Ctrl+A、点选拖选、占位符与禁用。</summary>
 public sealed class TextFieldTests
 {
-    private static (TextFieldNode Node, FocusOwner Owner, Func<string?> Changed) Build(
+    private static (TextInputNode Node, FocusOwner Owner, Func<string?> Changed) Build(
         string initial = "", bool enabled = true, IClipboard? clipboard = null, bool password = false)
     {
         var clock = new ManualFrameClock();
         string? changed = null;
-        TextFieldNode node = null!;
-        node = new TextFieldNode(
+        TextInputNode node = null!;
+        node = new TextInputNode(
             new FixedTextShaper(), initial,
             v =>
             {
                 changed = v;
                 node.Value = v;
             },
-            placeholder: "PH", clock: clock, enabled: enabled,
-            password: password);
+            clock: clock, enabled: enabled,
+            password: password, textInsets: new Thickness(10, 5, 6, 6));
         node.ClipboardProvider = clipboard is null ? null : () => clipboard;
         node.Measure(Constraints.Loose(200, 100), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
@@ -122,13 +122,13 @@ public sealed class TextFieldTests
     }
 
     [Fact]
-    public void Placeholder_Contributes_Measured_Size_When_Empty()
+    public void Empty_PureInput_Measures_To_Empty_Text()
     {
         var (node, _, _) = Build();
 
-        // 占位 "PH" 两字符 × 8 + 两侧内边距 16；高 单行 16 + 上下 11 = 27，但 WinUI TextControl 最小高 32。
-        Assert.Equal(32, node.MeasuredSize.Width);
-        Assert.Equal(32, node.MeasuredSize.Height);
+        // 纯输入无占位符/最小高（归 TextField 样式壳）：空文本宽 = 构造内边距和，高 = 行高+上下内边距。
+        Assert.Equal(16, node.MeasuredSize.Width);
+        Assert.Equal(27, node.MeasuredSize.Height);
     }
 
     [Fact]
@@ -216,7 +216,7 @@ public sealed class TextFieldTests
     [Fact]
     public void Unfocused_Caret_Props_Are_Hidden()
     {
-        var node = new TextFieldNode(new FixedTextShaper(), "hello");
+        var node = new TextInputNode(new FixedTextShaper(), "hello");
         node.Measure(Constraints.Loose(200, 100), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
 
@@ -296,7 +296,7 @@ public sealed class TextFieldTests
     {
         // 回归：SetText 先推进光标再回调时，父级未回写（拒绝/异步）期间绘制会越界抛错。
         string? reported = null;
-        var node = new TextFieldNode(
+        var node = new TextInputNode(
             new FixedTextShaper(), "abcd", v => reported = v, clock: new ManualFrameClock());
         node.Measure(Constraints.Loose(200, 100), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
@@ -319,7 +319,7 @@ public sealed class TextFieldTests
     public void Typing_With_Async_Echo_Does_Not_Advance_Caret_Past_Value()
     {
         string? reported = null;
-        var node = new TextFieldNode(
+        var node = new TextInputNode(
             new FixedTextShaper(), "abcd", v => reported = v, clock: new ManualFrameClock());
         node.Measure(Constraints.Loose(200, 100), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
@@ -539,19 +539,19 @@ public sealed class TextFieldTests
         Assert.Equal("hi", node.Value);
     }
 
-    static (TextFieldNode Node, FocusOwner Owner, Func<string?> Changed) BuildMultiline(string initial, double height = 200)
+    static (TextInputNode Node, FocusOwner Owner, Func<string?> Changed) BuildMultiline(string initial, double height = 200)
     {
         var clock = new ManualFrameClock();
         string? changed = null;
-        TextFieldNode node = null!;
-        node = new TextFieldNode(
+        TextInputNode node = null!;
+        node = new TextInputNode(
             new WrapShaper(), initial,
             v =>
             {
                 changed = v;
                 node.Value = v;
             },
-            clock: clock, singleLine: false);
+            clock: clock, singleLine: false, textInsets: new Thickness(10, 5, 6, 6));
         node.Measure(Constraints.Loose(56, height), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
         var owner = new FocusOwner(node);
@@ -565,11 +565,11 @@ public sealed class TextFieldTests
     public void Multiline_ArrangeNarrower_RelayoutsAtSlotWidth()
     {
         var clock = new ManualFrameClock();
-        TextFieldNode node = null!;
-        node = new TextFieldNode(
+        TextInputNode node = null!;
+        node = new TextInputNode(
             new WrapShaper(), "abcdefghijklmnopqrst",
             v => node.Value = v,
-            clock: clock, singleLine: false);
+            clock: clock, singleLine: false, textInsets: new Thickness(10, 5, 6, 6));
         node.Measure(Constraints.Loose(200, 200), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
         node.FocusAndPlaceCaretAtEnd();
@@ -587,11 +587,11 @@ public sealed class TextFieldTests
     public void SingleLine_ArrangeNarrower_ScrollsHorizontallyToKeepCaretVisible()
     {
         var clock = new ManualFrameClock();
-        TextFieldNode node = null!;
-        node = new TextFieldNode(
+        TextInputNode node = null!;
+        node = new TextInputNode(
             new WrapShaper(), "abcdefghijklmnopqrst",
             v => node.Value = v,
-            clock: clock);
+            clock: clock, textInsets: new Thickness(10, 5, 6, 6));
         node.Measure(Constraints.Loose(200, 100), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
         node.FocusAndPlaceCaretAtEnd();

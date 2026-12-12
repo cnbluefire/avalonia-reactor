@@ -369,7 +369,7 @@ public static partial class Controls
                 slot.ExpandedState.Value = false;
         }));
 
-        var field = new TextField
+        var field = new TextInput
         {
             Value = slot.CurrentText,
             OnValueChange = slot.EditTextHandler,
@@ -383,6 +383,9 @@ public static partial class Controls
             Layout = LayoutKind.Box,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch,
+            // 原字段节点内边距（10,5,6,6）改由盒 PaddingElement 供应，纯输入节点本身零内边距；
+            // 不用容器 Padding 属性（其策略包装会遮蔽 RowLayout 对本盒 Stretch 的判定）。
+            Modifier = new PaddingElement(new Thickness(10, 5, 6, 6)),
             Children = new Element[] { field },
         };
         var chevron = new Container

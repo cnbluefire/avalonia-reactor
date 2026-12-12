@@ -505,7 +505,7 @@ public sealed class CompositionPixelTests
     {
         HeadlessComposition.Run(() =>
         {
-            var node = new TextFieldNode(new AvaloniaTextShaper(), "hi");
+            var node = new TextInputNode(new AvaloniaTextShaper(), "hi");
             var owner = new FocusOwner(node);
             Assert.True(owner.RequestFocus(node.Modifiers.Find<Focusable>()!));
 
@@ -549,7 +549,7 @@ public sealed class CompositionPixelTests
         HeadlessComposition.Run(() =>
         {
             // 空文本：光标位置无字形墨迹干扰，可直接判光标本身是否绘制。
-            var node = new TextFieldNode(new AvaloniaTextShaper(), "");
+            var node = new TextInputNode(new AvaloniaTextShaper(), "");
             var control = new CompositionRoot(new AvaloniaTextShaper());
             control.SetRoot(node);
 

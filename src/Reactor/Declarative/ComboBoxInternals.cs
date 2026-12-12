@@ -132,12 +132,12 @@ internal sealed class ComboBoxPanelWidthPinElement : ModifierNodeElement<ComboBo
 }
 
 /// <summary>
-/// 可编辑选择头的壳绘制节点（内部）：统一绘制内嵌字段的边框/底色与聚焦下边框，
-/// 并把内嵌文本框的自带边框关掉（防双层框；字段查找在首次绘制时缓存，节点引用稳定）。
+/// 可编辑选择头的壳绘制节点（内部）：统一绘制内嵌纯输入字段的边框/底色与聚焦下边框
+///（字段查找在首次绘制时缓存，节点引用稳定；纯输入本身无边框，不再需要关闭动作）。
 /// </summary>
 internal sealed class ComboBoxEditableShellNode : DrawModifierNode
 {
-    private TextFieldNode? _field;
+    private TextInputNode? _field;
 
     /// <summary>选择头是否可操作（描述符更新时写入；禁用时底/边取禁用令牌）。</summary>
     internal bool Enabled { get; set; } = true;
@@ -145,8 +145,6 @@ internal sealed class ComboBoxEditableShellNode : DrawModifierNode
     public override void Draw(DrawScope scope, DrawNext next)
     {
         var field = _field ??= FindField(scope.Node);
-        if (field is not null && field.ShowChrome)
-            field.ShowChrome = false;
 
         var theme = ThemeAmbient.Current;
         var bounds = scope.SpaceBounds;
@@ -172,9 +170,9 @@ internal sealed class ComboBoxEditableShellNode : DrawModifierNode
         }
     }
 
-    static TextFieldNode? FindField(Node node)
+    static TextInputNode? FindField(Node node)
     {
-        if (node is TextFieldNode field)
+        if (node is TextInputNode field)
             return field;
 
         foreach (var child in node.Children)

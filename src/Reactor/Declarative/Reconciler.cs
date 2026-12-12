@@ -203,7 +203,7 @@ internal sealed class Reconciler
         var selfHeldChildren = element is LazyList or LazyGrid or LazyStaggeredGrid or Pager
             // 数值框、月历网格与时间面板的内嵌子节点是节点自持子层（同上），协调器不得删改其子层；
             // 文本字段的光标子节点同理（节点自持并在自身量测里摆放）。
-            || element is NumericUpDown or CalendarGrid or TimePickerPanel or TextField;
+            || element is NumericUpDown or CalendarGrid or TimePickerPanel or TextInput;
 
         if (!selfHeldChildren)
         {

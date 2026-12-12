@@ -19,7 +19,7 @@ internal sealed class NumericUpDownNode : Node
     private const double SpinButtonMargin = 4;
     private const double SpinAreaWidth = 4 + 32 + 4 + 32 + 4;
 
-    private readonly TextFieldNode _field;
+    private readonly TextInputNode _field;
     private readonly Semantics _semantics = new();
 
     private float _value;
@@ -68,14 +68,11 @@ internal sealed class NumericUpDownNode : Node
         _value = Clamp(value);
         _editText = FormatValue(_value);
 
-        _field = new TextFieldNode(
+        // 纯输入无自带边框（外壳统一绘制）；WinUI 文本内边距由构造参数复现原几何。
+        _field = new TextInputNode(
             shaper, _editText, OnFieldTextChanged, style: Style, clock: clock,
             enabled: enabled, singleLine: true,
-            onDone: CommitFromField)
-        {
-            // 边框/底色由数值框外壳统一绘制，内嵌字段不自带（防双层框）。
-            ShowChrome = false,
-        };
+            onDone: CommitFromField, textInsets: new Thickness(10, 5, 6, 6));
         Add(_field);
 
         _semantics.Role = SemanticsRole.Slider;
@@ -93,7 +90,7 @@ internal sealed class NumericUpDownNode : Node
     }
 
     /// <summary>内嵌文本框（测试/Demo 定位用）。</summary>
-    internal TextFieldNode Field => _field;
+    internal TextInputNode Field => _field;
 
     /// <summary>当前值（受控回写赋值：钳到 [Min, Max]，并同步字段文本）。</summary>
     public float Value

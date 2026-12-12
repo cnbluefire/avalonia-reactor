@@ -70,20 +70,10 @@ public sealed record AppComponent : Element, IComposableElement, IHasDelegatesEl
             {
                 Text("登录", 24, Foreground),
                 Text("演示账号：admin / 1234（密码框按 Enter 提交）", 12, Dim),
-                new TextField
-                {
-                    Value = user,
-                    OnValueChange = setUser,
-                    Placeholder = "用户名",
-                }.Size(320, 34).Clip(6).Background(Card),
-                new TextField
-                {
-                    Value = pass,
-                    OnValueChange = setPass,
-                    Placeholder = "密码",
-                    Password = true,
-                    OnDone = tryLogin,
-                }.Size(320, 34).Clip(6).Background(Card),
+                ctx.TextField(user, setUser, placeholder: "用户名")
+                    .Size(320, 34).Clip(6).Background(Card),
+                ctx.TextField(pass, setPass, placeholder: "密码", password: true, onDone: tryLogin)
+                    .Size(320, 34).Clip(6).Background(Card),
                 error.Length > 0
                     ? Text(error, 13, Danger)
                     : new Container(),
@@ -120,16 +110,12 @@ public sealed record AppComponent : Element, IComposableElement, IHasDelegatesEl
                             Text("登出", 13, Foreground)),
                     },
                 },
-                new TextField
-                {
-                    Value = search,
-                    OnValueChange = v =>
+                ctx.TextField(search, v =>
                     {
                         setSearch(v);
                         setSelected(null);
-                    },
-                    Placeholder = "搜索条目…",
-                }.Size(320, 34).Clip(6).Background(Card),
+                    }, placeholder: "搜索条目…")
+                    .Size(320, 34).Clip(6).Background(Card),
                 Text(
                     selected is null
                         ? $"共 {filtered.Length} 项（点行查看详情）"

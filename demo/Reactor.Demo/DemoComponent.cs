@@ -418,21 +418,11 @@ public sealed record DemoComponent(
                             },
                         }.Size(332, 110).Clip(8).Background(Card),
                         Text($"多行文本输入（点进框打字，Enter 换行，当前内容 {draft.Length} 字）：", 12, Dim),
-                        new TextField
-                        {
-                            Value = draft,
-                            OnValueChange = v => setDraft(v),
-                            Placeholder = "点击输入…",
-                            SingleLine = false,
-                        }.Size(320, 72).Clip(6).Background(ButtonColor),
+                        ctx.TextField(draft, v => setDraft(v), placeholder: "点击输入…", singleLine: false)
+                            .Size(320, 72).Clip(6).Background(ButtonColor),
                         Text($"密码框（显示掩码 {password.Length} 字，复制/剪切禁用，粘贴可用）：", 12, Dim),
-                        new TextField
-                        {
-                            Value = password,
-                            OnValueChange = v => setPassword(v),
-                            Placeholder = "输入密码…",
-                            Password = true,
-                        }.Size(320, 32).Clip(6).Background(ButtonColor),
+                        ctx.TextField(password, v => setPassword(v), placeholder: "输入密码…", password: true)
+                            .Size(320, 32).Clip(6).Background(ButtonColor),
                         OutlinedButton(ctx, "滚到标记行（BringIntoView）", () => _markerRequester.BringIntoView()),
                         Text("图片 Stretch（同一 96×96 位图）：", 12, Dim),
                         new Container

@@ -38,8 +38,9 @@ internal sealed class NodeFactory
         Node node = element switch
         {
             Text text => new TextNode(_textShaper, text.Value, text.Style, text.MaxWidth),
-            TextField field => new TextFieldNode(
-                _textShaper, field.Value, field.OnValueChange, field.Placeholder, field.Style, _frameClock, field.Enabled, field.SingleLine, field.Password, field.OnDone),
+            TextInput field => new TextInputNode(
+                _textShaper, field.Value, field.OnValueChange, field.Style, _frameClock, field.Enabled, field.SingleLine, field.Password, field.OnDone,
+                interactionSource: field.InteractionSource),
             Image image => new ImageNode(image.Value, image.ContentDescription)
             {
                 Stretch = image.Stretch,
@@ -113,7 +114,7 @@ internal sealed class NodeFactory
 
         node.Tag = element.Key?.Value;
         // 剪贴板供给在组装尾部按节点类型接线（引擎层是唯一替换点，不再穿构造器）。
-        if (node is TextFieldNode directField)
+        if (node is TextInputNode directField)
             directField.ClipboardProvider = _clipboardProvider;
         else if (node is NumericUpDownNode numericNode)
             numericNode.Field.ClipboardProvider = _clipboardProvider;
@@ -194,7 +195,7 @@ internal sealed class NodeFactory
     internal static Type ExpectedNodeTypeFor(Element element) => element switch
     {
         Text => typeof(TextNode),
-        TextField => typeof(TextFieldNode),
+        TextInput => typeof(TextInputNode),
         Image => typeof(ImageNode),
         VectorImageElement => typeof(VectorImageNode),
         NumericUpDown => typeof(NumericUpDownNode),
@@ -252,9 +253,9 @@ internal sealed class NodeFactory
                 popupNode.InvalidateMeasure();
                 break;
 
-            case TextField field when node is TextFieldNode fieldNode:
+            case TextInput field when node is TextInputNode fieldNode:
                 fieldNode.Value = field.Value;
-                fieldNode.Placeholder = field.Placeholder;
+                fieldNode.InteractionSource = field.InteractionSource;
                 fieldNode.Style = field.Style;
                 fieldNode.Enabled = field.Enabled;
                 fieldNode.SingleLine = field.SingleLine;

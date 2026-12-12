@@ -100,7 +100,7 @@ avalonia-reactor/
 
 - **M54 弹出层样式**（用户延期）：不透明浮层面、日期/时间的 popup 面板样式；同系的 NumberBox Compact 可见性模式。
 - **ContentDialog 组件不存在**（Demo 对话框为手工组装），**ListItem 未建**（能力拆分已定：选择/多选先行，拖拽重排在后）。
-- **TextField 样式与渲染分离**：推迟到函数组件迁移之后另行处理。
+- **TextField 样式与渲染分离**：已立项实施（见 §5 决策行）：纯输入能力拆为 `TextInput`，带边框样式的 `TextField` 改函数组件在外层组装。
 - **IME 组字/取消/提交**：组件已接，待 Demo 手工验收矩阵。
 - 受上游阻塞：Avalonia 12.2.1 位图缓存 API 未公开（仅批准私有访问 `Clip`/`Geometry.PlatformImpl`）；UIA Grid/GridItem 模式无公开接口；HighContrast 主题未实现（需系统色解析）；Checkbox 路径生长动画、触摸卡片式 ComboBox 布局延期。
 
@@ -159,6 +159,7 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 | 2026-12-13 | §6 余项收尾：Modifiers.Set 定案 + 槽位种类标签 + PropagateMinConstraints 核对 | ①Modifiers.Set：同位置同类型复用必 Update、不再 Reset（结构变化才建新节点；带委托即使相等也必 Update）；Reset 全量审计 4 个重写点，仅 VisualProperties 偏写依赖清场，已收进其 Update 内部，旧契约测试改口径。②钩子槽位种类标签落地：HookSlot.Kind（UseState<类型> 等），次序/泛型错位抛明确异常，新增 2 回归用例。③PropagateMinConstraints 与备份分支逐控件对照：ComboBox/ContextMenu 落点一致，ComboBoxItem/DropdownMenuItem 改在 builder 组装根置 true（直构生成类型同样生效）。§6 仅剩 Demo 手动矩阵（待用户复验，自动冒烟已过）与 NativeAOT 发布冒烟（本机无 AOT 环境；Delegate.Method 调用点已确认为零）两项。 |
 | 2026-12-13 | Element 能力接口化：基类收窄为数据字段 + Render，能力一律走接口 | Element 删除 ElementTraits 枚举与 Traits/HasDelegates/PropagateMinConstraints/MatchesInTree 虚成员，基类只剩 Key/Modifier 数据字段与 Render 契约；能力改公开接口——IComposableElement（可展开标记，协调器据此调 Render 建帧）、IHasDelegatesElement（携带委托标记，均空成员以 is 判定替代旧标志位）、ITreeMatchableElement（自定义树判等，生成器显式实现不上公开面）、IPropagateMinConstraints（最小约束透传，ContainerElement 数据属性满足、协调器从展开根读后落包装 BoxLayout 开关；生成类型不实现、靠 builder 根容器声明）。生成器改为在声明行发射接口列表并显式实现判等；手工可组合 record 共 78 处 Traits 重写改为基类表写接口。Key 经讨论不拆接口（实例级数据、构造点写/函数无法声明，能力只放启发式判定项）。全量 859 绿。 |
 | 2026-12-13 | 结构元素改名去 Element 后缀（Popup→PopupContainer、Text/Image 值改 Value） | 14 个公开结构元素去 Element 后缀：Container/Text/TextField/Image/NumericUpDown/DatePicker/CalendarGrid/TimePicker/TimePickerPanel/Scroll/LazyList/LazyGrid/LazyStaggeredGrid/Pager，PopupElement→PopupContainer；PassthroughElement 按定保留原名，修饰器描述符（ModifierNodeElement 子类）不在范围。两个属性因与类型同名不可声明（CS0542）改名 Value：Text.Text→Text.Value（Compose 对应参数名 text，类型改名后属性让步）、Image.Image→Image.Value。唯一例外 VectorImageElement 保留原名：去后缀得 VectorImage 会与 Core 的 VectorImage 数据类型同名异类。全量 859 绿，Demo 冒烟通过。 |
+| 2026-12-13 | TextField 样式/渲染分离（决策，用户批准）：纯输入 TextInput + 样式壳 TextField | 现 TextField 元素/节点把 WinUI TextBox 边框底色、聚焦下边与纯输入（排版/光标/选区/IME/剪贴板）混在节点内，ShowChrome 开关是临时妥协（ComboBox 可编辑头、NumericUpDown 内嵌时关框）。拆分：①纯输入能力元素 TextField→TextInput（节点 TextInputNode）：只留排版、光标选区、编辑键、IME、剪贴板、禁用灰显；删 Placeholder（壳层叠加）、删 ShowChrome 与边框绘制、删内部固定内边距/最小高（归壳层 Padding/MinSize），节点仅保留构造参数 textInsets 供 NumericUpDown 等直构宿主复用同一几何；InteractionSource 可由元素注入供壳层读焦点态画边框。②带边框样式的 TextField 改函数组件（Controls.TextField 生成类型 + RenderContext.TextField 助手）：槽位持 InteractionState，组装容器 CustomDraw 边框底色/聚焦下边（移植现节点 chrome 绘制）+ MinSize(32) + Padding(10,5,6,6)，子层 TextInput 与空值占位符文本叠加。③ComboBox 可编辑头直接用 TextInput（字段盒加 Padding 补齐原内边距），EditableShell 不再关框。实施中修正：壳层容器须 Box Stretch 排列使纯输入节点 bounds 填满内容区（否则点字段空白区不聚焦，旧节点整框 bounds 的行为丢失）；ComboBox 字段盒 Padding 走 PaddingElement 修饰器而非容器 Padding 属性，后者会遮蔽 RowLayout 的 Stretch 子项判定。新增壳层回归 2 例（占位符尺寸+最小高、边框与聚焦下边绘制）。全量 861 绿，Demo 多行框点击聚焦/打字/聚焦下边框冒烟通过。 |
 
 ## 6. 声明层重构：函数组件迁移（大任务，独立于 §5 流水）
 

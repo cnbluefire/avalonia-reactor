@@ -8,13 +8,13 @@ namespace Reactor.Rendering.Avalonia;
 
 /// <summary>
 /// 文本框的 IME 客户端（对应 Avalonia TextBox 的 TextBoxTextInputMethodClient）：
-/// 向平台输入法提供周围文本、选区与光标矩形，并接收组字文本转发给 <see cref="TextFieldNode"/>；
+/// 向平台输入法提供周围文本、选区与光标矩形，并接收组字文本转发给 <see cref="TextInputNode"/>；
 /// 提交仍走既有 TextInput 插入路径，组字取消只清组字状态。
 /// </summary>
-internal sealed class TextFieldTextInputMethodClient(Visual textViewVisual, TextFieldNode field) : TextInputMethodClient
+internal sealed class TextFieldTextInputMethodClient(Visual textViewVisual, TextInputNode field) : TextInputMethodClient
 {
     /// <summary>绑定的文本框节点。</summary>
-    public TextFieldNode Field { get; } = field ?? throw new ArgumentNullException(nameof(field));
+    public TextInputNode Field { get; } = field ?? throw new ArgumentNullException(nameof(field));
 
     public override Visual TextViewVisual => textViewVisual;
 

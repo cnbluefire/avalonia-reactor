@@ -9,22 +9,19 @@ using Avalonia.Rendering.Composition.Animations;
 namespace Reactor.Core;
 
 /// <summary>
-/// 文本输入节点（对应 WinUI3 <c>TextBox</c> 的受控模型，样式按 WinUI 资源）：
-/// 内边距 10,5,6,6（`TextControlThemePadding`）、最小高 32（`TextControlThemeMinHeight`）、
-/// 圆角 4，底色 ControlFillColorInputActive、边框 1px ControlStrokeColorDefault，
-/// 聚焦时底部 2px Accent 下边（`TextControlBorderThemeThicknessFocused` 1,1,1,2 的近似）；
-/// 文本由外部持有（<see cref="Value"/> + <see cref="OnValueChange"/> 回写），节点内握光标与选区——
-/// 指针点选/拖选、键盘输入与删除/方向/Home/End/Ctrl+A（Shift 扩展选区）、焦点闪烁光标、占位符、禁用态。
-/// 内嵌于其它选择头（EditableDropdown/NumericUpDown）的字段经 <see cref="ShowChrome"/> 关掉自带边框底色，
-/// 由外层统一绘制，避免双层框。
+/// 纯文本输入节点（对应 Compose <c>BasicTextField</c> 的受控模型）：不负责边框/底色/占位符等样式，
+/// 那些归样式壳 TextField（函数组件）组装。文本由外部持有（<see cref="Value"/> + <see cref="OnValueChange"/> 回写），
+/// 节点内握光标与选区——指针点选/拖选、键盘输入与删除/方向/Home/End/Ctrl+A（Shift 扩展选区）、
+/// 焦点闪烁光标、IME 组字、剪贴板、禁用态。
+/// 文本内边距由构造参数 <c>textInsets</c> 给出（元素路径恒零、由壳层 Padding 供应；
+/// NumericUpDown 等直构宿主传 WinUI 文本内边距复用同一几何）。
 /// </summary>
-internal sealed class TextFieldNode : Node
+internal sealed class TextInputNode : Node
 {
-    private const double PadLeft = 10;
-    private const double PadTop = 5;
-    private const double PadRight = 6;
-    private const double PadBottom = 6;
-    private const double MinHeight = 32;
+    private readonly double _padLeft;
+    private readonly double _padTop;
+    private readonly double _padRight;
+    private readonly double _padBottom;
     // 光标硬闪烁周期（毫秒）：亮 530ms / 灭 530ms，由子节点视觉的组合关键帧在服务端循环（无 UI 线程帧循环）。
     private const double BlinkPeriodMs = 1060;
 
@@ -36,7 +33,6 @@ internal sealed class TextFieldNode : Node
     internal Func<IClipboard?>? ClipboardProvider { get; set; }
 
     private string _value = string.Empty;
-    private string? _placeholder;
     private TextStyle _style;
     private bool _enabled = true;
 
@@ -74,17 +70,18 @@ internal sealed class TextFieldNode : Node
     private ITextLayoutQuery? _query;
     private string _layoutText = string.Empty;
 
-    public TextFieldNode(
+    public TextInputNode(
         AvaloniaTextShaper shaper,
         string value = "",
         Action<string>? onValueChange = null,
-        string? placeholder = null,
         TextStyle style = default,
         MonotonicFrameClock? clock = null,
         bool enabled = true,
         bool singleLine = true,
         bool password = false,
-        Action? onDone = null)
+        Action? onDone = null,
+        Thickness textInsets = default,
+        InteractionSource? interactionSource = null)
         : base(NodeKind.Custom)
     {
         ArgumentNullException.ThrowIfNull(shaper);
@@ -92,7 +89,9 @@ internal sealed class TextFieldNode : Node
         _ = clock; // 闪烁改组合动画后不再需要宿主时钟；参数保留兼容既有接线。
         _style = style.Equals(default(TextStyle)) ? TextStyle.Default : style;
         _value = value ?? string.Empty;
-        _placeholder = placeholder;
+        (_padLeft, _padTop, _padRight, _padBottom) = (textInsets.Left, textInsets.Top, textInsets.Right, textInsets.Bottom);
+        if (interactionSource is not null)
+            _focusable.InteractionSource = interactionSource;
         _enabled = enabled;
         _singleLine = singleLine;
         _password = password;
@@ -145,20 +144,6 @@ internal sealed class TextFieldNode : Node
             }
 
             UpdateSemanticsText();
-            InvalidateMeasure();
-        }
-    }
-
-    /// <summary>空文本时显示的占位符。</summary>
-    public string? Placeholder
-    {
-        get => _placeholder;
-        set
-        {
-            if (_placeholder == value)
-                return;
-
-            _placeholder = value;
             InvalidateMeasure();
         }
     }
@@ -235,18 +220,14 @@ internal sealed class TextFieldNode : Node
         }
     }
 
-    private bool _showChrome = true;
-
-    /// <summary>是否绘制 WinUI TextBox 边框/底色（独立使用时为 true；内嵌选择头时由宿主关掉）。</summary>
-    internal bool ShowChrome
+    /// <summary>注入的交互源（样式壳读焦点/悬停态画边框用）；为空不覆盖节点自有源。</summary>
+    internal InteractionSource? InteractionSource
     {
-        get => _showChrome;
+        get => _focusable.InteractionSource;
         set
         {
-            if (_showChrome == value)
-                return;
-            _showChrome = value;
-            InvalidateDraw();
+            if (value is not null)
+                _focusable.InteractionSource = value;
         }
     }
 
@@ -314,8 +295,8 @@ internal sealed class TextFieldNode : Node
 
         var rect = _query.GetCursorRect(EffectiveCaret);
         return new Rect(
-            Position.X + PadLeft - (_singleLine ? _scrollOffsetX : 0) + rect.X,
-            Position.Y + PadTop + rect.Y - (_singleLine ? 0 : _scrollOffsetY),
+            Position.X + _padLeft - (_singleLine ? _scrollOffsetX : 0) + rect.X,
+            Position.Y + _padTop + rect.Y - (_singleLine ? 0 : _scrollOffsetY),
             Math.Max(1.5, rect.Width),
             rect.Height);
     }
@@ -453,7 +434,7 @@ internal sealed class TextFieldNode : Node
 
     string DisplayText() => _preeditText is not null
         ? MaskedText(_value[..SelectionStart] + _preeditText + _value[SelectionEnd..])
-        : _value.Length > 0 ? MaskedText(_value) : (_placeholder ?? string.Empty);
+        : MaskedText(_value);
 
     /// <summary>按给定排版宽重排版（量测与排列重排共用；Measurer 自带缓存）。</summary>
     TextLayoutResult Reshape(double shapeMaxWidth)
@@ -516,13 +497,13 @@ internal sealed class TextFieldNode : Node
     {
         if (_layout is not null)
         {
-            var innerWidth = arrangedSize.Width - PadLeft - PadRight;
+            var innerWidth = arrangedSize.Width - _padLeft - _padRight;
             if (!_singleLine && innerWidth > 0 && !double.IsInfinity(innerWidth) && !innerWidth.Equals(_shapeMaxWidth))
                 Reshape(innerWidth);
 
             AdjustScroll(
                 Math.Max(0, innerWidth),
-                Math.Max(0, arrangedSize.Height - PadTop - PadBottom));
+                Math.Max(0, arrangedSize.Height - _padTop - _padBottom));
         }
 
         base.ArrangeAt(x, y, arrangedSize);
@@ -535,16 +516,16 @@ internal sealed class TextFieldNode : Node
             ? double.PositiveInfinity
             : double.IsInfinity(constraints.MaxWidth)
                 ? double.PositiveInfinity
-                : Math.Max(0, constraints.MaxWidth - PadLeft - PadRight);
+                : Math.Max(0, constraints.MaxWidth - _padLeft - _padRight);
         var result = Reshape(shapeMaxWidth);
 
         var size = constraints.Constrain(new Size(
-            _layout!.Size.Width + PadLeft + PadRight,
-            Math.Max(MinHeight, _layout.Size.Height + PadTop + PadBottom)));
+            _layout!.Size.Width + _padLeft + _padRight,
+            _layout.Size.Height + _padTop + _padBottom));
 
         AdjustScroll(
-            Math.Max(0, size.Width - PadLeft - PadRight),
-            Math.Max(0, size.Height - PadTop - PadBottom));
+            Math.Max(0, size.Width - _padLeft - _padRight),
+            Math.Max(0, size.Height - _padTop - _padBottom));
 
         var caretRect = _query!.GetCursorRect(Math.Clamp(EffectiveCaret, 0, _layoutText.Length));
 
@@ -562,11 +543,11 @@ internal sealed class TextFieldNode : Node
                 var current = _query!.GetCursorRect(Math.Clamp(EffectiveCaret, 0, _layoutText.Length));
                 place.Arrange(
                     caretPlaceable,
-                    PadLeft - (_singleLine ? _scrollOffsetX : 0) + current.X,
-                    PadTop - (_singleLine ? 0 : _scrollOffsetY) + current.Y,
+                    _padLeft - (_singleLine ? _scrollOffsetX : 0) + current.X,
+                    _padTop - (_singleLine ? 0 : _scrollOffsetY) + current.Y,
                     caretPlaceable.MeasuredSize);
             },
-            new Dictionary<AlignmentLine, double> { [TextNode.Baseline] = PadTop + result.FirstBaseline });
+            new Dictionary<AlignmentLine, double> { [TextNode.Baseline] = _padTop + result.FirstBaseline });
     }
 
     protected override void DrawCore(DrawScope scope)
@@ -575,38 +556,14 @@ internal sealed class TextFieldNode : Node
         if (_layout is null || _query is null)
             return;
 
-        if (_showChrome)
-        {
-            var bounds = scope.SpaceBounds;
-            var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
-            scope.Fill(
-                bounds,
-                radius,
-                _enabled ? theme.ControlFillColorInputActive : theme.ControlFillColorDisabled);
-            scope.Stroke(
-                bounds,
-                radius,
-                _enabled ? theme.ControlStrokeColorDefault : theme.ControlFillColorDisabled,
-                1);
-            if (_focused && _enabled)
-            {
-                // 聚焦下边框加粗为 Accent（`TextControlBorderThemeThicknessFocused` 底边 2px 的近似）。
-                scope.Fill(
-                    new Rect(bounds.X + 1, bounds.Bottom - 3, Math.Max(0, bounds.Width - 2), 2),
-                    CornerRadius.Zero,
-                    theme.AccentFillColorDefault);
-            }
-        }
-
         var origin = new Point(
-            scope.SpaceOrigin.X + PadLeft - (_singleLine ? _scrollOffsetX : 0),
-            scope.SpaceOrigin.Y + PadTop - (_singleLine ? 0 : _scrollOffsetY));
-        var showingPlaceholder = _value.Length == 0 && _layoutText.Length > 0;
+            scope.SpaceOrigin.X + _padLeft - (_singleLine ? _scrollOffsetX : 0),
+            scope.SpaceOrigin.Y + _padTop - (_singleLine ? 0 : _scrollOffsetY));
         var lineHeight = _query.GetLineBottom(0) - _query.GetLineTop(0);
         var selectionColor = theme.AccentFillColorDefault.WithAlpha(0x66);
 
         // 选区高亮（仅真实文本；组字时改画下划线）；有范围查询时按段绘制（多行正确），否则单行近似矩形。
-        if (!showingPlaceholder && SelectionStart < SelectionEnd && _preeditText is null)
+        if (SelectionStart < SelectionEnd && _preeditText is null)
         {
             if (_layout is ITextLayoutRangeQuery rangeQuery)
             {
@@ -629,8 +586,8 @@ internal sealed class TextFieldNode : Node
             }
         }
 
-        var textBrush = !_enabled || showingPlaceholder
-            ? Brush.Solid(!_enabled ? theme.TextFillColorDisabled : theme.TextFillColorTertiary)
+        var textBrush = !_enabled
+            ? Brush.Solid(theme.TextFillColorDisabled)
             : theme.TextBrushFor(_style);
         scope.Text(_layout, origin, textBrush);
 
@@ -792,8 +749,8 @@ internal sealed class TextFieldNode : Node
 
         return Math.Clamp(
             _query.GetOffsetForPosition(new Point(
-                localPosition.X - PadLeft + (_singleLine ? _scrollOffsetX : 0),
-                localPosition.Y - PadTop + (_singleLine ? 0 : _scrollOffsetY))),
+                localPosition.X - _padLeft + (_singleLine ? _scrollOffsetX : 0),
+                localPosition.Y - _padTop + (_singleLine ? 0 : _scrollOffsetY))),
             0, _value.Length);
     }
 

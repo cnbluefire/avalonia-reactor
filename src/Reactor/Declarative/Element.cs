@@ -156,10 +156,11 @@ public sealed record Text : Element
 }
 
 /// <summary>
-/// 文本输入元素（对应 Compose 的 <c>BasicTextField</c> 受控模型）：Value 由调用方持有，
+/// 纯文本输入元素（对应 Compose 的 <c>BasicTextField</c> 受控模型）：只负责排版/光标/选区/编辑，
+/// 不带边框、底色、占位符与内边距（那些归样式壳 TextField 函数组件组装）；Value 由调用方持有，
 /// 编辑经 <see cref="OnValueChange"/> 回写；光标/选区在节点内。单行（Enter 不插入换行）。
 /// </summary>
-public sealed record TextField : Element
+public sealed record TextInput : Element
 {
 
     /// <summary>当前文本（受控）。</summary>
@@ -167,9 +168,6 @@ public sealed record TextField : Element
 
     /// <summary>文本变化回调（通常据此更新持有状态并回写 Value）。</summary>
     public required Action<string> OnValueChange { get; init; }
-
-    /// <summary>空文本时的占位符。</summary>
-    public string? Placeholder { get; init; }
 
     /// <summary>文本样式。</summary>
     public TextStyle Style { get; init; } = TextStyle.Default;
@@ -185,6 +183,9 @@ public sealed record TextField : Element
 
     /// <summary>单行时按 Enter 的回调（为空时 Enter 不消费）。</summary>
     public Action? OnDone { get; init; }
+
+    /// <summary>外部注入的交互源（样式壳与输入共用同一焦点/悬停快照以画边框；为空时节点自建）。</summary>
+    public InteractionSource? InteractionSource { get; init; }
 }
 
 /// <summary>

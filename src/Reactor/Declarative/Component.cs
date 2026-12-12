@@ -379,6 +379,13 @@ public sealed class RenderContext
         ScrollbarVisibility visibility = ScrollbarVisibility.Visible) =>
         new Controls.Scrollbar(state, orientation, thickness, thumbColor, trackColor, visibility);
 
+    /// <summary>带边框样式的文本字段（对应 WinUI <c>TextBox</c>；纯输入用 <see cref="TextInput"/> 元素）。</summary>
+    public Element TextField(
+        string value, Action<string> onValueChange, string? placeholder = null,
+        TextStyle style = default, bool enabled = true, bool singleLine = true,
+        bool password = false, Action? onDone = null) =>
+        new Controls.TextField(value, onValueChange, placeholder, style, enabled, singleLine, password, onDone);
+
     /// <summary>组件卸载时调用所有已注册的清理函数�?/summary>
     public void DisposeEffects()
     {

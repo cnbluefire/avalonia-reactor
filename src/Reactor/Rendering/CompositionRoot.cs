@@ -93,7 +93,7 @@ public sealed class CompositionRoot : Control
     private TextFieldTextInputMethodClient? _imeClient;
 
     // 上次已通知 IME 管理器重查的焦点文本框（变化时才发重查事件，避免逐帧骚扰）。
-    private TextFieldNode? _imeField;
+    private TextInputNode? _imeField;
 
     // 失效阶段计数（诊断）：每 5 秒汇总一次各阶段次数与布局趟数，随后清零。
     private int _invMeasureCount;
@@ -495,11 +495,11 @@ public sealed class CompositionRoot : Control
     }
 
     /// <summary>焦点链上最近的文本框（无则 null）。</summary>
-    private TextFieldNode? FindFocusedTextField()
+    private TextInputNode? FindFocusedTextField()
     {
         for (var node = _focusOwner?.FocusedNode; node is not null; node = node.Parent)
         {
-            if (node is TextFieldNode field)
+            if (node is TextInputNode field)
                 return field.Enabled ? field : null;
         }
 
@@ -656,7 +656,7 @@ public sealed class CompositionRoot : Control
             e.Client = GetOrCreateImeClient(field);
     }
 
-    private TextFieldTextInputMethodClient GetOrCreateImeClient(TextFieldNode field)
+    private TextFieldTextInputMethodClient GetOrCreateImeClient(TextInputNode field)
     {
         if (_imeClient is not null && ReferenceEquals(_imeClient.Field, field))
             return _imeClient;

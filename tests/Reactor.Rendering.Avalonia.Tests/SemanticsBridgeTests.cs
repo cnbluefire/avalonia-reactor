@@ -603,8 +603,8 @@ public sealed class SemanticsBridgeTests
     [Fact]
     public void Value_Provider_On_TextField_Reads_And_Writes()
     {
-        TextFieldNode node = null!;
-        node = new TextFieldNode(new FixedTextShaper(), "初始", v => node.Value = v);
+        TextInputNode node = null!;
+        node = new TextInputNode(new FixedTextShaper(), "初始", v => node.Value = v);
         var root = new ContainerNode(new BoxLayout());
         root.Add(node);
 
@@ -627,7 +627,7 @@ public sealed class SemanticsBridgeTests
     [Fact]
     public void Value_Provider_On_Disabled_TextField_Is_ReadOnly()
     {
-        var node = new TextFieldNode(new FixedTextShaper(), "hi", enabled: false);
+        var node = new TextInputNode(new FixedTextShaper(), "hi", enabled: false);
         var root = new ContainerNode(new BoxLayout());
         root.Add(node);
 
@@ -952,8 +952,8 @@ public sealed class SemanticsBridgeTests
     [Fact]
     public void TextInputMethodClient_Bridges_Selection_And_Caret()
     {
-        TextFieldNode node = null!;
-        node = new TextFieldNode(new FixedTextShaper(), "hello", v => node.Value = v);
+        TextInputNode node = null!;
+        node = new TextInputNode(new FixedTextShaper(), "hello", v => node.Value = v);
         node.Measure(new Constraints(200, 200, 40, 40), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
 
@@ -966,9 +966,9 @@ public sealed class SemanticsBridgeTests
         Assert.Equal(3, node.SelectionEnd);
 
         var caret = client.CursorRectangle;
-        // 光标在偏移 3：左内边距 10（WinUI TextControlThemePadding 左边）+ 3 字 × 8 = 34；Y = 上内边距 5。
-        Assert.Equal(34, caret.X);
-        Assert.Equal(5, caret.Y);
+        // 纯输入节点无内边距（壳层供应）：光标在偏移 3 → X = 3 字 × 8 = 24；Y = 0。
+        Assert.Equal(24, caret.X);
+        Assert.Equal(0, caret.Y);
 
         client.SetPreeditText("X", 1);
         Assert.True(node.IsComposing);
