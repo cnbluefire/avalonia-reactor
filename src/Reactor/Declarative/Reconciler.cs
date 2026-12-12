@@ -361,7 +361,7 @@ internal sealed class Reconciler
                 foreach (var candidate in oldChildren)
                 {
                     if (used.Contains(candidate) || candidate.Exiting ||
-                        NodeFactory.ExpectedNodeType(childElement.Kind) != candidate.GetType())
+                        NodeFactory.ExpectedNodeTypeFor(childElement) != candidate.GetType())
                         continue;
 
                     if (childElement is IComponentElementAccess access &&

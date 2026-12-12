@@ -331,7 +331,6 @@ public sealed class ComposableGenerator : IIncrementalGenerator
         sb.AppendLine($"{indent}{{");
         var bodyIndent = indent + "    ";
 
-        sb.AppendLine($"{bodyIndent}public override global::Reactor.Declarative.ElementKind Kind => global::Reactor.Declarative.ElementKind.Component;");
         sb.AppendLine();
         var traits = "global::Reactor.Declarative.ElementTraits.Composable";
         if (m.Params.Any(p => p.IsDelegate))
@@ -354,7 +353,7 @@ public sealed class ComposableGenerator : IIncrementalGenerator
             if (m.Params.Any(p => p.IsCollection))
             {
                 var parts = m.Params.Select(p => p.IsCollection
-                    ? $"global::System.Linq.Enumerable.SequenceEqual({p.PropName}, o.{p.PropName})"
+                    ? $"({p.PropName} is null ? o.{p.PropName} is null : o.{p.PropName} is not null && global::System.Linq.Enumerable.SequenceEqual({p.PropName}, o.{p.PropName}))"
                     : $"global::System.Collections.Generic.EqualityComparer<{p.TypeDisplay}>.Default.Equals({p.PropName}, o.{p.PropName})");
                 comparisons = string.Join("\n" + bodyIndent + "    && ", parts);
                 sb.AppendLine($"{bodyIndent}public override bool MatchesInTree(global::Reactor.Declarative.Element other)");

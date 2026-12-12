@@ -614,7 +614,6 @@ internal interface IComponentElementAccess
 /// </summary>
 public sealed record ComponentElement(Component Component) : Element, IComponentElementAccess
 {
-    public override ElementKind Kind => ElementKind.Component;
 
     Component IComponentElementAccess.ComponentCore => Component;
 
@@ -628,7 +627,6 @@ public sealed record ComponentElement(Component Component) : Element, IComponent
 /// <summary>带参数的组件元素：渲染前把 <see cref="Props"/> 写入组件实例的 Props。</summary>
 public sealed record ComponentElement<TProps>(Component<TProps> Component, TProps Props) : Element, IComponentElementAccess
 {
-    public override ElementKind Kind => ElementKind.Component;
 
     Component IComponentElementAccess.ComponentCore => Component;
 

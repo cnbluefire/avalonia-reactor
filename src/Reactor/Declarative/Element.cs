@@ -4,30 +4,6 @@ using Reactor.Core;
 
 namespace Reactor.Declarative;
 
-/// <summary>元素类型。协调器用它判断“还是不是同一类东西”。</summary>
-public enum ElementKind
-{
-    Container,
-    Text,
-    TextField,
-    Image,
-    VectorImage,
-    NumericUpDown,
-    DatePicker,
-    CalendarGrid,
-    TimePicker,
-    TimePickerPanel,
-    Scroll,
-    LazyList,
-    Grid,
-    StaggeredGrid,
-    Pager,
-    Popup,
-
-    /// <summary>有状态组件元素（子树边界：状态写只重渲染该组件子树，不触发整树重组合）。</summary>
-    Component,
-}
-
 /// <summary>容器排列方式的声明式描述。</summary>
 public enum LayoutKind
 {
@@ -111,16 +87,13 @@ public abstract record Element
         {
         }
 
-        public override ElementKind Kind => ElementKind.Container;
     }
 
-    public abstract ElementKind Kind { get; }
 }
 
 /// <summary>容器元素：声明排列方式、间距、内边距和对齐。</summary>
 public sealed record ContainerElement : Element
 {
-    public override ElementKind Kind => ElementKind.Container;
 
     public LayoutKind Layout { get; init; } = LayoutKind.Box;
 
@@ -156,7 +129,6 @@ public sealed record ContainerElement : Element
 /// <summary>文本元素：只描述文本和样式，不包含整形结果。</summary>
 public sealed record TextElement : Element
 {
-    public override ElementKind Kind => ElementKind.Text;
 
     public string Text { get; init; } = string.Empty;
 
@@ -171,7 +143,6 @@ public sealed record TextElement : Element
 /// </summary>
 public sealed record TextFieldElement : Element
 {
-    public override ElementKind Kind => ElementKind.TextField;
 
     /// <summary>当前文本（受控）。</summary>
     public required string Value { get; init; }
@@ -204,7 +175,6 @@ public sealed record TextFieldElement : Element
 /// </summary>
 public sealed record ImageElement : Element
 {
-    public override ElementKind Kind => ElementKind.Image;
 
     /// <summary>后端图片句柄（尺寸由它决定；业务侧用后端包构造，如 AvaloniaImage）。</summary>
     public required IImage Image { get; init; }
@@ -225,7 +195,6 @@ public sealed record ImageElement : Element
 /// </summary>
 public sealed record VectorImageElement : Element
 {
-    public override ElementKind Kind => ElementKind.VectorImage;
 
     /// <summary>矢量图数据（不可变，跨帧复用同一引用）。</summary>
     public required VectorImage Image { get; init; }
@@ -250,7 +219,6 @@ public sealed record VectorImageElement : Element
 /// </summary>
 public sealed record NumericUpDownElement : Element
 {
-    public override ElementKind Kind => ElementKind.NumericUpDown;
 
     /// <summary>当前值（受控）。</summary>
     public required float Value { get; init; }
@@ -284,7 +252,6 @@ public sealed record NumericUpDownElement : Element
 /// </summary>
 public sealed record DatePickerElement : Element
 {
-    public override ElementKind Kind => ElementKind.DatePicker;
 
     /// <summary>当前选中日期（受控；为空时选择头显示占位文本）。</summary>
     public required DateOnly? SelectedDate { get; init; }
@@ -326,7 +293,6 @@ public sealed record DatePickerElement : Element
 /// </summary>
 public sealed record CalendarGridElement : Element
 {
-    public override ElementKind Kind => ElementKind.CalendarGrid;
 
     /// <summary>当前选中日期（受控）。</summary>
     public required DateOnly? SelectedDate { get; init; }
@@ -351,7 +317,6 @@ public sealed record CalendarGridElement : Element
 /// </summary>
 public sealed record TimePickerElement : Element
 {
-    public override ElementKind Kind => ElementKind.TimePicker;
 
     /// <summary>当前值（受控）。</summary>
     public required TimeOnly Value { get; init; }
@@ -390,7 +355,6 @@ public sealed record TimePickerElement : Element
 /// </summary>
 public sealed record TimePickerPanelElement : Element
 {
-    public override ElementKind Kind => ElementKind.TimePickerPanel;
 
     /// <summary>当前值（受控）。</summary>
     public required TimeOnly Value { get; init; }
@@ -414,7 +378,6 @@ public sealed record TimePickerPanelElement : Element
 /// </summary>
 public sealed record ScrollElement : Element
 {
-    public override ElementKind Kind => ElementKind.Scroll;
 
     public required ScrollState State { get; init; }
 
@@ -441,7 +404,6 @@ public sealed record ScrollElement : Element
 /// </summary>
 public sealed record LazyListElement : Element
 {
-    public override ElementKind Kind => ElementKind.LazyList;
 
     /// <summary>滚动状态（长期持有；窗口与尺寸缓存都挂在它上面）。</summary>
     public required LazyListState State { get; init; }
@@ -481,7 +443,6 @@ public sealed record LazyListElement : Element
 /// </summary>
 public sealed record LazyGridElement : Element
 {
-    public override ElementKind Kind => ElementKind.Grid;
 
     /// <summary>滚动状态（长期持有）。</summary>
     public required LazyGridState State { get; init; }
@@ -527,7 +488,6 @@ public sealed record LazyGridElement : Element
 /// </summary>
 public sealed record LazyStaggeredGridElement : Element
 {
-    public override ElementKind Kind => ElementKind.StaggeredGrid;
 
     /// <summary>滚动状态（长期持有）。</summary>
     public required LazyStaggeredGridState State { get; init; }
@@ -573,7 +533,6 @@ public sealed record LazyStaggeredGridElement : Element
 /// </summary>
 public sealed record PagerElement : Element
 {
-    public override ElementKind Kind => ElementKind.Pager;
 
     /// <summary>滚动状态（长期持有）。</summary>
     public required PagerState State { get; init; }
@@ -619,7 +578,6 @@ public sealed record PagerElement : Element
 /// </summary>
 public sealed record PopupElement : Element
 {
-    public override ElementKind Kind => ElementKind.Popup;
 
     /// <summary>是否打开（关闭时不测量、不拦截输入）。</summary>
     public required bool IsOpen { get; init; }

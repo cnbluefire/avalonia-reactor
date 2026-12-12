@@ -217,23 +217,23 @@ internal sealed class NodeFactory
     /// 避免 15 个塌缩为 Custom 的种类在同身份位置互相误复用。
     /// </summary>
     public bool CanReuse(Node node, Element element) =>
-        node.GetType() == ExpectedNodeType(element.Kind);
+        node.GetType() == ExpectedNodeTypeFor(element);
 
-    /// <summary>元素种类在 <see cref="Create"/> 中对应的具体节点类型（与创建分支一一对应）。</summary>
-    internal static Type ExpectedNodeType(ElementKind kind) => kind switch
+    /// <summary>元素的期望节点类型（与创建分支一一对应）。</summary>
+    internal static Type ExpectedNodeTypeFor(Element element) => element switch
     {
-        ElementKind.Text => typeof(TextNode),
-        ElementKind.TextField => typeof(TextFieldNode),
-        ElementKind.Image => typeof(ImageNode),
-        ElementKind.VectorImage => typeof(VectorImageNode),
-        ElementKind.NumericUpDown => typeof(NumericUpDownNode),
-        ElementKind.CalendarGrid => typeof(CalendarGridNode),
-        ElementKind.TimePickerPanel => typeof(TimePickerPanelNode),
-        ElementKind.Scroll => typeof(ScrollNode),
-        ElementKind.LazyList => typeof(LazyListNode),
-        ElementKind.Grid => typeof(LazyGridNode),
-        ElementKind.StaggeredGrid => typeof(LazyStaggeredGridNode),
-        ElementKind.Pager => typeof(PagerNode),
+        TextElement => typeof(TextNode),
+        TextFieldElement => typeof(TextFieldNode),
+        ImageElement => typeof(ImageNode),
+        VectorImageElement => typeof(VectorImageNode),
+        NumericUpDownElement => typeof(NumericUpDownNode),
+        CalendarGridElement => typeof(CalendarGridNode),
+        TimePickerPanelElement => typeof(TimePickerPanelNode),
+        ScrollElement => typeof(ScrollNode),
+        LazyListElement => typeof(LazyListNode),
+        LazyGridElement => typeof(LazyGridNode),
+        LazyStaggeredGridElement => typeof(LazyStaggeredGridNode),
+        PagerElement => typeof(PagerNode),
         _ => typeof(ContainerNode),
     };
 

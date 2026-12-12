@@ -111,7 +111,6 @@ public sealed class FunctionComponentRuntimeTests
     /// <summary>手工函数组件元素（生成器形态的手写替身）：状态进 ctx 槽，回调捕获当轮值。</summary>
     private sealed record CounterElement(string Label) : Element
     {
-        public override ElementKind Kind => ElementKind.Component;
 
         public override ElementTraits Traits =>
             ElementTraits.Composable | ElementTraits.HasDelegates;
@@ -138,7 +137,6 @@ public sealed class FunctionComponentRuntimeTests
 
     private sealed record EmptyElement : Element
     {
-        public override ElementKind Kind => ElementKind.Component;
 
         public override ElementTraits Traits => ElementTraits.Composable;
 
