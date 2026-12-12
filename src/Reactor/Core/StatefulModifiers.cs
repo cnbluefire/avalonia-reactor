@@ -199,11 +199,12 @@ public sealed class FocusRingModifierNode : DrawModifierNode
     /// <summary>焦点探针（多焦点目标场景，如双拇指任一聚焦即亮环）；优先于 source 与同链 Focusable。</summary>
     public Func<bool>? FocusedProbe { get; set; }
 
+    // 任一为真即亮环（探针/来源快照/同链 Focusable 三路任一命中）：显式来源与同链 Focusable
+    // 来源被错配时（如流式 API 只给了来源、节点侧是另一份），短路的 ?? 链会让假值吞掉真值使环永不亮。
     bool IsFocused =>
-        FocusedProbe?.Invoke()
-        ?? Source?.IsFocused
-        ?? Host?.Modifiers.Find<Focusable>()?.IsFocused
-        ?? false;
+        FocusedProbe?.Invoke() == true ||
+        Source?.IsFocused == true ||
+        Host?.Modifiers.Find<Focusable>()?.IsFocused == true;
 
     public override void Draw(DrawScope scope, DrawNext next)
     {

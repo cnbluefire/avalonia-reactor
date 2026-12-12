@@ -74,6 +74,22 @@ public sealed class InteractionSourceTests
         Assert.Equal(ThemeAmbient.Peek.FocusStrokeColorInner, SolidOf(strokes[1].Stroke));
     }
 
+    /// <summary>回归：环的显式来源与节点 Focusable 来源错配（显式来源恒假）时，同链 Focusable 聚焦仍亮环，
+    /// 不被 ?? 短路吞掉真值。</summary>
+    [Fact]
+    public void FocusRing_FallsBack_To_HostFocusable_When_SourceMismatch()
+    {
+        var container = MakeContainer(new InteractionSource(),
+            new FocusRingModifierNode { Source = new InteractionSource() });
+        var focusable = new Focusable();
+        container.Modifiers.AddPinned(focusable);
+        Layout(container);
+        var owner = new FocusOwner(container);
+
+        Assert.True(owner.RequestFocus(focusable));
+        Assert.Equal(2, DrawOps(container).OfType<StrokeRoundedRectOp>().Count());
+    }
+
     [Fact]
     public void KeyActivate_Fires_On_Space_And_Enter_When_Enabled()
     {

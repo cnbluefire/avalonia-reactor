@@ -30,6 +30,32 @@ public sealed class AssembledControlTests
         Assert.True(((ToggleState)after.Modifiers.Find<CustomDrawModifierNode>()!.Holder!).Checked);
     }
 
+    /// <summary>回归：Toggle（开关）聚焦时画焦点环（此前完全无环绘制）。</summary>
+    [Fact]
+    public void Toggle_Draws_FocusRing_When_Focused()
+    {
+        var toggle = new ToggleComponent();
+        var hostComponent = new ToggleHost(toggle);
+        var scheduler = new ManualRecomposerScheduler();
+        using var host = new ComponentEngine(hostComponent, new FixedTextShaper(), scheduler: scheduler);
+        host.Mount();
+
+        var rootNode = AssemblyRootOf(host.Root!);
+        Assert.NotNull(rootNode.Modifiers.Find<FocusRingModifierNode>());
+        var focusable = rootNode.Modifiers.Find<Focusable>();
+        Assert.NotNull(focusable);
+
+        host.Root!.Measure(Constraints.Loose(500, 500), new MeasureContext());
+        host.Root.Place(Point.Zero, new PlacementContext());
+        var owner = new FocusOwner(host.Root);
+        Assert.True(owner.RequestFocus(focusable!));
+
+        var list = new DrawList();
+        rootNode.Draw(list, new DrawContext());
+        Assert.Contains(list.Ops.OfType<StrokeRoundedRectOp>(), op =>
+            op.Stroke is SolidColor color && color.Color == ThemeAmbient.Peek.FocusStrokeColorOuter);
+    }
+
     [Fact]
     public void Progress_Self_Owned_Children_Survive_ReRender()
     {

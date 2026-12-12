@@ -74,7 +74,8 @@ public class ToggleComponent : Component<ToggleProps>
                 .Then(new ClickableElement(_activate) { Enabled = Props.Enabled, InteractionSource = _source })
                 .Then(new FocusableElement(_source))
                 .Then(new SemanticsElement(semantics))
-                .Then(new KeyActivateElement(_activate) { Enabled = Props.Enabled, Holder = state }),
+                .Then(new KeyActivateElement(_activate) { Enabled = Props.Enabled, Holder = state })
+                .Then(new FocusRingElement { Source = _source }),
             // 字形拆独立元素（同 Slider 内点形）：外层 wrapper 只定位，内层挂 VisualProperties 缩放/不透明度。
             Children = Props.Kind switch
             {
