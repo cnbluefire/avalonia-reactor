@@ -393,6 +393,8 @@ public sealed record ScrollElement : Element
 /// 虚拟列表元素（对应 Compose 的 <c>LazyColumn</c>/<c>LazyRow</c>）：
 /// 只提供“第 i 项是什么”的工厂与项数读取，运行时只物化视口窗口内的项，
 /// 窗口外不生成元素、不建节点。与滚动元素一样须长期持有 <see cref="State"/>。
+/// 视口模式（M77）：主轴有界时自带滚动视口（独立）；主轴无界时借祖先滚动器/窗口的
+/// 可见切片物化（内嵌，自身不滚动、定位委托祖先），任意层级套在滚动容器里都虚拟化。
 /// </summary>
 public sealed record LazyListElement : Element
 {
@@ -432,6 +434,7 @@ public sealed record LazyListElement : Element
 /// <summary>
 /// 虚拟网格元素（对应 Compose 的 <c>LazyVerticalGrid</c>/<c>LazyHorizontalGrid</c>）：
 /// 只提供泳道定义与“第 i 项是什么”的工厂，运行时只物化窗口内的项。状态须长期持有。
+/// 视口模式同虚拟列表（M77）：主轴有界独立、无界内嵌借祖先切片。
 /// </summary>
 public sealed record LazyGridElement : Element
 {
@@ -477,6 +480,7 @@ public sealed record LazyGridElement : Element
 /// <summary>
 /// 瀑布流网格元素（对应 Compose 的 <c>LazyVerticalStaggeredGrid</c>/<c>LazyHorizontalStaggeredGrid</c>）：
 /// 项依次装入最短泳道，运行时只物化窗口内的项。状态须长期持有。
+/// 视口模式同虚拟列表（M77）：主轴有界独立、无界内嵌借祖先切片。
 /// </summary>
 public sealed record LazyStaggeredGridElement : Element
 {
@@ -522,6 +526,7 @@ public sealed record LazyStaggeredGridElement : Element
 /// <summary>
 /// 分页元素（对应 Compose 的 <c>HorizontalPager</c>/<c>VerticalPager</c>）：
 /// 只提供页数与“第 i 页是什么”的工厂，运行时只物化窗口页；松手/滚轮后吸附到页边界。状态须长期持有。
+/// 分页不参与内嵌切片模式（页尺寸以自身视口为准），使用时须给有界主轴尺寸。
 /// </summary>
 public sealed record PagerElement : Element
 {

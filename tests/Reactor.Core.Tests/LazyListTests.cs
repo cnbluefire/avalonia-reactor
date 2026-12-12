@@ -170,6 +170,88 @@ public sealed class LazyListTests
         Assert.All(innerMaterializer.EverRequested, i => Assert.True(i < 10));
     }
 
+    /// <summary>组装「外层 Scroll &gt; Column(头 + 无界内嵌 LazyList)」树（M77 内嵌模式场景）。</summary>
+    static (ScrollNode Scroll, ScrollState ScrollState, LazyListNode Lazy, LazyListState LazyState, FakeMaterializer Materializer) EmbeddedTree()
+    {
+        var materializer = new FakeMaterializer(() => 100, i => new Size(100, 30));
+        var lazyState = new LazyListState();
+        var lazy = new LazyListNode(lazyState, materializer, beyondBoundsItemCount: 0);
+        var column = new ContainerNode(new ColumnLayout());
+        column.Add(new RecordingNode(-1, new Size(100, 30)));
+        column.Add(lazy);
+        var scrollState = new ScrollState();
+        var scroll = new ScrollNode(scrollState);
+        scroll.Add(column);
+        scroll.SetTreeViewportSize(new Size(100, 100));
+        return (scroll, scrollState, lazy, lazyState, materializer);
+    }
+
+    [Fact]
+    public void Embedded_In_OuterScroll_Materializes_Only_Visible_Slice()
+    {
+        var (scroll, scrollState, lazy, lazyState, materializer) = EmbeddedTree();
+
+        LayoutUntilSettled(scroll, lazy);
+
+        // 可见切片 [0,70]（头占 30）：可见项 0,1,2 + 缓存窗口方向向前预取 3；从不请求远端项。
+        Assert.Equal(new[] { 0, 1, 2, 3 }, Indices(lazy));
+        Assert.Equal(0, lazyState.MaxValue);
+        Assert.Equal(0, lazyState.Offset);
+        Assert.Equal(3000, lazy.Size.Height);
+        Assert.Equal(2930, scrollState.MaxValue);
+        Assert.Equal(0, lazyState.FirstVisibleIndex);
+        Assert.All(materializer.EverRequested, i => Assert.True(i < 10));
+    }
+
+    [Fact]
+    public void Embedded_Slice_Follows_Ancestor_Scroll()
+    {
+        var (scroll, scrollState, lazy, lazyState, _) = EmbeddedTree();
+        LayoutUntilSettled(scroll, lazy);
+
+        scrollState.ScrollTo(300);
+        LayoutUntilSettled(scroll, lazy);
+
+        // 切片 [270,100]：可见项 9..12 + 向后预取 13；首项恰在窗口顶。
+        Assert.Equal(new[] { 9, 10, 11, 12, 13 }, Indices(lazy));
+        Assert.Equal(9, lazyState.FirstVisibleIndex);
+        Assert.Equal(0, lazyState.Offset);
+        Assert.Equal(0, lazy.Content.Children[0].Position.Y);
+    }
+
+    [Fact]
+    public void Embedded_BringItemIntoView_Delegates_To_Ancestor()
+    {
+        var (scroll, scrollState, lazy, lazyState, _) = EmbeddedTree();
+        LayoutUntilSettled(scroll, lazy);
+
+        lazyState.BringItemIntoView(50, ScrollAlignment.Center);
+        LayoutUntilSettled(scroll, lazy);
+
+        // 项 50 内容起点 1530（含头 30）、中心 1545：祖先偏移落 1545-50=1495，项已物化在窗内。
+        Assert.Equal(1495, scrollState.Offset);
+        Assert.Contains(50, Indices(lazy));
+        Assert.Equal(0, lazyState.Offset);
+    }
+
+    [Fact]
+    public void Embedded_Drag_Scrolls_Ancestor_Not_Self()
+    {
+        var (scroll, scrollState, lazy, lazyState, _) = EmbeddedTree();
+        LayoutUntilSettled(scroll, lazy);
+        var processor = new PointerInputEventProcessor();
+
+        processor.Process(scroll, new PointerEvent(
+            PointerEventType.Press,
+            new[] { new PointerInputChange(1, new Point(10, 50), new Point(10, 50), pressed: true, previousPressed: false) }));
+        processor.Process(scroll, new PointerEvent(
+            PointerEventType.Move,
+            new[] { new PointerInputChange(1, new Point(10, 20), new Point(10, 50), pressed: true, previousPressed: true) }));
+
+        Assert.Equal(30, scrollState.Offset);
+        Assert.Equal(0, lazyState.Offset);
+    }
+
     [Fact]
     public void Drag_Scrolls_LazyList()
     {
@@ -568,6 +650,18 @@ public sealed class LazyListTests
     {
         node.Measure(Constraints.Tight(100, 100), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
+    }
+
+    /// <summary>整树量测+摆放，重复到观察节点量测与摆放均合法为止（内嵌切片守卫的跨趟收敛）。</summary>
+    static void LayoutUntilSettled(Node root, Node watch)
+    {
+        for (var pass = 0; pass < 10; pass++)
+        {
+            root.Measure(Constraints.Tight(100, 100), new MeasureContext());
+            root.Place(Point.Zero, new PlacementContext());
+            if (watch.IsMeasureValid && watch.IsArrangeValid)
+                break;
+        }
     }
 
     static List<int> Indices(LazyListNode node)

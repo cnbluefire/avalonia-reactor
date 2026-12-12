@@ -180,10 +180,53 @@ public sealed class LazyGridTests
             spanNode.Content.Children[1].Modifiers.Find<Semantics>()!.CollectionItemInfo);
     }
 
+    [Fact]
+    public void Embedded_In_OuterScroll_Materializes_Slice_Rows()
+    {
+        var materializer = new FakeGridMaterializer(() => 100, i => new Size(50, 30));
+        var state = new LazyGridState();
+        var grid = new LazyGridNode(state, materializer, GridCells.Fixed(2));
+        var column = new ContainerNode(new ColumnLayout());
+        column.Add(new RecordingNode(-1, new Size(100, 30)));
+        column.Add(grid);
+        var scrollState = new ScrollState();
+        var scroll = new ScrollNode(scrollState);
+        scroll.Add(column);
+        scroll.SetTreeViewportSize(new Size(100, 100));
+
+        LayoutUntilSettled(scroll, grid);
+
+        // 切片 [0,70]：可见行 0~2（项 0..5）+ ahead 整行 6,7；自身无可滚范围、报全量行高。
+        Assert.Equal(new[] { 0, 1, 2, 3, 4, 5, 6, 7 }, Indices(grid));
+        Assert.Equal(0, state.MaxValue);
+        Assert.Equal(1500, grid.Size.Height);
+        Assert.Equal(0, state.FirstVisibleIndex);
+
+        scrollState.ScrollTo(330);
+        LayoutUntilSettled(scroll, grid);
+
+        // 切片 [300,100]：可见行 10~13（项 20..27）+ ahead 行 28,29。
+        Assert.Equal(
+            new[] { 20, 21, 22, 23, 24, 25, 26, 27, 28, 29 }, Indices(grid));
+        Assert.Equal(20, state.FirstVisibleIndex);
+    }
+
     static void Layout(LazyGridNode node)
     {
         node.Measure(Constraints.Tight(100, 100), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
+    }
+
+    /// <summary>整树量测+摆放，重复到观察节点量测与摆放均合法为止（内嵌切片守卫的跨趟收敛）。</summary>
+    static void LayoutUntilSettled(Node root, Node watch)
+    {
+        for (var pass = 0; pass < 10; pass++)
+        {
+            root.Measure(Constraints.Tight(100, 100), new MeasureContext());
+            root.Place(Point.Zero, new PlacementContext());
+            if (watch.IsMeasureValid && watch.IsArrangeValid)
+                break;
+        }
     }
 
     static List<int> Indices(LazyGridNode node)

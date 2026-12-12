@@ -1078,6 +1078,26 @@ public sealed class DemoComponent(
                                 Scrollbar(_nestedOuterState, visibility: ScrollbarVisibility.Auto),
                             },
                         }.Size(332, 150).Clip(8).Background(Card),
+                        Text("内嵌虚拟列表（无界直放页面滚动流：借页面视口只物化可见切片，页面滚动驱动，定位委托页面滚动）：", 12, Dim),
+                        Text($"内嵌首项={_embeddedState.FirstVisibleIndex}", 11, Dim),
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Row,
+                            Spacing = 8,
+                            Children = new Element[]
+                            {
+                                OutlinedButton("定位到第 500 项", () => _embeddedState.BringItemIntoView(499, ScrollAlignment.Center)),
+                                OutlinedButton("回到顶部", () => _embeddedState.ScrollToItem(0)),
+                            },
+                        },
+                        new LazyListElement
+                        {
+                            State = _embeddedState,
+                            ItemCount = () => 1000,
+                            ItemFactory = i => Text($"内嵌项 {i + 1}", 13, Foreground),
+                            KeySelector = i => i,
+                            BeyondBoundsItemCount = 4,
+                        },
                             },
                         }.Padding(28),
                     },
@@ -1157,6 +1177,9 @@ public sealed class DemoComponent(
     private readonly LazyListState _nestedOuterState = new();
     private readonly LazyListState[] _nestedInnerStates = CreateStates(5);
 
+    /// <summary>内嵌虚拟列表状态（无界套在页面滚动里，借页面视口切片物化；M77 演示）。</summary>
+    private readonly LazyListState _embeddedState = new();
+
     private static LazyListState[] CreateStates(int count)
     {
         var states = new LazyListState[count];
@@ -1165,7 +1188,8 @@ public sealed class DemoComponent(
         return states;
     }
 
-    // 嵌套范式的外层项：根标题 + 限高内层虚拟子列表（各自独立滚动器；限高是嵌套虚拟化的前提，与 Compose 同）。
+    // 嵌套范式的外层项：根标题 + 限高内层虚拟子列表（各自独立滚动器；限高=独立模式，
+    // 不限高则内层走内嵌模式借外层视口，见下方内嵌演示）。
     private Element NestedRoot(int index) =>
         new ContainerElement
         {

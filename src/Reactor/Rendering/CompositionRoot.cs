@@ -231,6 +231,9 @@ public sealed class CompositionRoot : Control
 
         EnsureTree();
 
+        // 画布尺寸喂给树根（内嵌虚拟化切片的根播种；无界时 setter 忽略、保留上值）。
+        _root?.SetTreeViewportSize(new global::Reactor.Core.Size(availableSize.Width, availableSize.Height));
+
         if (ScrollDiagnostics.Enabled) _measureRunCount++;
         var watch = ScrollDiagnostics.Enabled ? Stopwatch.StartNew() : null;
         _root.Measure(

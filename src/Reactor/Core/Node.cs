@@ -134,6 +134,76 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
     /// </summary>
     internal bool IsTreeRoot { get; set; }
 
+    private SnapshotState<Size>? _treeViewport;
+
+    /// <summary>本节点所属渲染树的根（坐标链顶端；浮层内容根即弹窗树的根）。</summary>
+    internal Node TreeRootNode
+    {
+        get
+        {
+            var node = this;
+            while (node.Parent is { } parent && !node.IsTreeRoot)
+                node = parent;
+
+            return node;
+        }
+    }
+
+    /// <summary>
+    /// 宿主写入的画布尺寸（主窗口或弹窗呈现尺寸）：只有树根持有，子树经 <see cref="TreeRootNode"/> 读。
+    /// 仅有限尺寸生效（无界量测不覆盖既有值）；值变化经快照观察失效登记过它的节点排列阶段。
+    /// 供内嵌虚拟化切片计算（祖先链可见区域）使用，宿主未写入时回落根节点尺寸。
+    /// </summary>
+    internal void SetTreeViewportSize(Size size)
+    {
+        if (!double.IsFinite(size.Width) || !double.IsFinite(size.Height))
+            return;
+
+        (_treeViewport ??= new SnapshotState<Size>(new Size(double.NaN, double.NaN))).Value = size;
+    }
+
+    /// <summary>根画布尺寸（不登记观察）。</summary>
+    internal Size TreeViewportPeek()
+    {
+        var root = TreeRootNode;
+        var viewport = root._treeViewport?.Peek() ?? default;
+        return double.IsFinite(viewport.Width) && double.IsFinite(viewport.Height) ? viewport : root.Size;
+    }
+
+    /// <summary>根画布尺寸（在跟踪上下文读取会登记观察；排列阶段用：窗口缩放使观察者排列失效）。</summary>
+    internal Size TreeViewportTracked()
+    {
+        var root = TreeRootNode;
+        return root._treeViewport is { } state ? state.Value : root.Size;
+    }
+
+    /// <summary>
+    /// 本节点在根坐标系中真正可见的轴对齐矩形：画布尺寸 ∩ 全部祖先滚动视口（<see cref="IScrollViewport"/>）
+    /// 与显式 Clip 修饰器的裁剪矩形。布局空间口径（不含 VisualProperties 变换），内嵌虚拟化的切片据此求交。
+    /// </summary>
+    internal Rect VisibleRectInRoot()
+    {
+        var viewport = TreeViewportPeek();
+        var rect = new Rect(0, 0, viewport.Width, viewport.Height);
+        for (var ancestor = Parent; ancestor is not null; ancestor = ancestor.Parent)
+        {
+            var clip = ancestor.Modifiers.Find<Clip>();
+            if (ancestor is IScrollViewport || clip is not null)
+            {
+                var bounds = ancestor.Bounds;
+                if (clip is not null && !clip.Insets.Equals(Thickness.Zero))
+                    bounds = bounds.Deflate(clip.Insets);
+
+                rect = rect.Intersect(bounds);
+            }
+
+            if (ancestor.IsTreeRoot)
+                break;
+        }
+
+        return rect;
+    }
+
     /// <summary>绝对位置（根坐标系）。绘制和兼容代码使用它；布局内部用 RelativePosition。</summary>
     public Point Position
     {

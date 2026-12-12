@@ -226,6 +226,17 @@ internal sealed class LazyStaggeredGridNode : Node, IScrollViewport
     private bool _hasMeasured;
     private int _cacheDirection = 1;
 
+    /// <summary>最近一趟量测的模式：主轴无界时为内嵌（借祖先切片），有界时为独立（自有视口）。</summary>
+    private bool _embedded;
+
+    /// <summary>内嵌模式上一趟排列存下的可见切片（本节点内容坐标主轴起点/长度）。</summary>
+    private double _sliceStart;
+    private double _sliceLength;
+    private bool _hasSlice;
+
+    /// <summary>上一趟量测采用的切片起点（缓存窗口方向按切片位移判定）。</summary>
+    private double _lastSliceStart;
+
     public LazyStaggeredGridNode(
         LazyStaggeredGridState state,
         ILazyStaggeredGridMaterializer materializer,
@@ -244,6 +255,7 @@ internal sealed class LazyStaggeredGridNode : Node, IScrollViewport
         ArgumentNullException.ThrowIfNull(materializer);
         ArgumentNullException.ThrowIfNull(cells);
         State = state;
+        state.PendingAnchorHook = OnPendingAnchorSet;
         _behavior = new ScrollBehavior(state, orientation, clock, overscrollEffect)
         {
             Connection = nestedScrollConnection,
@@ -281,6 +293,9 @@ internal sealed class LazyStaggeredGridNode : Node, IScrollViewport
 
     /// <summary>滚动状态（长期持有；起点估算按装箱模拟）。</summary>
     public LazyStaggeredGridState State { get; private set; }
+
+    /// <summary>待决项锚登记时唤醒排列（内嵌模式自身偏移恒 0、无值变化可触发，委托祖先靠这次失效）。</summary>
+    private void OnPendingAnchorSet() => InvalidateArrange();
 
     ScrollState IScrollViewport.State => State;
 
@@ -329,6 +344,7 @@ internal sealed class LazyStaggeredGridNode : Node, IScrollViewport
         ArgumentNullException.ThrowIfNull(cells);
         ArgumentNullException.ThrowIfNull(materializer);
         State = state;
+        state.PendingAnchorHook = OnPendingAnchorSet;
         _behavior.State = state;
         if (overscrollEffect is not null)
             _behavior.OverscrollEffect = overscrollEffect;
@@ -347,6 +363,8 @@ internal sealed class LazyStaggeredGridNode : Node, IScrollViewport
         _hasMeasured = false;
         _cacheDirection = 1;
         _lastMeasureOffset = state.Offset;
+        _hasSlice = false;
+        _lastSliceStart = 0;
         InvalidateMeasure();
     }
 
@@ -364,6 +382,8 @@ internal sealed class LazyStaggeredGridNode : Node, IScrollViewport
             _hasMeasured = false;
             _cacheDirection = 1;
             _lastMeasureOffset = State.Offset;
+            _hasSlice = false;
+            _lastSliceStart = 0;
         }
 
         var vertical = Orientation == ScrollOrientation.Vertical;
@@ -382,22 +402,49 @@ internal sealed class LazyStaggeredGridNode : Node, IScrollViewport
 
         var placements = PackAll(count, state);
         var estimate = TotalOf(placements);
-        var viewportAxis = double.IsInfinity(maxAxis)
-            ? estimate
-            : Math.Clamp(estimate, minAxis, maxAxis);
 
-        State.MaxValue = Math.Max(0f, (float)(estimate - viewportAxis));
-        _behavior.ContainerAxis = (float)viewportAxis;
-        state.LastViewportAxis = (float)viewportAxis;
-        _behavior.ClampOffset();
-        var offset = State.Offset;
+        // 双模式（M77，同虚拟列表）：主轴有界为独立视口；主轴无界为内嵌——视口取上一趟
+        // 排列存下的祖先可见切片，自身无可滚范围，报全量装箱总高供祖先量测。
+        _embedded = double.IsInfinity(maxAxis);
+        double viewportAxis;
+        float offset;
+        if (_embedded)
+        {
+            var (sliceStart, sliceLength) = _hasSlice
+                ? (_sliceStart, _sliceLength)
+                : InheritedViewport.ProvisionalSlice(this, vertical, estimate);
+            viewportAxis = sliceLength;
+            offset = (float)Math.Clamp(sliceStart, 0, Math.Max(0, estimate));
+            State.MaxValue = 0f;
+            _behavior.ContainerAxis = (float)Math.Max(0, sliceLength);
+            state.LastViewportAxis = (float)Math.Max(0, sliceLength);
+            _behavior.ClampOffset();
+            if (_hasMeasured && sliceStart != _lastSliceStart)
+                _cacheDirection = Math.Sign(sliceStart - _lastSliceStart);
+            _lastSliceStart = sliceStart;
+        }
+        else
+        {
+            viewportAxis = Math.Clamp(estimate, minAxis, maxAxis);
+            State.MaxValue = Math.Max(0f, (float)(estimate - viewportAxis));
+            _behavior.ContainerAxis = (float)viewportAxis;
+            state.LastViewportAxis = (float)viewportAxis;
+            _behavior.ClampOffset();
+            offset = State.Offset;
+        }
 
         BringItemIntoViewConsumption.TryConsume(this, state);
 
         // 项锚定位（同网格）：无动画在途的测量按装箱模拟起点落位。
         var pendingAnchor = state.PendingScrollToItem;
-        var applyAnchor = pendingAnchor is not null &&
+        var applyAnchor = pendingAnchor is not null && !_embedded &&
             !state.Animatable.IsRunning && !state.ExternalAnimationActive;
+        if (_embedded && pendingAnchor is not null)
+        {
+            // 内嵌模式定位委托祖先（排列阶段执行）：先停掉自身一切动画值，待决项锚保留到排列闭包消费。
+            state.CancelScrollAnimationsHook?.Invoke();
+            state.Animatable.SnapTo(0f);
+        }
         var anchorIndex = 0;
         var anchorOffsetPx = 0f;
         ScrollAlignment? anchorAlignment = null;
@@ -414,16 +461,16 @@ internal sealed class LazyStaggeredGridNode : Node, IScrollViewport
             }
         }
 
-        if (_hasMeasured && offset != _lastMeasureOffset)
+        if (!_embedded && _hasMeasured && offset != _lastMeasureOffset)
             _cacheDirection = Math.Sign(offset - _lastMeasureOffset);
 
-        var unbounded = double.IsInfinity(maxAxis);
         var contentConstraints = vertical
             ? constraints with { MaxHeight = double.PositiveInfinity }
             : constraints with { MaxWidth = double.PositiveInfinity };
 
         Placeable? placeable = null;
-        var desired = ComputeDesiredRange(count, offset, viewportAxis, state, placements, unbounded);
+        // 两模式统一口径：独立=自身偏移+视口，内嵌=切片起点+切片长度（不再有无界全量）。
+        var desired = ComputeDesiredRange(count, offset, viewportAxis, state, placements, false);
         for (var pass = 0; pass < MaxWindowPasses; pass++)
         {
             Materializer.SyncWindow(this, desired.First, desired.Last);
@@ -437,9 +484,9 @@ internal sealed class LazyStaggeredGridNode : Node, IScrollViewport
 
             placements = PackAll(count, state);
             var totalNow = TotalOf(placements);
-            State.MaxValue = Math.Max(0f, (float)(totalNow - viewportAxis));
+            State.MaxValue = _embedded ? 0f : Math.Max(0f, (float)(totalNow - viewportAxis));
             _behavior.ClampOffset();
-            offset = State.Offset;
+            offset = _embedded ? offset : State.Offset;
 
             if (applyAnchor && count > 0)
             {
@@ -452,7 +499,7 @@ internal sealed class LazyStaggeredGridNode : Node, IScrollViewport
                 }
             }
 
-            var next = ComputeDesiredRange(count, offset, viewportAxis, state, placements, unbounded);
+            var next = ComputeDesiredRange(count, offset, viewportAxis, state, placements, false);
             if (next == desired)
                 break;
 
@@ -489,27 +536,79 @@ internal sealed class LazyStaggeredGridNode : Node, IScrollViewport
         }
 
         var total = TotalOf(placements);
-        State.MaxValue = Math.Max(0f, (float)(total - viewportAxis));
+        State.MaxValue = _embedded ? 0f : Math.Max(0f, (float)(total - viewportAxis));
         _behavior.ClampOffset();
 
         _hasMeasured = true;
-        _lastMeasureOffset = State.Offset;
+        _lastMeasureOffset = _embedded ? offset : State.Offset;
         if (applyAnchor)
             state.PendingScrollToItem = null;
 
-        // 横轴填满有界约束（同 LazyList：空白区须在命中路径内）。
+        // 横轴填满有界约束（同 LazyList：空白区须在命中路径内）；
+        // 内嵌模式主轴报全量装箱总高（物化窗口只是其中切片，祖先按全量定位切片）。
         var measuredSize = placeable!.MeasuredSize;
         var size = constraints.Constrain(new Size(
             vertical ? (double.IsInfinity(constraints.MaxWidth) ? measuredSize.Width : constraints.MaxWidth) : measuredSize.Width,
             vertical ? measuredSize.Height : (double.IsInfinity(constraints.MaxHeight) ? measuredSize.Height : constraints.MaxHeight)));
+        if (_embedded)
+        {
+            size = constraints.Constrain(vertical
+                ? new Size(size.Width, total)
+                : new Size(total, size.Height));
+        }
         if (diagWatch is not null)
         {
             ScrollDiagnostics.Log(
-                $"[staggered-measure] {diagWatch.Elapsed.TotalMilliseconds:0.00}ms off={State.Offset:0} win=[{_materializedFirst},{_materializedLast}] vis=[{desired.FirstVisible},{desired.LastVisible}] lanes={laneCount} dir={_cacheDirection} kids={_content.Children.Count} count={count}");
+                $"[staggered-measure] {diagWatch.Elapsed.TotalMilliseconds:0.00}ms off={State.Offset:0} emb={_embedded} slice={_sliceStart:0}+{_sliceLength:0} win=[{_materializedFirst},{_materializedLast}] vis=[{desired.FirstVisible},{desired.LastVisible}] lanes={laneCount} dir={_cacheDirection} kids={_content.Children.Count} count={count}");
         }
 
         return scope.Layout(size.Width, size.Height, s =>
         {
+            if (_embedded)
+            {
+                // 内嵌排列守卫（同虚拟列表）：登记祖先观察、重算切片、范围变了才失效重测。
+                InheritedViewport.ObserveAncestors(this);
+
+                if (state.PendingScrollToItem is { } pending &&
+                    !state.Animatable.IsRunning && !state.ExternalAnimationActive)
+                {
+                    state.PendingScrollToItem = null;
+                    var anchorIndex = count > 0 ? Math.Min(pending.Index, count - 1) : pending.Index;
+                    var placement = anchorIndex >= 0 && anchorIndex < placements.Count
+                        ? placements[anchorIndex]
+                        : default;
+                    var itemStart = placement.MainStart +
+                        (pending.Alignment is null ? pending.ScrollOffsetPx : 0f);
+                    var itemSize = placement.MainEnd - placement.MainStart;
+                    var rect = vertical
+                        ? new Rect(0, itemStart, Size.Width, itemSize)
+                        : new Rect(itemStart, 0, itemSize, Size.Height);
+                    var mainAlignment = pending.Alignment ?? ScrollAlignment.Start;
+                    ScrollBehavior.BringIntoViewNode(
+                        this, rect,
+                        vertical ? mainAlignment : ScrollAlignment.Minimal,
+                        vertical ? ScrollAlignment.Minimal : mainAlignment);
+                }
+
+                var (freshStart, freshLength) = InheritedViewport.SliceInLocal(this, vertical);
+                _sliceStart = freshStart;
+                _sliceLength = freshLength;
+                _hasSlice = true;
+                var fresh = ComputeDesiredRange(
+                    count, (float)Math.Clamp(freshStart, 0, Math.Max(0, total)), freshLength,
+                    state, placements, false);
+                if (fresh.First != _materializedFirst || fresh.Last != _materializedLast)
+                    InvalidateMeasure();
+
+                // 策略位置已是文档坐标：内嵌偏移恒 0，原样摆放。
+                _behavior.LastPlacedOffset = State.Offset;
+                if (vertical)
+                    s.Arrange(placeable, 0, 0, placeable.MeasuredSize);
+                else
+                    s.Arrange(placeable, 0, 0, placeable.MeasuredSize);
+                return;
+            }
+
             var arrangeViewportAxis = vertical ? s.ParentHeight : s.ParentWidth;
             if (!double.IsInfinity(arrangeViewportAxis) && !arrangeViewportAxis.Equals(viewportAxis))
                 InvalidateMeasure();

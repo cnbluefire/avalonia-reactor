@@ -107,10 +107,53 @@ public sealed class LazyStaggeredGridTests
             node.Content.Children[2].Modifiers.Find<Semantics>()!.CollectionItemInfo);
     }
 
+    [Fact]
+    public void Embedded_In_OuterScroll_Materializes_Slice_Items()
+    {
+        var materializer = new FakeStaggeredMaterializer(() => 100, i => new Size(30, 30));
+        var state = new LazyStaggeredGridState();
+        var grid = new LazyStaggeredGridNode(state, materializer, GridCells.Fixed(3));
+        var column = new ContainerNode(new ColumnLayout());
+        column.Add(new RecordingNode(-1, new Size(100, 30)));
+        column.Add(grid);
+        var scrollState = new ScrollState();
+        var scroll = new ScrollNode(scrollState);
+        scroll.Add(column);
+        scroll.SetTreeViewportSize(new Size(100, 100));
+
+        LayoutUntilSettled(scroll, grid);
+
+        // 切片 [0,70]：起点 <70 的项 0..8 可见 + ahead 预取 9；自身无可滚范围、报全量装箱高。
+        Assert.Equal(new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 }, Indices(grid));
+        Assert.Equal(0, state.MaxValue);
+        Assert.Equal(1020, grid.Size.Height);
+        Assert.Equal(0, state.FirstVisibleIndex);
+
+        scrollState.ScrollTo(330);
+        LayoutUntilSettled(scroll, grid);
+
+        // 切片 [300,100]：终点 >300 的首项 30 起、起点 <400 到同起点行尾 41 为止 + ahead 预取 42。
+        Assert.Equal(30, state.FirstVisibleIndex);
+        Assert.Equal(30, Indices(grid)[0]);
+        Assert.Equal(42, Indices(grid)[^1]);
+    }
+
     static void Layout(LazyStaggeredGridNode node, double width, double height)
     {
         node.Measure(Constraints.Tight(width, height), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
+    }
+
+    /// <summary>整树量测+摆放，重复到观察节点量测与摆放均合法为止（内嵌切片守卫的跨趟收敛）。</summary>
+    static void LayoutUntilSettled(Node root, Node watch)
+    {
+        for (var pass = 0; pass < 10; pass++)
+        {
+            root.Measure(Constraints.Tight(100, 100), new MeasureContext());
+            root.Place(Point.Zero, new PlacementContext());
+            if (watch.IsMeasureValid && watch.IsArrangeValid)
+                break;
+        }
     }
 
     static List<int> Indices(LazyStaggeredGridNode node)
