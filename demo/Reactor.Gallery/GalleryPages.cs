@@ -1,0 +1,351 @@
+using System;
+using System.Collections.Generic;
+using Reactor.Core;
+using Reactor.Declarative;
+
+namespace Reactor.Gallery;
+
+/// <summary>Gallery 页面（函数组件）：每页一类控件的交互样例 + 代码片段。</summary>
+public static partial class GalleryPages
+{
+    static Element Txt(string value, double size = 13, Color? color = null, bool bold = false) =>
+        new Text
+        {
+            Value = value,
+            Style = TextStyle.Default with
+            {
+                FontSize = size,
+                Weight = bold ? FontWeight.SemiBold : FontWeight.Normal,
+                Color = color ?? ThemeAmbient.Peek.TextFillColorPrimary,
+            },
+        };
+
+    static Element Muted(string value) =>
+        Txt(value, 12, ThemeAmbient.Peek.TextFillColorSecondary);
+
+    static Element Code(string value) =>
+        new Text
+        {
+            Value = value,
+            Style = TextStyle.Default with
+            {
+                FontFamily = "Consolas",
+                FontSize = 11,
+                Color = ThemeAmbient.Peek.TextFillColorTertiary,
+            },
+        };
+
+    [Composable]
+    public static Element Section_Render(
+        RenderContext ctx, string title, string? description, string code, Element content)
+    {
+        var children = new List<Element>
+        {
+            Txt(title, 15, bold: true),
+        };
+        if (!string.IsNullOrEmpty(description))
+            children.Add(Muted(description));
+        children.Add(content);
+        children.Add(Code(code));
+
+        return new Container
+        {
+            Layout = LayoutKind.Column,
+            Spacing = 6,
+            Children = children,
+        };
+    }
+
+    static Element DemoRow(params Element[] children) =>
+        new Container
+        {
+            Layout = LayoutKind.Row,
+            Spacing = 10,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children = children,
+        };
+
+    [Composable]
+    public static Element BasicsPage_Render(RenderContext ctx)
+    {
+        var (clicks, setClicks) = ctx.UseState(0);
+        var (toggleOn, setToggleOn) = ctx.UseState(false);
+        var (repeatCount, setRepeatCount) = ctx.UseState(0);
+        var (switchOn, setSwitchOn) = ctx.UseState(true);
+        var (checkOn, setCheckOn) = ctx.UseState(false);
+        var (radioSel, setRadioSel) = ctx.UseState(0);
+        var (groupSel, setGroupSel) = ctx.UseState(1);
+        var (sliderVal, setSliderVal) = ctx.UseState(40f);
+        var (rangeStart, setRangeStart) = ctx.UseState(20f);
+        var (rangeEnd, setRangeEnd) = ctx.UseState(80f);
+        var (comboSel, setComboSel) = ctx.UseState(0);
+        var (textVal, setTextVal) = ctx.UseState("Hello");
+        var (passVal, setPassVal) = ctx.UseState("");
+        var (ratingVal, setRatingVal) = ctx.UseState(3f);
+        var (menuChoice, setMenuChoice) = ctx.UseState("未选择");
+
+        return new Container
+        {
+            Layout = LayoutKind.Column,
+            Spacing = 22,
+            Children = new Element[]
+            {
+                Txt("基础输入", 22, bold: true),
+                new GalleryPages.Section("Button",
+                    "强调 / 标准 / 微妙三变体，支持默认按钮（回车触发）与键盘空格激活。",
+                    "ctx.Button(ButtonVariant.Filled, onClick, true, false, Text(\"保存\"))",
+                    DemoRow(
+                        ctx.Button(ButtonVariant.Filled, () => setClicks(clicks + 1), true, false, Txt($"点我 +1 ({clicks})")) ,
+                        ctx.Button(ButtonVariant.Outlined, () => setClicks(0), true, false, Txt("重置")),
+                        ctx.Button(ButtonVariant.Text, () => setClicks(clicks + 10), true, false, Txt("微妙 +10")))),
+                new GalleryPages.Section("HyperlinkButton / Hyperlink",
+                    "超链接按钮悬停显示下划线；内联链接带常下划线强调色文本。",
+                    "ctx.HyperlinkButton(onClick, children: Text(\"帮助\"))",
+                    DemoRow(
+                        ctx.HyperlinkButton(() => setClicks(clicks + 1), true, Txt("超链接按钮")),
+                        ctx.Hyperlink("内联链接", () => setClicks(clicks + 1)))),
+                new GalleryPages.Section("ToggleButton / RepeatButton",
+                    "切换按钮保持选中态；重复按钮按住后按延迟+间隔连发。",
+                    "ctx.ToggleButton(checked, v => setChecked(v), children: ...)",
+                    DemoRow(
+                        ctx.ToggleButton(toggleOn, v => setToggleOn(v), true, Txt(toggleOn ? "已开" : "已关")),
+                        ctx.RepeatButton(() => setRepeatCount(repeatCount + 1), true, 400, 50, Txt($"连发 {repeatCount}")))),
+                new GalleryPages.Section("DropDownButton / SplitButton",
+                    "点击展开浮层内容；分离按钮主段执行、箭头段展开（内容选择后由调用方处理）。",
+                    "ctx.DropDownButton(content: panel, children: Text(\"菜单\"))",
+                    DemoRow(
+                        ctx.DropDownButton(content: new Container
+                        {
+                            Layout = LayoutKind.Column,
+                            Children = new Element[]
+                            {
+                                new Controls.DropdownMenuItem(() => setMenuChoice("选项甲"), true, Children: new Element[] { Txt("选项甲") }),
+                                new Controls.DropdownMenuItem(() => setMenuChoice("选项乙"), true, Children: new Element[] { Txt("选项乙") }),
+                            },
+                        }, true, null, Txt("下拉")),
+                        ctx.SplitButton(() => setClicks(clicks + 1), Txt("分离菜单内容"), true, Txt("主操作")),
+                        Muted($"菜单选择：{menuChoice}"))),
+                new GalleryPages.Section("IconButton",
+                    "透明底方形图标按钮，悬停/按下显示微妙底色。",
+                    "ctx.IconButton(onClick, children: icon)",
+                    DemoRow(
+                        ctx.IconButton(() => setClicks(clicks + 1), true, Txt("★", 18)),
+                        ctx.IconButton(() => setClicks(clicks + 1), true, Txt("♥", 18)))),
+                new GalleryPages.Section("Switch / CheckBox / RadioButton / RadioButtons",
+                    "开关三件套（受控）与单选组（组头 + 纵向排列）。",
+                    "ctx.Switch(on, v => ...) / ctx.Checkbox(...) / ctx.RadioButtons(options, sel, cb)",
+                    DemoRow(
+                        ctx.Switch(switchOn, v => setSwitchOn(v)),
+                        ctx.Checkbox(checkOn, v => setCheckOn(v)),
+                        ctx.RadioButton(radioSel == 0, _ => setRadioSel(0)),
+                        ctx.RadioButton(radioSel == 1, _ => setRadioSel(1)),
+                        ctx.RadioButtons(new[] { "甲", "乙", "丙" }, groupSel, i => setGroupSel(i), header: "单选组"))),
+                new GalleryPages.Section("Slider / RangeSlider / RatingControl",
+                    "滑杆拖动即回写；评分点击星位设分，方向键增减。",
+                    "ctx.Slider(value, v => ..., min: 0f, max: 100f)",
+                    new Container
+                    {
+                        Layout = LayoutKind.Column,
+                        Spacing = 8,
+                        Children = new Element[]
+                        {
+                            DemoRow(ctx.Slider(sliderVal, v => setSliderVal(v), min: 0f, max: 100f), Txt($"{sliderVal:0}")),
+                            DemoRow(ctx.RangeSlider(rangeStart, rangeEnd, (a, b) =>
+                            {
+                                setRangeStart(a);
+                                setRangeEnd(b);
+                            }, min: 0f, max: 100f), Txt($"{rangeStart:0}–{rangeEnd:0}")),
+                            DemoRow(ctx.RatingControl(ratingVal, v => setRatingVal(v)), Txt($"评分 {ratingVal:0}")),
+                        },
+                    }),
+                new GalleryPages.Section("ComboBox",
+                    "点选择头展开面板，选中项居中对齐展开；支持键盘方向与打字跳转。",
+                    "ctx.ComboBox(options, selected, i => ...)",
+                    DemoRow(ctx.ComboBox(
+                        new[] { "苹果", "香蕉", "橙子", "葡萄", "芒果", "草莓" },
+                        comboSel, i => setComboSel(i)))),
+                new GalleryPages.Section("TextField / PasswordBox",
+                    "样式壳文本字段（边框/占位/密码掩码），Enter 回调经 onDone。",
+                    "ctx.TextField(value, v => ..., placeholder: \"输入…\")",
+                    new Container
+                    {
+                        Layout = LayoutKind.Column,
+                        Spacing = 8,
+                        Children = new Element[]
+                        {
+                            ctx.TextField(textVal, v => setTextVal(v), placeholder: "输入文本…")
+                                .Size(320, 34),
+                            ctx.PasswordBox(passVal, v => setPassVal(v), placeholder: "密码（掩码显示）")
+                                .Size(320, 34),
+                        },
+                    }),
+            },
+        };
+    }
+
+    static Element LazyRow(string text) =>
+        new Container
+        {
+            Layout = LayoutKind.Box,
+            Children = new Element[] { Txt(text) },
+        }.Padding(8);
+
+    [Composable]
+    public static Element CollectionsPage_Render(RenderContext ctx)
+    {
+        var (flipSel, setFlipSel) = ctx.UseState(0);
+        var lazyState = ctx.UseMemo(() => new LazyListState());
+        var gridState = ctx.UseMemo(() => new LazyGridState());
+        var pagerState = ctx.UseMemo(() => new PagerState());
+
+        return new Container
+        {
+            Layout = LayoutKind.Column,
+            Spacing = 22,
+            Children = new Element[]
+            {
+                Txt("集合", 22, bold: true),
+                new GalleryPages.Section("LazyList（虚拟列表）",
+                    "只物化视口窗口行；任意层级嵌套自动借祖先可视区切片（内嵌模式）。",
+                    "new LazyList { State = state, ItemCount = () => 1000, ItemFactory = i => Row(i) }",
+                    new Container
+                    {
+                        Layout = LayoutKind.Box,
+                        Modifier = Modifier.Empty.Then(new SizeElement(320, 180)).Then(new ClipElement(radius: CornerRadius.All(8))),
+                        Children = new Element[]
+                        {
+                            new LazyList
+                            {
+                                State = lazyState,
+                                ItemCount = () => 1000,
+                                ItemFactory = i => LazyRow($"虚拟行 {i + 1}"),
+                                KeySelector = i => i,
+                            },
+                        },
+                    }),
+                new GalleryPages.Section("LazyGrid（虚拟网格）",
+                    "固定泳道虚拟网格，窗口外不建节点。",
+                    "new LazyGrid { Cells = GridCells.Fixed(3), ... }",
+                    new Container
+                    {
+                        Layout = LayoutKind.Box,
+                        Modifier = Modifier.Empty.Then(new SizeElement(320, 180)).Then(new ClipElement(radius: CornerRadius.All(8))),
+                        Children = new Element[]
+                        {
+                            new LazyGrid
+                            {
+                                State = gridState,
+                                Cells = GridCells.Fixed(3),
+                                ItemCount = () => 1000,
+                                ItemFactory = i => LazyRow($"格 {i + 1}"),
+                                KeySelector = i => i,
+                            },
+                        },
+                    }),
+                new GalleryPages.Section("Pager + PipsPager",
+                    "分页吸附滚动，指示点点击跳页。",
+                    "new Pager { State = pagerState, PageCount = ..., PageContent = ... }",
+                    new Container
+                    {
+                        Layout = LayoutKind.Column,
+                        Spacing = 8,
+                        Children = new Element[]
+                        {
+                            new Container
+                            {
+                                Layout = LayoutKind.Box,
+                                Modifier = Modifier.Empty.Then(new SizeElement(320, 120)).Then(new ClipElement(radius: CornerRadius.All(8))),
+                                Children = new Element[]
+                                {
+                                    new Pager
+                                    {
+                                        State = pagerState,
+                                        PageCount = () => 3,
+                                        PageContent = i => new Container
+                                        {
+                                            Layout = LayoutKind.Box,
+                                            HorizontalAlignment = HorizontalAlignment.Center,
+                                            VerticalAlignment = VerticalAlignment.Center,
+                                            Children = new Element[] { Txt($"第 {i + 1} 页", 18, bold: true) },
+                                        },
+                                    },
+                                },
+                            },
+                            ctx.PipsPager(pagerState, pageCount: 3),
+                        },
+                    }),
+                new GalleryPages.Section("FlipView",
+                    "Pager 包装的内容翻页（受控选中页回写）。",
+                    "ctx.FlipView(pages, selected, i => ...)",
+                    DemoRow(
+                        ctx.FlipView(new Element[]
+                        {
+                            Txt("第一页", 18, bold: true),
+                            Txt("第二页", 18, bold: true),
+                            Txt("第三页", 18, bold: true),
+                        }, flipSel, i => setFlipSel(i), width: 320, height: 110),
+                        Muted($"当前页：{flipSel + 1}"))),
+            },
+        };
+    }
+
+    [Composable]
+    public static Element DateTimePage_Render(RenderContext ctx)
+    {
+        var (dateOpen, setDateOpen) = ctx.UseState(false);
+        var (pickedDate, setPickedDate) = ctx.UseState<DateOnly?>(DateOnly.FromDateTime(DateTime.Today));
+        var (timeOpen, setTimeOpen) = ctx.UseState(false);
+        var (pickedTime, setPickedTime) = ctx.UseState(new TimeOnly(10, 30));
+        var (calSelected, setCalSelected) = ctx.UseState<DateOnly?>(DateOnly.FromDateTime(DateTime.Today));
+        var (num, setNum) = ctx.UseState(40f);
+
+        return new Container
+        {
+            Layout = LayoutKind.Column,
+            Spacing = 22,
+            Children = new Element[]
+            {
+                Txt("日期与时间", 22, bold: true),
+                new GalleryPages.Section("DatePicker（CalendarDatePicker）",
+                    "点选择头展开月历，点日期回写并关闭；展开后方向键移动、Space 选定。",
+                    "ctx.DatePicker(selected, open, toggle, onDateSelected, ...)",
+                    ctx.DatePicker(pickedDate, dateOpen, () => setDateOpen(!dateOpen), date =>
+                        {
+                            setPickedDate(date);
+                            setDateOpen(false);
+                        },
+                        onDismissRequest: () => setDateOpen(false),
+                        placeholder: "选择日期")),
+                new GalleryPages.Section("TimePicker",
+                    "点选择头展开时分步进面板，步进即回写；展开后方向键按列步进、Space 确认。",
+                    "ctx.TimePicker(value, open, toggle, onValueChange, minuteStep: 15)",
+                    ctx.TimePicker(pickedTime, timeOpen, () => setTimeOpen(!timeOpen), value =>
+                        {
+                            setPickedTime(value);
+                            setTimeOpen(false);
+                        },
+                        onDismissRequest: () => setTimeOpen(false),
+                        minuteStep: 15)),
+                new GalleryPages.Section("CalendarView（CalendarGrid 元素）",
+                    "月历网格直接使用：选中日回写，展开行为由宿主（Popup 锚点）承担。",
+                    "new CalendarGrid { SelectedDate = ..., OnDateSelected = ... }",
+                    DemoRow(new CalendarGrid
+                    {
+                        SelectedDate = calSelected,
+                        OnDateSelected = d => setCalSelected(d),
+                    })),
+                new GalleryPages.Section("NumericUpDown（NumberBox 形）",
+                    "数值步进：文本可编辑提交、双箭头步进、方向键调整，值钳到 [Min, Max]。",
+                    "new NumericUpDown { Value = ..., OnValueChange = ..., Step = 5 }",
+                    DemoRow(new NumericUpDown
+                    {
+                        Value = num,
+                        OnValueChange = v => setNum(v),
+                        Min = 0,
+                        Max = 100,
+                        Step = 5,
+                    }, Muted($"值：{num:0}"))),
+            },
+        };
+    }
+}
