@@ -155,15 +155,15 @@ public sealed class ComposableGenerator : IIncrementalGenerator
 
     static bool IsElementCollection(ITypeSymbol type, INamedTypeSymbol elementType, Compilation compilation)
     {
-        if (type is IArrayTypeSymbol arr)
-            return SymbolEqualityComparer.Default.Equals(arr.ElementType, elementType);
-        if (type is not INamedTypeSymbol named)
+        // 任意 IEnumerable<T>(数组视为集合; string 除外——其序比无意义且逐字比较贵)
+        if (type is IArrayTypeSymbol)
+            return true;
+        if (type is not INamedTypeSymbol named || named.SpecialType == SpecialType.System_String)
             return false;
         var enumerableDef = compilation.GetTypeByMetadataName("System.Collections.Generic.IEnumerable`1")!;
         bool Matches(INamedTypeSymbol t) =>
             SymbolEqualityComparer.Default.Equals(t.OriginalDefinition, enumerableDef)
-            && t.TypeArguments.Length == 1
-            && SymbolEqualityComparer.Default.Equals(t.TypeArguments[0], elementType);
+            && t.TypeArguments.Length == 1;
         return Matches(named) || named.AllInterfaces.Any(Matches);
     }
 
