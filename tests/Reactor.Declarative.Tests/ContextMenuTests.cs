@@ -418,6 +418,55 @@ public sealed class ContextMenuTests
             $"leaf row arranged width {leafRow.Size.Width} < submenu panel inner {submenuPanel.Size.Width - 8}");
     }
 
+    /// <summary>级联整链一次外点全关：子菜单不自带轻Dismiss，外点只关最上层（父菜单），
+    /// 级联终止随父级关闭一并终止子菜单（父级期间仍可正常悬停/点击）。</summary>
+    [Fact]
+    public void OutsideDismiss_Closes_Whole_Cascade_Chain_In_OnePress()
+    {
+        Activated = null;
+        var clock = new ManualFrameClock();
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new CascadeHost(), new FixedTextShaper(), scheduler: scheduler, frameClock: clock);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var processor = new PointerInputEventProcessor();
+
+        RightClick(processor, root, new Point(50, 30));
+        scheduler.RunFrame();
+        Layout(root);
+
+        var menuPopup = FindPopupAnchor(root);
+        var contentRoot = menuPopup.ContentRoot!;
+        LayoutPopup(contentRoot);
+        var cascadeAnchor = FindPopupAnchor(contentRoot);
+        Click(processor, contentRoot, CenterOf(cascadeAnchor.Host!));
+        scheduler.RunFrame();
+        Assert.Single(cascadeAnchor.ContentRoot!.Children);
+
+        var fake = new FakePopupPresenter();
+        fake.SyncPopup(menuPopup);
+        fake.SyncPopup(cascadeAnchor);
+        fake.Pump();
+        Assert.True(fake.IsOpenFor(menuPopup));
+        Assert.True(fake.IsOpenFor(cascadeAnchor));
+
+        // 一次外点（宿主守卫转发）：只命中父菜单（子菜单不自带轻Dismiss），级联终止整链，
+        // 子菜单同步也不得复活。
+        Assert.True(fake.RequestDismissFromOutside());
+        scheduler.RunFrame();
+        fake.SyncPopup(menuPopup);
+        fake.SyncPopup(cascadeAnchor);
+        fake.Pump();
+
+        Assert.Empty(contentRoot.Children);
+        Assert.Empty(cascadeAnchor.ContentRoot!.Children);
+        Assert.False(fake.IsOpenFor(menuPopup));
+        Assert.False(fake.IsOpenFor(cascadeAnchor));
+    }
+
     /// <summary>快捷键文本右对齐：右缘贴行右内边距（Margin+Padding 合并 15），与文本左缘构成两端对齐。</summary>
     [Fact]
     public void ShortcutText_RightAligns_At_Row_Right_Edge()

@@ -449,8 +449,10 @@ public class DropdownMenuItemComponent : Component<DropdownMenuItemProps>
                 IsOpen = submenuOpen,
                 PlacementMode = FlyoutPlacementMode.Left,
                 // 与父项重叠 4px（对齐 WinUI CascadingMenuHelper m_subMenuOverlapPixels），无缝衔接不断开悬停。
+                // 子菜单不自带轻Dismiss：外点/失活由链根浮层（右键菜单/下拉菜单）统一关闭并级联终止整链，
+                // 父级菜单在子树期间可正常悬停与点击；Escape 由链上开关例外先关本级（见 PopupNode）。
                 OffsetX = -4,
-                IsLightDismissEnabled = true,
+                IsLightDismissEnabled = false,
                 OnDismissRequest = () => setSubmenuOpen(false),
                 DecorationInsets = PopupShadow.Insets,
                 // 宽度跟随父项锚宽（级联等宽）；入场滑动与一级菜单同走呈现器 PopupThemeTransition 口径。

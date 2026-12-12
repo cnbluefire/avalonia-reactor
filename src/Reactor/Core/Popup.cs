@@ -392,8 +392,10 @@ internal sealed class PopupNode : Node
         if (pass != KeyEventPass.Main)
             return false;
 
-        if (keyEvent.Key == Key.Escape && IsLightDismissEnabled)
+        if (keyEvent.Key == Key.Escape && (IsLightDismissEnabled || HasLightDismissOwner()))
         {
+            // 子菜单等后代浮层自身轻Dismiss 关闭时，借链上祖先的开关决定 Escape 归属：
+            // 焦点在本级时先关本级 (RequestDismiss 只翻本级声明态)，再按一次才轮到父级。
             RequestDismiss();
             return true;
         }
@@ -411,6 +413,18 @@ internal sealed class PopupNode : Node
         // 打开态打字跳转：可打印字符跳到下一个同首字菜单项并聚焦（同字连按循环）。
         if (keyEvent.Text is { Length: 1 } typed && !char.IsControl(typed[0]) && TypeAheadFocus(typed[0]))
             return true;
+
+        return false;
+    }
+
+    /// <summary>链上是否有轻Dismiss 祖先浮层（OwnerAnchor 归属链上任一开启即是）。</summary>
+    private bool HasLightDismissOwner()
+    {
+        for (var owner = State.OwnerAnchor; owner is not null; owner = owner.State.OwnerAnchor)
+        {
+            if (owner.State.IsLightDismissEnabled)
+                return true;
+        }
 
         return false;
     }

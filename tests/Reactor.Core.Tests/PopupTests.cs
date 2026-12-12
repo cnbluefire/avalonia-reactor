@@ -111,6 +111,29 @@ public sealed class PopupTests
     }
 
     [Fact]
+    public void Escape_Closes_NestedPopup_When_OwnerChainLightDismissEnabled()
+    {
+        // 子菜单自身轻Dismiss 关、父级开：焦点在子级内容内时 Escape 借链上开关先关子级。
+        var parentMod = new PopupAnchorModifierNode();
+        var childDismissed = 0;
+        var childMod = new PopupAnchorModifierNode();
+        childMod.State.IsLightDismissEnabled = false;
+        childMod.State.OwnerAnchor = parentMod;
+        childMod.State.OnDismissRequest = () => childDismissed++;
+        var content = new ContainerNode(new FixedSize(80, 40));
+        childMod.ContentRoot.Add(content);
+        LayoutPopup(childMod.ContentRoot);
+
+        var focusable = new Focusable();
+        content.Modifiers.Add(focusable);
+        var owner = new FocusOwner(childMod.ContentRoot);
+        Assert.True(owner.RequestFocus(focusable));
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Escape, KeyEventType.KeyDown)));
+        Assert.Equal(1, childDismissed);
+    }
+
+    [Fact]
     public void Closed_Popup_Does_Not_Block_Underlying()
     {
         var dismissed = 0;
