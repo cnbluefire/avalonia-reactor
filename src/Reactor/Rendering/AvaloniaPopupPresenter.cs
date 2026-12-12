@@ -308,6 +308,37 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         return false;
     }
 
+    public bool RequestDismissDeepest()
+    {
+        PopupAnchorModifierNode? best = null;
+        var bestDepth = -1;
+        foreach (var (candidate, state) in _states)
+        {
+            if (!state.Popup.IsOpen)
+                continue;
+
+            var depth = 0;
+            var qualifies = candidate.State.IsLightDismissEnabled;
+            for (var owner = candidate.State.OwnerAnchor; owner is not null; owner = owner.State.OwnerAnchor)
+            {
+                depth++;
+                qualifies |= owner.State.IsLightDismissEnabled;
+            }
+
+            if (qualifies && depth > bestDepth)
+            {
+                best = candidate;
+                bestDepth = depth;
+            }
+        }
+
+        if (best is null)
+            return false;
+
+        best.ContentRoot.RequestDismiss();
+        return true;
+    }
+
     /// <summary>弹窗窗失活订阅（开窗后取到窗体挂一次，窗体实例变化时重订阅）：窗失活即点到了浮层之外，发请求关闭。</summary>
     void EnsurePopupDeactivationSubscription(PopupAnchorModifierNode node, PopupState state)
     {
@@ -450,6 +481,8 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         // 跨树焦点桥接线到宿主焦点域（每次求值现取宿主当前 FocusOwner）。
         var popupRoot = node.ContentRoot;
         popupRoot.State.CaptureExternalFocus = () => _hostRoot.FocusOwner?.Focused;
+        // 一窗一焦点所有者：弹窗树与宿主树共用宿主根的所有者（遍历展开在 FocusOwner 收集侧）。
+        contentRoot.SharedFocusOwner = _hostRoot.FocusOwner;
         contentRoot.SetRoot(popupRoot);
         // 内容尺寸变化跟随：内容根任一失效（量测/绘制变化冒泡到根）即合并投递一次重新同步，
         // 按策略重算位置（不依赖宿主重排趟）。

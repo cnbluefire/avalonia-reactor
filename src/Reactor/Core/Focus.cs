@@ -343,6 +343,27 @@ internal sealed class FocusOwner
         ClearFocusCore();
     }
 
+    /// <summary>离开焦点域（宿主失焦/Tab 遍历出本框架）时存下当前焦点，供返回时恢复（Compose FocusRestorer 语义）。</summary>
+    private Focusable? _savedFocus;
+
+    internal void SaveFocusForRestore() => _savedFocus = Focused;
+
+    /// <summary>返回焦点域时恢复存下的焦点（仍存活且可聚焦才恢复；已有焦点时不越权）。</summary>
+    public bool RestoreSavedFocus()
+    {
+        if (Focused is not null)
+            return true;
+
+        var saved = _savedFocus;
+        _savedFocus = null;
+        if (saved is null)
+            return false;
+
+        using var transaction = BeginTransaction();
+        RebuildTargets();
+        return _targets.Contains(saved) && CanFocus(saved) && SetFocus(saved);
+    }
+
     /// <summary>
     /// 按方向移动焦点。Next/Previous 使用 TabIndex 后文档顺序（稳定排序），
     /// Up/Down/Left/Right 使用已摆放节点的几何中心并优先留在当前焦点组，
@@ -455,7 +476,9 @@ internal sealed class FocusOwner
             FocusChanged?.Invoke(Focused);
         }
 
-        DispatchFocusEvents(_root);
+        // 聚合焦点事件按已知树根逐棵派发（宿主树 + 各展开的弹窗树）。
+        foreach (var root in _knownRoots.ToArray())
+            DispatchFocusEvents(root);
     }
 
     internal void RebuildTargets()
@@ -468,6 +491,9 @@ internal sealed class FocusOwner
         }
 
         _targets.Clear();
+        _collectingRoots.Clear();
+        _knownRoots.Clear();
+        _knownRoots.Add(_root);
         CollectTargets(_root);
 
         // 已经从树里移除的目标也要复位，否则会停留在旧的 Active/ActiveParent。
@@ -477,8 +503,7 @@ internal sealed class FocusOwner
                 target.SetFocusState(FocusState.Inactive);
         }
 
-        // 焦点目标被移除、隐藏、改成不可聚焦，或 focusProperties.canFocus = false 后，
-        // 旧焦点自动失效。
+        // 焦点目标被移除、隐藏、改成不可聚焦，或 focusProperties.canFocus = false 后旧焦点自动失效。
         if (Focused is not null && (!CanFocus(Focused) || !_targets.Contains(Focused)))
             ClearFocusCore();
     }
@@ -496,6 +521,9 @@ internal sealed class FocusOwner
             _commitPending = true;
     }
 
+    /// <summary>本轮收集已展开过的弹窗子树根（防内容图环/重复展开）。</summary>
+    private readonly HashSet<Node> _collectingRoots = new();
+
     private void CollectTargets(Node node)
     {
         if (!node.IsVisible)
@@ -508,6 +536,15 @@ internal sealed class FocusOwner
                 focusable.Owner = this;
                 _targets.Add(focusable);
             }
+        }
+
+        // 统一所有者扩展（多树单焦点）：打开中的浮层内容树在其锚点处展开进遍历——
+        // Tab 序为宿主文档序，锚点后紧跟其弹窗内目标；弹窗树共用本所有者实例（见 CompositionRoot 共享接线）。
+        if (node.Modifiers.Find<PopupAnchorModifierNode>() is { HasContent: true } anchor &&
+            _collectingRoots.Add(anchor.ContentRoot))
+        {
+            _knownRoots.Add(anchor.ContentRoot);
+            CollectTargets(anchor.ContentRoot);
         }
 
         foreach (var child in node.Children)
@@ -846,13 +883,18 @@ internal sealed class FocusOwner
         return false;
     }
 
+    /// <summary>本所有者已知树根集（宿主根 + 已展开的弹窗子树根）：跨树统一所有者的路径合法终点。</summary>
+    private readonly HashSet<Node> _knownRoots = new();
+
     private List<Node>? BuildPath(Node node)
     {
         var path = new List<Node>();
         for (Node? current = node; current is not null; current = current.Parent)
             path.Add(current);
 
-        if (path.Count == 0 || !ReferenceEquals(path[^1], _root))
+        // 路径终点须是本所有者收集过的树根（宿主根或某个已展开弹窗树的根）——
+        // 弹窗内目标的路径到其内容根为止，不再向上跨树（键分发在其树内完成）。
+        if (path.Count == 0 || !_knownRoots.Contains(path[^1]))
             return null;
 
         path.Reverse();

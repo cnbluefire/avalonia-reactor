@@ -773,7 +773,36 @@ internal sealed class PointerInputEventProcessor
         foreach (var path in result.Paths)
             _tracker.AddHitPath(path, PointerIds(pointerEvent));
 
+        UpdateFocusFromPress(root, result);
         return _tracker.Dispatch(pointerEvent, root);
+    }
+
+    /// <summary>
+    /// 按下焦点归属（与 WinUI/Compose 一致）：命中路径最深处向上找首个可聚焦目标即聚焦它
+    ///（滚动容器等祖先的可聚焦节点同样承接，点空白区域内容时焦点落到滚动容器而非无人认领）；
+    /// 路径上无可聚焦者则清除本树焦点（点空白失焦）。无所有者注册的手动树跳过（由控件自理，如 TextField）。
+    /// </summary>
+    private void UpdateFocusFromPress(Node root, HitTestResult result)
+    {
+        if (!FocusOwner.Registry.TryGetValue(root, out var owner))
+            return;
+
+        owner.RebuildTargets();
+
+        if (result.Paths.Count > 0)
+        {
+            var path = result.Paths[0];
+            for (var i = path.Count - 1; i >= 0; i--)
+            {
+                for (var node = path[i].Node; node is not null; node = node.Parent)
+                {
+                    if (node.Modifiers.Find<Focusable>() is { } target && owner.RequestFocus(target))
+                        return;
+                }
+            }
+        }
+
+        owner.ClearFocus();
     }
 
     private bool ProcessScroll(Node root, PointerEvent pointerEvent)

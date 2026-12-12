@@ -183,6 +183,42 @@ public sealed class PopupTests
     }
 
     [Fact]
+    public void Close_Restores_PreviousFocus()
+    {
+        // 非陷阱浮层：打开沿记此前焦点（经跨树桥），内容撤下（关）后焦点恢复到它。
+        var hostRoot = new ContainerNode(new BoxLayout());
+        var hostFocusable = new Focusable();
+        var hostNode = new ContainerNode(new FixedSize(50, 20));
+        hostNode.Modifiers.AddPinned(hostFocusable);
+        hostRoot.Add(hostNode);
+
+        var popupMod = new PopupAnchorModifierNode();
+        var anchorNode = new ContainerNode(new FixedSize(50, 20));
+        anchorNode.Modifiers.Add(popupMod);
+        hostRoot.Add(anchorNode);
+        var owner = new FocusOwner(hostRoot);
+        FocusOwner.Registry.Remove(popupMod.ContentRoot);
+        FocusOwner.Registry.Add(popupMod.ContentRoot, owner);
+        popupMod.State.CaptureExternalFocus = () => owner.Focused;
+
+        var popupFocusable = new Focusable();
+        var content = new ContainerNode(new FixedSize(80, 40));
+        content.Modifiers.Add(popupFocusable);
+        popupMod.ContentRoot.Add(content);
+
+        Assert.True(owner.RequestFocus(hostFocusable));
+        LayoutPopup(popupMod.ContentRoot);
+        Assert.True(popupFocusable.RequestFocus());
+        Assert.True(popupFocusable.IsFocused);
+
+        popupMod.ContentRoot.Children.Remove(content);
+        LayoutPopup(popupMod.ContentRoot);
+
+        Assert.False(popupFocusable.IsFocused);
+        Assert.True(hostFocusable.IsFocused);
+    }
+
+    [Fact]
     public void Closed_Popup_Does_Not_Block_Underlying()
     {
         var dismissed = 0;

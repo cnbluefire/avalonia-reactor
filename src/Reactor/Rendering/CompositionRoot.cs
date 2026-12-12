@@ -50,6 +50,12 @@ public sealed class CompositionRoot : Control
     /// <summary>浮层呈现器接缝（默认惰性创建 Avalonia 实现；测试可注入 mock 替换真实弹窗窗）。</summary>
     internal IPopupPresenter? PopupPresenterOverride { get; set; }
 
+    /// <summary>
+    /// 共享焦点所有者（弹窗内容根专用，由呈现器在建宿主前挂上宿主根的所有者）：
+    /// 一窗一所有者跨树统一（遍历含弹窗内容、焦点全局唯一）；为空则本根自建所有者（宿主根形态）。
+    /// </summary>
+    internal FocusOwner? SharedFocusOwner { get; set; }
+
     private IPopupPresenter PopupPresenter =>
         _popupPresenter ??= PopupPresenterOverride ?? new AvaloniaPopupPresenter(this, _textShaper);
 
@@ -217,7 +223,19 @@ public sealed class CompositionRoot : Control
 
             _semanticsOwner?.RemoveBridge(_semanticsBridge);
 
-            _focusOwner = new FocusOwner(root);
+            if (SharedFocusOwner is { } shared)
+            {
+                // 弹窗树与宿主共用同一所有者：注册表按本树根登记（刚物化目标的 RequestFocus 重试靠它找所有者）。
+                _focusOwner = shared;
+                FocusOwner.Registry.Remove(root);
+                FocusOwner.Registry.Add(root, shared);
+                shared.RebuildTargets();
+            }
+            else
+            {
+                _focusOwner = new FocusOwner(root);
+            }
+
             _focusOwner.FocusChanged += OnFocusChanged;
 
             _semanticsOwner = new SemanticsOwner(root);
@@ -643,23 +661,45 @@ public sealed class CompositionRoot : Control
     {
         base.OnKeyDown(e);
 
-        // 焦点在宿主侧时 Escape 先请求关闭最上层轻Dismiss 浮层（优先于模态守卫）；
-        // 焦点在浮层内时由浮层键处理先行，不走这里。
-        if (e.Key == global::Avalonia.Input.Key.Escape &&
-            _popupPresenter?.RequestDismissFromOutside() == true)
-        {
-            e.Handled = true;
-            return;
-        }
+        var isEscape = e.Key == global::Avalonia.Input.Key.Escape;
 
-        if (IsModalPopupOpen)
+        // 模态打开时非 Escape 仍先吞（与既有守卫一致）；Escape 放行到焦点分发（浮层逐级处理或兜底）。
+        if (IsModalPopupOpen && !isEscape)
         {
             e.Handled = true;
             return;
         }
 
         if (DispatchKey(_inputTranslator.TranslateKey(e, KeyEventType.KeyDown)))
+        {
             e.Handled = true;
+            return;
+        }
+
+        // 焦点分发未消费 Escape 时兜底关最深合格浮层（悬停开窗、焦点留在宿主侧的情形）；
+        // 焦点在浮层内时已由 PopupNode 逐级处理，不走这里。
+        if (isEscape && _popupPresenter?.RequestDismissDeepest() == true)
+        {
+            e.Handled = true;
+            return;
+        }
+
+        if (IsModalPopupOpen)
+            e.Handled = true;
+    }
+
+    /// <summary>焦点离开本宿主（Tab 出边界/切到 Avalonia 同级控件/窗口失活）：存下核心焦点供返回恢复。</summary>
+    protected override void OnLostFocus(global::Avalonia.Input.FocusChangedEventArgs e)
+    {
+        base.OnLostFocus(e);
+        _focusOwner?.SaveFocusForRestore();
+    }
+
+    /// <summary>焦点返回本宿主：恢复离开前的核心焦点（无存档时由首个 Tab 在分发里落首项，不在此抢先）。</summary>
+    protected override void OnGotFocus(global::Avalonia.Input.FocusChangedEventArgs e)
+    {
+        base.OnGotFocus(e);
+        _focusOwner?.RestoreSavedFocus();
     }
 
     protected override void OnKeyUp(KeyEventArgs e)

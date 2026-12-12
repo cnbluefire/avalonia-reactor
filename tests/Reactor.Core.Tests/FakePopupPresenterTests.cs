@@ -328,6 +328,38 @@ public sealed class FakePopupPresenterTests
     }
 
     [Fact]
+    public void RequestDismissDeepest_Picks_DeepestQualifyingLevel()
+    {
+        var (parentMod, childMod) = BuildCascadeHost();
+        childMod.State.IsLightDismissEnabled = false;
+        var parentDismissed = 0;
+        var childDismissed = 0;
+        parentMod.State.OnDismissRequest = () => parentDismissed++;
+        childMod.State.OnDismissRequest = () => childDismissed++;
+        var fake = new FakePopupPresenter();
+        fake.SyncPopup(parentMod);
+        fake.SyncPopup(childMod);
+        fake.Pump();
+        Assert.True(fake.IsOpenFor(parentMod));
+        Assert.True(fake.IsOpenFor(childMod));
+
+        // 子级自身轻Dismiss 关、父级开：最深合格者是子级（借链上开关），先关子级。
+        Assert.True(fake.RequestDismissDeepest());
+        Assert.Equal(1, childDismissed);
+        Assert.Equal(0, parentDismissed);
+        Assert.Equal(0, parentDismissed);
+
+        // 子级声明翻转摘除（同步真关）后再次调用轮到父级。
+        while (childMod.ContentRoot.Children.Count > 0)
+            childMod.ContentRoot.Children.RemoveAt(0);
+        fake.SyncPopup(childMod);
+        fake.Pump();
+        Assert.False(fake.IsOpenFor(childMod));
+        Assert.True(fake.RequestDismissDeepest());
+        Assert.Equal(1, parentDismissed);
+    }
+
+    [Fact]
     public void Follow_Trigger_Recomputes_Placement_With_New_HostRect()
     {
         var (_, mod, _) = BuildHost();

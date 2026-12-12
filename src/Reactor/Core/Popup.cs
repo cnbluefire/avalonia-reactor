@@ -59,6 +59,12 @@ internal interface IPopupPresenter
     /// </summary>
     bool RequestDismissFromOutside();
 
+    /// <summary>
+    /// 请求关闭链上最深的已开合格浮层（焦点不在浮层内时的 Escape 兜底）：合格 = 自身轻Dismiss 开启，
+    /// 或其归属链上任一祖先浮层开启。按归属链深度取最深者，只翻其声明态。返回是否命中。
+    /// </summary>
+    bool RequestDismissDeepest();
+
     /// <summary>当前是否有焦点陷阱型浮层打开（供宿主根拦截输入）。</summary>
     bool HasModalPopup { get; }
 
@@ -832,12 +838,9 @@ internal sealed class PopupNode : Node
             targets[next].RequestFocus();
     }
 
-    /// <summary>量测入口的开闭沿处理：陷阱开启时负责焦点进出。</summary>
+    /// <summary>量测入口的开闭沿处理：打开沿记此前焦点（所有浮层，关闭恢复用）、陷阱开启时负责焦点进出。</summary>
     void UpdateFocusTrapEdges()
     {
-        if (!FocusTrapping)
-            return;
-
         if (HasContent)
         {
             if (!_trapCaptured)
@@ -845,6 +848,9 @@ internal sealed class PopupNode : Node
                 _previousFocus = FindFocusedFocusable();
                 _trapCaptured = true;
             }
+
+            if (!FocusTrapping)
+                return;
 
             // 动态加入的目标可能尚未登记到 FocusOwner（Owner 为空时请求无声失败），
             // 故在焦点进入浮层前每次量测都重试一次；有默认按钮时优先聚焦它。

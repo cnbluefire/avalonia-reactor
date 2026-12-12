@@ -318,6 +318,49 @@ public sealed class InteractionSourceTests
         Assert.True(source.IsHovered);
     }
 
+    /// <summary>按下焦点归属：点可聚焦元素聚焦它，点空白（无可聚焦祖先）失焦。</summary>
+    [Fact]
+    public void PressFocus_ClickFocuses_And_BlankClickClears()
+    {
+        var source = new InteractionSource();
+        var container = MakeContainer(source);
+        var focusable = new Focusable();
+        container.Modifiers.AddPinned(focusable);
+        Layout(container);
+        var owner = new FocusOwner(container);
+        var processor = new PointerInputEventProcessor();
+
+        Send(processor, container, PointerEventType.Press, new Point(10, 10));
+        Assert.True(focusable.IsFocused);
+
+        Send(processor, container, PointerEventType.Release, new Point(10, 10));
+        Send(processor, container, PointerEventType.Press, new Point(150, 10));
+        Assert.False(focusable.IsFocused);
+        Assert.Null(owner.Focused);
+    }
+
+    /// <summary>按下焦点归属：点滚动视口内不可聚焦内容时，焦点落到滚动容器本身（祖先可聚焦者）。</summary>
+    [Fact]
+    public void PressFocus_ScrollContentFocuses_ScrollContainer()
+    {
+        var item = new FixedNode(new Size(100, 36));
+        var column = new ContainerNode(new ColumnLayout());
+        column.Add(item);
+        var scroll = new ScrollNode(new ScrollState());
+        scroll.Add(column);
+        scroll.Measure(Constraints.Tight(100, 36), new MeasureContext());
+        scroll.Place(Point.Zero, new PlacementContext());
+        var processor = new PointerInputEventProcessor();
+        _ = new FocusOwner(scroll);
+
+        var scrollFocusable = scroll.Modifiers.Find<Focusable>();
+        Assert.NotNull(scrollFocusable);
+
+        Send(processor, scroll, PointerEventType.Press, new Point(10, 10));
+
+        Assert.True(scrollFocusable!.IsFocused);
+    }
+
     static ContainerNode MakeContainer(InteractionSource source, params ModifierNode[] extra)
     {
         var container = new ContainerNode(new BoxLayout(), NodeKind.Container);

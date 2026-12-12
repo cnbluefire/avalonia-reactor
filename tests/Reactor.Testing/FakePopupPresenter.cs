@@ -256,6 +256,37 @@ public sealed class FakePopupPresenter : IPopupPresenter
         return false;
     }
 
+    public bool RequestDismissDeepest()
+    {
+        PopupAnchorModifierNode? best = null;
+        var bestDepth = -1;
+        foreach (var (candidate, state) in _states)
+        {
+            if (!state.IsOpen)
+                continue;
+
+            var depth = 0;
+            var qualifies = candidate.State.IsLightDismissEnabled;
+            for (var owner = candidate.State.OwnerAnchor; owner is not null; owner = owner.State.OwnerAnchor)
+            {
+                depth++;
+                qualifies |= owner.State.IsLightDismissEnabled;
+            }
+
+            if (qualifies && depth > bestDepth)
+            {
+                best = candidate;
+                bestDepth = depth;
+            }
+        }
+
+        if (best is null)
+            return false;
+
+        best.ContentRoot.RequestDismiss();
+        return true;
+    }
+
     /// <summary>锚点离树/释放：会话硬终止（与真实实现同一收口）。</summary>
     public void ClosePopup(PopupAnchorModifierNode node) => TerminateSession(node);
 

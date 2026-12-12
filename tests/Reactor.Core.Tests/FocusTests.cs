@@ -57,6 +57,24 @@ public sealed class FocusTests
     }
 
     [Fact]
+    public void Save_And_RestoreSavedFocus_RoundTrips()
+    {
+        var (root, first, second, _) = BuildRow();
+        var firstFocus = AddFocusable(first);
+        var secondFocus = AddFocusable(second);
+        var owner = new FocusOwner(root);
+
+        Assert.True(owner.RequestFocus(secondFocus));
+        owner.SaveFocusForRestore();
+        owner.ClearFocus();
+        Assert.False(secondFocus.IsFocused);
+
+        Assert.True(owner.RestoreSavedFocus());
+        Assert.True(secondFocus.IsFocused);
+        Assert.False(firstFocus.IsFocused);
+    }
+
+    [Fact]
     public void MoveFocus_Next_And_Previous_Follow_Document_Order()
     {
         var (root, first, second, third) = BuildRow();
