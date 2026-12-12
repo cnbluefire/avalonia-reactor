@@ -294,7 +294,6 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
         // 实际量测使旧排列尺寸失效（PlaceAt 保留语义只在同次量测内有效，见 ArrangeAt 注释）。
         _arrangedSize = null;
         _arrangedForMeasuredSize = null;
-        var generation = _measureGeneration;
         using var observationScope = StateObservationTracker.Begin(this, StateObservationPhase.Measure);
 
         var result = MeasureWithLayoutModifiers(constraints, scope);
@@ -302,9 +301,7 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
         _measureScope = scope;
         _lastConstraints = constraints;
         MeasuredSize = new Size(result.Width, result.Height);
-        // 量测执行期间被自失效（如 PopupNode 居中滚在量测尾写滚动偏移）：保留失效，
-        // 下趟重测收敛——否则有效位被尾行覆盖、祖先缓存命中短路，依赖重测的收敛永不发生。
-        IsMeasureValid = _measureGeneration == generation;
+        IsMeasureValid = true;
         IsArrangeValid = false;
         IsDrawValid = false;
         _isSelfDrawValid = false;
@@ -363,9 +360,6 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
     }
 
     private Size? _arrangedForMeasuredSize;
-
-    /// <summary>量测失效世代：MeasureInternal 执行期间被自失效时据此保留失效（见 MeasureInternal 尾行）。</summary>
-    private int _measureGeneration;
 
     /// <summary>
     /// Compose 的 Placeable.PlaceAt：设置相对父节点的位置，然后执行本节点的摆放闭包。
@@ -798,7 +792,6 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
     {
         // 排列尺寸不清：保留至下次排列覆盖（WinUI ActualWidth 语义——量测期的尺寸读取
         // 应见上次最终尺寸，如 PopupNode 按锚宽定宽时锚刚被重渲染失效、尚未重排）。
-        _measureGeneration++;
         IsMeasureValid = false;
         IsArrangeValid = false;
         IsDrawValid = false;

@@ -944,6 +944,9 @@ internal sealed class PopupNode : Node
     }
 
     private int _snappedCenterIndex = -2;
+
+    /// <summary>虚拟居中滚本趟量测刚写入偏移（排列后显式失效一趟让列表按新偏移重测物化，见 ArrangeAt 覆写）。</summary>
+    private bool _snapFired;
     private int _snappedItemCount = -1;
 
     /// <summary>
@@ -1065,6 +1068,7 @@ internal sealed class PopupNode : Node
         State.SnapArmed = false;
         _snappedCenterIndex = CenterItemIndex;
         _snappedItemCount = count;
+        _snapFired = true;
 
         var padTop = VirtualPanelTopPadding(lazy);
         var padBottom = (lazy.Parent?.MeasurePolicy as Padding)?.Insets.Bottom ?? 0;
@@ -1079,6 +1083,21 @@ internal sealed class PopupNode : Node
         {
             ScrollDiagnostics.Log(
                 $"[popup] snap-lazy FIRED center={CenterItemIndex}/{count} offset {offsetBefore:F0}->{state.Offset:F0} frozenCenterY={PlacementItemCenterY:F0}");
+        }
+    }
+
+    /// <summary>
+    /// 排列收尾：虚拟居中滚在本趟量测尾写入了偏移，列表须在下一趟量测才按新偏移物化窗口——
+    /// 量测内的自失效会被 MeasureInternal 尾行覆盖（有效位恒置真），故在排列后（量测已完成）
+    /// 显式失效一趟，下一趟量测必达（居中对守卫保证只多一趟、不循环）。
+    /// </summary>
+    public override void ArrangeAt(double x, double y, Size arrangedSize)
+    {
+        base.ArrangeAt(x, y, arrangedSize);
+        if (_snapFired)
+        {
+            _snapFired = false;
+            InvalidateMeasure();
         }
     }
 
