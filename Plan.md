@@ -209,6 +209,6 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 ### 6.5 验证与收尾
 
 - [x] 分批编译与全量测试：每批迁移后跑对应测试项目，全量以 dotnet test（AvaloniaReactor.slnx）为准，跑前先停 Demo 防 DLL 占用；收尾全量 859 绿（Core 593 + Declarative 109 + Rendering 122 + Pixel 35），总数较迁移前 852 不回退。
-- [ ] Demo 手动矩阵（自动冒烟已过、手工矩阵待用户复验）：Tab 首落点与焦点环（键盘亮/鼠标不亮）、对话框内 Tab 陷阱与 Enter 默认按钮、关后焦点回位、级联菜单、ComboBox 开合与键盘导航、右键菜单开闭。2026-12-13 已验：Demo 启动响应正常、语义树内容完整、点击计数交互链路通。
+- [x] Demo 手动矩阵：Tab 首落点与焦点环（键盘亮/鼠标不亮）、对话框内 Tab 陷阱与 Enter 默认按钮、关后焦点回位、级联菜单、ComboBox 开合与键盘导航、右键菜单开闭。2026-12-13 经 computer-use 实机复验全过：首 Tab 落「点我 +1」亮环、再 Tab 到「重置」；坐标点击无环且计数/面板切换正常；对话框 Tab 环落「关闭」、Enter 关框、再 Tab 到「打开第二窗口」证焦点回位；ComboBox 展开选中项居中、方向键+Enter 选到「草莓」、Escape 关且值不变；右键菜单点击点展开、级联子菜单右侧展开、点「计数 +10」回写且整链关闭、外点左键吞键关闭（底层 ComboBox 不被打开）。
 - [ ] NativeAOT/裁剪冒烟：确认生成路径零反射依赖——src 内 Delegate.Method 调用点已 grep 确认为零（委托身份消解后无残留），AOT 发布冒烟待有 AOT 环境时补；Trim 全裁剪模式仅作元数据保留的辅助验证，不冒充 AOT 结论。
 - [x] 文档同步：仓库无 README.md（无此文件可同步）；AGENTS.md 约定核对无过时项；本节勾选状态与 §5 流水按批更新（§6 仅剩 Demo 手动矩阵与 AOT 发布冒烟两项待外部条件）。
