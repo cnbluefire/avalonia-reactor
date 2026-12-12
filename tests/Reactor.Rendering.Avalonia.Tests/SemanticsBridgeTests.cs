@@ -1047,7 +1047,7 @@ public sealed class SemanticsBridgeTests
         throw new InvalidOperationException("滑杆组装根未找到。");
     }
 
-    private sealed class SliderHost : Component
+    private sealed record SliderHost : Element
     {
         public SliderHost(
             float value, Action<float>? onValueChange,
@@ -1068,8 +1068,11 @@ public sealed class SemanticsBridgeTests
         public int Steps;
         public bool Enabled;
 
-        public override Element Render() =>
-            Slider(Value, OnValueChange, min: Min, max: Max, steps: Steps, enabled: Enabled);
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) =>
+            ctx.Slider(Value, OnValueChange, min: Min, max: Max, steps: Steps, enabled: Enabled);
     }
 
     private static ContainerNode FindProgress(Node root)
@@ -1086,12 +1089,13 @@ public sealed class SemanticsBridgeTests
         throw new InvalidOperationException("进度组装根未找到。");
     }
 
-    private sealed class ProgressHost(ProgressKind kind, float? progress) : Component
+    private sealed record ProgressHost(ProgressKind kind, float? progress) : Element
     {
-        private readonly ProgressComponent _progress = new();
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
 
-        public override Element Render() =>
-            new ComponentElement<ProgressProps>(_progress, new ProgressProps(kind, progress));
+        public override Element? Render(RenderContext ctx) =>
+            new Controls.Progress(kind, progress);
     }
 
     private static ContainerNode FindToggle(Node root)
@@ -1108,57 +1112,75 @@ public sealed class SemanticsBridgeTests
         throw new InvalidOperationException("开关组装根未找到。");
     }
 
-    private sealed class TabRowHost(Action onClick) : Component
+    private sealed record TabRowHost(Action onClick) : Element
     {
-        public override Element Render() =>
-            TabRow(
-                Tab(true, onClick, content: new ContainerElement { Modifier = new SizeElement(60, 20) }),
-                Tab(false, onClick, content: new ContainerElement { Modifier = new SizeElement(60, 20) }));
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) =>
+            ctx.TabRow(
+                ctx.Tab(true, onClick, content: new ContainerElement { Modifier = new SizeElement(60, 20) }),
+                ctx.Tab(false, onClick, content: new ContainerElement { Modifier = new SizeElement(60, 20) }));
     }
 
-    private sealed class ButtonHost(Action onClick) : Component
+    private sealed record ButtonHost(Action onClick) : Element
     {
-        public override Element Render() =>
-            Button(ButtonVariant.Filled, onClick, true, false,
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) =>
+            ctx.Button(ButtonVariant.Filled, onClick, true, false,
                 new ContainerElement { Modifier = new SizeElement(60, 20) });
     }
 
-    private sealed class MenuItemHost(Action onClick) : Component
+    private sealed record MenuItemHost(Action onClick) : Element
     {
-        public override Element Render() =>
-            DropdownMenuItem(onClick, content: new ContainerElement { Modifier = new SizeElement(60, 20) });
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) =>
+            ctx.DropdownMenuItem(onClick, content: new ContainerElement { Modifier = new SizeElement(60, 20) });
     }
 
-    private sealed class ToggleHost(Action<bool> onChange) : Component
+    private sealed record ToggleHost(Action<bool> onChange) : Element
     {
         public bool Checked;
         public bool Indeterminate = true;
         public Action? Refresh;
 
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (tick, setTick) = UseState(0);
+            var (tick, setTick) = ctx.UseState(0);
             Refresh = () => setTick(tick + 1);
-            return Checkbox(Checked, onChange, indeterminate: Indeterminate);
+            return ctx.Checkbox(Checked, onChange, indeterminate: Indeterminate);
         }
     }
 
-    private sealed class ComboBoxHost : Component
+    private sealed record ComboBoxHost : Element
     {
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (selected, setSelected) = UseState(0);
-            return ComboBox(new[] { "甲", "乙" }, selected, index => setSelected(index));
+            var (selected, setSelected) = ctx.UseState(0);
+            return ctx.ComboBox(new[] { "甲", "乙" }, selected, index => setSelected(index));
         }
     }
 
-    private sealed class EditableComboBoxHost : Component
+    private sealed record EditableComboBoxHost : Element
     {
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (selected, setSelected) = UseState(0);
-            var (text, setText) = UseState("甲");
-            return ComboBox(new[] { "甲", "乙" }, selected, index => setSelected(index),
+            var (selected, setSelected) = ctx.UseState(0);
+            var (text, setText) = ctx.UseState("甲");
+            return ctx.ComboBox(new[] { "甲", "乙" }, selected, index => setSelected(index),
                 isEditable: true, text: text, onTextChange: value => setText(value));
         }
     }

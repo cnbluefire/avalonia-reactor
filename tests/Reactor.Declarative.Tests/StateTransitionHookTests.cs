@@ -121,7 +121,7 @@ public sealed class StateTransitionHookTests
         Assert.NotNull(component.Scope);
     }
 
-    private sealed class PanelComponent : Component
+    private sealed record PanelComponent : Element
     {
         public Action<bool>? SetExpanded;
         public Action? Bump;
@@ -131,14 +131,17 @@ public sealed class StateTransitionHookTests
         public float High = 100f;
         public bool ShowFade = true;
 
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (expanded, setExpanded) = UseState(false);
+            var (expanded, setExpanded) = ctx.UseState(false);
             SetExpanded = setExpanded;
-            var (tick, setTick) = UseState(0);
+            var (tick, setTick) = ctx.UseState(0);
             Bump = () => setTick(tick + 1);
 
-            var transition = UseTransition(expanded);
+            var transition = ctx.UseTransition(expanded);
             Scope = transition;
             var high = High;
             Width = transition.AnimateFloat(

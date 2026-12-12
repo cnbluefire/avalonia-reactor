@@ -169,10 +169,8 @@ public sealed class ProgressTests
         scheduler.RunFrame();
     }
 
-    private sealed class ProgressHost : Component
+    private sealed record ProgressHost : Element
     {
-        private readonly ProgressComponent _progress = new();
-
         public ProgressHost(ProgressKind kind, float? progress)
         {
             Kind = kind;
@@ -183,11 +181,14 @@ public sealed class ProgressTests
         public float? Progress;
         public Action? Refresh;
 
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (tick, setTick) = UseState(0);
+            var (tick, setTick) = ctx.UseState(0);
             Refresh = () => setTick(tick + 1);
-            return new ComponentElement<ProgressProps>(_progress, new ProgressProps(Kind, Progress));
+            return new Controls.Progress(Kind, Progress);
         }
     }
 

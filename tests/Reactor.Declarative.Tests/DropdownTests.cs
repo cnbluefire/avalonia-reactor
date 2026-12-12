@@ -31,7 +31,7 @@ public sealed class DropdownTests
 
         // 菜单项是组件元素：面板直接子层是组件包装节点，组装根在其下——按子树数菜单项状态持有者。
         static int CountMenuItems(Node node) =>
-            ((node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is DropdownMenuItemComponent or Controls.DropdownMenuItemSlot) ? 1 : 0) +
+            ((node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.DropdownMenuItemSlot) ? 1 : 0) +
             node.Children.Sum(CountMenuItems);
 
         Assert.Equal(2, CountMenuItems(panel));
@@ -157,7 +157,7 @@ public sealed class DropdownTests
 
     static Node FindMenuItemHost(Node node)
     {
-        if (node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is DropdownMenuItemComponent or Controls.DropdownMenuItemSlot)
+        if (node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.DropdownMenuItemSlot)
             return node;
 
         foreach (var child in node.Children)
@@ -205,12 +205,15 @@ public sealed class DropdownTests
     private static DateOnly? PickedDate;
     private static TimeOnly? PickedTime;
 
-    private sealed class TimePickerComponent : Component
+    private sealed record TimePickerComponent : Element
     {
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (open, setOpen) = UseState(false);
-            var (value, setValue) = UseState(new TimeOnly(10, 30));
+            var (open, setOpen) = ctx.UseState(false);
+            var (value, setValue) = ctx.UseState(new TimeOnly(10, 30));
 
             return new TimePickerElement
             {
@@ -229,12 +232,15 @@ public sealed class DropdownTests
         }
     }
 
-    private sealed class DatePickerComponent : Component
+    private sealed record DatePickerComponent : Element
     {
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (open, setOpen) = UseState(false);
-            var (selected, setSelected) = UseState<DateOnly?>(new DateOnly(2026, 12, 15));
+            var (open, setOpen) = ctx.UseState(false);
+            var (selected, setSelected) = ctx.UseState<DateOnly?>(new DateOnly(2026, 12, 15));
 
             return new DatePickerElement
             {
@@ -253,13 +259,16 @@ public sealed class DropdownTests
             };
         }
     }
-    private sealed class DropdownComponent : Component
+    private sealed record DropdownComponent : Element
     {
         public static string? Choice;
 
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (open, setOpen) = UseState(true);
+            var (open, setOpen) = ctx.UseState(true);
 
             void Pick(string value)
             {
@@ -288,10 +297,10 @@ public sealed class DropdownTests
                                 HorizontalAlignment = HorizontalAlignment.Stretch,
                                 Children = new Element[]
                                 {
-                                    DropdownMenuItem(
+                                    ctx.DropdownMenuItem(
                                         () => Pick("甲"), true,
                                         new TextElement { Text = "甲" }),
-                                    DropdownMenuItem(
+                                    ctx.DropdownMenuItem(
                                         () => Pick("乙"), true,
                                         new TextElement { Text = "乙" }),
                                 },
@@ -322,7 +331,7 @@ public sealed class DropdownTests
         {
             foreach (var child in subtree.Children)
             {
-                if ((child.Modifiers.Find<KeyActivateModifierNode>()?.Holder is DropdownMenuItemComponent or Controls.DropdownMenuItemSlot) &&
+                if ((child.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.DropdownMenuItemSlot) &&
                     child.Modifiers.Find<Focusable>()!.RequestFocus())
                     return true;
 

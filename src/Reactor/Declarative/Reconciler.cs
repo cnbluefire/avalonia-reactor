@@ -134,11 +134,12 @@ internal sealed class Reconciler
 
         var frame = _factory.Frames.GetOrCreate(identity, element);
         frame.LastElement = element;
+        // 渲染开始前清脏：组合期状态写须留给下一趟脏帧重渲染（同趟自愈），渲染后清会吞写。
+        frame.Dirty = false;
         frame.Context.BeginRender();
         using var scope = frame.Scope.Begin();
         using var ambient = FrameAmbient.Push(frame.Context);
         var result = element.Render(frame.Context);
-        frame.Dirty = false;
         return result switch
         {
             null => new Expansion(ExpansionKind.Empty, null, frame),
@@ -364,11 +365,6 @@ internal sealed class Reconciler
                         NodeFactory.ExpectedNodeTypeFor(childElement) != candidate.GetType())
                         continue;
 
-                    if (childElement is IComponentElementAccess access &&
-                        _factory.Components.RecordOfWrapper(candidate) is { } owner &&
-                        !ReferenceEquals(owner.Component, access.ComponentCore))
-                        continue;
-
                     if (expansion.Frame is { } frame &&
                         _factory.Frames.RecordOfWrapper(candidate) is { } frameOwner &&
                         !ReferenceEquals(frameOwner, frame))
@@ -451,15 +447,9 @@ internal sealed class Reconciler
         }
     }
 
-    /// <summary>
-    /// 引擎子树重渲染入口：只协调该组件包装节点的子层（组件已由登记表重新渲染过）。
-    /// </summary>
-    internal void ReconcileComponentSubtree(Node wrapper, Element componentElement, INodeMutator mutator) =>
-        ReconcileChildren(wrapper, componentElement, wrapper.Identity ?? new NodeIdentity(null, 0), mutator);
 
     IReadOnlyList<Element> ChildrenOf(Element element, NodeIdentity parentIdentity) => element switch
     {
-        IComponentElementAccess component => new[] { _factory.Components.RenderedOf(component.ComponentCore) },
         ContainerElement container => container.Children,
         ScrollElement scroll => scroll.Children,
         DatePickerElement datePicker => DatePickerChildren(datePicker, parentIdentity),

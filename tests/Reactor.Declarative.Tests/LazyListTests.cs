@@ -122,9 +122,12 @@ public sealed class LazyListTests
         throw new InvalidOperationException($"未找到 {typeof(T).Name}。");
     }
 
-    private sealed class GridComponent(LazyGridState state) : Component
+    private sealed record GridComponent(LazyGridState state) : Element
     {
-        public override Element Render() =>
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) =>
             new ContainerElement
             {
                 Layout = LayoutKind.Box,
@@ -143,9 +146,12 @@ public sealed class LazyListTests
             };
     }
 
-    private sealed class BlockingLazyComponent(LazyListState state) : Component
+    private sealed record BlockingLazyComponent(LazyListState state) : Element
     {
-        public override Element Render() =>
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) =>
             new ContainerElement
             {
                 Layout = LayoutKind.Box,
@@ -193,13 +199,16 @@ public sealed class LazyListTests
         Assert.Equal(936, state.Offset);
     }
 
-    private sealed class CenteredLazyComponent(LazyListState state) : Component
+    private sealed record CenteredLazyComponent(LazyListState state) : Element
     {
         internal Action<int>? SetIndex;
 
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (index, setIndex) = UseState(50);
+            var (index, setIndex) = ctx.UseState(50);
             SetIndex = setIndex;
             return new ContainerElement
             {
@@ -219,9 +228,12 @@ public sealed class LazyListTests
         }
     }
 
-    private sealed class LazyComponent(LazyListState state) : Component
+    private sealed record LazyComponent(LazyListState state) : Element
     {
-        public override Element Render() =>
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) =>
             new ContainerElement
             {
                 Layout = LayoutKind.Box,

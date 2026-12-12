@@ -164,10 +164,13 @@ public sealed class FlyoutTooltipTests
         throw new InvalidOperationException($"未找到 {typeof(T).Name}。");
     }
 
-    private sealed class FlyoutHost : Component
+    private sealed record FlyoutHost : Element
     {
-        public override Element Render() =>
-            Flyout(
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) =>
+            ctx.Flyout(
                 new ContainerElement
                 {
                     Layout = LayoutKind.Box,
@@ -182,10 +185,13 @@ public sealed class FlyoutTooltipTests
                 });
     }
 
-    private sealed class TooltipHost : Component
+    private sealed record TooltipHost : Element
     {
-        public override Element Render() =>
-            Tooltip(
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) =>
+            ctx.Tooltip(
                 new ContainerElement
                 {
                     Layout = LayoutKind.Box,

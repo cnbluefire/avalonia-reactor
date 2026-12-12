@@ -79,10 +79,10 @@ public sealed class ElementFluentTests
         return list;
     }
 
-    static Node Mount(Component component)
+    static Node Mount(Element element)
     {
         var scheduler = new ManualRecomposerScheduler();
-        var engine = new ComponentEngine(component, new FixedTextShaper(), scheduler: scheduler);
+        var engine = new ComponentEngine(element, new FixedTextShaper(), scheduler: scheduler);
         engine.Mount();
         var root = engine.Root!;
         root.Measure(Constraints.Loose(500, 500), new MeasureContext());
@@ -103,9 +103,12 @@ public sealed class ElementFluentTests
             }));
     }
 
-    private sealed class FluentComponent(bool paddingOutside, Action onClick) : Component
+    private sealed record FluentComponent(bool paddingOutside, Action onClick) : Element
     {
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
             var box = new ContainerElement().Size(100, 100);
             return paddingOutside

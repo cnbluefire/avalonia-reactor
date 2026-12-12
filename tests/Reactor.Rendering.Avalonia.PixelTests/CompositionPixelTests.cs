@@ -1111,12 +1111,13 @@ public sealed class CompositionPixelTests
         return (engine, engine.Root!);
     }
 
-    private sealed class CircularProgressHost(float? progress) : Component
+    private sealed record CircularProgressHost(float? progress) : Element
     {
-        private readonly ProgressComponent _progress = new();
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
 
-        public override Element Render() =>
-            new ComponentElement<ProgressProps>(_progress, new ProgressProps(ProgressKind.Circular, progress));
+        public override Element? Render(RenderContext ctx) =>
+            new Controls.Progress(ProgressKind.Circular, progress);
     }
 
     private static void AssertPixel(

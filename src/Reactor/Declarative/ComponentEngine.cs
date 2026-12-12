@@ -14,46 +14,33 @@ namespace Reactor.Declarative;
 /// </summary>
 internal sealed class ComponentEngine : IDisposable
 {
-    private readonly Component _rootComponent;
+    private readonly Element _rootElement;
     private readonly Reconciler _reconciler;
-    private readonly RenderContext _context;
     private readonly Recomposer _recomposer;
-    private readonly CompositionObservationScope _compositionScope;
     private readonly INodeMutator _mutator;
     private readonly MonotonicFrameClock? _frameClock;
-    private readonly ControlRegistry _controls;
-    private readonly ComponentRegistry _components;
     private readonly FrameRegistry _frames;
     private readonly Dictionary<Node, CancellationTokenSource> _exits = new();
-    private bool _rootDirty;
 
     public ComponentEngine(
-        Component rootComponent,
+        Element rootElement,
         AvaloniaTextShaper? textShaper = null,
         INodeMutator? mutator = null,
         IRecomposerScheduler? scheduler = null,
         MonotonicFrameClock? frameClock = null,
-        Func<IClipboard?>? clipboardProvider = null,
-        ControlRegistry? controls = null)
+        Func<IClipboard?>? clipboardProvider = null)
     {
-        _rootComponent = rootComponent ?? throw new ArgumentNullException(nameof(rootComponent));
+        _rootElement = rootElement ?? throw new ArgumentNullException(nameof(rootElement));
         _mutator = mutator ?? new NodeMutator();
-        _controls = controls ?? new ControlRegistry();
-        _components = new ComponentRegistry(frameClock, MarkComponentDirty, _controls);
         _frames = new FrameRegistry(frameClock, MarkFrameDirty);
         _reconciler = new Reconciler(
-            new NodeFactory(textShaper, frameClock, clipboardProvider, _components, _frames),
+            new NodeFactory(textShaper, frameClock, clipboardProvider, _frames),
             onNodeExiting: OnNodeExiting,
             onNodeExitCancelled: OnNodeExitCancelled,
-            sweepDetached: () => _components.SweepDetached(Root));
-        _context = new RenderContext(RequestRootRender);
-        _context.FrameClock = frameClock;
-        _context.Registry = _controls;
-        _rootComponent.Context = _context;
+            sweepDetached: () => _frames.SweepDetached(Root));
         _frameClock = frameClock;
 
         _recomposer = new Recomposer(Compose, scheduler);
-        _compositionScope = new CompositionObservationScope(RequestRootRender);
         _recomposer.Drained += OnDrained;
     }
 
@@ -91,8 +78,6 @@ internal sealed class ComponentEngine : IDisposable
         _exits.Clear();
         _recomposer.Drained -= OnDrained;
         _recomposer.Dispose();
-        _context.DisposeEffects();
-        _components.DisposeEffects();
         _frames.DisposeEffects();
     }
 
@@ -103,61 +88,19 @@ internal sealed class ComponentEngine : IDisposable
     private void Compose()
     {
         _frames.BeginGeneration();
-        if (!_rootDirty && Root is not null)
+        if (Root is not null)
         {
-            ComposeDirtyComponents();
             ComposeDirtyFrames();
             return;
         }
 
-        _rootDirty = false;
-        _context.BeginRender();
-
-        // 组合期间的快照读取（包括动画值）登记到组合作用域：任一被读状态变化就请求重组合。
-        using var compositionTracking = _compositionScope.Begin();
-        var element = _rootComponent.Render();
-
         var commit = new Commit(_mutator);
-        Root = _reconciler.Reconcile(Root, element, commit);
+        Root = _reconciler.Reconcile(Root, _rootElement, commit);
         LastCommit = commit;
-        _components.SweepDetached(Root);
         _frames.SweepDetached(Root);
     }
 
-    /// <summary>按深度浅先深后刷新脏子组件：祖先先渲染会顺带清掉后代的脏标记，后者自动跳过。</summary>
-    private void ComposeDirtyComponents()
-    {
-        var dirty = _components.Records
-            .Where(record => record.Dirty)
-            .OrderBy(record => DepthOf(record.WrapperNode))
-            .ToList();
-        if (dirty.Count == 0)
-            return;
-
-        var commit = new Commit(_mutator);
-        foreach (var record in dirty)
-        {
-            if (!record.Dirty)
-                continue;
-
-            record.Dirty = false;
-            var wrapper = record.WrapperNode;
-            var access = record.LastAccess;
-            if (wrapper is null || access is null)
-                continue;
-
-            if (!ReferenceEquals(wrapper, Root) && wrapper.Parent is null)
-                continue;
-
-            _components.RenderComponent(record, access);
-            _reconciler.ReconcileComponentSubtree(wrapper, access.ElementCore, commit);
-        }
-
-        LastCommit = commit;
-        _components.SweepDetached(Root);
-    }
-
-    /// <summary>按深度浅先深后刷新脏帧（与脏组件同语义；双路径过渡期两者先后各自提交）。</summary>
+    /// <summary>按深度浅先深后刷新脏帧：祖先先渲染会顺带清掉后代的脏标记，后者自动跳过。</summary>
     private void ComposeDirtyFrames()
     {
         var dirty = _frames.Records
@@ -203,20 +146,6 @@ internal sealed class ComponentEngine : IDisposable
             depth++;
 
         return depth;
-    }
-
-    /// <summary>子组件状态写/其组合作用域失效时的回调：标脏并请求下一轮组合（只刷子树）。</summary>
-    private void MarkComponentDirty(ComponentRecord record)
-    {
-        record.Dirty = true;
-        _recomposer.Invalidate();
-    }
-
-    /// <summary>根组件状态写/根组合作用域失效时的回调：标根脏并请求整树重组合。</summary>
-    private void RequestRootRender()
-    {
-        _rootDirty = true;
-        _recomposer.Invalidate();
     }
 
     private void OnDrained()

@@ -92,7 +92,7 @@ public sealed class TabTests
             new TabRowHost(), new FixedTextShaper(), scheduler: new ManualRecomposerScheduler());
         using var _ = engine;
         engine.Mount();
-        var row = Assert.IsType<ContainerNode>(engine.Root!.Children[0]);
+        var row = Assert.IsType<ContainerNode>(engine.Root!.Children[0].Children[0]);
 
         row.Measure(Constraints.Loose(500, 100), new MeasureContext());
 
@@ -121,7 +121,7 @@ public sealed class TabTests
 
     static ContainerNode FindTab(Node root)
     {
-        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is TabComponent or Controls.TabState)
+        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.TabState)
             return (ContainerNode)root;
 
         foreach (var child in root.Children)
@@ -133,7 +133,7 @@ public sealed class TabTests
         throw new InvalidOperationException("标签组装根未找到。");
     }
 
-    private sealed class TabHost : Component
+    private sealed record TabHost : Element
     {
         public TabHost(bool selected, Action? onClick, bool enabled = true)
         {
@@ -147,21 +147,27 @@ public sealed class TabTests
         public bool Enabled;
         public Action? Refresh;
 
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (tick, setTick) = UseState(0);
+            var (tick, setTick) = ctx.UseState(0);
             Refresh = () => setTick(tick + 1);
-            return Tab(Selected, OnClick, Enabled,
+            return ctx.Tab(Selected, OnClick, Enabled,
                 new ContainerElement { Modifier = new SizeElement(40, 10) });
         }
     }
 
-    private sealed class TabRowHost : Component
+    private sealed record TabRowHost : Element
     {
-        public override Element Render() =>
-            TabRow(4,
-                Tab(true, null, content: new ContainerElement { Modifier = new SizeElement(40, 10) }),
-                Tab(false, null, content: new ContainerElement { Modifier = new SizeElement(40, 10) }));
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) =>
+            ctx.TabRow(4,
+                ctx.Tab(true, null, content: new ContainerElement { Modifier = new SizeElement(40, 10) }),
+                ctx.Tab(false, null, content: new ContainerElement { Modifier = new SizeElement(40, 10) }));
     }
 
     static List<DrawOp> DrawOps(Node node)

@@ -12,34 +12,36 @@ public sealed class ScrollbarTests
     {
         var first = new ScrollState();
         var second = new ScrollState();
-        var scrollbar = new ScrollbarComponent();
-        var hostComponent = new ScrollbarHost(scrollbar, first);
+        var hostComponent = new ScrollbarHost(first);
         var scheduler = new ManualRecomposerScheduler();
         using var host = new ComponentEngine(hostComponent, new FixedTextShaper(), scheduler: scheduler);
 
         host.Mount();
         var root = host.Root!;
         Assert.Single(root.Children);
-        var assembly = Assert.IsType<ContainerNode>(root.Children[0]);
+        var assembly = Assert.IsType<ContainerNode>(root.Children[0].Children[0]);
         var draw = ((ScrollbarState)assembly.Modifiers.Find<CustomDrawModifierNode>()!.Holder!);
         Assert.Same(first, draw.State);
 
         hostComponent.Swap!(second);
         scheduler.RunFrame();
 
-        Assert.Same(assembly, root.Children[0]);
+        Assert.Same(assembly, root.Children[0].Children[0]);
         Assert.Same(second, draw.State);
     }
 
-    private sealed class ScrollbarHost(ScrollbarComponent scrollbar, ScrollState initial) : Component
+    private sealed record ScrollbarHost(ScrollState initial) : Element
     {
         public Action<ScrollState>? Swap;
 
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (state, setState) = UseState(initial);
+            var (state, setState) = ctx.UseState(initial);
             Swap = setState;
-            return new ComponentElement<ScrollbarProps>(scrollbar, new ScrollbarProps(state));
+            return new Controls.Scrollbar(state);
         }
     }
 }

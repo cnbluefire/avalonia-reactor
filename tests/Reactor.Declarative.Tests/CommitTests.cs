@@ -76,13 +76,16 @@ public sealed class CommitTests
         Assert.Same(host.LastCommit, raised);
     }
 
-    private sealed class StateComponent : Component
+    private sealed record StateComponent : Element
     {
         public System.Action<int>? Set;
 
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (value, setValue) = UseState(0);
+            var (value, setValue) = ctx.UseState(0);
             Set = setValue;
             return new TextElement { Text = value.ToString() };
         }

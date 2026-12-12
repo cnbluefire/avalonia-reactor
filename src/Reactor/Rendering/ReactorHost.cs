@@ -9,7 +9,7 @@ namespace Reactor.Rendering.Avalonia;
 /// 组装成品：把逻辑引擎（<see cref="ComponentEngine"/>）与显示控件（<see cref="CompositionRoot"/>）
 /// 接线成一个可直接放进窗口的对象。
 ///
-/// 这是生产场景的唯一入口：用户只传根组件，调度器、帧时钟与文本整形器都在内部创建并接好，
+/// 这是生产场景的唯一入口：用户只传根元素，调度器、帧时钟与文本整形器都在内部创建并接好，
 /// 不需要手动传入或创建。无窗口/测试场景才直接使用 <see cref="ComponentEngine"/> 并注入手动调度。
 /// </summary>
 public sealed class ReactorHost : IDisposable
@@ -17,17 +17,16 @@ public sealed class ReactorHost : IDisposable
     private readonly ComponentEngine _engine;
     private readonly CompositionRoot _surface;
 
-    public ReactorHost(Component rootComponent, ControlRegistry? controls = null)
+    public ReactorHost(Element rootElement)
     {
-        ArgumentNullException.ThrowIfNull(rootComponent);
+        ArgumentNullException.ThrowIfNull(rootElement);
 
         _surface = new CompositionRoot();
         _engine = new ComponentEngine(
-            rootComponent,
+            rootElement,
             scheduler: _surface.CreateRecomposerScheduler(),
             frameClock: _surface.FrameClock,
-            clipboardProvider: _surface.GetClipboard,
-            controls: controls);
+            clipboardProvider: _surface.GetClipboard);
         _engine.Committed += OnEngineCommitted;
         _engine.Mount();
         SyncRoot();

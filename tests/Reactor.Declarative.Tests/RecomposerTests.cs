@@ -228,17 +228,20 @@ public sealed class RecomposerTests
         Assert.Equal(settledCount, host.CompositionCount);
     }
 
-    private sealed class ProgressComponent : Component
+    private sealed record ProgressComponent : Element
     {
         public Action<int>? SetClicks;
         public Animatable<float, AnimationVector1D>? Progress;
 
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (clicks, setClicks) = UseState(0);
+            var (clicks, setClicks) = ctx.UseState(0);
             SetClicks = setClicks;
 
-            var progress = AnimateValueAsState(
+            var progress = ctx.AnimateValueAsState(
                 Math.Min(clicks, 10) / 10f,
                 new TweenSpec<float>(durationMillis: 300, easing: EasingFunctions.Linear),
                 TwoWayConverters.Float);
@@ -275,17 +278,20 @@ public sealed class RecomposerTests
         Assert.Equal(0.5f, component.Progress!.Value);
     }
 
-    private sealed class AmbientProgressComponent : Component
+    private sealed record AmbientProgressComponent : Element
     {
         public Action<int>? SetClicks;
         public Animatable<float, AnimationVector1D>? Progress;
 
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (clicks, setClicks) = UseState(0);
+            var (clicks, setClicks) = ctx.UseState(0);
             SetClicks = setClicks;
 
-            var progress = AnimateValueAsState(
+            var progress = ctx.AnimateValueAsState(
                 Math.Min(clicks, 10) / 10f,
                 new TweenSpec<float>(durationMillis: 10_000, easing: EasingFunctions.Linear),
                 TwoWayConverters.Float);
@@ -327,30 +333,36 @@ public sealed class RecomposerTests
         Assert.False(host.HasPendingRecomposition);
     }
 
-    private sealed class SnapshotRenderComponent(bool readTracked) : Component
+    private sealed record SnapshotRenderComponent(bool readTracked) : Element
     {
         public SnapshotState<int>? State;
 
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            State = UseSnapshotState(0);
+            State = ctx.UseSnapshotState(0);
             var value = readTracked ? State.Value : State.Peek();
             return new TextElement { Text = value.ToString() };
         }
     }
 
-    private sealed class SnapshotComponent : Component
+    private sealed record SnapshotComponent : Element
     {
         public SnapshotState<int>? State;
 
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            State = UseSnapshotState(0);
+            State = ctx.UseSnapshotState(0);
             return new TextElement { Text = State.Peek().ToString() };
         }
     }
 
-    private sealed class CounterComponent : Component
+    private sealed record CounterComponent : Element
     {
         public Action<int> Set = _ => throw new InvalidOperationException("尚未挂载");
         public int RenderCount;
@@ -358,10 +370,13 @@ public sealed class RecomposerTests
         public bool AlwaysWrites;
         private bool _wrote;
 
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
             RenderCount++;
-            var (value, set) = UseState(0);
+            var (value, set) = ctx.UseState(0);
             Set = set;
 
             if (AlwaysWrites || (WriteOnFirstRender && !_wrote))

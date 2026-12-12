@@ -48,7 +48,7 @@ public sealed class DropdownTests
 
     static ContainerNode FindDropdownMenuItem(Node root)
     {
-        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is DropdownMenuItemComponent or Controls.DropdownMenuItemSlot)
+        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.DropdownMenuItemSlot)
             return (ContainerNode)root;
 
         foreach (var child in root.Children)
@@ -60,10 +60,13 @@ public sealed class DropdownTests
         throw new InvalidOperationException("菜单项组装根未找到。");
     }
 
-    private sealed class MenuItemHost(Action onClick, bool enabled) : Component
+    private sealed record MenuItemHost(Action onClick, bool enabled) : Element
     {
-        public override Element Render() =>
-            DropdownMenuItem(onClick, enabled,
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) =>
+            ctx.DropdownMenuItem(onClick, enabled,
                 new ContainerElement { Modifier = new SizeElement(40, 16) });
     }
 

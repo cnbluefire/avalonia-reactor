@@ -16,7 +16,7 @@ public sealed class TransitionEngineTests
         var engine = new ComponentEngine(component, new FixedTextShaper(), frameClock: clock);
 
         engine.Mount();
-        var root = engine.Root!;
+        var root = engine.Root!.Children[0];
         var panel = root.Children[1];
 
         component.SetShow!(false);
@@ -38,7 +38,7 @@ public sealed class TransitionEngineTests
         var engine = new ComponentEngine(component, new FixedTextShaper(), frameClock: clock);
 
         engine.Mount();
-        var root = engine.Root!;
+        var root = engine.Root!.Children[0];
         var panel = root.Children[1];
 
         component.SetShow!(false);
@@ -64,15 +64,18 @@ public sealed class TransitionEngineTests
         }
     }
 
-    private sealed class PanelComponent : Component
+    private sealed record PanelComponent : Element
     {
         private static readonly TweenSpec<float> Spec = new(200, easing: EasingFunctions.Linear);
 
         public Action<bool>? SetShow;
 
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (show, setShow) = UseState(true);
+            var (show, setShow) = ctx.UseState(true);
             SetShow = setShow;
 
             var children = new List<Element>

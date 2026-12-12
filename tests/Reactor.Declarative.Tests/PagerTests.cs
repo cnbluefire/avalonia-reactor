@@ -54,9 +54,12 @@ public sealed class PagerTests
         throw new InvalidOperationException($"未找到 {typeof(T).Name}。");
     }
 
-    private sealed class PagerComponent(PagerState state) : Component
+    private sealed record PagerComponent(PagerState state) : Element
     {
-        public override Element Render() =>
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) =>
             new ContainerElement
             {
                 Layout = LayoutKind.Box,

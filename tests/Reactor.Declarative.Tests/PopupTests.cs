@@ -112,13 +112,16 @@ public sealed class PopupTests
         root.Place(Point.Zero, new PlacementContext());
     }
 
-    private sealed class ExitingPopupComponent : Component
+    private sealed record ExitingPopupComponent : Element
     {
         internal static Action<bool>? SetOpen;
 
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (open, setOpen) = UseState(true);
+            var (open, setOpen) = ctx.UseState(true);
             SetOpen = setOpen;
 
             return new ContainerElement
@@ -161,13 +164,16 @@ public sealed class PopupTests
         Assert.Empty(popup.ContentRoot.Children);
     }
 
-    private sealed class SugarPopupComponent : Component
+    private sealed record SugarPopupComponent : Element
     {
         internal static Action<bool>? SetOpen;
 
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (open, setOpen) = UseState(true);
+            var (open, setOpen) = ctx.UseState(true);
             SetOpen = setOpen;
 
             return new ContainerElement
@@ -251,9 +257,6 @@ public sealed class PopupTests
                 case Controls.ButtonState state:
                     result.Add(new FoundButton(state.Focusable, state.IsDefault));
                     break;
-                case ButtonComponent component:
-                    result.Add(new FoundButton(component.FocusableNode, component.Props.IsDefault));
-                    break;
             }
             foreach (var child in current.Children)
                 Collect(child);
@@ -263,13 +266,16 @@ public sealed class PopupTests
     private static bool Confirmed;
     private static bool OtherClicked;
 
-    private sealed class DialogComponent : Component
+    private sealed record DialogComponent : Element
     {
-        public override Element Render()
-        {
-            var (open, setOpen) = UseState(true);
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
 
-            var confirm = Button(
+        public override Element? Render(RenderContext ctx)
+        {
+            var (open, setOpen) = ctx.UseState(true);
+
+            var confirm = ctx.Button(
                 ButtonVariant.Filled,
                 () =>
                 {
@@ -293,7 +299,7 @@ public sealed class PopupTests
                         Layout = LayoutKind.Column,
                         Children = new Element[]
                         {
-                            Button(ButtonVariant.Filled, () => OtherClicked = true, true, false,
+                            ctx.Button(ButtonVariant.Filled, () => OtherClicked = true, true, false,
                                 new TextElement { Text = "其他" }),
                             confirm,
                         },
@@ -303,9 +309,12 @@ public sealed class PopupTests
         }
     }
 
-    private sealed class TrappingPopupComponent : Component
+    private sealed record TrappingPopupComponent : Element
     {
-        public override Element Render() =>
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) =>
             new ContainerElement
             {
                 Layout = LayoutKind.Box,
@@ -352,11 +361,14 @@ public sealed class PopupTests
         throw new InvalidOperationException($"未找到 {typeof(T).Name}。");
     }
 
-    private sealed class PopupComponent : Component
+    private sealed record PopupComponent : Element
     {
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (open, setOpen) = UseState(true);
+            var (open, setOpen) = ctx.UseState(true);
 
             return new ContainerElement
             {

@@ -85,65 +85,79 @@ public sealed class ComponentScopeTests
             Collect(child, texts);
     }
 
-    private sealed class CountingChild : Component
+    private sealed record CountingChild : Element
     {
         public int RenderCount;
 
         public Action<int>? SetCount;
 
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
             RenderCount++;
-            var (count, set) = UseState(0);
+            var (count, set) = ctx.UseState(0);
             SetCount = set;
             return new TextElement { Text = $"child={count}" };
         }
     }
 
-    private sealed class CountingParent(CountingChild child) : Component
+    private sealed record CountingParent(CountingChild child) : Element
     {
         public int RenderCount;
 
         public Action<int>? SetParent;
 
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
             RenderCount++;
-            var (label, set) = UseState(0);
+            var (label, set) = ctx.UseState(0);
             SetParent = set;
             return new ContainerElement
             {
                 Children = new Element[]
                 {
                     new TextElement { Text = $"parent={label}" },
-                    new ComponentElement(child),
+                    child,
                 },
             };
         }
     }
 
-    private sealed class PropsChild : Component<int>
+    private sealed record PropsChild : Element
     {
         public int RenderCount;
+        public int Props;
 
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
             RenderCount++;
             return new TextElement { Text = $"props={Props}" };
         }
     }
 
-    private sealed class PropsParent(PropsChild child) : Component
+    private sealed record PropsParent(PropsChild child) : Element
     {
         public Action<int>? SetValue;
 
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (value, set) = UseState(0);
+            var (value, set) = ctx.UseState(0);
             SetValue = set;
+            child.Props = value;
             return new ContainerElement
             {
-                Children = new Element[] { new ComponentElement<int>(child, value) },
+                Children = new Element[] { child },
             };
         }
     }

@@ -15,25 +15,20 @@ internal sealed class NodeFactory
     /// <summary>引擎帧钟（同程序集接缝：协调器合成面板的状态对象需要绑定同一时钟）。</summary>
     internal MonotonicFrameClock? FrameClock => _frameClock;
     private readonly Func<IClipboard?>? _clipboardProvider;
-    private readonly ComponentRegistry _components;
     private readonly FrameRegistry _frames;
 
     public NodeFactory(
         AvaloniaTextShaper? textShaper = null,
         MonotonicFrameClock? frameClock = null,
         Func<IClipboard?>? clipboardProvider = null,
-        ComponentRegistry? components = null,
         FrameRegistry? frames = null)
     {
         _textShaper = textShaper ?? new AvaloniaTextShaper();
         _frameClock = frameClock;
         _clipboardProvider = clipboardProvider;
-        _components = components ?? new ComponentRegistry(frameClock, _ => { });
         _frames = frames ?? new FrameRegistry(frameClock, _ => { });
     }
 
-    /// <summary>子组件登记表（协调器读上次渲染产物、引擎按脏记录做子树重渲染时用）。</summary>
-    internal ComponentRegistry Components => _components;
 
     /// <summary>函数组件帧注册表（协调器展开时取帧、引擎按脏帧做子树重渲染时用）。</summary>
     internal FrameRegistry Frames => _frames;
@@ -113,7 +108,6 @@ internal sealed class NodeFactory
                 pager.NestedScrollConnection),
             PopupElement popup => CreatePopupSugar(popup),
             ContainerElement container => new ContainerNode(CreateLayout(container)),
-            IComponentElementAccess componentElement => CreateComponentWrapper(componentElement),
             _ => throw new NotSupportedException($"Unsupported element type: {element.GetType().Name}"),
         };
 
@@ -125,27 +119,6 @@ internal sealed class NodeFactory
             numericNode.Field.ClipboardProvider = _clipboardProvider;
         node.Modifiers.Set(element.Modifier);
         return node;
-    }
-
-    /// <summary>
-    /// 组件包装节点：渲染组件一次（产物登记在组件记录里供协调器取用），
-    /// 包装本身是单子透传容器。双轴 Stretch：父级排列给的槽尺寸全额透传给组件根
-    /// （WinUI ContentPresenter 语义；槽宽于期望时根按槽排布，槽等于期望时无变化）。
-    /// </summary>
-    private ContainerNode CreateComponentWrapper(IComponentElementAccess element)
-    {
-        var record = _components.GetOrCreate(element.ComponentCore);
-        _components.RenderComponent(record, element);
-        var wrapper = new ContainerNode(
-            new BoxLayout
-            {
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch,
-                PropagateMinConstraints = element.ComponentCore.PropagateMinConstraints,
-            },
-            NodeKind.Component);
-        _components.AdoptWrapper(record, wrapper);
-        return wrapper;
     }
 
     /// <summary>
@@ -199,8 +172,6 @@ internal sealed class NodeFactory
         if (node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.ButtonState { IsDefault: true } buttonState)
             return new PopupDefaultButton(buttonState.Focusable, buttonState.Activate, buttonState.Enabled);
 
-        if (node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ButtonComponent { Props.IsDefault: true } component)
-            return new PopupDefaultButton(component.FocusableNode, component.Activate, component.Props.Enabled);
 
         foreach (var child in node.Children)
         {
@@ -426,14 +397,6 @@ internal sealed class NodeFactory
                     pager.NestedScrollConnection);
                 break;
 
-            case IComponentElementAccess componentElement when node is ContainerNode componentWrapper:
-                var componentRecord = _components.GetOrCreate(componentElement.ComponentCore);
-                // 创建流程紧接着就是一次 Update（同一元素对象）：Create 已渲染过，不再重复渲染。
-                if (!ReferenceEquals(componentRecord.LastAccess, componentElement))
-                    _components.RenderComponent(componentRecord, componentElement);
-
-                _components.AdoptWrapper(componentRecord, componentWrapper);
-                break;
 
             case Element composable when composable.Traits.HasFlag(ElementTraits.Composable)
                 && node is ContainerNode:

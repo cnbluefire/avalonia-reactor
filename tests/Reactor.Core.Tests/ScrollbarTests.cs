@@ -366,10 +366,13 @@ public sealed class ScrollbarTests
         throw new InvalidOperationException("滚动条组装根未找到。");
     }
 
-    private sealed class ScrollbarHost(
-        ScrollState state, ScrollOrientation orientation, ScrollbarVisibility visibility) : Component
+    private sealed record ScrollbarHost(
+        ScrollState state, ScrollOrientation orientation, ScrollbarVisibility visibility) : Element
     {
-        public override Element Render() => Scrollbar(state, orientation, visibility: visibility);
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) => ctx.Scrollbar(state, orientation, visibility: visibility);
     }
 
     static void Near((double Start, double Length) expected, (double Start, double Length) actual)

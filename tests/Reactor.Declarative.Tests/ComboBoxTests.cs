@@ -778,12 +778,15 @@ public sealed class ComboBoxTests
     private static int? Selected;
     private static string? TypedText;
 
-    private sealed class Host(int initial, bool padded = false) : Component
+    private sealed record Host(int initial, bool padded = false) : Element
     {
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (selected, setSelected) = UseState(initial);
-            Element combo = ComboBox(
+            var (selected, setSelected) = ctx.UseState(initial);
+            Element combo = ctx.ComboBox(
                 new[] { "甲", "乙", "丙" }, selected,
                 index =>
                 {
@@ -802,12 +805,15 @@ public sealed class ComboBoxTests
         }
     }
 
-    private sealed class LongHost : Component
+    private sealed record LongHost : Element
     {
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (selected, setSelected) = UseState(6);
-            Element combo = ComboBox(
+            var (selected, setSelected) = ctx.UseState(6);
+            Element combo = ctx.ComboBox(
                 new[] { "甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸" }, selected,
                 index =>
                 {
@@ -825,12 +831,15 @@ public sealed class ComboBoxTests
         }
     }
 
-    private sealed class DisabledHost : Component
+    private sealed record DisabledHost : Element
     {
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (selected, setSelected) = UseState(0);
-            return ComboBox(
+            var (selected, setSelected) = ctx.UseState(0);
+            return ctx.ComboBox(
                 new[] { "甲", "乙", "丙" }, selected,
                 index =>
                 {
@@ -841,16 +850,19 @@ public sealed class ComboBoxTests
         }
     }
 
-    private sealed class VirtualHost(int count, int initial) : Component
+    private sealed record VirtualHost(int count, int initial) : Element
     {
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (selected, setSelected) = UseState(initial);
+            var (selected, setSelected) = ctx.UseState(initial);
             var options = new string[count];
             for (var i = 0; i < count; i++)
                 options[i] = $"项{i:D3}";
 
-            Element combo = ComboBox(
+            Element combo = ctx.ComboBox(
                 options, selected,
                 index =>
                 {
@@ -868,16 +880,19 @@ public sealed class ComboBoxTests
         }
     }
 
-    private sealed class TypeAheadHost : Component
+    private sealed record TypeAheadHost : Element
     {
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (selected, setSelected) = UseState(50);
+            var (selected, setSelected) = ctx.UseState(50);
             var options = new string[100];
             for (var i = 0; i < options.Length; i++)
                 options[i] = i == 77 ? "zz特殊" : $"项{i:D3}";
 
-            Element combo = ComboBox(
+            Element combo = ctx.ComboBox(
                 options, selected,
                 index =>
                 {
@@ -895,14 +910,17 @@ public sealed class ComboBoxTests
         }
     }
 
-    private sealed class EditableHost : Component
+    private sealed record EditableHost : Element
     {
-        public override Element Render()
-        {
-            var (selected, setSelected) = UseState(-1);
-            var (text, setText) = UseState(string.Empty);
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
 
-            return ComboBox(
+        public override Element? Render(RenderContext ctx)
+        {
+            var (selected, setSelected) = ctx.UseState(-1);
+            var (text, setText) = ctx.UseState(string.Empty);
+
+            return ctx.ComboBox(
                 new[] { "甲", "乙", "丙" }, selected,
                 index =>
                 {

@@ -198,9 +198,12 @@ public sealed class ThemeTests
         throw new System.InvalidOperationException("开关组装根未找到。");
     }
 
-    private sealed class SwitchHost : Component
+    private sealed record SwitchHost : Element
     {
-        public override Element Render() => Switch(false, null);
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) => ctx.Switch(false, null);
     }
 
     static (ComponentEngine Engine, ContainerNode Node) MountButton()
@@ -213,7 +216,7 @@ public sealed class ThemeTests
 
     static ContainerNode FindButton(Node root)
     {
-        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ButtonComponent or Controls.ButtonState)
+        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.ButtonState)
             return (ContainerNode)root;
 
         foreach (var child in root.Children)
@@ -225,10 +228,13 @@ public sealed class ThemeTests
         throw new System.InvalidOperationException("按钮组装根未找到。");
     }
 
-    private sealed class ButtonHost : Component
+    private sealed record ButtonHost : Element
     {
-        public override Element Render() =>
-            Button(ButtonVariant.Filled, null, true, false,
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) =>
+            ctx.Button(ButtonVariant.Filled, null, true, false,
                 new ContainerElement { Modifier = new SizeElement(40, 16) });
     }
 }

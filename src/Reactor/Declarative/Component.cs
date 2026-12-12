@@ -24,6 +24,9 @@ public sealed class HookSlot
 
     public bool HasValue;
 
+    /// <summary>槽位种类标签（首次占用时写入，如 UseState&lt;Int32&gt;）：调用次序错位时抛明确异常。</summary>
+    internal string Kind = "";
+
     public object?[] Dependencies = Array.Empty<object?>();
 
     public Action? Cleanup;
@@ -55,7 +58,7 @@ public sealed class RenderContext
 
     public (T Value, Action<T> Set) UseState<T>(T initialValue)
     {
-        var slot = NextSlot();
+        var slot = NextSlot($"UseState<{typeof(T).Name}>");
 
         if (!slot.HasValue)
         {
@@ -85,7 +88,7 @@ public sealed class RenderContext
     /// 可观察状态钩子：同一位置跨渲染返回同一�?<see cref="SnapshotState{T}"/>�?    /// 它与 <see cref="UseState{T}"/> 的区别是写入不要求重组合—�?    /// 测量/绘制期间读它的节点会�?Core 的观察关系自动失效�?    /// </summary>
     public SnapshotState<T> UseSnapshotState<T>(T initialValue)
     {
-        var slot = NextSlot();
+        var slot = NextSlot($"UseSnapshotState<{typeof(T).Name}>");
 
         if (!slot.HasValue)
         {
@@ -105,7 +108,7 @@ public sealed class RenderContext
     public Animatable<T, V> UseAnimatable<T, V>(T initialValue, TwoWayConverter<T, V> converter)
         where V : AnimationVector
     {
-        var slot = NextSlot();
+        var slot = NextSlot($"UseAnimatable<{typeof(T).Name},{typeof(V).Name}>");
 
         if (!slot.HasValue)
         {
@@ -158,7 +161,7 @@ public sealed class RenderContext
     /// </summary>
     public StateTransitionScope<S> UseTransition<S>(S state)
     {
-        var slot = NextSlot();
+        var slot = NextSlot($"UseTransition<{typeof(S).Name}>");
 
         if (!slot.HasValue)
         {
@@ -191,7 +194,7 @@ public sealed class RenderContext
 
     public T UseMemo<T>(Func<T> factory, params object?[] dependencies)
     {
-        var slot = NextSlot();
+        var slot = NextSlot($"UseMemo<{typeof(T).Name}>");
 
         if (!slot.HasValue || !DependenciesEqual(slot.Dependencies, dependencies))
         {
@@ -205,7 +208,7 @@ public sealed class RenderContext
 
     public void UseEffect(Action effect, params object?[] dependencies)
     {
-        var slot = NextSlot();
+        var slot = NextSlot("UseEffect");
 
         if (!slot.HasValue || !DependenciesEqual(slot.Dependencies, dependencies))
         {
@@ -219,7 +222,7 @@ public sealed class RenderContext
 
     public void UseEffect(Func<Action?> effect, params object?[] dependencies)
     {
-        var slot = NextSlot();
+        var slot = NextSlot("UseEffect");
 
         if (!slot.HasValue || !DependenciesEqual(slot.Dependencies, dependencies))
         {
@@ -232,7 +235,7 @@ public sealed class RenderContext
 
     public Ref<T> UseRef<T>(T initialValue)
     {
-        var slot = NextSlot();
+        var slot = NextSlot($"UseRef<{typeof(T).Name}>");
 
         if (!slot.HasValue)
         {
@@ -253,7 +256,7 @@ public sealed class RenderContext
     public CompositionRef UseCompositionRef(
         Action<CompositionRefChange>? onChange = null)
     {
-        var slot = NextSlot();
+        var slot = NextSlot("UseCompositionRef");
 
         if (!slot.HasValue)
         {
@@ -269,18 +272,10 @@ public sealed class RenderContext
         return (CompositionRef)slot.Value!;
     }
 
-    /// <summary>控件注册表（引擎注入；未注入时为内置默认表）。换肤在宿主创建时传入覆盖表。</summary>
-    internal ControlRegistry Registry { get; set; } = new();
 
-    /// <summary>按槽位从注册表取组件（类型不符时明确报错：注册的组件必须与槽位承诺的参数类型一致）。</summary>
-    T ResolveControl<T>(ControlSlot slot) where T : Component =>
-        Registry.Create(slot) as T
-        ?? throw new InvalidOperationException(
-            $"控件注册表槽位 {slot} 注册的组件不是 {typeof(T).Name}（参数类型不匹配）。");
-
-    // 第一方简单控件入口（对应 Compose 的可组合函数）：每次调用按钩子槽位记住组件实例
+    // 调用方只拿到元素、不需要持有实例字段。
     // （等效 Compose remember 的位置记忆），调用方只拿到元素、不需要持有实例字段。
-    // 实例由注册表工厂创建（可换肤），每次调用占一个槽位，调用顺序须跨渲染稳定（与全部钩子同一规则）。
+    // 第一方简单控件入口（对应 Compose 的可组合函数）：直接返回生成元素类型实例，
 
     /// <summary>开关（对应 Compose Material3 <c>Switch</c>）。</summary>
     public Element Switch(bool @checked, Action<bool>? onCheckedChange, bool enabled = true) =>
@@ -396,12 +391,26 @@ public sealed class RenderContext
         }
     }
 
-    private HookSlot NextSlot()
+    private HookSlot NextSlot(string kind)
     {
         if (_cursor == _slots.Count)
-            _slots.Add(new HookSlot());
+        {
+            var created = new HookSlot { Kind = kind };
+            _slots.Add(created);
+            _cursor++;
+            return created;
+        }
 
-        return _slots[_cursor++];
+        var existing = _slots[_cursor];
+        if (!string.Equals(existing.Kind, kind, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"钩子调用次序错位：槽位 #{_cursor} 首建时是 {existing.Kind}，本渲染调用的是 {kind}。" +
+                "钩子必须每次渲染以相同无条件顶层顺序调用（条件分支内调用请改走状态值驱动的单次调用）。");
+        }
+
+        _cursor++;
+        return existing;
     }
 
     private static bool DependenciesEqual(object?[] left, object?[] right)
@@ -419,218 +428,3 @@ public sealed class RenderContext
     }
 }
 
-/// <summary>
-/// 有状�?UI 逻辑的基类。Render 返回一�?Element 树；
-/// 钩子方法只读�?RenderContext，不直接创建或修�?Node�?/// </summary>
-public abstract class Component
-{
-    /// <summary>
-    /// 包装层是否把最小约束传给组件根（默认 false：与 Compose Box 一致，根按自然尺寸量）。
-    /// 需要“行”语义的组件（如菜单项在拉伸列中整行命中）可声明 true：外层以 MinWidth 拉伸量到时，
-    /// 根继承同一下限宽/高；紧约束（Min==Max）下与其它组件一样无从区分，故只适合声明方自知。
-    /// </summary>
-    internal virtual bool PropagateMinConstraints => false;
-
-    internal RenderContext? Context { get; set; }
-
-    public abstract Element Render();
-
-    protected (T Value, Action<T> Set) UseState<T>(T initialValue) =>
-        RequireContext().UseState(initialValue);
-
-    /// <summary>�?<see cref="RenderContext.UseSnapshotState{T}"/>�?/summary>
-    protected SnapshotState<T> UseSnapshotState<T>(T initialValue) =>
-        RequireContext().UseSnapshotState(initialValue);
-
-    /// <summary>见 <see cref="RenderContext.UseAnimatable{T,V}"/>。</summary>
-    protected Animatable<T, V> UseAnimatable<T, V>(T initialValue, TwoWayConverter<T, V> converter)
-        where V : AnimationVector =>
-        RequireContext().UseAnimatable(initialValue, converter);
-
-    /// <summary>见 <see cref="RenderContext.AnimateValueAsState{T,V}"/>。</summary>
-    protected Animatable<T, V> AnimateValueAsState<T, V>(
-        T targetValue,
-        AnimationSpec<T> animationSpec,
-        TwoWayConverter<T, V> converter)
-        where V : AnimationVector =>
-        RequireContext().AnimateValueAsState(targetValue, animationSpec, converter);
-
-    /// <summary>见 <see cref="RenderContext.UseTransition{S}"/>。</summary>
-    protected StateTransitionScope<S> UseTransition<S>(S state) =>
-        RequireContext().UseTransition(state);
-
-    /// <summary>见 <see cref="RenderContext.UseInteraction"/>。</summary>
-    protected InteractionState UseInteraction() => RequireContext().UseInteraction();
-
-    protected T UseMemo<T>(Func<T> factory, params object?[] dependencies) =>
-        RequireContext().UseMemo(factory, dependencies);
-
-    protected void UseEffect(Action effect, params object?[] dependencies) =>
-        RequireContext().UseEffect(effect, dependencies);
-
-    protected void UseEffect(Func<Action?> effect, params object?[] dependencies) =>
-        RequireContext().UseEffect(effect, dependencies);
-
-    protected Ref<T> UseRef<T>(T initialValue) =>
-        RequireContext().UseRef(initialValue);
-
-    /// <summary>合成引用钩子，见 <see cref="RenderContext.UseCompositionRef"/>。</summary>
-    protected CompositionRef UseCompositionRef(
-        Action<CompositionRefChange>? onChange = null) =>
-        RequireContext().UseCompositionRef(onChange);
-
-    /// <summary>宿主注入的帧时钟（子类构造 Animatable 等动画状态对象时用；引擎未注入时为 null）。</summary>
-    protected MonotonicFrameClock? FrameClock => RequireContext().FrameClock;
-
-    // 第一方简单控件入口转发（见 RenderContext 同名方法；内部按槽位记住组件实例）。
-
-    /// <summary>开关，见 <see cref="RenderContext.Switch"/>。</summary>
-    protected Element Switch(bool @checked, Action<bool>? onCheckedChange, bool enabled = true) =>
-        RequireContext().Switch(@checked, onCheckedChange, enabled);
-
-    /// <summary>复选框，见 <see cref="RenderContext.Checkbox"/>。</summary>
-    protected Element Checkbox(bool @checked, Action<bool>? onCheckedChange, bool indeterminate = false, bool enabled = true) =>
-        RequireContext().Checkbox(@checked, onCheckedChange, indeterminate, enabled);
-
-    /// <summary>单选按钮，见 <see cref="RenderContext.RadioButton"/>。</summary>
-    protected Element RadioButton(bool selected, Action<bool>? onSelectedChange, bool enabled = true) =>
-        RequireContext().RadioButton(selected, onSelectedChange, enabled);
-
-    /// <summary>滑杆，见 <see cref="RenderContext.Slider"/>。</summary>
-    protected Element Slider(
-        float value, Action<float>? onValueChange,
-        float min = 0f, float max = 1f, int steps = 0,
-        Action? onValueChangeFinished = null, bool enabled = true) =>
-        RequireContext().Slider(value, onValueChange, min, max, steps, onValueChangeFinished, enabled);
-
-    /// <summary>双端滑杆，见 <see cref="RenderContext.RangeSlider"/>。</summary>
-    protected Element RangeSlider(
-        float startValue, float endValue, Action<float, float>? onValueChange,
-        float min = 0f, float max = 1f, int steps = 0,
-        Action? onValueChangeFinished = null, bool enabled = true) =>
-        RequireContext().RangeSlider(startValue, endValue, onValueChange, min, max, steps, onValueChangeFinished, enabled);
-
-    /// <summary>线性进度指示器，见 <see cref="RenderContext.LinearProgress"/>。</summary>
-    protected Element LinearProgress(float? progress) => RequireContext().LinearProgress(progress);
-
-    /// <summary>圆形进度指示器，见 <see cref="RenderContext.CircularProgress"/>。</summary>
-    protected Element CircularProgress(float? progress) => RequireContext().CircularProgress(progress);
-
-    /// <summary>按钮，见 <see cref="RenderContext.Button(Action, Element[])"/>。</summary>
-    protected Element Button(Action? onClick, params Element[] content) =>
-        RequireContext().Button(onClick, content);
-
-    /// <summary>按钮，见 <see cref="RenderContext.Button(ButtonVariant, Action, bool, bool, Element[])"/>。</summary>
-    protected Element Button(
-        ButtonVariant variant, Action? onClick, bool enabled = true, bool isDefault = false,
-        params Element[] content) =>
-        RequireContext().Button(variant, onClick, enabled, isDefault, content);
-
-    /// <summary>标签，见 <see cref="RenderContext.Tab"/>。</summary>
-    protected Element Tab(bool selected, Action? onClick, bool enabled = true, params Element[] content) =>
-        RequireContext().Tab(selected, onClick, enabled, content);
-
-    /// <summary>标签行，见 <see cref="RenderContext.TabRow(Element[])"/>。</summary>
-    protected Element TabRow(params Element[] children) => RequireContext().TabRow(children);
-
-    /// <summary>标签行，见 <see cref="RenderContext.TabRow(double, Element[])"/>。</summary>
-    protected Element TabRow(double spacing, params Element[] children) =>
-        RequireContext().TabRow(spacing, children);
-
-    /// <summary>下拉菜单项，见 <see cref="RenderContext.DropdownMenuItem"/>。</summary>
-    protected Element DropdownMenuItem(
-        Action? onClick, bool enabled = true,
-        Element? leadingIcon = null, string? shortcutText = null,
-        bool? checkedState = null, bool radio = false, bool hasSubmenu = false,
-        IReadOnlyList<Element>? submenuItems = null,
-        params Element[] content) =>
-        RequireContext().DropdownMenuItem(onClick, enabled, leadingIcon, shortcutText, checkedState, radio, hasSubmenu, submenuItems, content);
-
-    /// <summary>下拉框，见 <see cref="RenderContext.ComboBox"/>。</summary>
-    protected Element ComboBox(
-        IReadOnlyList<string> options, int selectedIndex, Action<int>? onSelectedIndexChange,
-        bool isEditable = false, string? text = null, Action<string>? onTextChange = null,
-        bool enabled = true, double width = 200,
-        double maxPopupHeight = double.PositiveInfinity, int maxVisibleItems = 0,
-        string? placeholderText = null, TextStyle style = default) =>
-        RequireContext().ComboBox(options, selectedIndex, onSelectedIndexChange, isEditable, text,
-            onTextChange, enabled, width, maxPopupHeight, maxVisibleItems, placeholderText, style);
-
-    /// <summary>右键菜单，见 <see cref="RenderContext.ContextMenu"/>。</summary>
-    protected Element ContextMenu(
-        Element content, IReadOnlyList<Element> items,
-        FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top, bool enabled = true) =>
-        RequireContext().ContextMenu(content, items, placementMode, enabled);
-
-    /// <summary>通用浮层，见 <see cref="RenderContext.Flyout"/>。</summary>
-    protected Element Flyout(
-        Element anchor, Element content,
-        FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top,
-        double offsetX = 0, double offsetY = 0, bool enabled = true) =>
-        RequireContext().Flyout(anchor, content, placementMode, offsetX, offsetY, enabled);
-
-    /// <summary>工具提示，见 <see cref="RenderContext.Tooltip"/>。</summary>
-    protected Element Tooltip(
-        Element content, string text, int initialDelayMillis = 500,
-        FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top, bool enabled = true) =>
-        RequireContext().Tooltip(content, text, initialDelayMillis, placementMode, enabled);
-
-    /// <summary>滚动条，见 <see cref="RenderContext.Scrollbar"/>。</summary>
-    protected Element Scrollbar(
-        ScrollState state, ScrollOrientation orientation = ScrollOrientation.Vertical,
-        double thickness = 12, Color? thumbColor = null, Color? trackColor = null,
-        ScrollbarVisibility visibility = ScrollbarVisibility.Visible) =>
-        RequireContext().Scrollbar(state, orientation, thickness, thumbColor, trackColor, visibility);
-
-    private RenderContext RequireContext() =>
-        Context ?? throw new InvalidOperationException(
-            "Component.Render must be called through ComponentEngine/Reconciler.");
-}
-
-/// <summary>带参数的组件基类。参数变化时由宿主决定是否重�?Render�?/summary>
-public abstract class Component<TProps> : Component
-{
-    public TProps Props { get; internal set; } = default!;
-}
-
-/// <summary>
-/// 组件元素的内部访问面：工厂与协调器只认这一面（组件实例 + 参数应用），不关心泛型参数类型。
-/// </summary>
-internal interface IComponentElementAccess
-{
-    Component ComponentCore { get; }
-
-    Element ElementCore { get; }
-
-    void ApplyProps();
-}
-
-/// <summary>
-/// 组件元素：把一个有状态组件作为子树边界放进元素树（对应 Compose 的可组合作用域 / React 的类组件元素）。
-/// 组件在协调到该位置时经工厂渲染一次并登记其渲染产物；之后组件内部状态写入只登记该组件脏、
-// 只重渲染其子树，不触发整树重组合。父组件重渲染时组件照常经工厂更新路径重新渲染（参数可能已变）。
-/// 实例身份即组件身份：必须稳定持有同一组件实例（字段或 UseMemo），每次 Render 传入同一实例；
-/// 每帧新建实例会使该子树状态重置。参数变化走带参数的重载，Props 由工厂在渲染前写入。
-/// </summary>
-public sealed record ComponentElement(Component Component) : Element, IComponentElementAccess
-{
-
-    Component IComponentElementAccess.ComponentCore => Component;
-
-    Element IComponentElementAccess.ElementCore => this;
-
-    void IComponentElementAccess.ApplyProps()
-    {
-    }
-}
-
-/// <summary>带参数的组件元素：渲染前把 <see cref="Props"/> 写入组件实例的 Props。</summary>
-public sealed record ComponentElement<TProps>(Component<TProps> Component, TProps Props) : Element, IComponentElementAccess
-{
-
-    Component IComponentElementAccess.ComponentCore => Component;
-
-    Element IComponentElementAccess.ElementCore => this;
-
-    void IComponentElementAccess.ApplyProps() => Component.Props = Props!;
-}

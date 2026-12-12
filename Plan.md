@@ -12,7 +12,7 @@
 
 ```text
 用户代码
-  Component.Render()
+  函数组件 Render（生成元素转发 Builder）
         │ 产生
         ▼
   Element 树                 一次性的“这次想长什么样”
@@ -36,14 +36,14 @@
   CompositionVisual → 屏幕
 ```
 
-- **上半部分**：`Component`、`Element`、`RenderContext`、`Reconciler`、`NodeFactory`、`Commit`、`Recomposer`。
+- **上半部分**：函数组件生成元素、`Element`、`RenderContext`、`Reconciler`、`NodeFactory`、`Commit`、`Recomposer`。
 - **下半部分**：`Node`、`NodeList`、`ModifierNode`、`MeasurePolicy`、`DrawList`、`HitTester`、`PointerInputEventProcessor`、`FrameClock`、`SemanticsTree`。
 - **缝**：`NodeMutator`。协调器只通过它改 `Node` 树；它以下不再认识 `Element`。
 - **Avalonia 只在 Rendering 层**：`CompositionRoot`、`DrawReplay`、`AvaloniaTextShaper`（单程序集内按文件夹分层，见 §2）。
 
 详细类清单见：`microsoft-ui-xaml/docs/design-notes/reactor-architecture-two-halves.md`。
 
-> 声明层重构选型（函数组件迁移）见 §5 末行决策记录，待实施。
+> 声明层重构选型（函数组件迁移）见 §5 决策行与 §6，已实施完成（2026-12-13）。
 
 
 ## 2. 项目结构（现状）
@@ -57,7 +57,7 @@ avalonia-reactor/
   src/
     Reactor/                     # 单一程序集，三层按文件夹分层
       Core/                      # Node / 布局 / 绘制 / 命中 / 输入 / 焦点 / 动画 / 文本接口
-      Declarative/               # Element / Component / Reconciler / NodeFactory
+      Declarative/               # Element / 函数组件帧 / Reconciler / NodeFactory
       Rendering/                 # 唯一允许 Avalonia.* 的层：CompositionRoot / DrawReplay / AvaloniaTextShaper
   tests/
     Reactor.Core.Tests/          # 不依赖 Avalonia
@@ -155,6 +155,8 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 | 2026-12-12 | M77 后续：宿主挂树无显式焦点时自聚焦（直嵌/混排统一入口） | CompositionRoot 挂到视觉树时若本顶层窗口内无人被明确聚焦则自拿 Avalonia 焦点（别的窗口的焦点不算、弹窗内容根除外由呈现器落焦），未就绪时补投递一趟并复查、已有明确焦点则放弃；只挂树尝试一次不做常驻抢夺，Tab 出宿主后不拉回。直嵌窗口首个 Tab 直达首个 Core 控件、混排子组件无需先点宿主。新增无头三用例（直嵌自聚焦/混排自聚焦/明确焦点后插宿主不抢）；Demo 实测未点击第一下 Tab 即落「点我 +1」亮环、第二下到「重置」。全量 850 通过。 |
 | 2026-12-12 | M77 后续：焦点框只认键盘焦点（来源门控） | 新增 FocusOrigin（Keyboard/Pointer/Programmatic）：MoveFocus 与键盘派发范围内的落焦标 Keyboard（菜单上下键、陷阱循环等派发内移动同标），指针按下标 Pointer，其余编程式（RequestFocus、开窗夺焦、存档恢复默认）为 Programmatic；渲染层按 Avalonia NavigationMethod 把 Tab/方向键归还恢复映射为键盘。Focusable/InteractionSource 新增 IsKeyboardFocused 平行位（VisualState 同步带出），所有画环点（通用 FocusRing 节点、按钮/选项卡/滑杆/区间滑杆/日期时间段、选择头底线）改读键盘位，逻辑 IsFocused 与文本框光标等聚焦态视觉不变；同目标换来源翻转时同步翻位并失效祖先绘制。既有画环用例改键盘落焦，新增来源标记与同目标翻转用例；Demo 实测点击按钮无环、Tab 到下一按钮亮环。全量 852 通过。 |
 | 2026-12-12 | 声明层重构选型定案：函数组件 + 生成元素类型（待实施，附未决项） | 废弃公开 Component/ComponentElement 层与 ControlRegistry 换肤槽（换肤改为直接换函数/元素，第一方与第三方同级）。作者面为函数组件：[Composable] 静态函数（生成 Render 内压入 ThreadStatic 上下文并以可重入 Lock 保护，调完 Builder 还原；Builder 内 Hooks 读环境栈顶），生成器由函数签名生成 Element 类型（参数变属性、ctx 除外，Render(ctx) 转发调函数体），调用点 new 生成类型并保留对象初始化器；状态只进 hooks 槽，用户不再持有组件实例。Element 保持 record，新增虚方法 MatchesInTree（默认走 Equals、不参与哈希）专供树对比，含委托参数的生成类型重写它（委托排除或按站点键比）。帧身份走运行时（父身份路径 + Key/下标段 + 元素类型判据，React 默认语义：父同步无条件重调 Render 并取最新版、不做相等跳过，懒创建于首次 hook）；脏帧浅先深后渲染，双清理路径（身份代际清扫 + 包装脱离清扫，离场保留豁免、弹窗硬拆除同趟）。Render 三态：内部哨兵=结构同步（基类默认；子元素继续由协调器按类型分发取得，生成类型一律经 Render 展开不走哨兵，无需基类 Children 虚属性；PropagateMinConstraints 落点为 Element 基类属性）、null=展开为空、子树=展开。删除公开 ElementKind（期望类型按元素 CLR 类型 switch，能力元素保持封闭工厂、未知非可展开类型抛错，生成类型统一包装容器）。hooks 纪律（无条件顶层、仅 [Composable]/[ReactorHook]/生成 Render 内、[Composable] 函数禁直调只经生成转发）由分析器（语法启发 + 可选控制流判定）+ 运行时槽标签双路把守；元素实例禁可变状态成员（分析器拦截非 init 可变成员，只读状态对象引用豁免）。委托通道分工：叶子回调走 Modifier（框架挂外层节点、复用必 Update 刷新字段），进逻辑的回调走参数且强制 ComposableDelegate<T> 包装。lambda 身份已消解：不记录任何委托身份（ComposableDelegate/MethodHandle/拦截器烘焙/Caller 信息键三案均不需要）；Traits.HasDelegates 只是分流开关——无委托时相等可跳过、有委托时无条件 Update 进修饰节点（Render 全量跑、vtree 始终取最新版）；Modifiers.Set 相等短路相应改为复用必 Update、仅结构变化才 Reset。迁移走双路径过渡：简单控件先行、复杂控件（ComboBox/菜单项）后行、最后删旧层与注册表，测试与 Demo 机械改写（ComponentEngine 构造点约 105 处）；TextField 样式/渲染分离推迟下一步，Core/呈现器/FakePopupPresenter 零改动。生成类型嵌套于 Builder 所在类型内并强制该类型 partial（嵌套链逐层 partial，非 partial 生成器报诊断；命名空间规则就此关闭）；命名约定：函数名 <Component>_Render、生成类型裸名 <Component> 无后缀，类型头标 [RenderImplementation(nameof(...))] 供 F12 跳转；同步快检走标志位：Element 与 Modifier 描述符各有 [Flags] 枚举（HasDelegates 首位、Traits 虚属性 + HasDelegates 便利访问器），生成类型静态算标志、结构元素实例级扫链计算，Set/跳过判定据标志决定必 Update 或可跳过。引擎不做类型注册表（无 ModuleInitializer）：Render 虚调用加哨兵分流自足，没有需要登记的对象；[Composable] 函数名强制 <Component>_Render 后缀，否则生成器报 error。 |
+| 2026-12-13 | 函数组件迁移收尾·删旧层（§6.4 删除旧层 + ElementKind） | 删除 Component/Component<TProps>/ComponentElement/ComponentRegistry/ControlRegistry/ControlSlot 与 12 个旧控件组件类及各自 Props 记录，NodeFactory/协调器/引擎的旧组件路径一并移除（展开型元素统一经生成类型 Render + 通用包装容器，无按控件分型）；引擎根与 ReactorHost 改收 Element（去掉 controls 参数）；Demo/AppDemo 根与全部测试宿主机械迁移（类转 record、裸 hook/助手改 ctx 前缀、手写可组合元素自报 Composable Traits），并修两处机械转换误伤（生成器测试断言、OutlinedButton 签名）。删层连带真 bug：ResolveExpansion 在 Render 后清脏会吞掉组合期状态写（State_Written_During_Compose/失控循环检测双双失效），改渲染前清脏。全量 859 绿，Demo 启动 + 点击计数冒烟通过。备份分支 backup/current-usable-2026-12-13 仍在。 |
+| 2026-12-13 | §6 余项收尾：Modifiers.Set 定案 + 槽位种类标签 + PropagateMinConstraints 核对 | ①Modifiers.Set：同位置同类型复用必 Update、不再 Reset（结构变化才建新节点；带委托即使相等也必 Update）；Reset 全量审计 4 个重写点，仅 VisualProperties 偏写依赖清场，已收进其 Update 内部，旧契约测试改口径。②钩子槽位种类标签落地：HookSlot.Kind（UseState<类型> 等），次序/泛型错位抛明确异常，新增 2 回归用例。③PropagateMinConstraints 与备份分支逐控件对照：ComboBox/ContextMenu 落点一致，ComboBoxItem/DropdownMenuItem 改在 builder 组装根置 true（直构生成类型同样生效）。§6 仅剩 Demo 手动矩阵（待用户复验，自动冒烟已过）与 NativeAOT 发布冒烟（本机无 AOT 环境；Delegate.Method 调用点已确认为零）两项。 |
 
 ## 6. 声明层重构：函数组件迁移（大任务，独立于 §5 流水）
 
@@ -177,11 +179,11 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 
 - [x] Element 基类：保持 record 形态，加 Render 三态虚方法（哨兵=结构同步仅对框架结构类型；null=展开为空、子树=展开）与内部哨兵元素类型（internal sealed、私有构造）；加 MatchesInTree 虚方法（默认走记录 Equals、不参与哈希），含委托参数的生成类型重写为元组 Equals（集合参数单独 SequenceEqual 分支）。（注：不加基类 Children 虚属性——结构子元素继续由协调器类型分发取得，生成类型一律经 Render 展开不走哨兵；PropagateMinConstraints 落 Element 基类属性是另一件事，保留。）
 - [x] Traits 标志位：Element 与 Modifier 描述符各一套 [Flags] 枚举（HasDelegates 首位，后续可扩展），基类虚属性 Traits + HasDelegates 便利访问器；生成类型静态算标志，结构元素实例级扫 Modifier 链计算；带委托的框架描述符（Clickable/KeyActivate/指针处理/绘制/焦点探针等）逐个标记。（注：HasDelegates 只是分流开关，不记录任何委托身份——无委托时相等可跳过，有委托时同步必 Update 进修饰节点；ComposableDelegate 包装与 MethodHandle/拦截器/Caller 信息键三案均不需要，仅留作实测抖动成热点时的备选。）
-- [ ] Modifiers.Set 语义改造：同位置同类型复用必 UpdateNode（刷新委托字段）、仅结构变化（类型/预置实例/身份项变化）才 Reset；改前审计全部 Reset() 重写点副作用（动画类节点优先）。
+- [x] Modifiers.Set 语义改造：同位置同类型（含同一预置实例）复用必 UpdateNode、不再 Reset，仅结构变化（类型/预置实例变化）建新节点；带委托描述符即使相等也必 Update。Reset 全量审计结论：仅 4 个重写点（VisualProperties/GraphicsLayer 通道、Grid/Canvas/Flex 放置），后三者 Update 全字段写、Reset 冗余；仅 VisualProperties 偏写依赖清场，已收进其 Update 内部（先 Reset 再写声明字段，与字段级合并语义一致）。契约测试已改口径锁定（Set_Updates_Reused_Node_Without_Reset）。
 - [x] 帧运行时：帧记录按身份路径键控（父路径 + Key/下标段 + 元素类型判据，类型/Key 不一致强制重置并跑旧帧效应清理）；懒创建于首次 hook 调用；脏帧浅先深后渲染（祖先清后代）；双清理路径统一（身份代际清扫 + 包装脱离清扫，离场保留豁免、弹窗硬拆除同趟、孤儿帧可扫）；观察作用域挂帧。（注：v1 不做相等跳过——父同步无条件重调 Render 并取最新版，React 默认语义，状态跟位置走；容器回收/分支互换的状态延续还是重置只由类型+Key 判据决定。）
-- [ ] 协调器顺序：Render 调用提前到选型判断之前（返回值哨兵/空/子树决定节点形态），Matches 以期望节点类型（元素 CLR 类型 switch）为准；展开子树根用专属身份段与声明子层隔离（防模式切换串位）。
-- [ ] 删除公开 ElementKind：期望类型改类型 switch；能力元素封闭工厂，未知且非可展开类型抛错；生成类型统一包装容器节点（NodeKind 与 PropagateMinConstraints 落到 Element 基类属性并随模式切换更新布局）。
-- [ ] 委托通道分工落地：叶子回调走 Modifier（框架挂外层节点），逻辑回调走参数；参数里的委托保持裸类型（本轮不引入任何委托包装类型）。
+- [x] 协调器顺序：Render 调用提前到选型判断之前（返回值哨兵/空/子树决定节点形态），Matches 以期望节点类型（元素 CLR 类型 switch）为准；展开子树根用专属身份段与声明子层隔离（防模式切换串位）。
+- [x] 删除公开 ElementKind：期望类型改类型 switch（NodeFactory.ExpectedNodeTypeFor）；能力元素封闭工厂，未知且非可展开类型抛错；生成类型统一包装容器节点（NodeKind 与 PropagateMinConstraints 落到 Element 基类属性并随模式切换更新布局）。（2026-12-13 完成）
+- [x] 委托通道分工落地：叶子回调走 Modifier（框架挂外层节点），逻辑回调走参数；参数里的委托保持裸类型（本轮不引入任何委托包装类型，ComposableDelegate 已消解）。
 
 ### 6.3 分析器（独立诊断工程，与生成器同仓不同程序集或同工程双类）
 
@@ -190,21 +192,21 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 - [x] 直调禁令：直接调用 [Composable] 函数体报 error（只许经生成类型展开）；[Composable] 函数缺 EditorBrowsable(Never) 时给提示（隐藏补全靠该属性本身，分析器只查缺失不负责隐藏，同程序集补全抑制的 IDE 限制在文档注明）。
 - [x] 元素可变成员检查：Element 派生类型出现非 init 可变字段/set 属性（静态可变字段同禁）报警告以上；只读字段引用状态对象（ScrollState 等）豁免；内部桥接元素的只读状态引用同豁免。
 - [x] CA1707 压制器：DiagnosticSuppressor 仅对 *_Render 方法抑制命名下划线警告（抑制 ID 独立、可审计可关闭）；其余下划线命名照报。
-- [ ] 运行时兜底：钩子槽位带种类标签，次序错位时抛明确异常（不用强转失败的含糊错误）。
+- [x] 运行时兜底：钩子槽位带种类标签（UseState<类型名> 等，HookSlot.Kind），次序/泛型错位抛 InvalidOperationException 点名槽位序号与首建/当前种类（不用强转失败的含糊错误）；两条回归用例锁定。
 
-### 6.4 控件迁移（双路径过渡，旧 Component 路径保留到删层为止）
+### 6.4 控件迁移（已完成：双路径过渡期结束，旧层删除，2026-12-13）
 
-- [ ] 简单控件先行：Button、Toggle（Switch/Checkbox/Radio）、Progress、Tab 改写为 [Composable] 函数 + 生成类型；交互源/焦点对改由槽位对象持有，CustomDraw 委托与状态规格用槽位记忆稳定描述符。
-- [ ] 复杂控件跟进：Slider/RangeSlider（双拇指焦点探针改读键盘焦点位不变）、Scrollbar。
-- [ ] ComboBox：桥接状态机（弹窗桥、宽度钉、居中武装）整体进槽位状态对象；PopupFocusBridge 等内部元素保持透传哨兵不改语义；打开居中焦/滚动武装时序不变。
-- [ ] DropdownMenuItem：悬停时序状态（Animatable + 代次）进槽位，ConditionalWeakTable 键从组件实例换状态对象；级联展开态语义不变。
-- [ ] 日期/时间合成头：保持协调器合成透传元素路径，不进函数组件形态。
-- [ ] 删除旧层：Component / Component<TProps> / ComponentElement / ComponentRegistry / ControlRegistry 与 ControlSlot / ElementKind 全部移除；助手改由生成类型直接构造（静态入口类按需保留为语法糖）；引擎根与 ReactorHost 改收 Element；Demo 根改函数组件（长命对象进槽位）、测试与 Demo 共约 105 处引擎构造点迁移。
-- [ ] PropagateMinConstraints 逐控件核对落点（菜单行拉伸等），迁移漏带即整行命中范围回归，专项用例锁住。
+- [x] 简单控件先行：Button、Toggle（Switch/Checkbox/Radio）、Progress、Tab 改写为 [Composable] 函数 + 生成类型；交互源/焦点对改由槽位对象持有，CustomDraw 委托与状态规格用槽位记忆稳定描述符。
+- [x] 复杂控件跟进：Slider/RangeSlider（双拇指焦点探针改读键盘焦点位不变）、Scrollbar。
+- [x] ComboBox：桥接状态机（弹窗桥、宽度钉、居中武装）整体进槽位状态对象；PopupFocusBridge 等内部元素保持透传哨兵不改语义；打开居中焦/滚动武装时序不变。
+- [x] DropdownMenuItem：悬停时序状态（Animatable + 代次）进槽位，ConditionalWeakTable 键从组件实例换状态对象；级联展开态语义不变。
+- [x] 日期/时间合成头：保持协调器合成透传元素路径，不进函数组件形态（迁移期未动，确认仍为合成透传）。
+- [x] 删除旧层：Component / Component<TProps> / ComponentElement / ComponentRegistry / ControlRegistry 与 ControlSlot / ElementKind 全部移除；助手改由生成类型直接构造（RenderContext 静态入口类保留为语法糖）；引擎根与 ReactorHost 改收 Element；Demo/AppDemo 根转手工可组合 record（长命状态对象以只读字段持有，与槽位对象同效）、测试与 Demo 共约 105 处引擎构造点迁移完成。删层连带修复：ResolveExpansion 渲染后清脏吞组合期写状态，改为渲染前清脏（同趟自愈/失控循环检测恢复）。
+- [x] PropagateMinConstraints 逐控件核对落点：与备份分支（backup/current-usable-2026-12-13）旧组件逐个对照——ComboBox（面板三层+项）与 ContextMenu 包裹层落点一致；ComboBoxItem/DropdownMenuItem 旧版为类型无条件 override，新版改在 builder 组装根置 true（直构生成类型同样生效，实例级标志仅为冗余保留）。
 
 ### 6.5 验证与收尾
 
-- [ ] 分批编译与全量测试：每批迁移后跑对应测试项目，全量以 dotnet test（AvaloniaReactor.slnx）为准，跑前先停 Demo 防 DLL 占用；总数不回退（当前 852+）。
-- [ ] Demo 手动矩阵：Tab 首落点与焦点环（键盘亮/鼠标不亮）、对话框内 Tab 陷阱与 Enter 默认按钮、关后焦点回位、级联菜单、ComboBox 开合与键盘导航、右键菜单开闭。
-- [ ] NativeAOT/裁剪冒烟：确认生成路径零反射依赖（委托身份已消解后不应再出现 Delegate.Method 调用点），有 AOT 环境时补一次发布冒烟；Trim 全裁剪模式仅作元数据保留的辅助验证，不冒充 AOT 结论。
-- [ ] 文档同步：README/AGENTS 约定（如有过时描述）、本节勾选状态与 §5 流水按批更新。
+- [x] 分批编译与全量测试：每批迁移后跑对应测试项目，全量以 dotnet test（AvaloniaReactor.slnx）为准，跑前先停 Demo 防 DLL 占用；收尾全量 859 绿（Core 593 + Declarative 109 + Rendering 122 + Pixel 35），总数较迁移前 852 不回退。
+- [ ] Demo 手动矩阵（自动冒烟已过、手工矩阵待用户复验）：Tab 首落点与焦点环（键盘亮/鼠标不亮）、对话框内 Tab 陷阱与 Enter 默认按钮、关后焦点回位、级联菜单、ComboBox 开合与键盘导航、右键菜单开闭。2026-12-13 已验：Demo 启动响应正常、语义树内容完整、点击计数交互链路通。
+- [ ] NativeAOT/裁剪冒烟：确认生成路径零反射依赖——src 内 Delegate.Method 调用点已 grep 确认为零（委托身份消解后无残留），AOT 发布冒烟待有 AOT 环境时补；Trim 全裁剪模式仅作元数据保留的辅助验证，不冒充 AOT 结论。
+- [x] 文档同步：仓库无 README.md（无此文件可同步）；AGENTS.md 约定核对无过时项；本节勾选状态与 §5 流水按批更新（§6 仅剩 Demo 手动矩阵与 AOT 发布冒烟两项待外部条件）。

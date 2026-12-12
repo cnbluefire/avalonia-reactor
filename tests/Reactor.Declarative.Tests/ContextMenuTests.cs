@@ -347,30 +347,33 @@ public sealed class ContextMenuTests
     }
 
     /// <summary>两块右键盒纵排（A 在 (0,0)-(200,100)，B 在 (0,100)-(200,200)）：跨元素手势测试台。</summary>
-    private sealed class TwoBoxHost : Component
+    private sealed record TwoBoxHost : Element
     {
-        public override Element Render() =>
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) =>
             new ContainerElement
             {
                 Layout = LayoutKind.Column,
                 Children = new Element[]
                 {
-                    ContextMenu(
+                    ctx.ContextMenu(
                         new ContainerElement
                         {
                             Layout = LayoutKind.Box,
                             Modifier = new SizeElement(200, 100),
                             Children = new Element[] { new TextElement { Text = "A" } },
                         },
-                        new Element[] { DropdownMenuItem(() => { }, content: new TextElement { Text = "甲" }) }),
-                    ContextMenu(
+                        new Element[] { ctx.DropdownMenuItem(() => { }, content: new TextElement { Text = "甲" }) }),
+                    ctx.ContextMenu(
                         new ContainerElement
                         {
                             Layout = LayoutKind.Box,
                             Modifier = new SizeElement(200, 100),
                             Children = new Element[] { new TextElement { Text = "B" } },
                         },
-                        new Element[] { DropdownMenuItem(() => { }, content: new TextElement { Text = "乙" }) }),
+                        new Element[] { ctx.DropdownMenuItem(() => { }, content: new TextElement { Text = "乙" }) }),
                 },
             };
     }
@@ -696,10 +699,13 @@ public sealed class ContextMenuTests
 
     private static string? Activated;
 
-    private sealed class Host : Component
+    private sealed record Host : Element
     {
-        public override Element Render() =>
-            ContextMenu(
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) =>
+            ctx.ContextMenu(
                 new ContainerElement
                 {
                     Layout = LayoutKind.Box,
@@ -708,27 +714,33 @@ public sealed class ContextMenuTests
                 },
                 new Element[]
                 {
-                    DropdownMenuItem(() => Activated = "甲", content: new TextElement { Text = "甲" }),
-                    DropdownMenuItem(() => Activated = "乙", content: new TextElement { Text = "乙" }),
+                    ctx.DropdownMenuItem(() => Activated = "甲", content: new TextElement { Text = "甲" }),
+                    ctx.DropdownMenuItem(() => Activated = "乙", content: new TextElement { Text = "乙" }),
                 });
     }
 
-    private sealed class SubmenuHost : Component
+    private sealed record SubmenuHost : Element
     {
-        public override Element Render() =>
-            DropdownMenuItem(
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) =>
+            ctx.DropdownMenuItem(
                 null,
                 submenuItems: new Element[]
                 {
-                    DropdownMenuItem(() => Activated = "子", content: new TextElement { Text = "子" }),
+                    ctx.DropdownMenuItem(() => Activated = "子", content: new TextElement { Text = "子" }),
                 },
                 content: new TextElement { Text = "父项很长很长很长" });
     }
 
-    private sealed class CascadeHost : Component
+    private sealed record CascadeHost : Element
     {
-        public override Element Render() =>
-            ContextMenu(
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) =>
+            ctx.ContextMenu(
                 new ContainerElement
                 {
                     Layout = LayoutKind.Box,
@@ -737,22 +749,25 @@ public sealed class ContextMenuTests
                 },
                 new Element[]
                 {
-                    DropdownMenuItem(() => Activated = "宽", shortcutText: "Ctrl+9", content: new TextElement { Text = "宽项" }),
-                    DropdownMenuItem(() => Activated = "窄", shortcutText: "Ctrl+0", content: new TextElement { Text = "窄" }),
-                    DropdownMenuItem(
+                    ctx.DropdownMenuItem(() => Activated = "宽", shortcutText: "Ctrl+9", content: new TextElement { Text = "宽项" }),
+                    ctx.DropdownMenuItem(() => Activated = "窄", shortcutText: "Ctrl+0", content: new TextElement { Text = "窄" }),
+                    ctx.DropdownMenuItem(
                         null,
                         submenuItems: new Element[]
                         {
-                            DropdownMenuItem(() => Activated = "子", content: new TextElement { Text = "子" }),
+                            ctx.DropdownMenuItem(() => Activated = "子", content: new TextElement { Text = "子" }),
                         },
                         content: new TextElement { Text = "级联" }),
                 });
     }
 
-    private sealed class ThreeLevelHost : Component
+    private sealed record ThreeLevelHost : Element
     {
-        public override Element Render() =>
-            ContextMenu(
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) =>
+            ctx.ContextMenu(
                 new ContainerElement
                 {
                     Layout = LayoutKind.Box,
@@ -761,19 +776,19 @@ public sealed class ContextMenuTests
                 },
                 new Element[]
                 {
-                    DropdownMenuItem(() => Activated = "计数+1", shortcutText: "Ctrl+1", content: new TextElement { Text = "计数 +1" }),
-                    DropdownMenuItem(() => Activated = "清零", shortcutText: "Ctrl+0", content: new TextElement { Text = "清零" }),
-                    DropdownMenuItem(
+                    ctx.DropdownMenuItem(() => Activated = "计数+1", shortcutText: "Ctrl+1", content: new TextElement { Text = "计数 +1" }),
+                    ctx.DropdownMenuItem(() => Activated = "清零", shortcutText: "Ctrl+0", content: new TextElement { Text = "清零" }),
+                    ctx.DropdownMenuItem(
                         null,
                         submenuItems: new Element[]
                         {
-                            DropdownMenuItem(() => Activated = "计数+10", content: new TextElement { Text = "计数 +10" }),
-                            DropdownMenuItem(
+                            ctx.DropdownMenuItem(() => Activated = "计数+10", content: new TextElement { Text = "计数 +10" }),
+                            ctx.DropdownMenuItem(
                                 null,
                                 submenuItems: new Element[]
                                 {
-                                    DropdownMenuItem(() => Activated = "计数+100", content: new TextElement { Text = "计数+100" }),
-                                    DropdownMenuItem(() => Activated = "清零（深层）", content: new TextElement { Text = "清零（深层）" }),
+                                    ctx.DropdownMenuItem(() => Activated = "计数+100", content: new TextElement { Text = "计数+100" }),
+                                    ctx.DropdownMenuItem(() => Activated = "清零（深层）", content: new TextElement { Text = "清零（深层）" }),
                                 },
                                 content: new TextElement { Text = "更多" }),
                         },

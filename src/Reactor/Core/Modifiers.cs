@@ -321,9 +321,10 @@ public sealed class ModifierChain : IReadOnlyList<ModifierNode>
 
     /// <summary>
     /// 用不可变描述符重建链。和 Compose 一样优先复用运行时节点：
-    /// 同位置、同类型的旧节点保留；描述符结构不相等时先 <see cref="ModifierNode.Reset"/>
-    /// 再 <see cref="Modifier.UpdateNode"/>；类型变化才创建新节点；没有对应描述符的旧节点被摘除。
-    /// 描述符相等时完全不动运行时节点，手势/动画等瞬态状态不会被重组清掉。
+    /// 同位置、同类型（含同一预置实例）一律 <see cref="Modifier.UpdateNode"/> 刷新字段、不再 Reset
+    /// （偏写描述符的字面清场收在各自 Update 内，如 VisualProperties）；仅结构变化
+    ///（类型或预置实例变化）才建新节点。描述符相等且无委托时完全跳过，手势/动画瞬态不动；
+    /// 带委托描述符即使相等也必 Update（刷新闭包字段）。
     /// </summary>
     public void Set(Modifier modifier)
     {
@@ -369,7 +370,6 @@ public sealed class ModifierChain : IReadOnlyList<ModifierNode>
 
                 if (!element.Equals(existingElement))
                 {
-                    existingNode.Reset();
                     element.UpdateNode(existingNode);
                     changed = true;
                 }
@@ -2069,7 +2069,13 @@ public sealed class VisualPropertiesElement : ModifierNodeElement<VisualProperti
         return node;
     }
 
-    protected override void Update(VisualProperties node) => Apply(node);
+    protected override void Update(VisualProperties node)
+    {
+        // 本元素是偏写描述符（只写已声明字段，支撑同链字段级合并）：旧声明未覆盖的字段
+        // 须先清回默认再写本趟声明，故清场收进 Update 内部——ModifierChain.Set 不再 Reset。
+        node.Reset();
+        Apply(node);
+    }
 
     /// <summary>只写本描述符已声明（非空）的字段；其余不动，支撑同链多次声明的字段级合并。</summary>
     private void Apply(VisualProperties node)

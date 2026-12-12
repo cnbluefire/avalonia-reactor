@@ -20,8 +20,9 @@ public sealed class FunctionComponentRuntimeTests
         var root = engine.Root!;
         Layout(root);
 
-        var wrapperA = root.Children[0];
-        var wrapperB = root.Children[1];
+        var column = root.Children[0];
+        var wrapperA = column.Children[0];
+        var wrapperB = column.Children[1];
         Assert.Equal("A:0", TextOf(wrapperA));
         Assert.Equal("B:0", TextOf(wrapperB));
 
@@ -30,7 +31,7 @@ public sealed class FunctionComponentRuntimeTests
         scheduler.RunFrame();
         Assert.Equal("A:1", TextOf(wrapperA));
         Assert.Equal("B:0", TextOf(wrapperB));
-        Assert.Same(wrapperA, root.Children[0]);
+        Assert.Same(wrapperA, column.Children[0]);
 
         // 再点 A: 槽内状态连续
         Click(root, new Point(60, 16));
@@ -38,8 +39,37 @@ public sealed class FunctionComponentRuntimeTests
         Assert.Equal("A:2", TextOf(wrapperA));
 
         // 第三个子元素为空展开: 包装节点存在但无子层
-        var wrapperEmpty = root.Children[2];
+        var wrapperEmpty = column.Children[2];
         Assert.Empty(wrapperEmpty.Children);
+    }
+
+    /// <summary>运行时兜底：钩子次序错位（同槽位换种类）抛明确异常，点名槽位与首建/当前种类。</summary>
+    [Fact]
+    public void HookSlot_KindMismatch_ThrowsClearError()
+    {
+        var ctx = new RenderContext();
+        ctx.BeginRender();
+        _ = ctx.UseState(0);
+
+        ctx.BeginRender();
+        var error = Assert.Throws<InvalidOperationException>(() => ctx.UseRef(0));
+        Assert.Contains("槽位 #0", error.Message);
+        Assert.Contains("UseState<Int32>", error.Message);
+        Assert.Contains("UseRef<Int32>", error.Message);
+    }
+
+    /// <summary>同种类换泛型参数同样属错位（标签含类型名，不走含糊强转失败）。</summary>
+    [Fact]
+    public void HookSlot_GenericTypeMismatch_ThrowsClearError()
+    {
+        var ctx = new RenderContext();
+        ctx.BeginRender();
+        _ = ctx.UseState(0);
+
+        ctx.BeginRender();
+        var error = Assert.Throws<InvalidOperationException>(() => ctx.UseState("x"));
+        Assert.Contains("UseState<Int32>", error.Message);
+        Assert.Contains("UseState<String>", error.Message);
     }
 
     [Fact]
@@ -93,9 +123,12 @@ public sealed class FunctionComponentRuntimeTests
             new[] { new PointerInputChange(1, position, position, pressed: false, previousPressed: true) }));
     }
 
-    private sealed class CounterHost : Component
+    private sealed record CounterHost : Element
     {
-        public override Element Render() =>
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) =>
             new ContainerElement
             {
                 Layout = LayoutKind.Column,

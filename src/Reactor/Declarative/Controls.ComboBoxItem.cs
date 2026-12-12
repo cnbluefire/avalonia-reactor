@@ -23,6 +23,8 @@ public static partial class Controls
         return new ContainerElement
         {
             Layout = LayoutKind.Row,
+            // 最小宽穿透到文本：旧 ComboBoxItemComponent 的无条件 override 落点（§6.4 核对）。
+            PropagateMinConstraints = true,
             Spacing = 8,
             VerticalAlignment = VerticalAlignment.Center,
             Modifier = Modifier.Empty

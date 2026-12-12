@@ -373,7 +373,7 @@ internal sealed class ToggleState
 }
 
 /// <summary>
-/// 开关控件的共享小助手（状态对象在 ToggleState；组装已声明式化到 ToggleComponent）。
+/// 开关控件的共享小助手（状态对象在 ToggleState；组装在 Controls.Toggle 生成元素/槽位）。
 /// </summary>
 internal static class ToggleControl
 {

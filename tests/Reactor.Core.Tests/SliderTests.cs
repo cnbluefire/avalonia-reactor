@@ -240,10 +240,8 @@ public sealed class SliderTests
         throw new InvalidOperationException("滑杆组装根未找到。");
     }
 
-    private sealed class SliderHost : Component
+    private sealed record SliderHost : Element
     {
-        private readonly SliderComponent _slider = new();
-
         public SliderHost(
             float value, Action<float>? onValueChange,
             float min = 0f, float max = 1f, int steps = 0,
@@ -266,9 +264,11 @@ public sealed class SliderTests
         public Action? OnValueChangeFinished;
         public bool Enabled;
 
-        public override Element Render() =>
-            new ComponentElement<SliderProps>(_slider,
-                new SliderProps(Value, OnValueChange, Min, Max, Steps, OnValueChangeFinished, Enabled));
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) =>
+            new Controls.Slider(Value, OnValueChange, Min, Max, Steps, OnValueChangeFinished, Enabled);
     }
 
     static void Layout(Node node, double width, double height)

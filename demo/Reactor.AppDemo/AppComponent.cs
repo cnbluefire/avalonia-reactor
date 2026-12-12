@@ -9,7 +9,7 @@ namespace Reactor.AppDemo;
 /// 示例应用：登录页（受控输入/密码/错误提示/Enter 提交）→ 主页（搜索过滤虚拟列表 + 选中详情 + 登出）。
 /// 全部界面由本框架组件构成，用来串联验证各子系统的实际协作（开发期冒烟场景）。
 /// </summary>
-public sealed class AppComponent : Component
+public sealed record AppComponent : Element
 {
     private static readonly Color Foreground = Color.Hex(0xE8E8E8);
     private static readonly Color Dim = Color.Hex(0x9A9A9A);
@@ -23,14 +23,17 @@ public sealed class AppComponent : Component
     private readonly LazyListState _listState = new();
 
 
-    public override Element Render()
+    public override ElementTraits Traits =>
+        ElementTraits.Composable | ElementTraits.HasDelegates;
+
+    public override Element? Render(RenderContext ctx)
     {
-        var (user, setUser) = UseState("");
-        var (pass, setPass) = UseState("");
-        var (error, setError) = UseState("");
-        var (loggedIn, setLoggedIn) = UseState(false);
-        var (search, setSearch) = UseState("");
-        var (selected, setSelected) = UseState<string?>(null);
+        var (user, setUser) = ctx.UseState("");
+        var (pass, setPass) = ctx.UseState("");
+        var (error, setError) = ctx.UseState("");
+        var (loggedIn, setLoggedIn) = ctx.UseState(false);
+        var (search, setSearch) = ctx.UseState("");
+        var (selected, setSelected) = ctx.UseState<string?>(null);
 
         void TryLogin()
         {
@@ -46,17 +49,17 @@ public sealed class AppComponent : Component
         }
 
         return loggedIn
-            ? MainPage(user, search, setSearch, selected, setSelected, () =>
+            ? MainPage(ctx, user, search, setSearch, selected, setSelected, () =>
             {
                 setLoggedIn(false);
                 setPass("");
                 setError("");
             })
-            : LoginPage(user, setUser, pass, setPass, error, TryLogin);
+            : LoginPage(ctx, user, setUser, pass, setPass, error, TryLogin);
     }
 
     private Element LoginPage(
-        string user, Action<string> setUser,
+        RenderContext ctx, string user, Action<string> setUser,
         string pass, Action<string> setPass,
         string error, Action tryLogin)
     {
@@ -86,14 +89,14 @@ public sealed class AppComponent : Component
                 error.Length > 0
                     ? Text(error, 13, Danger)
                     : new ContainerElement(),
-                Button(ButtonVariant.Filled, tryLogin, canSubmit, false,
+                ctx.Button(ButtonVariant.Filled, tryLogin, canSubmit, false,
                     Text("登录", 14, ThemeAmbient.Peek.TextOnAccentFillColorPrimary)),
             },
         }.Padding(24);
     }
 
     private Element MainPage(
-        string user,
+        RenderContext ctx, string user,
         string search, Action<string> setSearch,
         string? selected, Action<string?> setSelected,
         Action logout)
@@ -115,7 +118,7 @@ public sealed class AppComponent : Component
                     Children = new Element[]
                     {
                         Text($"欢迎，{user}", 16, Foreground),
-                        Button(ButtonVariant.Outlined, logout, true, false,
+                        ctx.Button(ButtonVariant.Outlined, logout, true, false,
                             Text("登出", 13, Foreground)),
                     },
                 },
@@ -154,7 +157,7 @@ public sealed class AppComponent : Component
                                 },
                             },
                         }.Size(400, 300).Clip(8).Background(Card),
-                        Scrollbar(_listState, visibility: ScrollbarVisibility.Auto),
+                        ctx.Scrollbar(_listState, visibility: ScrollbarVisibility.Auto),
                     },
                 },
                 Text(selected is null ? "尚未选中条目" : $"详情：{selected}（第 {Array.IndexOf(AllItems, selected) + 1} 条）", 13, Dim),

@@ -13,8 +13,7 @@ public sealed class AssembledControlTests
     [Fact]
     public void Toggle_Assembly_Root_Is_Reused_Across_Renders()
     {
-        var toggle = new ToggleComponent();
-        var hostComponent = new ToggleHost(toggle);
+        var hostComponent = new ToggleHost();
         var scheduler = new ManualRecomposerScheduler();
         using var host = new ComponentEngine(hostComponent, new FixedTextShaper(), scheduler: scheduler);
 
@@ -34,8 +33,7 @@ public sealed class AssembledControlTests
     [Fact]
     public void Toggle_Draws_FocusRing_When_Focused()
     {
-        var toggle = new ToggleComponent();
-        var hostComponent = new ToggleHost(toggle);
+        var hostComponent = new ToggleHost();
         var scheduler = new ManualRecomposerScheduler();
         using var host = new ComponentEngine(hostComponent, new FixedTextShaper(), scheduler: scheduler);
         host.Mount();
@@ -59,8 +57,7 @@ public sealed class AssembledControlTests
     [Fact]
     public void Progress_Self_Owned_Children_Survive_ReRender()
     {
-        var progress = new ProgressComponent();
-        var hostComponent = new ProgressHost(progress);
+        var hostComponent = new ProgressHost();
         var scheduler = new ManualRecomposerScheduler();
         using var host = new ComponentEngine(hostComponent, new FixedTextShaper(), scheduler: scheduler);
 
@@ -96,36 +93,54 @@ public sealed class AssembledControlTests
 
     static Node AssemblyRootOf(Node? root)
     {
-        // 根组件输出即控件元素：根节点是组件包装节点，组装根是其唯一子节点。
+        // 根为宿主包装节点，控件生成元素包装节点在内层，组装根再往里一级：
+        // 按绘制持有者类型深度查找（ToggleState/ProgressState 只挂在组装根上）。
         Assert.NotNull(root);
-        Assert.Single(root!.Children);
-        return root.Children[0];
+        return FindAssembly(root!);
     }
 
-    private sealed class ToggleHost(ToggleComponent toggle) : Component
+    static Node FindAssembly(Node node)
+    {
+        if (node.Modifiers.Find<CustomDrawModifierNode>()?.Holder is ToggleState or ProgressState)
+            return node;
+
+        foreach (var child in node.Children)
+        {
+            try { return FindAssembly(child); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException("控件组装根未找到。");
+    }
+
+    private sealed record ToggleHost : Element
     {
         public Action<bool>? SetChecked;
 
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (value, set) = UseState(false);
+            var (value, set) = ctx.UseState(false);
             SetChecked = set;
-            return new ComponentElement<ToggleProps>(
-                toggle, new ToggleProps(ToggleKind.Switch, value, false, true, null));
+            return new Controls.Toggle(ToggleKind.Switch, value, false, true, null);
         }
     }
 
-    private sealed class ProgressHost(ProgressComponent progress) : Component
+    private sealed record ProgressHost : Element
     {
         public Action<int>? SetTick;
 
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (tick, set) = UseState(0);
+            var (tick, set) = ctx.UseState(0);
             SetTick = set;
             _ = tick;
-            return new ComponentElement<ProgressProps>(
-                progress, new ProgressProps(ProgressKind.Circular, null));
+            return new Controls.Progress(ProgressKind.Circular, null);
         }
     }
 }

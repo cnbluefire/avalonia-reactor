@@ -195,17 +195,20 @@ public sealed class ContextMenuGuardTests
         throw new InvalidOperationException("未找到 PopupAnchorModifierNode。");
     }
 
-    private sealed class GuardHost(Action onCounter) : Component
+    private sealed record GuardHost(Action onCounter) : Element
     {
         /// <summary>计数元素的悬停源（守卫断言用）。</summary>
         public readonly InteractionSource CounterSource = new();
-        public override Element Render() =>
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) =>
             new ContainerElement
             {
                 Layout = LayoutKind.Column,
                 Children = new Element[]
                 {
-                    ContextMenu(
+                    ctx.ContextMenu(
                         new ContainerElement
                         {
                             Layout = LayoutKind.Box,
@@ -214,7 +217,7 @@ public sealed class ContextMenuGuardTests
                         },
                         new Element[]
                         {
-                            DropdownMenuItem(() => { }, content: new TextElement { Text = "甲" }),
+                            ctx.DropdownMenuItem(() => { }, content: new TextElement { Text = "甲" }),
                         }),
                     new ContainerElement
                     {

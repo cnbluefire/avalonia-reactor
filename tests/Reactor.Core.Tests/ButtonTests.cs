@@ -131,7 +131,7 @@ public sealed class ButtonTests
 
     static ContainerNode FindButton(Node root)
     {
-        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ButtonComponent or Controls.ButtonState)
+        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.ButtonState)
             return (ContainerNode)root;
 
         foreach (var child in root.Children)
@@ -143,10 +143,13 @@ public sealed class ButtonTests
         throw new InvalidOperationException("按钮组装根未找到。");
     }
 
-    private sealed class ButtonHost(ButtonVariant variant, Action? onClick, bool enabled) : Component
+    private sealed record ButtonHost(ButtonVariant variant, Action? onClick, bool enabled) : Element
     {
-        public override Element Render() =>
-            Button(variant, onClick, enabled, false,
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) =>
+            ctx.Button(variant, onClick, enabled, false,
                 new ContainerElement { Modifier = new SizeElement(40, 16) });
     }
 

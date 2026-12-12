@@ -150,6 +150,8 @@ public static partial class Controls
         var item = new ContainerElement
         {
             Layout = LayoutKind.Row,
+            // 最小宽须穿透到文本/快捷键：旧 DropdownMenuItemComponent 的无条件 override 落点（§6.4 核对）。
+            PropagateMinConstraints = true,
             VerticalAlignment = VerticalAlignment.Center,
             Modifier = Modifier.Empty.CustomDraw(slot, slot.Draw)
                 .Then(new ClickableElement(slot.Activate) { Enabled = enabled, InteractionSource = interaction.Source })
@@ -439,7 +441,6 @@ public static partial class Controls
             var hasSubmenu = items[i] switch
             {
                 Controls.DropdownMenuItem generated => generated.SubmenuItems is { Count: > 0 },
-                ComponentElement<DropdownMenuItemProps> legacy => legacy.Props.SubmenuItems is { Count: > 0 },
                 _ => false,
             };
             wrappedItems[i] = new ContainerElement

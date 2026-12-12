@@ -116,11 +116,14 @@ public sealed class PopupLifecycleTests
         throw new InvalidOperationException("未找到 PopupAnchorModifierNode。");
     }
 
-    private sealed class Probe : Component
+    private sealed record Probe : Element
     {
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            UseEffect(() =>
+            ctx.UseEffect(() =>
             {
                 ProbeStarted++;
                 return () => ProbeCleaned++;
@@ -129,15 +132,18 @@ public sealed class PopupLifecycleTests
         }
     }
 
-    private sealed class TrappingHost : Component
+    private sealed record TrappingHost : Element
     {
         public readonly Focusable External = new();
         public readonly Focusable Dialog = new();
         public Action<bool>? SetOpen;
 
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (open, setOpen) = UseState(false);
+            var (open, setOpen) = ctx.UseState(false);
             SetOpen = setOpen;
             var dialogPanel = new ContainerElement
             {
@@ -173,18 +179,21 @@ public sealed class PopupLifecycleTests
         }
     }
 
-    private sealed class Host : Component
+    private sealed record Host : Element
     {
         public static Action<bool>? SetOpen;
 
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (open, setOpen) = UseState(true);
+            var (open, setOpen) = ctx.UseState(true);
             SetOpen = setOpen;
             var panel = new ContainerElement
             {
                 Layout = LayoutKind.Box,
-                Children = new Element[] { new ComponentElement(new Probe()) },
+                Children = new Element[] { new Probe() },
             };
             return new ContainerElement
             {

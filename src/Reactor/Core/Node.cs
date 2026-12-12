@@ -14,7 +14,7 @@ internal enum NodeKind
     Path,
     Custom,
 
-    /// <summary>组件元素包装节点（ComponentElement 的透明容器，防与普通容器跨型复用）。</summary>
+    /// <summary>可展开元素包装节点（函数组件的透明容器，防与普通容器跨型复用）。</summary>
     Component,
 }
 

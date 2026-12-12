@@ -113,11 +113,12 @@ public sealed class ReconcilerTests
         var host = new ComponentEngine(component, new FixedTextShaper());
 
         host.Mount();
-        Assert.Equal("0", Assert.IsType<TextNode>(host.Root).Text);
+        // 根为宿主包装节点，文本节点在其展开子层根处。
+        Assert.Equal("0", Assert.IsType<TextNode>(host.Root!.Children[0]).Text);
 
         component.Set!.Invoke(5);
 
-        Assert.Equal("5", Assert.IsType<TextNode>(host.Root).Text);
+        Assert.Equal("5", Assert.IsType<TextNode>(host.Root!.Children[0]).Text);
     }
 
     [Fact]
@@ -240,13 +241,16 @@ public sealed class ReconcilerTests
         Assert.Equal(1, cancelled);
     }
 
-    private sealed class StateComponent : Component
+    private sealed record StateComponent : Element
     {
         public Action<int>? Set;
 
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (value, setValue) = UseState(0);
+            var (value, setValue) = ctx.UseState(0);
             Set = setValue;
             return new TextElement { Text = value.ToString() };
         }

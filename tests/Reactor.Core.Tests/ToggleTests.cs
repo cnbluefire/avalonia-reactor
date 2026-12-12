@@ -343,10 +343,8 @@ public sealed class ToggleTests
         scheduler.RunFrame();
     }
 
-    private sealed class ToggleHost : Component
+    private sealed record ToggleHost : Element
     {
-        private readonly ToggleComponent _toggle = new();
-
         public ToggleHost(ToggleKind kind, bool @checked, bool indeterminate, bool enabled, Action<bool>? onChange)
         {
             Kind = kind;
@@ -363,12 +361,14 @@ public sealed class ToggleTests
         public Action<bool>? OnChange;
         public Action? Refresh;
 
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (tick, setTick) = UseState(0);
+            var (tick, setTick) = ctx.UseState(0);
             Refresh = () => setTick(tick + 1);
-            return new ComponentElement<ToggleProps>(_toggle,
-                new ToggleProps(Kind, Checked, Indeterminate, Enabled, OnChange));
+            return new Controls.Toggle(Kind, Checked, Indeterminate, Enabled, OnChange);
         }
     }
 

@@ -185,7 +185,7 @@ public sealed class FocusTrapTests
 
     static ContainerNode FindButton(Node root)
     {
-        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ButtonComponent or Controls.ButtonState)
+        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.ButtonState)
             return (ContainerNode)root;
 
         foreach (var child in root.Children)
@@ -197,10 +197,13 @@ public sealed class FocusTrapTests
         throw new System.InvalidOperationException("按钮组装根未找到。");
     }
 
-    private sealed class ButtonHost : Component
+    private sealed record ButtonHost : Element
     {
-        public override Element Render() =>
-            Button(ButtonVariant.Filled, null, true, false,
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) =>
+            ctx.Button(ButtonVariant.Filled, null, true, false,
                 new ContainerElement { Modifier = new SizeElement(60, 20) });
     }
 
@@ -213,7 +216,6 @@ public sealed class FocusTrapTests
         return holder switch
         {
             Controls.ButtonState state => new PopupDefaultButton(state.Focusable, state.Activate, state.Enabled),
-            ButtonComponent component => new PopupDefaultButton(component.FocusableNode, component.Activate, component.Props.Enabled),
             _ => throw new InvalidOperationException("未知按钮持有者类型: " + holder.GetType().Name),
         };
     }

@@ -59,7 +59,7 @@ internal sealed class ComboBoxPopupModifierNode : ModifierNode
     }
 }
 
-/// <summary>ComboBox 内部桥接修饰器描述符（仅供 ComboBoxComponent 内部使用，不在公开 fluent 面）。</summary>
+/// <summary>ComboBox 内部桥接修饰器描述符（仅供 ComboBox 槽位内部使用，不在公开 fluent 面）。</summary>
 internal sealed class ComboBoxPopupModifierElement : ModifierNodeElement<ComboBoxPopupModifierNode>
 {
     public override ModifierTraits Traits => ModifierTraits.HasDelegates;
@@ -112,7 +112,7 @@ internal sealed class ComboBoxPanelWidthPinNode : LayoutModifierNode
     }
 }
 
-/// <summary>面板宽度钉位描述符（仅供 ComboBoxComponent 内部使用）。</summary>
+/// <summary>面板宽度钉位描述符（仅供 ComboBox 槽位内部使用）。</summary>
 internal sealed class ComboBoxPanelWidthPinElement : ModifierNodeElement<ComboBoxPanelWidthPinNode>
 {
     public override ModifierTraits Traits => ModifierTraits.HasDelegates;
@@ -187,7 +187,7 @@ internal sealed class ComboBoxEditableShellNode : DrawModifierNode
     }
 }
 
-/// <summary>可编辑选择头壳描述符（仅供 ComboBoxComponent 内部使用）。</summary>
+/// <summary>可编辑选择头壳描述符（仅供 ComboBox 槽位内部使用）。</summary>
 internal sealed class ComboBoxEditableShellElement : ModifierNodeElement<ComboBoxEditableShellNode>
 {
     public override ModifierTraits Traits => ModifierTraits.HasDelegates;

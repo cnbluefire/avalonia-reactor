@@ -133,7 +133,7 @@ public sealed class CompositionRefTests
         Assert.True(state.RotationActive);
 
         // 前景弧子视觉（包装视觉的第一个子视觉）绕自身中心旋转且可见、子节点恒常驻。
-        var visual = tree.RootVisual!.Children[0].Visual.Children[0];
+        var visual = tree.RootVisual!.Children[0].Children[0].Visual.Children[0];
         Assert.True(visual.Visible);
         Assert.Equal(20, visual.CenterPoint.X, 3);
         Assert.Equal(20, visual.CenterPoint.Y, 3);
@@ -209,10 +209,8 @@ public sealed class CompositionRefTests
         scheduler.RunFrame();
     }
 
-    private sealed class ProgressHost : Component
+    private sealed record ProgressHost : Element
     {
-        private readonly ProgressComponent _progress = new();
-
         public ProgressHost(ProgressKind kind, float? progress)
         {
             Kind = kind;
@@ -223,11 +221,14 @@ public sealed class CompositionRefTests
         public float? Progress;
         public Action? Refresh;
 
-        public override Element Render()
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx)
         {
-            var (tick, setTick) = UseState(0);
+            var (tick, setTick) = ctx.UseState(0);
             Refresh = () => setTick(tick + 1);
-            return new ComponentElement<ProgressProps>(_progress, new ProgressProps(Kind, Progress));
+            return new Controls.Progress(Kind, Progress);
         }
     }
 

@@ -50,9 +50,12 @@ public sealed class ImageTests
         throw new InvalidOperationException($"未找到 {typeof(T).Name}。");
     }
 
-    private sealed class ImageComponent(IImage image) : Component
+    private sealed record ImageComponent(IImage image) : Element
     {
-        public override Element Render() =>
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) =>
             new ImageElement
             {
                 Image = image,

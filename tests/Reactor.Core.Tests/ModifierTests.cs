@@ -134,8 +134,10 @@ public sealed class ModifierTests
     }
 
     [Fact]
-    public void Set_Resets_Before_Updating_When_Descriptor_Changes()
+    public void Set_Updates_Reused_Node_Without_Reset_When_Descriptor_Changes()
     {
+        // §6.2 定案：同位置同类型复用必 Update 刷新字段、不经 Reset（偏写清场在各 Update 内部完成）；
+        // Reset 仅剩节点显式调用面，Set 不再触碰。
         var node = new ContainerNode(new BoxLayout());
         node.Modifiers.Set(new ProbeElement(1));
         var probe = Assert.IsType<Probe>(node.Modifiers[0]);
@@ -145,7 +147,7 @@ public sealed class ModifierTests
 
         Assert.Same(probe, node.Modifiers[0]);
         Assert.Equal(2, probe.Value);
-        Assert.Equal(1, probe.ResetCount);
+        Assert.Equal(0, probe.ResetCount);
     }
 
     [Fact]

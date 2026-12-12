@@ -112,9 +112,12 @@ public sealed class HostAutoFocusTests
         });
     }
 
-    private sealed class SimpleHost : Component
+    private sealed record SimpleHost : Element
     {
-        public override Element Render() =>
+        public override ElementTraits Traits =>
+            ElementTraits.Composable | ElementTraits.HasDelegates;
+
+        public override Element? Render(RenderContext ctx) =>
             new ContainerElement
             {
                 Layout = LayoutKind.Box,
