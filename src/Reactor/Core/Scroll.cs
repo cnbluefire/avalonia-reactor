@@ -13,6 +13,27 @@ public enum ScrollOrientation
 }
 
 /// <summary>
+/// 把目标放进滚动视口的对齐方式（沿容器滚动轴；对应 Compose BringIntoViewSpec 的对齐取向）：
+/// Minimal 最小滚动（已可见不动、越界侧贴边，矩形大于视口时对齐起点）；
+/// Start 起点对齐视口起点；Center 中心对齐视口中心；End 终点对齐视口终点。
+/// 目标偏移恒钳制在合法滚动范围内（纯逻辑定位，不产生越界回弹）。
+/// </summary>
+public enum ScrollAlignment
+{
+    /// <summary>最小滚动：已完全可见则不动；否则把最近的边滚进视口（矩形大于视口时对齐起点）。</summary>
+    Minimal,
+
+    /// <summary>目标起点对齐视口起点。</summary>
+    Start,
+
+    /// <summary>目标中心对齐视口中心。</summary>
+    Center,
+
+    /// <summary>目标终点对齐视口终点。</summary>
+    End,
+}
+
+/// <summary>
 /// 滚动偏移状态（对应 Compose 的 <c>ScrollState</c>）。
 ///
 /// 偏移背靠一只快照动画值：拖动时逐事件写入（普通写入自动失效摆放阶段），
@@ -310,11 +331,12 @@ internal class ScrollBehavior
     }
 
     /// <summary>
-    /// 把内容坐标矩形滚进可见区（最小滚动，对应 Compose ScrollableNode 的 BringIntoViewSpec 默认实现）：
-    /// 矩形已在 [Offset, Offset+视口] 内时不动；越上沿对齐上沿、越下沿对齐下沿。返回实际滚动增量。
-    /// 分页行为重写为整页对齐（见 PagerScrollBehavior）。
+    /// 把内容坐标矩形按对齐方式滚进可见区（Minimal 为最小滚动，对应 Compose ScrollableNode 的
+    /// BringIntoViewSpec 默认实现）：Minimal 已在 [Offset, Offset+视口] 内时不动、越界侧贴边、
+    /// 矩形大于视口时对齐起点；Start/Center/End 无条件对齐对应边（含已可见时仍会动）。
+    /// 返回实际滚动增量。分页行为重写为整页对齐（见 PagerScrollBehavior）。
     /// </summary>
-    internal virtual float BringIntoView(Rect rectInContentSpace)
+    internal virtual float BringIntoView(Rect rectInContentSpace, ScrollAlignment alignment = ScrollAlignment.Minimal)
     {
         if (ContainerAxis <= 0)
             return 0f;
@@ -324,13 +346,19 @@ internal class ScrollBehavior
         var size = vertical ? rectInContentSpace.Height : rectInContentSpace.Width;
         var offset = State.Offset;
 
-        float target;
-        if (start < offset)
-            target = (float)start;
-        else if (start + size > offset + ContainerAxis)
-            target = (float)(start + size - ContainerAxis);
-        else
-            return 0f;
+        float target = alignment switch
+        {
+            ScrollAlignment.Start => (float)start,
+            ScrollAlignment.Center => (float)(start + size / 2 - ContainerAxis / 2.0),
+            ScrollAlignment.End => (float)(start + size - ContainerAxis),
+            _ => size > ContainerAxis
+                ? (float)start
+                : start < offset
+                    ? (float)start
+                    : start + size > offset + ContainerAxis
+                        ? (float)(start + size - ContainerAxis)
+                        : offset,
+        };
 
         target = Math.Clamp(target, 0f, State.MaxValue);
         if (target == offset)
@@ -350,7 +378,11 @@ internal class ScrollBehavior
     /// 矩形按纯平移换算（旋转/缩放祖先下仅近似，见类文档）；布局变更尚未发生时靠增量修正保持一致。
     /// 返回是否发生过任何滚动。
     /// </summary>
-    internal static bool BringIntoViewNode(Node source, Rect? rectInSourceLocal = null)
+    internal static bool BringIntoViewNode(
+        Node source,
+        Rect? rectInSourceLocal = null,
+        ScrollAlignment verticalAlignment = ScrollAlignment.Minimal,
+        ScrollAlignment horizontalAlignment = ScrollAlignment.Minimal)
     {
         ArgumentNullException.ThrowIfNull(source);
 
@@ -395,7 +427,8 @@ internal class ScrollBehavior
                 ? new Rect(localRect.X, localRect.Y + viewport.State.Offset, localRect.Width, localRect.Height)
                 : new Rect(localRect.X + viewport.State.Offset, localRect.Y, localRect.Width, localRect.Height);
 
-            var applied = behavior.BringIntoView(contentRect);
+            var applied = behavior.BringIntoView(
+                contentRect, vertical ? verticalAlignment : horizontalAlignment);
             if (applied == 0f)
                 continue;
 

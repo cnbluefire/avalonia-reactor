@@ -152,6 +152,15 @@ public abstract class Modifier
     internal virtual void UpdateNode(ModifierNode node)
     {
     }
+
+    /// <summary>
+    /// 预置实例元素的指定实例（ExistingNode 模式：Create 直接返回该实例）；
+    /// 普通元素为 null。链复用同位置旧节点时，若新元素指定了不同的预置实例，
+    /// 必须换实例而非复用+Update——预置实例携带元素所有者的状态
+    ///（如 Focusable 的焦点态、InteractionSource），复用旧实例会把状态串到错误元素上，
+    /// 甚至在两条修饰链中同时出现同一实例（双焦点等树外 bug）。
+    /// </summary>
+    internal virtual ModifierNode? PreferredInstance => null;
 }
 
 /// <summary>两个描述符串联。它只在 <see cref="Modifier.Then"/> 内部出现。</summary>
@@ -329,6 +338,18 @@ public sealed class ModifierChain : IReadOnlyList<ModifierNode>
 
             if (existingNode is not null && existingNode.GetType() == element.NodeType)
             {
+                // 预置实例已变更（ExistingNode 模式）：旧实例属于旧元素、不得复用+Update，
+                // 走创建路径取指定实例；旧条目不进 rebuilt，由尾部清理统一摘除。
+                if (element.PreferredInstance is { } preferred &&
+                    !ReferenceEquals(preferred, existingNode))
+                {
+                    var replacement = element.CreateNode();
+                    replacement.Attach(_owner);
+                    rebuilt.Add(new Entry(element, replacement));
+                    changed = true;
+                    continue;
+                }
+
                 if (!element.Equals(existingElement))
                 {
                     existingNode.Reset();
@@ -1238,6 +1259,8 @@ public sealed class FocusableElement : ModifierNodeElement<Focusable>
     /// <summary>预置节点（状态对象已持有的那一实例）；为空则由描述符新建。</summary>
     public Focusable? ExistingNode { get; }
 
+    internal override ModifierNode? PreferredInstance => ExistingNode;
+
     protected override Focusable Create()
     {
         var node = ExistingNode ?? new Focusable();
@@ -1734,6 +1757,8 @@ public sealed class SemanticsElement : ModifierNodeElement<Semantics>
 
     /// <summary>预置节点（状态对象已持有的那一实例）；为空则由描述符新建。</summary>
     public Semantics? ExistingNode { get; }
+
+    internal override ModifierNode? PreferredInstance => ExistingNode;
 
     protected override Semantics Create()
     {

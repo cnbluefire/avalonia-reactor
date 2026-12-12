@@ -35,10 +35,16 @@ public class LazyListState : ScrollState
     internal float LastSpacing { get; set; }
 
     /// <summary>
-    /// 未决的项锚定位（索引 + 附加像素偏移）：定位发生在测量之前（未测过/动画在途）时记下，
-    /// 由列表节点在下一次无动画测量时按当前尺寸知识解析为像素偏移并清除。
+    /// 未决的项锚定位：定位发生在测量之前（未测过/动画在途）时记下，
+    /// 由列表节点在下一次无动画测量时解析并清除。两种口径二选一：
+    /// Alignment 非空时按对齐方式（在消费点以当时视口/尺寸知识解析像素）；
+    /// 为空时按 ScrollOffsetPx 附加像素偏移（ScrollToItem 口径）。
     /// 用户拖动/滚轮/外部 ScrollTo 会把它取消（不会被旧请求吸回去）。</summary>
-    internal (int Index, float ScrollOffsetPx)? PendingScrollToItem { get; set; }
+    internal (int Index, float ScrollOffsetPx, ScrollAlignment? Alignment)? PendingScrollToItem { get; set; }
+
+    /// <summary>最近一次测量的视口沿滚动轴尺寸（像素；0 表示尚未测过、未知）。
+    /// 供定位 API 在调用点即时解析对齐目标（测量消费时会以当次视口重解析）。</summary>
+    internal float LastViewportAxis { get; set; }
 
     internal override void OnExternalScrollJump() => PendingScrollToItem = null;
 
@@ -76,7 +82,7 @@ public class LazyListState : ScrollState
 
         var count = LastItemCount;
         var clampedIndex = count > 0 ? Math.Min(index, count - 1) : index;
-        PendingScrollToItem = (clampedIndex, scrollOffsetPx);
+        PendingScrollToItem = (clampedIndex, scrollOffsetPx, null);
 
         if (count > 0)
         {
@@ -85,33 +91,128 @@ public class LazyListState : ScrollState
         }
     }
 
+    /// <summary>某项沿滚动轴的尺寸估算：已实测缓存优先，否则已实测均值（与起点估算同源）。</summary>
+    internal float EstimateItemSize(int index) =>
+        SizeCache.TryGetValue(index, out var measured) ? measured : AverageItemSize;
+
+    /// <summary>
+    /// 按对齐方式把某项的估算/实测起点解析为目标滚动偏移（像素，钳制在合法范围内）：
+    /// Start 项起点贴视口起点；Center 项中心对齐视口中心；End 项终点对齐视口终点；
+    /// Minimal 项已在 [Offset, Offset+视口] 内则保持当前偏移，越界侧贴边，项大于视口时对齐起点。
+    /// 视口未知（&lt;=0）时 Start/Minimal 超界退化为项起点、Center/End 按视口 0 计算（调用方通常只在测后调用）。
+    /// </summary>
+    internal float ResolveAlignmentTarget(int index, ScrollAlignment alignment, float viewportAxis)
+    {
+        var start = EstimateItemStartPx(index);
+        var size = EstimateItemSize(index);
+        var target = alignment switch
+        {
+            ScrollAlignment.Center => start + size / 2 - viewportAxis / 2,
+            ScrollAlignment.End => start + size - viewportAxis,
+            ScrollAlignment.Start => start,
+            _ => viewportAxis <= 0 || size > viewportAxis
+                ? start
+                : start < Offset
+                    ? start
+                    : start + size > Offset + viewportAxis
+                        ? start + size - viewportAxis
+                        : Offset,
+        };
+        return Math.Clamp(target, 0f, MaxValue);
+    }
+
+    /// <summary>项锚偏移的统一解析：对齐口径以当次视口重算，像素口径=start+附加偏移；均钳制。</summary>
+    internal float ResolveAnchorOffset(
+        int index, float scrollOffsetPx, ScrollAlignment? alignment, float viewportAxis) =>
+        alignment is { } align
+            ? ResolveAlignmentTarget(index, align, viewportAxis)
+            : Math.Clamp(EstimateItemStartPx(index) + scrollOffsetPx, 0f, MaxValue);
+
+    /// <summary>
+    /// 立即把指定项按对齐方式放进视口（虚拟化定位的对齐版，替代手工像素偏移换算）：
+    /// 已测过且视口已知时立即按估算落位，随后测量里以当次视口/实测尺寸再精炼一次；
+    /// 未测过时只记对齐项锚、由首测落位。索引越界钳到 [0, 项数)；会取消一切在途滚动动画。
+    /// </summary>
+    /// <param name="index">目标项索引（须非负）。</param>
+    /// <param name="alignment">该项在视口中的对齐方式（Minimal 最小滚动）。</param>
+    public void BringItemIntoView(int index, ScrollAlignment alignment = ScrollAlignment.Minimal)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+
+        CancelScrollAnimationsHook?.Invoke();
+
+        var count = LastItemCount;
+        var clampedIndex = count > 0 ? Math.Min(index, count - 1) : index;
+        var scrollOffsetPx = 0f;
+        if (count > 0 && LastViewportAxis > 0)
+        {
+            var target = ResolveAlignmentTarget(clampedIndex, alignment, LastViewportAxis);
+            scrollOffsetPx = target - EstimateItemStartPx(clampedIndex);
+            Animatable.SnapTo(target);
+        }
+
+        PendingScrollToItem = (clampedIndex, scrollOffsetPx, alignment);
+    }
+
     /// <summary>
     /// 平滑滚动到指定项（对应 Compose 的 <c>animateScrollToItem</c>）：目标在可见区时直接动画接近；
     /// 距离超过 100 项且超过 1500px 时先瞬移到目标邻近（对应 Compose 的 teleport）再动画接近，
     /// 避免逐项物化全部中间项。无帧时钟（无宿主）时退化为 <see cref="ScrollToItem"/>。
     /// 新的用户输入/定位请求会取消本动画（抛 <see cref="OperationCanceledException"/>）。
     /// </summary>
-    public async Task AnimateScrollToItem(
+    public Task AnimateScrollToItem(
         int index,
         float scrollOffsetPx = 0f,
         AnimationSpec<float>? spec = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        AnimateToAnchor(index, scrollOffsetPx, null, spec, cancellationToken);
+
+    /// <summary>
+    /// 平滑滚动使指定项按对齐方式进入视口（对齐版的 <see cref="AnimateScrollToItem"/>）：
+    /// 目标在可见区且 Minimal 时直接完成；远距离先瞬移到目标邻近再动画接近；
+    /// 未测过/视口未知时退化为记对齐项锚由首测落位。动画终点按当次知识重解析对齐目标补齐残余。
+    /// </summary>
+    /// <param name="index">目标项索引（须非负）。</param>
+    /// <param name="alignment">该项在视口中的对齐方式（Minimal 最小滚动）。</param>
+    /// <param name="spec">动画规格；null 用默认弹簧规格。</param>
+    /// <param name="cancellationToken">取消令牌（取消抛 OperationCanceledException）。</param>
+    public Task AnimateBringItemIntoView(
+        int index,
+        ScrollAlignment alignment = ScrollAlignment.Minimal,
+        AnimationSpec<float>? spec = null,
+        CancellationToken cancellationToken = default) =>
+        AnimateToAnchor(index, 0f, alignment, spec, cancellationToken);
+
+    private async Task AnimateToAnchor(
+        int index,
+        float scrollOffsetPx,
+        ScrollAlignment? alignment,
+        AnimationSpec<float>? spec,
+        CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         cancellationToken.ThrowIfCancellationRequested();
+
+        CancelScrollAnimationsHook?.Invoke();
 
         var count = LastItemCount;
         if (count <= 0)
         {
             // 未测过/已知为空：记项锚由首次测量落位（Compose 此时同样只能等下一次测量）。
-            ScrollToItem(index, scrollOffsetPx);
+            PendingScrollToItem = (index, scrollOffsetPx, alignment);
             return;
         }
 
-        CancelScrollAnimationsHook?.Invoke();
-
         var clampedIndex = Math.Min(index, count - 1);
-        var target = Math.Clamp(EstimateItemStartPx(clampedIndex) + scrollOffsetPx, 0f, MaxValue);
+        var target = ResolveAnchorOffset(clampedIndex, scrollOffsetPx, alignment, LastViewportAxis);
+
+        // 对齐口径把解析出的绝对目标回写为附加像素（供动画终点精炼同口径对照），并登记对齐项锚：
+        // 测量消费时以当次视口/实测尺寸再精炼（动画在途时不消费，见测量侧 applyAnchor 门）。
+        if (alignment is not null)
+        {
+            scrollOffsetPx = target - EstimateItemStartPx(clampedIndex);
+            PendingScrollToItem = (clampedIndex, scrollOffsetPx, alignment);
+        }
 
         // 远距离瞬移：跳到目标邻近项（偏移归零），剩余由动画接近（Compose loops>=2 后的 teleport）。
         if (Math.Abs(clampedIndex - FirstVisibleIndex) > TeleportItemThreshold &&
@@ -131,8 +232,9 @@ public class LazyListState : ScrollState
 
         await Animatable.AnimateTo(target, spec ?? DefaultScrollToItemSpec, cancellationToken: cancellationToken);
 
-        // 动画终点对齐项锚的估算起点（补像素动画的残余误差，对应 Compose 完成后的 snapToItem）。
-        var exact = Math.Clamp(EstimateItemStartPx(clampedIndex) + scrollOffsetPx, 0f, MaxValue);
+        // 动画终点对齐项锚（补动画残余误差，对应 Compose 完成后的 snapToItem）：
+        // 对齐口径以当前知识重解析，像素口径按估算起点；随后测量仍会按对齐口径精炼一次。
+        var exact = ResolveAnchorOffset(clampedIndex, scrollOffsetPx, alignment, LastViewportAxis);
         if (exact != Offset)
             Animatable.SnapTo(exact);
     }
@@ -367,8 +469,13 @@ internal sealed class LazyListNode : Node, IScrollViewport
 
         State.MaxValue = Math.Max(0f, (float)(estimate - viewportAxis));
         _behavior.ContainerAxis = (float)viewportAxis;
+        state.LastViewportAxis = (float)viewportAxis;
         _behavior.ClampOffset();
         var offset = State.Offset;
+
+        // 列表级挂载定位修饰器（BringItemIntoView）：首测登记一次对齐定位请求并消费标记
+        //（再次测量同配置不重触发；配置变更经描述符 Update 解禁）。
+        BringItemIntoViewConsumption.TryConsume(this, state);
 
         // 定位 API 的项锚解析（像素偏移模型对 Compose 项锚状态的适配）：
         // 测量开始时若有未决项锚且当前无动画在途，按当前尺寸知识把偏移落到目标项起点；
@@ -380,13 +487,16 @@ internal sealed class LazyListNode : Node, IScrollViewport
             !state.Animatable.IsRunning && !state.ExternalAnimationActive;
         var anchorIndex = 0;
         var anchorOffsetPx = 0f;
+        ScrollAlignment? anchorAlignment = null;
         if (applyAnchor)
         {
             anchorIndex = count > 0 ? Math.Min(pendingAnchor!.Value.Index, count - 1) : pendingAnchor!.Value.Index;
             anchorOffsetPx = pendingAnchor.Value.ScrollOffsetPx;
+            anchorAlignment = pendingAnchor.Value.Alignment;
             if (count > 0)
             {
-                offset = Math.Clamp(state.EstimateItemStartPx(anchorIndex) + anchorOffsetPx, 0f, State.MaxValue);
+                offset = state.ResolveAnchorOffset(
+                    anchorIndex, anchorOffsetPx, anchorAlignment, (float)viewportAxis);
                 state.Animatable.SnapTo(offset);
             }
         }
@@ -420,11 +530,12 @@ internal sealed class LazyListNode : Node, IScrollViewport
             _behavior.ClampOffset();
             offset = State.Offset;
 
-            // 项锚精炼：本趟量出的真实尺寸可能修正目标起点估算（前缀未测项仍用均值）。
+            // 项锚精炼：本趟量出的真实尺寸可能修正目标起点估算（前缀未测项仍用均值）；
+            // 对齐口径下以实测项尺寸与本次视口重解析（ResolveAnchorOffset 内部含钳制）。
             if (applyAnchor && count > 0)
             {
-                var refined = Math.Clamp(
-                    state.EstimateItemStartPx(anchorIndex) + anchorOffsetPx, 0f, State.MaxValue);
+                var refined = state.ResolveAnchorOffset(
+                    anchorIndex, anchorOffsetPx, anchorAlignment, (float)viewportAxis);
                 if (refined != offset)
                 {
                     offset = refined;

@@ -245,15 +245,23 @@ internal sealed class Reconciler
             else if (childElement.Key is null)
             {
                 // 位置兜底：首个未用、非离场、类型匹配的旧节点（兼容无身份的手动建树）。
+                // 组件包装节点只许回到其所属组件名下（单亲不变量）：跨组件复用会把旧组件的
+                // 预置修饰实例（Focusable/Semantics 等携带组件状态的节点）串进新组件子树，
+                // 甚至让同一实例同时出现在两条修饰链中——故此处拒绝，跨组件时走新建路径。
                 foreach (var candidate in oldChildren)
                 {
-                    if (!used.Contains(candidate) && !candidate.Exiting &&
-                        NodeFactory.ExpectedNodeType(childElement.Kind) == candidate.GetType())
-                    {
-                        node = candidate;
-                        used.Add(candidate);
-                        break;
-                    }
+                    if (used.Contains(candidate) || candidate.Exiting ||
+                        NodeFactory.ExpectedNodeType(childElement.Kind) != candidate.GetType())
+                        continue;
+
+                    if (childElement is IComponentElementAccess access &&
+                        _factory.Components.RecordOfWrapper(candidate) is { } owner &&
+                        !ReferenceEquals(owner.Component, access.ComponentCore))
+                        continue;
+
+                    node = candidate;
+                    used.Add(candidate);
+                    break;
                 }
             }
 

@@ -406,6 +406,11 @@ public static class ElementFluentExtensions
     public static T BringIntoViewRequester<T>(this T element, BringIntoViewRequester requester) where T : Element =>
         With(element, Modifier.Empty.BringIntoViewRequester(requester));
 
+    /// <summary>把“挂载即按对齐定位到指定项”挂到虚拟列表元素上（列表级定位，虚拟化友好）：
+    /// 元素首次量测时登记一次，配置（索引/对齐）不变不重触发。</summary>
+    public static T BringItemIntoView<T>(this T element, int index, ScrollAlignment alignment) where T : Element =>
+        With(element, Modifier.Empty.BringItemIntoView(index, alignment));
+
     public static T Transition<T>(this T element, Transition transition, AnimationSpec<float>? animation = null) where T : Element =>
         With(element, new TransitionElement(transition, animation));
 

@@ -138,7 +138,7 @@ internal sealed class NodeFactory
                 PropagateMinConstraints = element.ComponentCore.PropagateMinConstraints,
             },
             NodeKind.Component);
-        record.WrapperNode = wrapper;
+        _components.AdoptWrapper(record, wrapper);
         return wrapper;
     }
 
@@ -403,7 +403,7 @@ internal sealed class NodeFactory
                 if (!ReferenceEquals(componentRecord.LastAccess, componentElement))
                     _components.RenderComponent(componentRecord, componentElement);
 
-                componentRecord.WrapperNode = componentWrapper;
+                _components.AdoptWrapper(componentRecord, componentWrapper);
                 break;
 
             default:

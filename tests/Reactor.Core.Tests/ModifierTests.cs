@@ -20,6 +20,33 @@ public sealed class ModifierTests
         Assert.Single(node.Modifiers);
     }
 
+    /// <summary>
+    /// 预置实例元素（ExistingNode 模式）换实例时必须换节点而非复用+Update：
+    /// 旧实例携带旧元素的状态（如焦点态），复用会把它串进新元素（曾致同一 Focusable
+    /// 实例同时出现在两个虚拟列表项的修饰链中、双焦点停滞）。
+    /// </summary>
+    [Fact]
+    public void Set_Replaces_PreferredInstance_When_ExistingNode_Changes()
+    {
+        var node = new ContainerNode(new BoxLayout());
+        var first = new Focusable();
+        var second = new Focusable();
+
+        node.Modifiers.Set(new FocusableElement(existingNode: first));
+        Assert.Same(first, node.Modifiers.Find<Focusable>());
+        Assert.Same(node, first.Host);
+
+        node.Modifiers.Set(new FocusableElement(existingNode: second));
+        Assert.Same(second, node.Modifiers.Find<Focusable>());
+        Assert.Same(node, second.Host);
+        Assert.Null(first.Host);
+
+        // 同一预置实例不换节点。
+        node.Modifiers.Set(new FocusableElement(existingNode: second));
+        Assert.Same(second, node.Modifiers.Find<Focusable>());
+        Assert.Same(node, second.Host);
+    }
+
     private static readonly Color First = Color.FromRgb(10, 20, 30);
     private static readonly Color Second = Color.FromRgb(40, 50, 60);
 

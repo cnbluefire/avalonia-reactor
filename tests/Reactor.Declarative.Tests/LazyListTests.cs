@@ -164,6 +164,61 @@ public sealed class LazyListTests
             };
     }
 
+    /// <summary>列表级挂载定位修饰器：挂载即按对齐定位到指定项，同配置不重触发，配置变化重新登记。</summary>
+    [Fact]
+    public void BringItemIntoViewModifier_Centers_On_Mount_Once_And_Refires_On_Change()
+    {
+        var state = new LazyListState();
+        var component = new CenteredLazyComponent(state);
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(component, new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        root.Measure(Constraints.Loose(500, 500), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        // 视口高 64、项高 16：项 50 起点 800，居中 → 800+8−32=776。
+        Assert.Equal(776, state.Offset);
+
+        // 同配置不重触发：滚回起点再量测，仍停在起点（不被吸回）。
+        state.ScrollTo(0);
+        root.Measure(Constraints.Loose(500, 500), new MeasureContext());
+        Assert.Equal(0, state.Offset);
+
+        // 配置变化（索引 50→60）重新登记：60*16+8−32=936。
+        component.SetIndex!(60);
+        scheduler.RunFrame();
+        root.Measure(Constraints.Loose(500, 500), new MeasureContext());
+        Assert.Equal(936, state.Offset);
+    }
+
+    private sealed class CenteredLazyComponent(LazyListState state) : Component
+    {
+        internal Action<int>? SetIndex;
+
+        public override Element Render()
+        {
+            var (index, setIndex) = UseState(50);
+            SetIndex = setIndex;
+            return new ContainerElement
+            {
+                Layout = LayoutKind.Box,
+                Modifier = new SizeElement(200, 64),
+                Children = new Element[]
+                {
+                    new LazyListElement
+                    {
+                        State = state,
+                        ItemCount = () => 1000,
+                        ItemFactory = i => new TextElement { Text = $"item {i}" },
+                        KeySelector = i => i,
+                    }.BringItemIntoView(index, ScrollAlignment.Center),
+                },
+            };
+        }
+    }
+
     private sealed class LazyComponent(LazyListState state) : Component
     {
         public override Element Render() =>

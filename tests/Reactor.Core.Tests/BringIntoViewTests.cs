@@ -96,6 +96,103 @@ public sealed class BringIntoViewTests
     }
 
     [Fact]
+    public void LazyList_BringItemIntoView_Alignments()
+    {
+        var materializer = new FakeMaterializer(() => 100, i => new Size(100, 30));
+        var state = new LazyListState();
+        var node = new LazyListNode(state, materializer, beyondBoundsItemCount: 0);
+        Layout(node);
+
+        // 项高 30、视口 100：第 10 项起点 300。
+        state.BringItemIntoView(10, ScrollAlignment.Center);
+        Assert.Equal(265, state.Offset);
+        Layout(node);
+        Assert.Equal(265, state.Offset);
+
+        state.BringItemIntoView(10, ScrollAlignment.End);
+        Assert.Equal(230, state.Offset);
+
+        state.BringItemIntoView(10, ScrollAlignment.Start);
+        Assert.Equal(300, state.Offset);
+
+        // 钳制到合法范围两端。
+        state.BringItemIntoView(0, ScrollAlignment.Center);
+        Assert.Equal(0, state.Offset);
+        state.BringItemIntoView(99, ScrollAlignment.End);
+        Assert.Equal(2900, state.Offset);
+    }
+
+    [Fact]
+    public void LazyList_BringItemIntoView_Minimal_And_Oversize()
+    {
+        var materializer = new FakeMaterializer(() => 100, i => new Size(100, 30));
+        var state = new LazyListState();
+        var node = new LazyListNode(state, materializer, beyondBoundsItemCount: 0);
+        Layout(node);
+
+        // 越界侧贴边（同节点级 Minimal 语义）：第 4 项 120..150 → 底边对齐偏移 50。
+        state.BringItemIntoView(4, ScrollAlignment.Minimal);
+        Assert.Equal(50, state.Offset);
+
+        // 已完全可见则不动。
+        state.ScrollTo(100);
+        state.BringItemIntoView(5, ScrollAlignment.Minimal);
+        Assert.Equal(100, state.Offset);
+
+        // 大于视口的项对齐起点（不用贴终点）。
+        var bigMaterializer = new FakeMaterializer(() => 100, i => new Size(100, i == 2 ? 200 : 30));
+        var bigState = new LazyListState();
+        var bigNode = new LazyListNode(bigState, bigMaterializer, beyondBoundsItemCount: 0);
+        Layout(bigNode);
+        bigState.BringItemIntoView(2, ScrollAlignment.Minimal);
+        Assert.Equal(60, bigState.Offset);
+    }
+
+    [Fact]
+    public void LazyList_BringItemIntoView_Before_First_Measure_Resolves_At_Measure()
+    {
+        var materializer = new FakeMaterializer(() => 100, i => new Size(100, 30));
+        var state = new LazyListState();
+        var node = new LazyListNode(state, materializer, beyondBoundsItemCount: 0);
+
+        state.BringItemIntoView(10, ScrollAlignment.Center);
+        Layout(node);
+
+        Assert.Equal(265, state.Offset);
+    }
+
+    [Fact]
+    public void LazyList_BringItemIntoView_Horizontal_Center()
+    {
+        var materializer = new FakeMaterializer(() => 100, i => new Size(30, 100));
+        var state = new LazyListState();
+        var node = new LazyListNode(
+            state, materializer, orientation: ScrollOrientation.Horizontal, beyondBoundsItemCount: 0);
+        Layout(node);
+
+        state.BringItemIntoView(10, ScrollAlignment.Center);
+
+        Assert.Equal(265, state.Offset);
+    }
+
+    [Fact]
+    public void Requester_Alignment_Center_And_Start()
+    {
+        var state = new ScrollState();
+        var (node, marker) = BuildPlain(state, markerY: 250);
+        Layout(node);
+        var requester = AttachRequester(marker);
+
+        // 标记 250..270、视口 100：Center → 250+10−50=210；Start → 250。
+        requester.BringIntoView(ScrollAlignment.Center);
+        Assert.Equal(210, state.Offset);
+
+        state.ScrollTo(0);
+        requester.BringIntoView(ScrollAlignment.Start);
+        Assert.Equal(250, state.Offset);
+    }
+
+    [Fact]
     public void Pager_Brings_Page_Into_View_Aligned()
     {
         var materializer = new FakePagerMaterializer(() => 10);

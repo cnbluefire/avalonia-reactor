@@ -477,8 +477,11 @@ internal sealed class LazyGridNode : Node, IScrollViewport
 
         State.MaxValue = Math.Max(0f, (float)(estimate - viewportAxis));
         _behavior.ContainerAxis = (float)viewportAxis;
+        state.LastViewportAxis = (float)viewportAxis;
         _behavior.ClampOffset();
         var offset = State.Offset;
+
+        BringItemIntoViewConsumption.TryConsume(this, state);
 
         // 项锚定位解析（同虚拟列表）：无动画在途的测量按行起点估算落位并精炼。
         var pendingAnchor = state.PendingScrollToItem;
@@ -486,13 +489,16 @@ internal sealed class LazyGridNode : Node, IScrollViewport
             !state.Animatable.IsRunning && !state.ExternalAnimationActive;
         var anchorIndex = 0;
         var anchorOffsetPx = 0f;
+        ScrollAlignment? anchorAlignment = null;
         if (applyAnchor)
         {
             anchorIndex = count > 0 ? Math.Min(pendingAnchor!.Value.Index, count - 1) : pendingAnchor!.Value.Index;
             anchorOffsetPx = pendingAnchor.Value.ScrollOffsetPx;
+            anchorAlignment = pendingAnchor.Value.Alignment;
             if (count > 0)
             {
-                offset = Math.Clamp(state.EstimateItemStartPx(anchorIndex) + anchorOffsetPx, 0f, State.MaxValue);
+                offset = state.ResolveAnchorOffset(
+                    anchorIndex, anchorOffsetPx, anchorAlignment, (float)viewportAxis);
                 state.Animatable.SnapTo(offset);
             }
         }
@@ -524,8 +530,8 @@ internal sealed class LazyGridNode : Node, IScrollViewport
 
             if (applyAnchor && count > 0)
             {
-                var refined = Math.Clamp(
-                    state.EstimateItemStartPx(anchorIndex) + anchorOffsetPx, 0f, State.MaxValue);
+                var refined = state.ResolveAnchorOffset(
+                    anchorIndex, anchorOffsetPx, anchorAlignment, (float)viewportAxis);
                 if (refined != offset)
                 {
                     offset = refined;

@@ -531,6 +531,22 @@ public sealed class ComboBoxTests
 
         LayoutPopup(contentRoot);
         Assert.Equal(62, FocusedIndex(lazy));
+
+        // 不变式：同一 Focusable 实例不得同时出现在两个物化项的修饰链中
+        //（曾因组件包装节点跨组件复用致双焦点停滞）。                
+        var focusables = new System.Collections.Generic.List<Focusable>();
+        void Collect(Node node)
+        {
+            if (node.Modifiers.Find<Focusable>() is { } found)
+                focusables.Add(found);
+            foreach (var child in node.Children)
+                Collect(child);
+        }
+
+        foreach (var item in lazy.MaterializedItems)
+            Collect(item);
+
+        Assert.Equal(focusables.Count, new System.Collections.Generic.HashSet<Focusable>(focusables).Count);
     }
 
     [Fact]

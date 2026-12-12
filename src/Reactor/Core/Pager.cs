@@ -28,7 +28,7 @@ public sealed class PagerState : LazyListState
     {
         ArgumentOutOfRangeException.ThrowIfNegative(initialPage);
         if (initialPage > 0)
-            PendingScrollToItem = (initialPage, 0f);
+            PendingScrollToItem = (initialPage, 0f, null);
     }
 
     /// <summary>最近一次测量的页步长（页尺寸+页距，像素；节点写入，未测为 0）。</summary>
@@ -124,7 +124,7 @@ public sealed class PagerState : LazyListState
         var count = LastPageCount;
         var clamped = count > 0 ? Math.Min(page, count - 1) : page;
         var offsetPx = pageOffsetFraction * LastPageStep;
-        PendingScrollToItem = (clamped, offsetPx);
+        PendingScrollToItem = (clamped, offsetPx, null);
 
         if (LastPageStep > 0 && count > 0)
         {
@@ -408,10 +408,11 @@ internal sealed class PagerScrollBehavior : ScrollBehavior
     /// 分页的 BringIntoView：滚到与矩形重叠最多的那一页（完全可见时不动）；
     /// 矩形跨页时优先当前已部分可见的那页。
     /// </summary>
-    internal override float BringIntoView(Rect rectInContentSpace)
+    // 分页无连续对齐语义：alignment 不参与（整页对齐即分页的 Start）；参数仅为签名统一。
+    internal override float BringIntoView(Rect rectInContentSpace, ScrollAlignment alignment = ScrollAlignment.Minimal)
     {
         if (PageStepPx <= 0 || PageCount <= 0)
-            return base.BringIntoView(rectInContentSpace);
+            return base.BringIntoView(rectInContentSpace, alignment);
 
         var vertical = Orientation == ScrollOrientation.Vertical;
         var start = vertical ? rectInContentSpace.Y : rectInContentSpace.X;
@@ -798,8 +799,11 @@ internal sealed class PagerNode : Node, IScrollViewport
 
         State.MaxValue = Math.Max(0f, TotalMain(count, pageSizePx) - (float)viewportAxis);
         _behavior.ContainerAxis = (float)viewportAxis;
+        state.LastViewportAxis = (float)viewportAxis;
         _behavior.ClampOffset();
         var offset = State.Offset;
+
+        BringItemIntoViewConsumption.TryConsume(this, state);
 
         // 项锚定位（ScrollToPage 首测前调用时）：按当前步长解析页起点。
         var pendingAnchor = state.PendingScrollToItem;
@@ -808,9 +812,9 @@ internal sealed class PagerNode : Node, IScrollViewport
         if (applyAnchor && count > 0)
         {
             var anchorIndex = Math.Min(pendingAnchor!.Value.Index, count - 1);
-            offset = Math.Clamp(
-                state.EstimateItemStartPx(anchorIndex) + pendingAnchor.Value.ScrollOffsetPx,
-                0f, State.MaxValue);
+            offset = state.ResolveAnchorOffset(
+                anchorIndex, pendingAnchor.Value.ScrollOffsetPx,
+                pendingAnchor.Value.Alignment, (float)viewportAxis);
             state.Animatable.SnapTo(offset);
         }
 

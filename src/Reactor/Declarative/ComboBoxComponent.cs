@@ -160,12 +160,12 @@ public class ComboBoxComponent : Component<ComboBoxProps>
                 expandedState.Value = false;
         }, closedTick);
 
-        // 打开沿居中（提交后、量测前）：与窗口内列表同一机制——项锚在首测按当时尺寸知识解析
-        //（面板不需在量测尾写偏移；摆放冻结由呈现器持有）。面板高以封顶值为估算（短列表由列表钳制吸收）。
+        // 打开沿居中（提交后、量测前）：对齐定位请求在首测按当时视口/尺寸知识解析
+        //（与窗口内列表同一机制，面板不需在量测尾写偏移；摆放冻结由呈现器持有）。
         UseEffect(() =>
         {
             if (expanded && !Props.IsEditable && centerIndex >= 0)
-                _lazyState.ScrollToItem(centerIndex, (float)(4 + 18 - maxPopupHeight / 2));
+                _lazyState.BringItemIntoView(centerIndex, ScrollAlignment.Center);
         }, expanded);
 
 

@@ -46,6 +46,10 @@ internal sealed class ComponentRecord
 internal sealed class ComponentRegistry
 {
     private readonly Dictionary<Component, ComponentRecord> _records = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>包装节点 → 记录的反向索引（单亲不变量的强制面）：包装节点同时只属于一条记录；
+    /// 协调器的位置兜底复用据此拒绝把组件包装节点复用给其它组件元素。</summary>
+    private readonly Dictionary<Node, ComponentRecord> _byWrapper = new(ReferenceEqualityComparer.Instance);
     private readonly MonotonicFrameClock? _frameClock;
     private readonly Action<ComponentRecord> _onDirty;
     private readonly ControlRegistry? _controls;
@@ -110,6 +114,36 @@ internal sealed class ComponentRegistry
     }
 
     /// <summary>
+    /// 把包装节点认领给记录（包装节点所有权的唯一写入口）：节点原属其它记录时先清其指针
+    ///（旧主的下一次渲染走新建包装，绝不凭旧指针协调进已被接管的节点）；记录的旧包装
+    /// 被取代时撤其反向登记。由此「同一组件实例在树中只出现一次、包装节点只属于一条记录」
+    /// 不再依赖调用方自觉。
+    /// </summary>
+    internal void AdoptWrapper(ComponentRecord record, Node wrapper)
+    {
+        if (record.WrapperNode is { } previousWrapper &&
+            !ReferenceEquals(previousWrapper, wrapper) &&
+            _byWrapper.TryGetValue(previousWrapper, out var previousSelf) &&
+            ReferenceEquals(previousSelf, record))
+        {
+            _byWrapper.Remove(previousWrapper);
+        }
+
+        if (_byWrapper.TryGetValue(wrapper, out var previousOwner) &&
+            !ReferenceEquals(previousOwner, record))
+        {
+            previousOwner.WrapperNode = null;
+        }
+
+        record.WrapperNode = wrapper;
+        _byWrapper[wrapper] = record;
+    }
+
+    /// <summary>查包装节点当前归属的记录（无归属返回 null）。</summary>
+    internal ComponentRecord? RecordOfWrapper(Node node) =>
+        _byWrapper.TryGetValue(node, out var record) ? record : null;
+
+    /// <summary>
     /// 清扫已脱离树的记录：包装节点向上的父链既不到引擎根、也无树根标记的记录视为已卸载
     ///（协调器摘除后父链断裂），跑其效应清理并出表，防钩子/动画/子树永久泄漏。
     /// 弹窗内容树以内容根为树根（IsTreeRoot）同样视为存活。
@@ -147,6 +181,13 @@ internal sealed class ComponentRegistry
         {
             var record = _records[component];
             record.Context.DisposeEffects();
+            if (record.WrapperNode is { } wrapper &&
+                _byWrapper.TryGetValue(wrapper, out var owner) &&
+                ReferenceEquals(owner, record))
+            {
+                _byWrapper.Remove(wrapper);
+            }
+
             _records.Remove(component);
         }
     }
