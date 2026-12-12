@@ -55,9 +55,6 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         public EventHandler? DeactivationHandler;
     }
 
-    // 入场滑动参数（抄自 WinUI：FlyoutBase g_entranceThemeOffset=50、ControlNormalAnimationDuration=250ms、
-    // ControlFastOutSlowInKeySpline = CubicBezier(0,0,0,1)）。
-    private const double EntranceOffset = 50;
 
     private readonly CompositionRoot _hostRoot;
     private readonly AvaloniaTextShaper _shaper;
@@ -76,8 +73,21 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         _shaper = shaper ?? throw new ArgumentNullException(nameof(shaper));
     }
 
+    /// <summary>测试对照 seam：指定锚点浮层当前是否已真实打开（与测试假呈现器 FakePopupPresenter 同名 API 对照时序）。</summary>
+    internal bool IsOpenFor(PopupAnchorModifierNode node) =>
+        _states.TryGetValue(node, out var state) && state.Popup.IsOpen;
+
+    /// <summary>测试对照 seam：指定锚点浮层最近一次同步写入的摆放矩形（Avalonia Popup 口径，含装饰原点回退）。</summary>
+    internal Rect? PlacementRectFor(PopupAnchorModifierNode node)
+    {
+        if (!_states.TryGetValue(node, out var state) || state.Popup.PlacementRect is not { } rect)
+            return null;
+        return new Rect(rect.X, rect.Y, rect.Width, rect.Height);
+    }
+
+
     /// <summary>当前是否有模态浮层（焦点陷阱型）打开，供宿主根拦截输入。</summary>
-    internal bool HasModalPopup
+    public bool HasModalPopup
     {
         get
         {
@@ -121,7 +131,9 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
                 Math.Max(1, hostRect.Width), Math.Max(1, hostRect.Height)));
         }
 
-        var (contentSize, itemHeights, scrollOffset, frozenCenterY) = EstimateContent(state, node, anchor);
+        var (contentSize, itemHeights, scrollOffset, frozenCenterY) =
+            PopupNode.EstimateContentFor(node, anchor, state.FrozenCenterY);
+        state.FrozenCenterY = frozenCenterY;
         var rect = node.ComputePlacement(
             anchor, hostRect,
             contentSize, itemHeights, scrollOffset, frozenCenterY);
@@ -147,7 +159,7 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
             var decorated = node.ContentRoot.Children[0];
             if (decorated.Modifiers.Find<VisualProperties>() is { } visualProps)
             {
-                var delta = VerticalSlideDeltaFor(rect, anchor);
+                var delta = PopupNode.VerticalSlideDeltaFor(rect, anchor);
                 if (!state.SlideLaunched && delta != Point.Zero)
                 {
                     visualProps.TranslationX = delta.X;
@@ -239,7 +251,7 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
     /// 只翻声明状态——退场保留与真正关窗由后续同步收尾（见 SyncPopup/Hide），不直接关窗。
     /// 返回是否命中（命中时宿主吞掉此次输入，行为与模态守卫一致）。
     /// </summary>
-    internal bool RequestDismissFromOutside()
+    public bool RequestDismissFromOutside()
     {
         for (var i = _openOrder.Count - 1; i >= 0; i--)
         {
@@ -385,16 +397,6 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         return state;
     }
 
-    /// <summary>
-    /// 入场滑动方向始终纵向（WinUI 所有浮层入场都是上下滑入，含子菜单）：面板中心在锚中心下方
-    /// （含顶边对齐的子菜单）→ 起始向上偏移 -50 向下滑入；上方 → 起始向下偏移 +50 向上滑入。
-    /// 量级 50（WinUI g_entranceThemeOffset），自定义策略摆放不滑动（调用方跳过）。
-    /// </summary>
-    internal static Point VerticalSlideDeltaFor(Rect finalRect, Rect anchor) =>
-        finalRect.Y + finalRect.Height / 2 >= anchor.Y + anchor.Height / 2
-            ? new Point(0, -EntranceOffset)
-            : new Point(0, EntranceOffset);
-
     void StartSlideWaitLoop(
         PopupAnchorModifierNode node, PopupState state, Node decorated, Point delta)
     {
@@ -514,50 +516,6 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
             (area.Y - origin.Y) / scale,
             area.Width / scale,
             area.Height / scale);
-    }
-
-    /// <summary>
-    /// 摆放计算的内容尺寸/逐项高：SyncPopup 已先行同步量测内容根，这里读真实尺寸；
-    /// 仍为零（空内容等异常形态）时回落锚尺寸兜底，避免零尺寸摆放。
-    /// </summary>
-    static (Size ContentSize, double[]? ItemHeights, double ScrollOffset, double? FrozenCenterY) EstimateContent(
-        PopupState state, PopupAnchorModifierNode node, Rect anchor)
-    {
-        var root = node.ContentRoot;
-        if (root.Size.Width <= 0 && root.Size.Height <= 0)
-        {
-            var estimated = node.State.CenterItemIndex >= 0
-                ? Enumerable.Repeat(36.0, node.State.CenterItemIndex + 1).ToArray()
-                : null;
-            return (new Size(anchor.Width, anchor.Height), estimated, 0, null);
-        }
-
-        double[]? heights = null;
-        var scrollOffset = 0d;
-        if (node.State.CenterItemIndex >= 0 && root.Children.Count > 0)
-        {
-            if (PopupNode.FindLazyListNode(root.Children[0]) is { } lazy)
-            {
-                // 虚拟化面板：实数项表不存在——逐项高取状态估算（实测缓存/均值）到居中项为止，
-                // 滚动偏移取真实值；冻结值非空时摆放走冻结优先，此处仅兜底（见 PopupNode 居中滚）。
-                var estimated = new double[node.State.CenterItemIndex + 1];
-                for (var i = 0; i < estimated.Length; i++)
-                    estimated[i] = PopupNode.EstimateVirtualItemHeight(lazy.State, i);
-                heights = estimated;
-                scrollOffset = lazy.State.Offset;
-                // 冻结值只在本次打开的首次摆放计算（偏移此刻即打开落位）：之后同步复用，滚动不漂移。
-                state.FrozenCenterY ??= PopupNode.FrozenCenterYFor(lazy, node.State.CenterItemIndex);
-            }
-            else
-            {
-                var panel = PopupNode.ItemsPanelOf(root.Children[0]);
-                heights = panel.Children.Select(c => c.MeasuredSize.Height).ToArray();
-            }
-        }
-
-        // 已量测：虚拟面板走呈现器持有的冻结中心（首次摆放时按当时偏移算出，关窗复位），
-        // 滚动/选中变化不让面板漂移；全量面板冻结恒空、摆放走 itemHeights+scrollOffset 现算回退。
-        return (root.Size, heights, scrollOffset, state.FrozenCenterY);
     }
 
     /// <summary>

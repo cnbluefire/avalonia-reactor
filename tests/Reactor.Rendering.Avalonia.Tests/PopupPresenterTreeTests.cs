@@ -19,13 +19,13 @@ public sealed class PopupPresenterTreeTests
         TestComposition.Run(() => {
         var anchor = new Rect(100, 100, 40, 20);
         // 下方菜单：起始向上 50 向下滑入。
-        Assert.Equal(new Point(0, -50), AvaloniaPopupPresenter.VerticalSlideDeltaFor(new Rect(100, 120, 80, 60), anchor));
+        Assert.Equal(new Point(0, -50), PopupNode.VerticalSlideDeltaFor(new Rect(100, 120, 80, 60), anchor));
         // 上方菜单（翻面）：起始向下 50 向上滑入。
-        Assert.Equal(new Point(0, 50), AvaloniaPopupPresenter.VerticalSlideDeltaFor(new Rect(100, 40, 80, 60), anchor));
+        Assert.Equal(new Point(0, 50), PopupNode.VerticalSlideDeltaFor(new Rect(100, 40, 80, 60), anchor));
         // 右方子菜单（顶边与锚顶对齐）：中心在锚中心下方 → 纵向向下滑入。
-        Assert.Equal(new Point(0, -50), AvaloniaPopupPresenter.VerticalSlideDeltaFor(new Rect(140, 100, 80, 60), anchor));
+        Assert.Equal(new Point(0, -50), PopupNode.VerticalSlideDeltaFor(new Rect(140, 100, 80, 60), anchor));
         // 左方（翻面到左侧、顶边对齐）：同样纵向判定。
-        Assert.Equal(new Point(0, -50), AvaloniaPopupPresenter.VerticalSlideDeltaFor(new Rect(20, 100, 80, 60), anchor));
+        Assert.Equal(new Point(0, -50), PopupNode.VerticalSlideDeltaFor(new Rect(20, 100, 80, 60), anchor));
         });
     }
 
@@ -35,6 +35,8 @@ public sealed class PopupPresenterTreeTests
         public List<PopupAnchorModifierNode> Closed { get; } = new();
         public void SyncPopup(PopupAnchorModifierNode anchor) => Synced.Add(anchor);
         public void ClosePopup(PopupAnchorModifierNode anchor) => Closed.Add(anchor);
+        public bool RequestDismissFromOutside() => false;
+        public bool HasModalPopup => false;
     }
 
     [Fact]

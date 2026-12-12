@@ -41,6 +41,9 @@ public enum FlyoutPlacementMode
 /// 浮层呈现接缝：把浮层内容根放到独立顶层呈现（桌面平台为单独弹窗窗，
 /// 单窗口平台回退为窗口内叠层），由渲染层实现，Core 只通过此接口同步开闭。
 /// 同步入参是锚点节点上的 <see cref="PopupAnchorModifierNode"/>：锚矩形取自其宿主节点、内容取自其内容根。
+/// 时序契约（测试替身须一致复刻）：显示前同步量测内容根；开窗延后到布局帧之后（投递执行）；
+/// 内容失效触发合并跟随同步并按策略重算位置；关闭两阶段——只翻声明态、退场播完才真关并触发 OnClosed 一次；
+/// 摆放冻结值由呈现器按打开会话持有（关窗复位）。
 /// </summary>
 internal interface IPopupPresenter
 {
@@ -49,6 +52,15 @@ internal interface IPopupPresenter
 
     /// <summary>浮层节点离开树时调用：隐藏并释放对应呈现对象。</summary>
     void ClosePopup(PopupAnchorModifierNode anchor);
+
+    /// <summary>
+    /// 外点关闭（宿主根转发/窗失活时调用）：对最上层打开中且允许轻Dismiss 的浮层发请求关闭
+    ///（只翻声明状态，退场与真关由后续同步收尾）。返回是否命中（命中时宿主吞掉此次输入）。
+    /// </summary>
+    bool RequestDismissFromOutside();
+
+    /// <summary>当前是否有焦点陷阱型浮层打开（供宿主根拦截输入）。</summary>
+    bool HasModalPopup { get; }
 }
 
 /// <summary>
@@ -1049,6 +1061,55 @@ internal sealed class PopupNode : Node
         var itemHeight = EstimateVirtualItemHeight(state, centerIndex);
         return padTop + state.EstimateItemStartPx(centerIndex) + itemHeight / 2 - state.Offset;
     }
+
+    /// <summary>
+    /// 摆放计算的内容尺寸/逐项高/滚动偏移/冻结值（呈现器共用纯逻辑）：内容根已量测时读真实尺寸
+    ///（虚拟面板逐项取状态估算、偏移取真实值；全量面板取逐项实测高）；仍为零（空内容等异常形态）
+    /// 时回落锚尺寸兜底。冻结值由调用方持有：传入本次打开已冻结值则原样回传，为空且虚拟居中时
+    /// 按当前偏移由 <see cref="FrozenCenterYFor"/> 算出回传。
+    /// </summary>
+    internal static (Size ContentSize, double[]? ItemHeights, double ScrollOffset, double? FrozenCenterY) EstimateContentFor(
+        PopupAnchorModifierNode node, Rect anchor, double? frozenCenterY)
+    {
+        var root = node.ContentRoot;
+        if (root.Size.Width <= 0 && root.Size.Height <= 0)
+        {
+            var estimated = node.State.CenterItemIndex >= 0
+                ? Enumerable.Repeat(36.0, node.State.CenterItemIndex + 1).ToArray()
+                : null;
+            return (new Size(anchor.Width, anchor.Height), estimated, 0, frozenCenterY);
+        }
+
+        double[]? heights = null;
+        var scrollOffset = 0d;
+        if (node.State.CenterItemIndex >= 0 && root.Children.Count > 0)
+        {
+            if (FindLazyListNode(root.Children[0]) is { } lazy)
+            {
+                var estimated = new double[node.State.CenterItemIndex + 1];
+                for (var i = 0; i < estimated.Length; i++)
+                    estimated[i] = EstimateVirtualItemHeight(lazy.State, i);
+                heights = estimated;
+                scrollOffset = lazy.State.Offset;
+                frozenCenterY ??= FrozenCenterYFor(lazy, node.State.CenterItemIndex);
+            }
+            else
+            {
+                var panel = ItemsPanelOf(root.Children[0]);
+                heights = panel.Children.Select(c => c.MeasuredSize.Height).ToArray();
+            }
+        }
+
+        return (root.Size, heights, scrollOffset, frozenCenterY);
+    }
+
+    /// <summary>入场滑动方向始终纵向（WinUI 所有浮层入场都是上下滑入，含子菜单）：面板中心在锚中心下方
+    ///（含顶边对齐的子菜单）→ 起始向上偏移 -50 向下滑入；上方 → 起始向下偏移 +50 向上滑入。
+    /// 量级 50（WinUI g_entranceThemeOffset），自定义策略摆放不滑动（调用方跳过）。</summary>
+    internal static Point VerticalSlideDeltaFor(Rect finalRect, Rect anchor) =>
+        finalRect.Y + finalRect.Height / 2 >= anchor.Y + anchor.Height / 2
+            ? new Point(0, -50)
+            : new Point(0, 50);
 
     /// <summary>虚拟列表视口上方的包装内边距（面板列上内边距，居中/枢轴口径与全量路径的列 Padding.Top 一致）。</summary>
     internal static double VirtualPanelTopPadding(LazyListNode lazy) =>

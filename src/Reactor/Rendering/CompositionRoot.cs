@@ -53,7 +53,7 @@ public sealed class CompositionRoot : Control
         _popupPresenter ??= PopupPresenterOverride ?? new AvaloniaPopupPresenter(this, _textShaper);
 
     /// <summary>是否有模态浮层（焦点陷阱型）经本宿主打开：打开期间宿主输入被拦截（弹窗窗/叠层之外的点击不落到下层控件）。</summary>
-    private bool IsModalPopupOpen => (_popupPresenter as AvaloniaPopupPresenter)?.HasModalPopup == true;
+    private bool IsModalPopupOpen => _popupPresenter?.HasModalPopup == true;
     private TextFieldTextInputMethodClient? _imeClient;
 
     // 上次已通知 IME 管理器重查的焦点文本框（变化时才发重查事件，避免逐帧骚扰）。
@@ -303,7 +303,7 @@ public sealed class CompositionRoot : Control
         // 外点关闭转发优先于模态守卫：来源是宿主本身（叠层模式下按进浮层子元素者 Source 不等本控件，
         // 不误吞面板内点击）时对最上层轻Dismiss 浮层发请求关闭并吞掉；未命中再走模态吞噬。
         if (ReferenceEquals(e.Source, this) &&
-            (_popupPresenter as AvaloniaPopupPresenter)?.RequestDismissFromOutside() == true)
+            _popupPresenter?.RequestDismissFromOutside() == true)
         {
             e.Handled = true;
             return;
@@ -365,7 +365,7 @@ public sealed class CompositionRoot : Control
 
         // 浮层打开时滚轮落在宿主上：先尝试请求关闭（优先于模态守卫），未命中再吞噬。
         if (ReferenceEquals(e.Source, this) &&
-            (_popupPresenter as AvaloniaPopupPresenter)?.RequestDismissFromOutside() == true)
+            _popupPresenter?.RequestDismissFromOutside() == true)
         {
             e.Handled = true;
             return;
@@ -614,7 +614,7 @@ public sealed class CompositionRoot : Control
         // 焦点在宿主侧时 Escape 先请求关闭最上层轻Dismiss 浮层（优先于模态守卫）；
         // 焦点在浮层内时由浮层键处理先行，不走这里。
         if (e.Key == global::Avalonia.Input.Key.Escape &&
-            (_popupPresenter as AvaloniaPopupPresenter)?.RequestDismissFromOutside() == true)
+            _popupPresenter?.RequestDismissFromOutside() == true)
         {
             e.Handled = true;
             return;

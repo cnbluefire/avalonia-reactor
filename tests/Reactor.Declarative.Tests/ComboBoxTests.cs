@@ -51,6 +51,58 @@ public sealed class ComboBoxTests
         Assert.Equal(42, items[1].Position.Y);
     }
 
+    /// <summary>
+    /// 假呈现器时序集成（M75）：开窗延后到 Pump、居中摆放与真实呈现器同口径
+    ///（面板顶 58、窗口原点回退装饰上边距 2 → 56）、外点关闭先翻声明态、
+    /// 退场保留期间不真关、退场播完才真正关闭。
+    /// </summary>
+    [Fact]
+    public async Task FakePresenter_Open_Centers_Then_OutsideDismiss_Closes_After_Exit()
+    {
+        Selected = null;
+        var clock = new ManualFrameClock();
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new Host(initial: 1, padded: true), new FixedTextShaper(), scheduler: scheduler, frameClock: clock);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var processor = new PointerInputEventProcessor();
+
+        Click(processor, root, new Point(100, 116));
+        scheduler.RunFrame();
+        Layout(root);
+
+        var popup = FindPopupAnchor(root);
+        var contentRoot = popup.ContentRoot!;
+        Assert.Single(contentRoot.Children);
+        LayoutPopup(contentRoot);
+
+        var fake = new FakePopupPresenter();
+        fake.SyncPopup(popup);
+        Assert.False(fake.IsOpenFor(popup));
+
+        fake.Pump();
+        Assert.True(fake.IsOpenFor(popup));
+        Assert.Equal(56, fake.PlacementRectFor(popup)!.Value.Y);
+
+        // 外点：只翻声明态，SplitClose 离场保留期间真实关闭须等退场播完。
+        Assert.True(fake.RequestDismissFromOutside());
+        scheduler.RunFrame();
+        fake.SyncPopup(popup);
+        fake.Pump();
+        Assert.True(fake.IsOpenFor(popup));
+        Assert.Single(contentRoot.Children);
+
+        await AdvancePastExit(clock, scheduler);
+        Assert.Empty(contentRoot.Children);
+
+        fake.SyncPopup(popup);
+        fake.Pump();
+        Assert.False(fake.IsOpenFor(popup));
+    }
+
     [Fact]
     public async Task Click_Item_Selects_And_Closes()
     {
