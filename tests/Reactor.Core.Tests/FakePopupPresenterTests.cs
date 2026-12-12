@@ -182,6 +182,35 @@ public sealed class FakePopupPresenterTests
     }
 
     [Fact]
+    public async Task EntranceSlide_Holds_MountOffset_Until_ReadyFrame()
+    {
+        var clock = new ManualFrameClock();
+        var (_, mod, _) = BuildHost();
+        mod.State.EntranceSlide = true;
+        var visualProps = new VisualProperties();
+        var decorated = new ContainerNode(new FixedSize(80, 40));
+        decorated.Modifiers.Add(visualProps);
+        mod.ContentRoot.Add(decorated);
+
+        var fake = new FakePopupPresenter(clock) { SlideReadyFrames = 3 };
+        fake.SyncPopup(mod);
+        fake.Pump();
+        Assert.Equal(-50, visualProps.TranslationY);
+
+        // 未就绪帧（真实轮询视觉未命中）：挂载偏移保持，不得提前归零。
+        clock.Advance(16_000_000);
+        await Task.Delay(20);
+        Assert.Equal(-50, visualProps.TranslationY);
+
+        clock.Advance(16_000_000);
+        await Task.Delay(20);
+        Assert.Equal(-50, visualProps.TranslationY);
+
+        await clock.AdvanceAsync(16_000_000, () => visualProps.TranslationY == 0);
+        Assert.Equal(0, visualProps.TranslationY);
+    }
+
+    [Fact]
     public void ClosePopup_Releases_State_And_Allows_Reopen()
     {
         var (_, mod, _) = BuildHost();
@@ -199,6 +228,121 @@ public sealed class FakePopupPresenterTests
         Assert.False(fake.IsOpenFor(mod));
         fake.Pump();
         Assert.True(fake.IsOpenFor(mod));
+    }
+
+    [Fact]
+    public void Follow_Trigger_Recomputes_Placement_With_New_HostRect()
+    {
+        var (_, mod, _) = BuildHost();
+        mod.ContentRoot.Add(new FixedNode(new Size(80, 40)));
+        var screen = new Rect(0, 0, 1920, 1080);
+        var fake = new FakePopupPresenter { HostRectProvider = _ => screen };
+        fake.SyncPopup(mod);
+        fake.Pump();
+        Assert.Equal(0, fake.PlacementRectFor(mod)!.Value.X);
+
+        // 窗口右移：屏幕工作区在宿主坐标中左移，跟随触发合并投递、Pump 后重算。
+        screen = new Rect(1000, 0, 1920, 1080);
+        fake.SimulateHostMoved();
+        Assert.Equal(0, fake.PlacementRectFor(mod)!.Value.X);
+        fake.Pump();
+        Assert.Equal(1000, fake.PlacementRectFor(mod)!.Value.X);
+    }
+
+    [Fact]
+    public void HostDeactivation_Dismisses_Topmost_Only()
+    {
+        var (_, mod1, _) = BuildHost();
+        var (_, mod2, _) = BuildHost();
+        mod1.ContentRoot.Add(new FixedNode(new Size(80, 40)));
+        mod2.ContentRoot.Add(new FixedNode(new Size(80, 40)));
+        var dismiss1 = 0;
+        var dismiss2 = 0;
+        mod1.State.OnDismissRequest = () => dismiss1++;
+        mod2.State.OnDismissRequest = () => dismiss2++;
+
+        var fake = new FakePopupPresenter();
+        fake.SyncPopup(mod1);
+        fake.SyncPopup(mod2);
+        fake.Pump();
+
+        fake.SimulateHostDeactivation();
+        Assert.Equal(0, dismiss1);
+        Assert.Equal(1, dismiss2);
+    }
+
+    [Fact]
+    public void ExternalClose_Flips_Declaration_And_Skips_OnClosed()
+    {
+        var (_, mod, _) = BuildHost();
+        var closed = 0;
+        var dismissed = 0;
+        mod.State.OnClosed = () => closed++;
+        mod.State.OnDismissRequest = () => dismissed++;
+        var content = new FixedNode(new Size(80, 40));
+        mod.ContentRoot.Add(content);
+        var fake = new FakePopupPresenter();
+        fake.SyncPopup(mod);
+        fake.Pump();
+        Assert.True(fake.IsOpenFor(mod));
+
+        // 窗口先关（IsOpen 立即为假）、事件再翻声明态；退场播完的 Hide 不再触发 OnClosed——真实 Popup.Closed 路径同此。
+        fake.SimulateExternalClose(mod);
+        Assert.Equal(1, dismissed);
+        Assert.False(fake.IsOpenFor(mod));
+
+        mod.ContentRoot.Children.Remove(content);
+        fake.SyncPopup(mod);
+        fake.Pump();
+        Assert.Equal(0, closed);
+    }
+
+    [Fact]
+    public void NativeOpenFailure_Falls_Back_To_Host_Bounds_And_Retries_Each_Open()
+    {
+        var (_, mod, _) = BuildHost();
+        mod.State.OffsetY = 50;
+        mod.ContentRoot.Add(new FixedNode(new Size(80, 40)));
+        var fake = new FakePopupPresenter
+        {
+            NativeOpenFails = true,
+            HostWindowRectProvider = _ => new Rect(0, 0, 200, 100),
+        };
+
+        fake.SyncPopup(mod);
+        // 首同步回退前按屏幕界：锚下沿 20 + OffsetY 50 = 70。
+        Assert.Equal(70, fake.PlacementRectFor(mod)!.Value.Y);
+
+        fake.Pump();
+        // 开窗尝试原生失败 → 叠层回退按宿主界（高 100）重算：70+40 放不下，翻面到锚上方
+        //（引擎口径 锚顶 0 − 高 40 + OffsetY 50 = 10，与真实呈现器共用同一摆放计算）。
+        Assert.True(fake.IsOpenFor(mod));
+        Assert.Equal(10, fake.PlacementRectFor(mod)!.Value.Y);
+
+        mod.ContentRoot.Children.RemoveAt(0);
+        fake.SyncPopup(mod);
+        fake.Pump();
+        Assert.False(fake.IsOpenFor(mod));
+
+        // 每轮打开重置回退标志：原生恢复后回到屏幕界口径。
+        fake.NativeOpenFails = false;
+        mod.ContentRoot.Add(new FixedNode(new Size(80, 40)));
+        fake.SyncPopup(mod);
+        fake.Pump();
+        Assert.Equal(70, fake.PlacementRectFor(mod)!.Value.Y);
+    }
+
+    [Fact]
+    public void ExternalFocusProvider_Bridges_Into_ContentRoot_State()
+    {
+        var (_, mod, _) = BuildHost();
+        var sentinel = new Focusable();
+        var fake = new FakePopupPresenter { ExternalFocusProvider = () => sentinel };
+        mod.ContentRoot.Add(new FixedNode(new Size(80, 40)));
+
+        fake.SyncPopup(mod);
+
+        Assert.Same(sentinel, mod.ContentRoot.State.CaptureExternalFocus?.Invoke());
     }
 
     static void Layout(Node root)

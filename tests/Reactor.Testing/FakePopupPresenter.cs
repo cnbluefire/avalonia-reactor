@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Reactor.Core;
@@ -12,9 +13,16 @@ namespace Reactor.Testing;
 /// 内容失效合并跟随同步、两阶段关闭（退场播完才真关、OnClosed 恰一次）、
 /// 入场滑动挂载偏移 + 等一帧归零（时钟驱动）、摆放冻结值按打开会话持有（关窗复位）、
 /// 最上层轻Dismiss 外点关闭。与真实实现共用摆放估算纯逻辑（PopupNode.EstimateContentFor）。
+/// 真实事件源的纯逻辑对应：宿主窗口移动/缩放、屏幕变化（SimulateHostMoved 等 →
+/// 合并跟随同步）、宿主窗失活（SimulateHostDeactivation → 最上层外点关闭）、
+/// 弹窗窗失活（SimulateDeactivation）、外部关闭（SimulateExternalClose，
+/// 镜像 Popup.Closed：窗口已关 → 请求关闭翻声明态，后续 Hide 不再触发 OnClosed）、
+/// 原生弹窗窗创建失败（NativeOpenFails → 叠层回退、钳制界改宿主窗口界）、
+/// 跨树焦点桥（ExternalFocusProvider，注入内容根 CaptureExternalFocus）。
 /// 已知简化（不影响时序断言）：无 Avalonia 窗口/屏幕对象——钳制界由 <see cref="HostRectProvider"/>
-/// 或默认屏幕矩形给出；失活关闭经 <see cref="SimulateDeactivation"/> 显式触发；
-/// 滑动就绪判定以“一帧后”代替真实的视觉平移核对；跨树焦点桥不接线（回落本树搜索）。
+/// 或默认屏幕矩形给出；滑动就绪以 <see cref="SlideReadyFrames"/> 帧等待代替真实的视觉平移轮询（≤120 帧）。
+/// 异步点全表（与真实逐项对齐）：开窗延后投递、跟随同步合并投递（均 Pump 驱动，镜像 Dispatcher.Post）；
+/// 显示前量测、摆放写入、Hide 关窗、RequestDismiss 为同步（同真实）；滑动归零逐帧等待（时钟驱动）。
 /// </summary>
 public sealed class FakePopupPresenter : IPopupPresenter
 {
@@ -22,6 +30,7 @@ public sealed class FakePopupPresenter : IPopupPresenter
     {
         public bool IsOpen;
         public bool OpenQueued;
+        public bool OverlayFallback;
         public bool WasOpen;
         public bool SlideLaunched;
         public bool SlideWaiting;
@@ -47,8 +56,20 @@ public sealed class FakePopupPresenter : IPopupPresenter
     /// <summary>默认屏幕矩形（宿主坐标；测试多以根节点原点摆放，缺省整屏原点即够）。</summary>
     public Rect DefaultScreenRect { get; set; } = new(0, 0, 1920, 1080);
 
-    /// <summary>宿主窗口界提供者（Center 模式用）；缺省由锚宿主链顶节点尺寸推导。</summary>
+    /// <summary>宿主窗口界提供者（Center 模式与叠层回退时用）；缺省由锚宿主链顶节点尺寸推导。</summary>
     public Func<PopupAnchorModifierNode, Rect>? HostWindowRectProvider { get; set; }
+
+    /// <summary>模拟原生弹窗窗创建失败（窗口模式分支）：每次开窗尝试先试原生、失败即落叠层回退
+    ///（钳制界改宿主窗口界），与真实实现“每次打开复位回退标志再重试”同构。置 false 则原生直开。</summary>
+    public bool NativeOpenFails { get; set; }
+
+    /// <summary>跨树焦点桥提供者（镜像真实实现的宿主 FocusOwner 桥接）：建状态时接线到
+    /// 内容根状态的 CaptureExternalFocus，每次求值现调本提供者。</summary>
+    public Func<Focusable?>? ExternalFocusProvider { get; set; }
+
+    /// <summary>入场滑动就绪所需帧数（镜像真实实现的逐帧轮询视觉平移：就绪前保持挂载偏移、不归零）。
+    /// 默认 1（合成器一帧就位）；置大可测“多帧未就绪期间偏移保持、就绪帧才归零”。</summary>
+    public int SlideReadyFrames { get; set; } = 1;
 
     /// <summary>指定锚点浮层当前是否已真实打开（延后开窗在 Pump 前恒 false）。</summary>
     public bool IsOpenFor(PopupAnchorModifierNode node) =>
@@ -70,6 +91,34 @@ public sealed class FakePopupPresenter : IPopupPresenter
     {
         if (!_syncing && IsOpenFor(node) && node.State.IsLightDismissEnabled)
             node.ContentRoot.RequestDismiss();
+    }
+
+    /// <summary>模拟宿主窗口移动（真实实现由 WindowBase.PositionChanged 触发全量跟随同步）。</summary>
+    public void SimulateHostMoved() => QueueAllSyncs();
+
+    /// <summary>模拟宿主缩放（真实实现由宿主根 SizeChanged 触发全量跟随同步）。</summary>
+    public void SimulateHostResized() => QueueAllSyncs();
+
+    /// <summary>模拟屏幕变化（真实实现由 Screens.Changed 触发全量跟随同步）。</summary>
+    public void SimulateScreensChanged() => QueueAllSyncs();
+
+    /// <summary>模拟宿主窗失活（真实实现订阅宿主 Deactivated → 最上层外点关闭同一入口）。</summary>
+    public void SimulateHostDeactivation() => RequestDismissFromOutside();
+
+    /// <summary>
+    /// 模拟外部关闭（镜像 Popup.Closed：宿主窗关闭等先关窗、事件再同步声明层）：
+    /// 窗口立即记为已关并请求关闭翻声明态；退场播完后的 Hide 因窗已关不再触发 OnClosed（真实路径同此）。
+    /// 程序同步中（_syncing）不响应，与真实 Closed 处理器守卫一致。
+    /// </summary>
+    public void SimulateExternalClose(PopupAnchorModifierNode node)
+    {
+        if (_syncing)
+            return;
+        if (_states.TryGetValue(node, out var state) && state.IsOpen)
+        {
+            state.IsOpen = false;
+            node.ContentRoot.RequestDismiss();
+        }
     }
 
     public bool HasModalPopup
@@ -158,6 +207,8 @@ public sealed class FakePopupPresenter : IPopupPresenter
                 _syncing = true;
                 try
                 {
+                    // 每次打开先试原生：回退标志先复位，NativeOpenFails 时本轮落叠层回退。
+                    state.OverlayFallback = NativeOpenFails;
                     state.IsOpen = true;
                 }
                 finally
@@ -228,6 +279,7 @@ public sealed class FakePopupPresenter : IPopupPresenter
         state.FollowHandler = handler;
         _states[node] = state;
         node.ContentRoot.Invalidated += handler;
+        node.ContentRoot.State.CaptureExternalFocus = () => ExternalFocusProvider?.Invoke();
         return state;
     }
 
@@ -240,7 +292,7 @@ public sealed class FakePopupPresenter : IPopupPresenter
 
     private Rect ComputeHostRect(PopupAnchorModifierNode node, FakeState state)
     {
-        if (node.State.PlacementMode == FlyoutPlacementMode.Center)
+        if (node.State.PlacementMode == FlyoutPlacementMode.Center || state.OverlayFallback)
             return HostWindowRect(node);
 
         return HostRectProvider?.Invoke(node) ?? DefaultScreenRect;
@@ -257,6 +309,12 @@ public sealed class FakePopupPresenter : IPopupPresenter
 
         var size = top?.Size ?? new Size(1920, 1080);
         return new Rect(0, 0, size.Width, size.Height);
+    }
+
+    private void QueueAllSyncs()
+    {
+        foreach (var anchor in _states.Keys.ToArray())
+            QueueSync(anchor);
     }
 
     private void QueueSync(PopupAnchorModifierNode anchor)
@@ -288,11 +346,18 @@ public sealed class FakePopupPresenter : IPopupPresenter
     {
         try
         {
-            // 一帧后归零：真实实现在此核对视觉平移已就位；假实现无视觉树，以一帧时序等价代偿。
-            if (_clock is not null)
-                await _clock.WithFrameNanos(time => time, token);
-            else
-                await Task.Yield();
+            // 逐帧等待就绪：真实实现轮询视觉平移（≤120 帧）命中才归零；假实现无视觉树，
+            // 以 SlideReadyFrames 帧的等待等价代偿——就绪前挂载偏移保持不变（与真实可观察行为一致）。
+            for (var frame = 0; frame < SlideReadyFrames; frame++)
+            {
+                if (token.IsCancellationRequested)
+                    return;
+
+                if (_clock is not null)
+                    await _clock.WithFrameNanos(time => time, token);
+                else
+                    await Task.Yield();
+            }
 
             if (token.IsCancellationRequested)
                 return;
