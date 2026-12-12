@@ -194,7 +194,7 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         popup.PlacementRect = new global::Avalonia.Rect(rect.X - insets.Left, rect.Y - insets.Top, 1, 1);
         if (ScrollDiagnostics.Enabled)
         {
-            var diag = $"[popup] present center={node.State.CenterItemIndex} rect=({rect.X:F0},{rect.Y:F0} {rect.Width:F0}x{rect.Height:F0}) frozenCenterY={(frozenCenterY?.ToString("F0") ?? "null")} content={contentSize.Width:F0}x{contentSize.Height:F0}";
+            var diag = $"[popup] present node={System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(node)} center={node.State.CenterItemIndex} rect=({rect.X:F0},{rect.Y:F0} {rect.Width:F0}x{rect.Height:F0}) frozenCenterY={(frozenCenterY?.ToString("F0") ?? "null")} content={contentSize.Width:F0}x{contentSize.Height:F0}";
             if (diag != _lastPlacementDiag)
             {
                 _lastPlacementDiag = diag;
@@ -224,7 +224,15 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
             {
                 state.OpenQueued = false;
                 if (!_states.ContainsKey(node) || !node.HasContent || popup.IsOpen)
+                {
+                    if (ScrollDiagnostics.Enabled)
+                    {
+                        ScrollDiagnostics.Log(
+                            $"[diag-popup] open-post-skip hasState={_states.ContainsKey(node)} hasContent={node.HasContent} isOpen={popup.IsOpen} overlay={popup.ShouldUseOverlayLayer}");
+                    }
+
                     return;
+                }
 
                 _syncing = true;
                 try
@@ -246,6 +254,12 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
                 finally
                 {
                     _syncing = false;
+                }
+
+                if (ScrollDiagnostics.Enabled)
+                {
+                    ScrollDiagnostics.Log(
+                        $"[diag-popup] open-post-done isOpen={popup.IsOpen} overlayFallback={state.OverlayFallback} contentChildren={node.ContentRoot.Children.Count} contentSize={node.ContentRoot.Size.Width:F0}x{node.ContentRoot.Size.Height:F0}");
                 }
 
                 // 入场滑动必须在开沿立即启动：开窗后宿主不再自动重排，迟到一趟 SyncPopup 才起步动画就丢了。
@@ -363,6 +377,12 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         if (openState is not null)
             node.State.OnClosed?.Invoke();
 
+        if (ScrollDiagnostics.Enabled)
+        {
+            ScrollDiagnostics.Log(
+                $"[diag-popup] hide wasOpen={openState is not null} contentChildren={node.ContentRoot.Children.Count}");
+        }
+
         // 内容根实例保持弹窗树根角色不动（下次打开复用同一状态直接重开窗，无需重assert）。
     }
 
@@ -403,6 +423,12 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         ((global::Avalonia.Controls.ISetLogicalParent)popup).SetParent(_hostRoot);
         var state = new PopupState { Popup = popup, ContentRoot = contentRoot };
         _states[node] = state;
+        if (ScrollDiagnostics.Enabled)
+        {
+            ScrollDiagnostics.Log(
+                $"[diag-popup] popup-created contentChildren={popupRoot.Children.Count} contentSize={popupRoot.Size.Width:F0}x{popupRoot.Size.Height:F0}");
+        }
+
         return state;
     }
 
@@ -455,7 +481,7 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
                     return;
                 }
 
-                if (ScrollDiagnostics.Enabled && attempt is 30 or 60 or 90)
+                if (ScrollDiagnostics.Enabled && attempt is 0 or 1 or 2 or 5 or 30 or 60 or 90)
                 {
                     var visNow = state.ContentRoot.GetNodeVisual(decorated);
                     var vpNow = decorated.Modifiers.Find<VisualProperties>();

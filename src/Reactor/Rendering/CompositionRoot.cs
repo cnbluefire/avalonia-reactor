@@ -40,6 +40,7 @@ public sealed class CompositionRoot : Control
 
     private Node? _root;
     private CompositionNodeTree? _tree;
+    private bool _firstTreeUpdateLogged;
     private FocusOwner? _focusOwner;
     private SemanticsOwner? _semanticsOwner;
     private IFrameScheduler? _frameScheduler;
@@ -666,6 +667,13 @@ public sealed class CompositionRoot : Control
     {
         base.OnAttachedToVisualTree(e);
 
+        if (ScrollDiagnostics.Enabled)
+        {
+            ScrollDiagnostics.Log(
+                $"[diag-tree] attach self={System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this)} " +
+                $"coreRoot={_root?.GetType().Name}#{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_root!)} coreChildren={_root?.Children.Count} treeNull={_tree is null}");
+        }
+
         EnsureTree();
     }
 
@@ -685,13 +693,27 @@ public sealed class CompositionRoot : Control
         _tree = new CompositionNodeTree(elementVisual.Compositor, _drawContext, PopupPresenter);
         _tree.SetRoot(_root);
         AttachRootVisual();
+        if (ScrollDiagnostics.Enabled)
+        {
+            ScrollDiagnostics.Log(
+                $"[diag-tree] tree-created self={System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this)} " +
+                $"coreRoot={_root?.GetType().Name}#{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_root!)} coreChildren={_root?.Children.Count}");
+        }
+
         UpdateTree();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        if (ScrollDiagnostics.Enabled)
+        {
+            ScrollDiagnostics.Log(
+                $"[diag-tree] detach self={System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this)} hadTree={_tree is not null}");
+        }
+
         ElementComposition.SetElementChildVisual(this, null);
         _tree = null;
+        _firstTreeUpdateLogged = false;
         _overlayVisual = null;
         _overlayHandler = null;
         base.OnDetachedFromVisualTree(e);
@@ -750,6 +772,13 @@ public sealed class CompositionRoot : Control
     private void UpdateTree()
     {
         _tree?.Update();
+        if (ScrollDiagnostics.Enabled && _tree is not null && !_firstTreeUpdateLogged)
+        {
+            _firstTreeUpdateLogged = true;
+            ScrollDiagnostics.Log(
+                $"[diag-tree] first-update self={System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this)} " +
+                $"processed={_tree.LastProcessedCount} rootVisualChildren={_tree.RootVisual?.Children.Count} childVisual={ElementComposition.GetElementChildVisual(this) is not null}");
+        }
         // 静止光标下内容滚动/布局变化后纠正 hover（无 Move 事件时 Enter/Exit 永不重合成，表现为高亮时灵时不灵）：
         // 布局后（Arrange→UpdateTree）与纯绘制帧（裁剪动画）都走到这里，统一在此刷新。
         if (_root is not null)

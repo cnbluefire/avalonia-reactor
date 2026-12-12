@@ -63,6 +63,15 @@ public class DropdownMenuItemComponent : Component<DropdownMenuItemProps>
     private int _generation;
     private bool _submenuOpen;
 
+    // 悬停实况（关闭裁决依据）：本组件及后代面板/项的悬停计数。
+    // 跨窗事件无全局顺序（面板 Enter 可能先于父项 Exit 到达），代数取消会被后排的
+    // 关闭定时覆盖——故关闭触发时必须按实况裁决，而非只看代数；且指针进入后代面板
+    // （更深一级子菜单）时对祖先也算在内（沿弹窗锚链向上累加，见 ChangeHover）。
+    private int _hoverCount;
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<
+        PopupAnchorModifierNode, DropdownMenuItemComponent> AnchorOwners = new();
+
     public DropdownMenuItemComponent()
     {
         _focusable = new Focusable { InteractionSource = _source };
@@ -72,6 +81,7 @@ public class DropdownMenuItemComponent : Component<DropdownMenuItemProps>
 
     internal void Activate()
     {
+        LogDiag($"activate hasSubmenuContent={HasSubmenuContent} submenuOpen={_submenuOpen}");
         if (!Props.Enabled)
             return;
 
@@ -95,13 +105,83 @@ public class DropdownMenuItemComponent : Component<DropdownMenuItemProps>
     void BeginOpen()
     {
         var generation = ++_generation;
-        _ = DelayThen(generation, SubmenuOpenDelayMillis, () => _setSubmenuOpen?.Invoke(true));
+        LogDiag($"begin-open gen={generation}");
+        _ = DelayThen(generation, SubmenuOpenDelayMillis, () =>
+        {
+            LogDiag($"open-fire gen={generation}");
+            _setSubmenuOpen?.Invoke(true);
+        });
     }
 
     void ScheduleClose()
     {
         var generation = ++_generation;
-        _ = DelayThen(generation, SubmenuCloseDelayMillis, () => _setSubmenuOpen?.Invoke(false));
+        LogDiag($"schedule-close gen={generation}");
+        _ = DelayThen(generation, SubmenuCloseDelayMillis, () =>
+        {
+            // 触发时按指针实况裁决：Exit 排程后指针已进入面板/后代面板（跨窗事件乱序时
+            // Enter 先到、Exit 后排程使代数取消失效）——此时不关，待离场再次排程。
+            if (_hoverCount > 0)
+            {
+                LogDiag($"close-suppressed-by-pointer gen={generation} hoverCount={_hoverCount}");
+                return;
+            }
+
+            LogDiag($"close-fire gen={generation}");
+            _setSubmenuOpen?.Invoke(false);
+        });
+    }
+
+    /// <summary>本项若带子菜单，其锚点修饰节点（经焦点节点宿主反查；未带子菜单/未挂载时为 null）。</summary>
+    private PopupAnchorModifierNode? OwnAnchor =>
+        _focusable.Host?.Modifiers.Find<PopupAnchorModifierNode>();
+
+    /// <summary>
+    /// 悬停计数沿弹窗锚链累加：自身 +1 后沿「锚点宿主所在树的 PopupNode 配对锚点」逐级向上找
+    /// 祖先组件各 +1（delta 为负时对称递减）。指针进入更深一级面板时，祖先项的计数保持 &gt;0，
+    /// 其关闭裁决不会误关整链（跨窗事件乱序下单层旗标必被替代出清）。
+    /// 锚点→组件登记在首次悬停时建立（彼时焦点节点已挂载）。
+    /// </summary>
+    private void ChangeHover(int delta)
+    {
+        _hoverCount += delta;
+        if (OwnAnchor is { } own)
+        {
+            AnchorOwners.GetValue(own, _ => this);
+            var visited = new HashSet<PopupAnchorModifierNode> { own };
+            var anchor = own;
+            while (anchor.Host is { } host)
+            {
+                Node root = host;
+                while (root.Parent is { } parent)
+                    root = parent;
+
+                if (root is not PopupNode popupNode || popupNode.AnchorModifier is not { } parentAnchor ||
+                    !visited.Add(parentAnchor))
+                    break;
+
+                if (AnchorOwners.TryGetValue(parentAnchor, out var owner) &&
+                    !ReferenceEquals(owner, this))
+                {
+                    owner._hoverCount += delta;
+                    // 后代退出使祖先计数归零时补排关闭（祖先自身的 Exit 可能在进后代面板时
+                    // 已排程并被实况抑制消费，无新排程则会悬空常开）。
+                    if (delta < 0 && owner._hoverCount == 0 && owner._submenuOpen)
+                        owner.ScheduleClose();
+                }
+
+                anchor = parentAnchor;
+            }
+        }
+    }
+
+    private void LogDiag(string message)
+    {
+        if (ScrollDiagnostics.Enabled)
+        {
+            ScrollDiagnostics.Log(
+                $"[diag-submenu] {message} self={System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this)} open={_submenuOpen}");
+        }
     }
 
     async Task DelayThen(int generation, int delayMillis, Action action)
@@ -127,12 +207,14 @@ public class DropdownMenuItemComponent : Component<DropdownMenuItemProps>
         switch (pointerEvent.Type)
         {
             case PointerEventType.Enter:
+                ChangeHover(+1);
                 if (_submenuOpen)
                     BumpGeneration();
                 else
                     BeginOpen();
                 break;
             case PointerEventType.Exit:
+                ChangeHover(-1);
                 ScheduleClose();
                 break;
         }
@@ -146,14 +228,19 @@ public class DropdownMenuItemComponent : Component<DropdownMenuItemProps>
         switch (pointerEvent.Type)
         {
             // 进入子菜单面板即取消待关（项→面板的斜移宽限在此续命，常驻面板内直至离场）。
+            // 注意跨窗事件乱序下这里的取消可能被随后到达的父项 Exit 排程覆盖，
+            // 故触发时另有指针实况裁决兜底（见 ScheduleClose）。
             case PointerEventType.Enter:
+                ChangeHover(+1);
                 BumpGeneration();
                 break;
             case PointerEventType.Exit:
+                ChangeHover(-1);
                 ScheduleClose();
                 break;
             case PointerEventType.Release when pointerEvent.Buttons.HasFlag(PointerButtons.Primary):
                 // 叶子项激活后收起本级子菜单（整菜单关闭由外层菜单的收尾路径负责）。
+                LogDiag("panel-release-close");
                 BumpGeneration();
                 _setSubmenuOpen?.Invoke(false);
                 break;
@@ -222,6 +309,11 @@ public class DropdownMenuItemComponent : Component<DropdownMenuItemProps>
         var (submenuOpen, setSubmenuOpen) = UseState(false);
         _setSubmenuOpen = setSubmenuOpen;
         _submenuOpen = submenuOpen;
+        if (!submenuOpen)
+        {
+            // 窗口关闭时面板 Exit 可能收不到（窗口直接销毁），悬停计数随开合复位防粘滞。
+            _hoverCount = 0;
+        }
         _delayAnimatable = UseAnimatable(0f, TwoWayConverters.Float);
 
         var theme = ThemeAmbient.Current;
@@ -327,8 +419,7 @@ public class DropdownMenuItemComponent : Component<DropdownMenuItemProps>
             HorizontalAlignment = HorizontalAlignment.Stretch,
             // Presenter 内边距 (0,2,0,2)（MenuFlyoutPresenterThemePadding）；项 Margin 在项内合并（见 ItemPadding）。
             Padding = new Thickness(0, 2, 0, 2),
-            Modifier = new PointerHandlerElement(_panelHandler)
-                .Then(new DropShadowElement(CornerRadius.All(8), PopupShadow.ShadowsFor(theme.Variant == ThemeVariant.Dark)))
+            Modifier = new DropShadowElement(CornerRadius.All(8), PopupShadow.ShadowsFor(theme.Variant == ThemeVariant.Dark))
                 .Then(new ClipElement(radius: CornerRadius.All(8)))
                 .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary))
                 .Then(new BorderElement(theme.CardStrokeColorDefault, 1)),
@@ -339,9 +430,12 @@ public class DropdownMenuItemComponent : Component<DropdownMenuItemProps>
             Layout = LayoutKind.Box,
             Padding = PopupShadow.Insets,
             // 入场动画与一级 MenuFlyout 同逻辑（PopupThemeTransition：自锚侧滑入，方向由呈现器按最终摆放侧定）。
+            // 面板悬停挂在装饰层（含阴影装饰区）：动画期间视觉面板被平移偏离布局位，
+            // 鼠标追视觉面板时命中布局面板外框区——挂在面板本体上 Enter 会漏触发。
             Modifier = new VisualPropertiesElement(
-                translationXTransition: PopupShadow.EntranceSlideSpec,
-                translationYTransition: PopupShadow.EntranceSlideSpec),
+                    translationXTransition: PopupShadow.EntranceSlideSpec,
+                    translationYTransition: PopupShadow.EntranceSlideSpec)
+                .Then(new PointerHandlerElement(_panelHandler)),
             Children = new Element[] { panel },
         };
 

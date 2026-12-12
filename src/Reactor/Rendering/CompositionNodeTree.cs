@@ -71,6 +71,7 @@ internal sealed class CompositionNodeTree
             _visitedCount = 0;
             _processedCount = 0;
             _prunedCount = 0;
+            _unplacedSkips = 0;
         }
 
         try
@@ -90,6 +91,12 @@ internal sealed class CompositionNodeTree
 
         LastProcessedCount = _processedCount;
 
+        if (ScrollDiagnostics.Enabled && _root is PopupNode)
+        {
+            ScrollDiagnostics.Log(
+                $"[diag-popup-tree] root#{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_root)} processed={_processedCount} pruned={_prunedCount} unplacedSkips={_unplacedSkips} visited={_visitedCount}");
+        }
+
         if (ScrollDiagnostics.Enabled && _redrawnByType.Count > 0)
         {
             var total = 0;
@@ -102,7 +109,7 @@ internal sealed class CompositionNodeTree
 
             ScrollDiagnostics.LogThrottled(
                 "nodetree",
-                $"[nodetree] redrawn={total} visited={_visitedCount} processed={_processedCount} pruned={_prunedCount} {string.Join(" ", parts)}");
+                $"[nodetree] root#{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_root)} redrawn={total} visited={_visitedCount} processed={_processedCount} pruned={_prunedCount} unplacedSkips={_unplacedSkips} {string.Join(" ", parts)}");
         }
     }
 
@@ -111,6 +118,7 @@ internal sealed class CompositionNodeTree
     private int _visitedCount;
     private int _processedCount;
     private int _prunedCount;
+    private int _unplacedSkips;
 
     private void UpdateNode(Node node)
     {
@@ -142,6 +150,7 @@ internal sealed class CompositionNodeTree
         // 例外：双轴固定尺寸的叶子（FixedSize 策略）尺寸与排列无关，创建即可视为已排列。
         if (!node.IsPlaced && node.MeasurePolicy is not FixedSize { Width: not null, Height: not null })
         {
+            _unplacedSkips++;
             MarkVisitedSubtree(node);
             return;
         }

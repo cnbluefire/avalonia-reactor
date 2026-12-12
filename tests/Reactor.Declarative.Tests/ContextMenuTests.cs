@@ -207,6 +207,65 @@ public sealed class ContextMenuTests
     }
 
     /// <summary>
+    /// 级联悬停链：指针在第三级面板内时，一二级面板的 Exit（跨窗事件乱序）排程的宽限关闭
+    /// 不得关闭整链——关闭裁决按悬停计数（含沿锚链向上累加的后代贡献）。
+    /// </summary>
+    [Fact]
+    public async Task Cascade_Pointer_In_ThirdLevel_Keeps_Whole_Chain_Open()
+    {
+        Activated = null;
+        var clock = new ManualFrameClock();
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new ThreeLevelHost(), new FixedTextShaper(), scheduler: scheduler, frameClock: clock);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var processor = new PointerInputEventProcessor();
+
+        Send(processor, root, PointerEventType.Press, new Point(50, 30), PointerButtons.Secondary);
+        scheduler.RunFrame();
+        Layout(root);
+        var contentRoot = FindPopupAnchor(root).ContentRoot!;
+        LayoutPopup(contentRoot);
+
+        // 悬停一级级联项开子菜单（200ms 延时；新处理器：其悬停跟踪从本树首事件建立）。
+        var cascadeAnchor = FindPopupAnchor(contentRoot);
+        var menuProcessor = new PointerInputEventProcessor();
+        Send(menuProcessor, contentRoot, PointerEventType.Move, CenterOf(cascadeAnchor.Host!), PointerButtons.None);
+        await AdvancePastExit(clock, scheduler);
+        Assert.Single(cascadeAnchor.ContentRoot!.Children);
+        LayoutPopup(cascadeAnchor.ContentRoot);
+        var sub1Root = cascadeAnchor.ContentRoot;
+
+        // 子菜单树内悬停二级项（更多）开三级菜单（独立处理器模拟跨窗事件序）。
+        var sub1Processor = new PointerInputEventProcessor();
+        var moreAnchor = FindPopupAnchor(sub1Root);
+        Send(sub1Processor, sub1Root, PointerEventType.Move, CenterOf(moreAnchor.Host!), PointerButtons.None);
+        await AdvancePastExit(clock, scheduler);
+        Assert.Single(moreAnchor.ContentRoot!.Children);
+        LayoutPopup(moreAnchor.ContentRoot);
+        var sub2Root = moreAnchor.ContentRoot;
+
+        // 指针进入三级面板（叶子项上）。
+        var sub2Processor = new PointerInputEventProcessor();
+        var leaf = FindText(sub2Root, "计数+100");
+        Assert.NotNull(leaf);
+        Send(sub2Processor, sub2Root, PointerEventType.Move, CenterOf(leaf!), PointerButtons.None);
+        scheduler.RunFrame();
+
+        // 一级树处理器收到离场（指针已在三级窗内，跨窗乱序下 Exit 迟到）→ 排程宽限关闭；
+        // 二级树同样离场。宽限到期后整链必须仍开着（指针实况在三级面板内）。
+        Send(sub1Processor, sub1Root, PointerEventType.Move, new Point(10000, 10000), PointerButtons.None);
+        await AdvancePastExit(clock, scheduler);
+        LayoutPopup(sub1Root);
+
+        Assert.Single(cascadeAnchor.ContentRoot.Children);
+        Assert.Single(moreAnchor.ContentRoot!.Children);
+    }
+
+    /// <summary>
     /// 文本左右内缩对齐模板（MenuFlyoutItem，窄档）：左缘 = Presenter(0)+Margin(4)+Padding(11)=15；
     /// 快捷键右缘同为 15；面板高 = Presenter 上下 2+2 + 3 行 × 32（MenuFlyoutThemeMinHeight）。
     /// </summary>
@@ -384,6 +443,38 @@ public sealed class ContextMenuTests
                             DropdownMenuItem(() => Activated = "子", content: new TextElement { Text = "子" }),
                         },
                         content: new TextElement { Text = "级联" }),
+                });
+    }
+
+    private sealed class ThreeLevelHost : Component
+    {
+        public override Element Render() =>
+            ContextMenu(
+                new ContainerElement
+                {
+                    Layout = LayoutKind.Box,
+                    Modifier = new SizeElement(200, 100),
+                    Children = new Element[] { new TextElement { Text = "右键此处" } },
+                },
+                new Element[]
+                {
+                    DropdownMenuItem(() => Activated = "计数+1", shortcutText: "Ctrl+1", content: new TextElement { Text = "计数 +1" }),
+                    DropdownMenuItem(() => Activated = "清零", shortcutText: "Ctrl+0", content: new TextElement { Text = "清零" }),
+                    DropdownMenuItem(
+                        null,
+                        submenuItems: new Element[]
+                        {
+                            DropdownMenuItem(() => Activated = "计数+10", content: new TextElement { Text = "计数 +10" }),
+                            DropdownMenuItem(
+                                null,
+                                submenuItems: new Element[]
+                                {
+                                    DropdownMenuItem(() => Activated = "计数+100", content: new TextElement { Text = "计数+100" }),
+                                    DropdownMenuItem(() => Activated = "清零（深层）", content: new TextElement { Text = "清零（深层）" }),
+                                },
+                                content: new TextElement { Text = "更多" }),
+                        },
+                        content: new TextElement { Text = "级联菜单" }),
                 });
     }
 }
