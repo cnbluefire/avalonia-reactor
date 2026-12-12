@@ -778,10 +778,8 @@ public sealed class ComboBoxTests
     private static int? Selected;
     private static string? TypedText;
 
-    private sealed record Host(int initial, bool padded = false) : Element
+    private sealed record Host(int initial, bool padded = false) : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {
@@ -805,10 +803,8 @@ public sealed class ComboBoxTests
         }
     }
 
-    private sealed record LongHost : Element
+    private sealed record LongHost : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {
@@ -831,10 +827,8 @@ public sealed class ComboBoxTests
         }
     }
 
-    private sealed record DisabledHost : Element
+    private sealed record DisabledHost : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {
@@ -850,10 +844,8 @@ public sealed class ComboBoxTests
         }
     }
 
-    private sealed record VirtualHost(int count, int initial) : Element
+    private sealed record VirtualHost(int count, int initial) : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {
@@ -880,10 +872,8 @@ public sealed class ComboBoxTests
         }
     }
 
-    private sealed record TypeAheadHost : Element
+    private sealed record TypeAheadHost : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {
@@ -910,10 +900,8 @@ public sealed class ComboBoxTests
         }
     }
 
-    private sealed record EditableHost : Element
+    private sealed record EditableHost : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {

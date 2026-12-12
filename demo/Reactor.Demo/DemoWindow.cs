@@ -98,10 +98,8 @@ public sealed class DemoWindow : Window
         }
     }
 
-    private sealed record SecondComponent(Action onClose) : Element
+    private sealed record SecondComponent(Action onClose) : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {

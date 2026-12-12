@@ -343,7 +343,7 @@ public sealed class ToggleTests
         scheduler.RunFrame();
     }
 
-    private sealed record ToggleHost : Element
+    private sealed record ToggleHost : Element, IComposableElement, IHasDelegatesElement
     {
         public ToggleHost(ToggleKind kind, bool @checked, bool indeterminate, bool enabled, Action<bool>? onChange)
         {
@@ -361,8 +361,6 @@ public sealed class ToggleTests
         public Action<bool>? OnChange;
         public Action? Refresh;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {

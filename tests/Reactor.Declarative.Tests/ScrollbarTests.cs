@@ -30,12 +30,10 @@ public sealed class ScrollbarTests
         Assert.Same(second, draw.State);
     }
 
-    private sealed record ScrollbarHost(ScrollState initial) : Element
+    private sealed record ScrollbarHost(ScrollState initial) : Element, IComposableElement, IHasDelegatesElement
     {
         public Action<ScrollState>? Swap;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {

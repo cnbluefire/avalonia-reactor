@@ -367,10 +367,8 @@ public sealed class ScrollbarTests
     }
 
     private sealed record ScrollbarHost(
-        ScrollState state, ScrollOrientation orientation, ScrollbarVisibility visibility) : Element
+        ScrollState state, ScrollOrientation orientation, ScrollbarVisibility visibility) : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx) => ctx.Scrollbar(state, orientation, visibility: visibility);
     }

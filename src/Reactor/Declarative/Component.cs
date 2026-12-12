@@ -340,10 +340,8 @@ public sealed class RenderContext
         bool? checkedState = null, bool radio = false, bool hasSubmenu = false,
         IReadOnlyList<Element>? submenuItems = null,
         params Element[] content) =>
-        new Controls.DropdownMenuItem(onClick, enabled, content, leadingIcon, shortcutText, checkedState, radio, hasSubmenu, submenuItems)
-        {
-            PropagateMinConstraints = true,
-        };
+        // 最小约束透传由 builder 组装根（item 容器）声明，协调器从展开根落到包装——实例不再带标志。
+        new Controls.DropdownMenuItem(onClick, enabled, content, leadingIcon, shortcutText, checkedState, radio, hasSubmenu, submenuItems);
 
     /// <summary>下拉框（对应 WinUI3 <c>ComboBox</c>；展开态组件内部持有）。</summary>
     public Element ComboBox(

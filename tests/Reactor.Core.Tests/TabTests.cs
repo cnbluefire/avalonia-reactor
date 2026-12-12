@@ -133,7 +133,7 @@ public sealed class TabTests
         throw new InvalidOperationException("标签组装根未找到。");
     }
 
-    private sealed record TabHost : Element
+    private sealed record TabHost : Element, IComposableElement, IHasDelegatesElement
     {
         public TabHost(bool selected, Action? onClick, bool enabled = true)
         {
@@ -147,8 +147,6 @@ public sealed class TabTests
         public bool Enabled;
         public Action? Refresh;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {
@@ -159,10 +157,8 @@ public sealed class TabTests
         }
     }
 
-    private sealed record TabRowHost : Element
+    private sealed record TabRowHost : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx) =>
             ctx.TabRow(4,

@@ -1047,7 +1047,7 @@ public sealed class SemanticsBridgeTests
         throw new InvalidOperationException("滑杆组装根未找到。");
     }
 
-    private sealed record SliderHost : Element
+    private sealed record SliderHost : Element, IComposableElement, IHasDelegatesElement
     {
         public SliderHost(
             float value, Action<float>? onValueChange,
@@ -1068,8 +1068,6 @@ public sealed class SemanticsBridgeTests
         public int Steps;
         public bool Enabled;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx) =>
             ctx.Slider(Value, OnValueChange, min: Min, max: Max, steps: Steps, enabled: Enabled);
@@ -1089,10 +1087,8 @@ public sealed class SemanticsBridgeTests
         throw new InvalidOperationException("进度组装根未找到。");
     }
 
-    private sealed record ProgressHost(ProgressKind kind, float? progress) : Element
+    private sealed record ProgressHost(ProgressKind kind, float? progress) : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx) =>
             new Controls.Progress(kind, progress);
@@ -1112,10 +1108,8 @@ public sealed class SemanticsBridgeTests
         throw new InvalidOperationException("开关组装根未找到。");
     }
 
-    private sealed record TabRowHost(Action onClick) : Element
+    private sealed record TabRowHost(Action onClick) : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx) =>
             ctx.TabRow(
@@ -1123,33 +1117,27 @@ public sealed class SemanticsBridgeTests
                 ctx.Tab(false, onClick, content: new ContainerElement { Modifier = new SizeElement(60, 20) }));
     }
 
-    private sealed record ButtonHost(Action onClick) : Element
+    private sealed record ButtonHost(Action onClick) : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx) =>
             ctx.Button(ButtonVariant.Filled, onClick, true, false,
                 new ContainerElement { Modifier = new SizeElement(60, 20) });
     }
 
-    private sealed record MenuItemHost(Action onClick) : Element
+    private sealed record MenuItemHost(Action onClick) : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx) =>
             ctx.DropdownMenuItem(onClick, content: new ContainerElement { Modifier = new SizeElement(60, 20) });
     }
 
-    private sealed record ToggleHost(Action<bool> onChange) : Element
+    private sealed record ToggleHost(Action<bool> onChange) : Element, IComposableElement, IHasDelegatesElement
     {
         public bool Checked;
         public bool Indeterminate = true;
         public Action? Refresh;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {
@@ -1159,10 +1147,8 @@ public sealed class SemanticsBridgeTests
         }
     }
 
-    private sealed record ComboBoxHost : Element
+    private sealed record ComboBoxHost : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {
@@ -1171,10 +1157,8 @@ public sealed class SemanticsBridgeTests
         }
     }
 
-    private sealed record EditableComboBoxHost : Element
+    private sealed record EditableComboBoxHost : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {

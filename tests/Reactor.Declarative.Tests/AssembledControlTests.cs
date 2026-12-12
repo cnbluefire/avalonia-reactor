@@ -113,12 +113,10 @@ public sealed class AssembledControlTests
         throw new InvalidOperationException("控件组装根未找到。");
     }
 
-    private sealed record ToggleHost : Element
+    private sealed record ToggleHost : Element, IComposableElement, IHasDelegatesElement
     {
         public Action<bool>? SetChecked;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {
@@ -128,12 +126,10 @@ public sealed class AssembledControlTests
         }
     }
 
-    private sealed record ProgressHost : Element
+    private sealed record ProgressHost : Element, IComposableElement, IHasDelegatesElement
     {
         public Action<int>? SetTick;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {

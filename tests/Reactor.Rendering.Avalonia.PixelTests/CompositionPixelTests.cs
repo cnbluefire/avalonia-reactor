@@ -1111,10 +1111,8 @@ public sealed class CompositionPixelTests
         return (engine, engine.Root!);
     }
 
-    private sealed record CircularProgressHost(float? progress) : Element
+    private sealed record CircularProgressHost(float? progress) : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx) =>
             new Controls.Progress(ProgressKind.Circular, progress);

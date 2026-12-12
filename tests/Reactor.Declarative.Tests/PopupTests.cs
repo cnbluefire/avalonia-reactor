@@ -112,12 +112,10 @@ public sealed class PopupTests
         root.Place(Point.Zero, new PlacementContext());
     }
 
-    private sealed record ExitingPopupComponent : Element
+    private sealed record ExitingPopupComponent : Element, IComposableElement, IHasDelegatesElement
     {
         internal static Action<bool>? SetOpen;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {
@@ -164,12 +162,10 @@ public sealed class PopupTests
         Assert.Empty(popup.ContentRoot.Children);
     }
 
-    private sealed record SugarPopupComponent : Element
+    private sealed record SugarPopupComponent : Element, IComposableElement, IHasDelegatesElement
     {
         internal static Action<bool>? SetOpen;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {
@@ -266,10 +262,8 @@ public sealed class PopupTests
     private static bool Confirmed;
     private static bool OtherClicked;
 
-    private sealed record DialogComponent : Element
+    private sealed record DialogComponent : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {
@@ -309,10 +303,8 @@ public sealed class PopupTests
         }
     }
 
-    private sealed record TrappingPopupComponent : Element
+    private sealed record TrappingPopupComponent : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx) =>
             new ContainerElement
@@ -361,10 +353,8 @@ public sealed class PopupTests
         throw new InvalidOperationException($"未找到 {typeof(T).Name}。");
     }
 
-    private sealed record PopupComponent : Element
+    private sealed record PopupComponent : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {

@@ -62,7 +62,7 @@ public sealed class GeneratorAnalyzerTests
         var generated = Assert.Single(result.GeneratedTrees).GetText().ToString();
         Assert.Contains("record Button(", generated);
         Assert.Contains("RenderImplementation", generated);
-        Assert.Contains("ElementTraits.Composable", generated);
+        Assert.Contains("IComposableElement", generated);
         Assert.Contains("Button_Render(ctx, Text, Enabled)", generated);
     }
 

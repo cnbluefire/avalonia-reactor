@@ -60,10 +60,8 @@ public sealed class DropdownTests
         throw new InvalidOperationException("菜单项组装根未找到。");
     }
 
-    private sealed record MenuItemHost(Action onClick, bool enabled) : Element
+    private sealed record MenuItemHost(Action onClick, bool enabled) : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx) =>
             ctx.DropdownMenuItem(onClick, enabled,

@@ -110,7 +110,21 @@ internal sealed class Reconciler
         if (expansion.Kind == ExpansionKind.Structural)
             ReconcileChildren(node, element, identity, mutator);
         else
+        {
             ReconcileExpansionChildren(node, element, expansion, identity, mutator);
+            ApplyWrapperPropagation(node, expansion.Subtree);
+        }
+    }
+
+    /// <summary>包装节点的最小约束透传开关跟展开根走：展开根声明了透传能力（容器数据属性）时包装须透传，
+    /// 否则关（组件包装与菜单行包装的透传链由此不断在中间 Box 上）。</summary>
+    static void ApplyWrapperPropagation(Node node, Element? expandedRoot)
+    {
+        if (node is ContainerNode { MeasurePolicy: BoxLayout box })
+        {
+            box.PropagateMinConstraints =
+                expandedRoot is IPropagateMinConstraints propagating && propagating.PropagateMinConstraints;
+        }
     }
 
     bool Matches(Node node, Element element, NodeIdentity identity) =>
@@ -126,10 +140,10 @@ internal sealed class Reconciler
 
     static Expansion StructuralExpansion => new(ExpansionKind.Structural, null, null);
 
-    /// <summary>展开判定：仅 Composable 标志的元素调 Render（帧按身份取/建并压环境上下文）。</summary>
+    /// <summary>展开判定：仅实现了 <see cref="IComposableElement"/> 的元素调 Render（帧按身份取/建并压环境上下文）。</summary>
     Expansion ResolveExpansion(Element element, NodeIdentity identity)
     {
-        if (!element.Traits.HasFlag(ElementTraits.Composable))
+        if (element is not IComposableElement)
             return StructuralExpansion;
 
         var frame = _factory.Frames.GetOrCreate(identity, element);
@@ -178,6 +192,7 @@ internal sealed class Reconciler
         else
             ReconcileChildList(wrapper, new[] { expanded }, _ => "$render", identity, mutator);
 
+        ApplyWrapperPropagation(wrapper, expanded);
         ReconcilePopupContent(wrapper, element, identity, mutator);
     }
 

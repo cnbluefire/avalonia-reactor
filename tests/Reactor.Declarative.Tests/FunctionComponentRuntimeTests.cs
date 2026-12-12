@@ -123,10 +123,8 @@ public sealed class FunctionComponentRuntimeTests
             new[] { new PointerInputChange(1, position, position, pressed: false, previousPressed: true) }));
     }
 
-    private sealed record CounterHost : Element
+    private sealed record CounterHost : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx) =>
             new ContainerElement
@@ -142,11 +140,9 @@ public sealed class FunctionComponentRuntimeTests
     }
 
     /// <summary>手工函数组件元素（生成器形态的手写替身）：状态进 ctx 槽，回调捕获当轮值。</summary>
-    private sealed record CounterElement(string Label) : Element
+    private sealed record CounterElement(string Label) : Element, IComposableElement, IHasDelegatesElement
     {
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {
@@ -168,10 +164,9 @@ public sealed class FunctionComponentRuntimeTests
         }
     }
 
-    private sealed record EmptyElement : Element
+    private sealed record EmptyElement : Element, IComposableElement
     {
 
-        public override ElementTraits Traits => ElementTraits.Composable;
 
         public override Element? Render(RenderContext ctx) => null;
     }

@@ -169,7 +169,7 @@ public sealed class ProgressTests
         scheduler.RunFrame();
     }
 
-    private sealed record ProgressHost : Element
+    private sealed record ProgressHost : Element, IComposableElement, IHasDelegatesElement
     {
         public ProgressHost(ProgressKind kind, float? progress)
         {
@@ -181,8 +181,6 @@ public sealed class ProgressTests
         public float? Progress;
         public Action? Refresh;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {

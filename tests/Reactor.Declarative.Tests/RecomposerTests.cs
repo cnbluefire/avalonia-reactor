@@ -228,13 +228,11 @@ public sealed class RecomposerTests
         Assert.Equal(settledCount, host.CompositionCount);
     }
 
-    private sealed record ProgressComponent : Element
+    private sealed record ProgressComponent : Element, IComposableElement, IHasDelegatesElement
     {
         public Action<int>? SetClicks;
         public Animatable<float, AnimationVector1D>? Progress;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {
@@ -278,13 +276,11 @@ public sealed class RecomposerTests
         Assert.Equal(0.5f, component.Progress!.Value);
     }
 
-    private sealed record AmbientProgressComponent : Element
+    private sealed record AmbientProgressComponent : Element, IComposableElement, IHasDelegatesElement
     {
         public Action<int>? SetClicks;
         public Animatable<float, AnimationVector1D>? Progress;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {
@@ -333,12 +329,10 @@ public sealed class RecomposerTests
         Assert.False(host.HasPendingRecomposition);
     }
 
-    private sealed record SnapshotRenderComponent(bool readTracked) : Element
+    private sealed record SnapshotRenderComponent(bool readTracked) : Element, IComposableElement, IHasDelegatesElement
     {
         public SnapshotState<int>? State;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {
@@ -348,12 +342,10 @@ public sealed class RecomposerTests
         }
     }
 
-    private sealed record SnapshotComponent : Element
+    private sealed record SnapshotComponent : Element, IComposableElement, IHasDelegatesElement
     {
         public SnapshotState<int>? State;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {
@@ -362,7 +354,7 @@ public sealed class RecomposerTests
         }
     }
 
-    private sealed record CounterComponent : Element
+    private sealed record CounterComponent : Element, IComposableElement, IHasDelegatesElement
     {
         public Action<int> Set = _ => throw new InvalidOperationException("尚未挂载");
         public int RenderCount;
@@ -370,8 +362,6 @@ public sealed class RecomposerTests
         public bool AlwaysWrites;
         private bool _wrote;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {

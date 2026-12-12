@@ -295,7 +295,7 @@ public sealed class RangeSliderTests
         throw new InvalidOperationException("双端滑杆组装根未找到。");
     }
 
-    private sealed record RangeSliderHost : Element
+    private sealed record RangeSliderHost : Element, IComposableElement, IHasDelegatesElement
     {
         public RangeSliderHost(
             float startValue, float endValue, Action<float, float>? onValueChange,
@@ -321,8 +321,6 @@ public sealed class RangeSliderTests
         public Action? OnValueChangeFinished;
         public bool Enabled;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx) =>
             new Controls.RangeSlider(StartValue, EndValue, OnValueChange, Min, Max, Steps, OnValueChangeFinished, Enabled);

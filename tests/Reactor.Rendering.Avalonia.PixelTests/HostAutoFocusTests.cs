@@ -112,10 +112,8 @@ public sealed class HostAutoFocusTests
         });
     }
 
-    private sealed record SimpleHost : Element
+    private sealed record SimpleHost : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx) =>
             new ContainerElement

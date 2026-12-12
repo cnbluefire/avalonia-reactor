@@ -85,14 +85,12 @@ public sealed class ComponentScopeTests
             Collect(child, texts);
     }
 
-    private sealed record CountingChild : Element
+    private sealed record CountingChild : Element, IComposableElement, IHasDelegatesElement
     {
         public int RenderCount;
 
         public Action<int>? SetCount;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {
@@ -103,14 +101,12 @@ public sealed class ComponentScopeTests
         }
     }
 
-    private sealed record CountingParent(CountingChild child) : Element
+    private sealed record CountingParent(CountingChild child) : Element, IComposableElement, IHasDelegatesElement
     {
         public int RenderCount;
 
         public Action<int>? SetParent;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {
@@ -128,13 +124,11 @@ public sealed class ComponentScopeTests
         }
     }
 
-    private sealed record PropsChild : Element
+    private sealed record PropsChild : Element, IComposableElement, IHasDelegatesElement
     {
         public int RenderCount;
         public int Props;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {
@@ -143,12 +137,10 @@ public sealed class ComponentScopeTests
         }
     }
 
-    private sealed record PropsParent(PropsChild child) : Element
+    private sealed record PropsParent(PropsChild child) : Element, IComposableElement, IHasDelegatesElement
     {
         public Action<int>? SetValue;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {

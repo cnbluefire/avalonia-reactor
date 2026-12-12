@@ -290,10 +290,7 @@ public static partial class Controls
             () => SelectOption(slot, option),
             slot.Enabled,
             new Element[] { new TextElement { Text = option, Style = style } },
-            Selected: !slot.IsEditable && index == slot.SelectedIndex)
-        {
-            PropagateMinConstraints = true,
-        };
+            Selected: !slot.IsEditable && index == slot.SelectedIndex);
     }
 
     static Element BuildReadonlyHeader(ComboBoxSlot slot, PopupAnchorElement anchor, bool expanded, TextStyle style)

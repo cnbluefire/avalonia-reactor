@@ -116,10 +116,8 @@ public sealed class PopupLifecycleTests
         throw new InvalidOperationException("未找到 PopupAnchorModifierNode。");
     }
 
-    private sealed record Probe : Element
+    private sealed record Probe : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {
@@ -132,14 +130,12 @@ public sealed class PopupLifecycleTests
         }
     }
 
-    private sealed record TrappingHost : Element
+    private sealed record TrappingHost : Element, IComposableElement, IHasDelegatesElement
     {
         public readonly Focusable External = new();
         public readonly Focusable Dialog = new();
         public Action<bool>? SetOpen;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {
@@ -179,12 +175,10 @@ public sealed class PopupLifecycleTests
         }
     }
 
-    private sealed record Host : Element
+    private sealed record Host : Element, IComposableElement, IHasDelegatesElement
     {
         public static Action<bool>? SetOpen;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {

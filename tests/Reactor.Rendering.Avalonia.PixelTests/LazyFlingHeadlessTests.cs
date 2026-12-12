@@ -118,10 +118,8 @@ public sealed class LazyFlingHeadlessTests
         throw new InvalidOperationException($"未找到 {typeof(T).Name}。");
     }
 
-    private sealed record LazyComponent(LazyListState state) : Element
+    private sealed record LazyComponent(LazyListState state) : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx) =>
             new ContainerElement

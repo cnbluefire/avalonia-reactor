@@ -227,8 +227,7 @@ public sealed class ComposableGenerator : IIncrementalGenerator
 
     static readonly HashSet<string> ReservedMemberNames = new()
     {
-        "Kind", "Modifier", "Key", "Traits", "HasDelegates",
-        "PropagateMinConstraints", "MatchesInTree", "Render",
+        "Modifier", "Key", "Render",
     };
 
     static string PropName(string paramName)
@@ -327,15 +326,16 @@ public sealed class ComposableGenerator : IIncrementalGenerator
         sb.AppendLine($"{indent}[global::System.CodeDom.Compiler.GeneratedCode(\"Reactor.Generator\", \"1.0.0\")]");
         var paramList = string.Join(", ",
             m.Params.Select(p => $"{p.TypeDisplay} {p.PropName}" + (p.DefaultText is { } d ? $" = {d}" : "")));
-        sb.AppendLine($"{indent}{m.Accessibility} sealed record {m.ComponentName}({paramList}) : global::Reactor.Declarative.Element");
+        // 能力走接口：可组合恒实现；含委托参数加携带委托标记；含委托/集合参数加树同步判等接口（显式实现，不上公开面）。
+        var interfaces = new List<string> { "global::Reactor.Declarative.IComposableElement" };
+        if (m.Params.Any(p => p.IsDelegate))
+            interfaces.Add("global::Reactor.Declarative.IHasDelegatesElement");
+        if (m.Params.Any(p => p.IsDelegate || p.IsCollection))
+            interfaces.Add("global::Reactor.Declarative.ITreeMatchableElement");
+        sb.AppendLine($"{indent}{m.Accessibility} sealed record {m.ComponentName}({paramList}) : global::Reactor.Declarative.Element, {string.Join(", ", interfaces)}");
         sb.AppendLine($"{indent}{{");
         var bodyIndent = indent + "    ";
 
-        sb.AppendLine();
-        var traits = "global::Reactor.Declarative.ElementTraits.Composable";
-        if (m.Params.Any(p => p.IsDelegate))
-            traits += " | global::Reactor.Declarative.ElementTraits.HasDelegates";
-        sb.AppendLine($"{bodyIndent}public override global::Reactor.Declarative.ElementTraits Traits => {traits};");
         sb.AppendLine();
 
         var forwardArgs = new List<string>();
@@ -356,7 +356,7 @@ public sealed class ComposableGenerator : IIncrementalGenerator
                     ? $"({p.PropName} is null ? o.{p.PropName} is null : o.{p.PropName} is not null && global::System.Linq.Enumerable.SequenceEqual({p.PropName}, o.{p.PropName}))"
                     : $"global::System.Collections.Generic.EqualityComparer<{p.TypeDisplay}>.Default.Equals({p.PropName}, o.{p.PropName})");
                 comparisons = string.Join("\n" + bodyIndent + "    && ", parts);
-                sb.AppendLine($"{bodyIndent}public override bool MatchesInTree(global::Reactor.Declarative.Element other)");
+                sb.AppendLine($"{bodyIndent}bool global::Reactor.Declarative.ITreeMatchableElement.MatchesInTree(global::Reactor.Declarative.Element other)");
                 sb.AppendLine($"{bodyIndent}    => other is {m.ComponentName} o");
                 sb.AppendLine($"{bodyIndent}    && {comparisons};");
             }
@@ -366,7 +366,7 @@ public sealed class ComposableGenerator : IIncrementalGenerator
                 var theirs = string.Join(", ", m.Params.Select(p => "o." + p.PropName));
                 var tuple = m.Params.Length == 1 ? $"{mine}," : mine;
                 var tupleO = m.Params.Length == 1 ? $"{theirs}," : theirs;
-                sb.AppendLine($"{bodyIndent}public override bool MatchesInTree(global::Reactor.Declarative.Element other)");
+                sb.AppendLine($"{bodyIndent}bool global::Reactor.Declarative.ITreeMatchableElement.MatchesInTree(global::Reactor.Declarative.Element other)");
                 sb.AppendLine($"{bodyIndent}    => other is {m.ComponentName} o && ({tuple}).Equals(({tupleO}));");
             }
         }

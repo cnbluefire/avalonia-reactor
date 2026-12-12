@@ -121,7 +121,7 @@ public sealed class StateTransitionHookTests
         Assert.NotNull(component.Scope);
     }
 
-    private sealed record PanelComponent : Element
+    private sealed record PanelComponent : Element, IComposableElement, IHasDelegatesElement
     {
         public Action<bool>? SetExpanded;
         public Action? Bump;
@@ -131,8 +131,6 @@ public sealed class StateTransitionHookTests
         public float High = 100f;
         public bool ShowFade = true;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {

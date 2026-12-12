@@ -34,22 +34,50 @@ public readonly record struct ElementKey(string Value)
     public override string ToString() => Value;
 }
 
-/// <summary>元素的同步快检标志位。HasDelegates 表示该元素（类型或实例）携带委托，
-/// 同步时不能用相等短路跳过更新。Composable 表示该类型是可组合的生成类型（经 Render 展开）。</summary>
-[Flags]
-public enum ElementTraits
+/// <summary>可组合标记：协调器经此接口识别可经 Render 展开的元素类型（生成类型与手工可组合元素实现）。
+/// 无成员——能力以类型身份表达，用 <c>is</c> 判定替代旧 ElementTraits.Composable 标志。</summary>
+public interface IComposableElement
 {
-    None = 0,
+}
 
-    /// <summary>携带委托字段/参数，同步复用时必须刷新（见计划 §6）。</summary>
-    HasDelegates = 1 << 0,
+/// <summary>携带委托标记：元素参数含委托，树同步的相等短路不适用于它（复用时必须刷新字段）。
+/// 无成员——能力以类型身份表达，用 <c>is</c> 判定替代旧 ElementTraits.HasDelegates 标志。</summary>
+public interface IHasDelegatesElement
+{
+}
 
-    /// <summary>可组合类型：协调器调其 Render 返回子树（生成类型恒置此位）。</summary>
-    Composable = 1 << 1,
+/// <summary>自定义树同步判等：默认记录相等不适用（委托/集合参数）时由类型显式实现本接口。
+/// 经接口调用、不出现在具体类型的公开面上；与记录值相等分离、不参与哈希。</summary>
+public interface ITreeMatchableElement
+{
+    /// <summary>与另一元素在树同步意义下是否等价（决定复用/跳过）。</summary>
+    bool MatchesInTree(Element other);
+}
+
+/// <summary>最小约束透传能力：量测时把父级最小宽高继续传给子层、不断在中间容器上
+///（菜单行/下拉项在定宽环境下须顶满外层宽度，靠它把最小宽送到行根）。
+/// 结构元素以自身数据属性满足（ContainerElement.PropagateMinConstraints）；生成类型不实现——
+/// 协调器从展开根读取本能力，落到包装节点的 BoxLayout 开关上。</summary>
+public interface IPropagateMinConstraints
+{
+    /// <summary>是否把最小约束透传给子层。</summary>
+    bool PropagateMinConstraints { get; }
+}
+
+/// <summary>树同步判等分发：实现了 <see cref="ITreeMatchableElement"/> 走接口判等，否则走记录 Equals。</summary>
+internal static class ElementTreeMatching
+{
+    internal static bool MatchesInTree(Element element, Element other) =>
+        element is ITreeMatchableElement matchable
+            ? matchable.MatchesInTree(other)
+            : element.Equals(other);
 }
 
 /// <summary>
 /// 一次渲染的不可变 UI 描述。它便宜、可丢弃、不保存运行时状态。
+/// 基类只保留记录数据（Key/Modifier）与 Render 契约；其余能力（可组合/携带委托/自定义判等/最小约束透传）
+/// 一律走接口（见本文件上方接口），子类对外只暴露构造函数参数属性与 Render。
+/// Key 不入接口：它是实例级数据（构造点写、with 改），函数组件无法声明此种能力——能力只放启发式判定项。
 /// </summary>
 public abstract record Element
 {
@@ -60,18 +88,6 @@ public abstract record Element
     /// <c>Node.Modifiers.Set</c> 创建或复用运行时节点。
     /// </summary>
     public Modifier Modifier { get; init; } = global::Reactor.Core.Modifier.Empty;
-
-    /// <summary>同步快检标志位（见 <see cref="ElementTraits"/>）。生成类型按参数静态计算，结构元素按实例计算。</summary>
-    public virtual ElementTraits Traits => ElementTraits.None;
-
-    /// <summary>是否携带委托（同步时决定相等短路是否安全，见 <see cref="ElementTraits.HasDelegates"/>）。</summary>
-    public bool HasDelegates => Traits.HasFlag(ElementTraits.HasDelegates);
-
-    /// <summary>是否需要把最小约束透传给展开根（菜单行拉伸等）。</summary>
-    public virtual bool PropagateMinConstraints { get; init; }
-
-    /// <summary>树同步等价判断（决定复用/跳过），与记录值相等分离、不参与哈希。默认走 Equals。</summary>
-    public virtual bool MatchesInTree(Element other) => Equals(other);
 
     /// <summary>展开入口：默认返回透传哨兵（按声明结构同步）；生成类型重写为转发调函数体。
     /// 返回 null 表示展开为空（帧在、子层为空）。</summary>
@@ -92,7 +108,7 @@ public abstract record Element
 }
 
 /// <summary>容器元素：声明排列方式、间距、内边距和对齐。</summary>
-public sealed record ContainerElement : Element
+public sealed record ContainerElement : Element, IPropagateMinConstraints
 {
 
     public LayoutKind Layout { get; init; } = LayoutKind.Box;
@@ -103,8 +119,9 @@ public sealed record ContainerElement : Element
 
     public HorizontalAlignment HorizontalAlignment { get; init; } = HorizontalAlignment.Left;
 
-    /// <summary>把量测最小宽/高透传给子层（组件包装与菜单行包装用：外层定宽时行根同步顶满，不断链在中间 Box）。</summary>
-    public override bool PropagateMinConstraints { get; init; }
+    /// <summary>把量测最小宽/高透传给子层（组件包装与菜单行包装用：外层定宽时行根同步顶满，不断链在中间 Box）。
+    /// 同时满足 <see cref="IPropagateMinConstraints"/>。</summary>
+    public bool PropagateMinConstraints { get; init; }
 
     public VerticalAlignment VerticalAlignment { get; init; } = VerticalAlignment.Top;
 

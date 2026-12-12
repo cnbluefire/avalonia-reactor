@@ -205,10 +205,8 @@ public sealed class DropdownTests
     private static DateOnly? PickedDate;
     private static TimeOnly? PickedTime;
 
-    private sealed record TimePickerComponent : Element
+    private sealed record TimePickerComponent : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {
@@ -232,10 +230,8 @@ public sealed class DropdownTests
         }
     }
 
-    private sealed record DatePickerComponent : Element
+    private sealed record DatePickerComponent : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {
@@ -259,12 +255,10 @@ public sealed class DropdownTests
             };
         }
     }
-    private sealed record DropdownComponent : Element
+    private sealed record DropdownComponent : Element, IComposableElement, IHasDelegatesElement
     {
         public static string? Choice;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {

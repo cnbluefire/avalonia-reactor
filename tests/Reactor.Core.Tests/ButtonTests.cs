@@ -143,10 +143,8 @@ public sealed class ButtonTests
         throw new InvalidOperationException("按钮组装根未找到。");
     }
 
-    private sealed record ButtonHost(ButtonVariant variant, Action? onClick, bool enabled) : Element
+    private sealed record ButtonHost(ButtonVariant variant, Action? onClick, bool enabled) : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx) =>
             ctx.Button(variant, onClick, enabled, false,

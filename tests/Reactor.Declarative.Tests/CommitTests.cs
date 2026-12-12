@@ -76,12 +76,10 @@ public sealed class CommitTests
         Assert.Same(host.LastCommit, raised);
     }
 
-    private sealed record StateComponent : Element
+    private sealed record StateComponent : Element, IComposableElement, IHasDelegatesElement
     {
         public System.Action<int>? Set;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {

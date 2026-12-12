@@ -122,10 +122,8 @@ public sealed class LazyListTests
         throw new InvalidOperationException($"未找到 {typeof(T).Name}。");
     }
 
-    private sealed record GridComponent(LazyGridState state) : Element
+    private sealed record GridComponent(LazyGridState state) : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx) =>
             new ContainerElement
@@ -146,10 +144,8 @@ public sealed class LazyListTests
             };
     }
 
-    private sealed record BlockingLazyComponent(LazyListState state) : Element
+    private sealed record BlockingLazyComponent(LazyListState state) : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx) =>
             new ContainerElement
@@ -199,12 +195,10 @@ public sealed class LazyListTests
         Assert.Equal(936, state.Offset);
     }
 
-    private sealed record CenteredLazyComponent(LazyListState state) : Element
+    private sealed record CenteredLazyComponent(LazyListState state) : Element, IComposableElement, IHasDelegatesElement
     {
         internal Action<int>? SetIndex;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {
@@ -228,10 +222,8 @@ public sealed class LazyListTests
         }
     }
 
-    private sealed record LazyComponent(LazyListState state) : Element
+    private sealed record LazyComponent(LazyListState state) : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx) =>
             new ContainerElement

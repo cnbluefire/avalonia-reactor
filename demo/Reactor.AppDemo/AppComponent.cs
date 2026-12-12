@@ -9,7 +9,7 @@ namespace Reactor.AppDemo;
 /// 示例应用：登录页（受控输入/密码/错误提示/Enter 提交）→ 主页（搜索过滤虚拟列表 + 选中详情 + 登出）。
 /// 全部界面由本框架组件构成，用来串联验证各子系统的实际协作（开发期冒烟场景）。
 /// </summary>
-public sealed record AppComponent : Element
+public sealed record AppComponent : Element, IComposableElement, IHasDelegatesElement
 {
     private static readonly Color Foreground = Color.Hex(0xE8E8E8);
     private static readonly Color Dim = Color.Hex(0x9A9A9A);
@@ -23,8 +23,6 @@ public sealed record AppComponent : Element
     private readonly LazyListState _listState = new();
 
 
-    public override ElementTraits Traits =>
-        ElementTraits.Composable | ElementTraits.HasDelegates;
 
     public override Element? Render(RenderContext ctx)
     {

@@ -64,14 +64,12 @@ public sealed class TransitionEngineTests
         }
     }
 
-    private sealed record PanelComponent : Element
+    private sealed record PanelComponent : Element, IComposableElement, IHasDelegatesElement
     {
         private static readonly TweenSpec<float> Spec = new(200, easing: EasingFunctions.Linear);
 
         public Action<bool>? SetShow;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {

@@ -197,10 +197,8 @@ public sealed class FocusTrapTests
         throw new System.InvalidOperationException("按钮组装根未找到。");
     }
 
-    private sealed record ButtonHost : Element
+    private sealed record ButtonHost : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx) =>
             ctx.Button(ButtonVariant.Filled, null, true, false,

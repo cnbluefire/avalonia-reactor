@@ -347,10 +347,8 @@ public sealed class ContextMenuTests
     }
 
     /// <summary>两块右键盒纵排（A 在 (0,0)-(200,100)，B 在 (0,100)-(200,200)）：跨元素手势测试台。</summary>
-    private sealed record TwoBoxHost : Element
+    private sealed record TwoBoxHost : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx) =>
             new ContainerElement
@@ -699,10 +697,8 @@ public sealed class ContextMenuTests
 
     private static string? Activated;
 
-    private sealed record Host : Element
+    private sealed record Host : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx) =>
             ctx.ContextMenu(
@@ -719,10 +715,8 @@ public sealed class ContextMenuTests
                 });
     }
 
-    private sealed record SubmenuHost : Element
+    private sealed record SubmenuHost : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx) =>
             ctx.DropdownMenuItem(
@@ -734,10 +728,8 @@ public sealed class ContextMenuTests
                 content: new TextElement { Text = "父项很长很长很长" });
     }
 
-    private sealed record CascadeHost : Element
+    private sealed record CascadeHost : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx) =>
             ctx.ContextMenu(
@@ -761,10 +753,8 @@ public sealed class ContextMenuTests
                 });
     }
 
-    private sealed record ThreeLevelHost : Element
+    private sealed record ThreeLevelHost : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx) =>
             ctx.ContextMenu(

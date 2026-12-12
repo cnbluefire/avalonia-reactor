@@ -216,11 +216,11 @@ internal sealed class NodeFactory
     internal ContainerNode CreateWrapper(Element element, FrameRecord frame)
     {
         var wrapper = new ContainerNode(
+            // 最小约束透传开关不在创建时定：由协调器在展开同步后按展开根能力落上（ApplyWrapperPropagation）。
             new BoxLayout
             {
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 VerticalAlignment = VerticalAlignment.Stretch,
-                PropagateMinConstraints = element.PropagateMinConstraints,
             },
             NodeKind.Component);
         _frames.AdoptWrapper(frame, wrapper);
@@ -398,7 +398,7 @@ internal sealed class NodeFactory
                 break;
 
 
-            case Element composable when composable.Traits.HasFlag(ElementTraits.Composable)
+            case Element composable when composable is IComposableElement
                 && node is ContainerNode:
                 // 展开型元素本身无字段可更新; Modifier 链由尾部 Set 应用(委托字段在此刷新)。
                 break;

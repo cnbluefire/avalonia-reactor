@@ -103,10 +103,8 @@ public sealed class ElementFluentTests
             }));
     }
 
-    private sealed record FluentComponent(bool paddingOutside, Action onClick) : Element
+    private sealed record FluentComponent(bool paddingOutside, Action onClick) : Element, IComposableElement, IHasDelegatesElement
     {
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {

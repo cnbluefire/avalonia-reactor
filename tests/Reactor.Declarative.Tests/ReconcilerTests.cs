@@ -241,12 +241,10 @@ public sealed class ReconcilerTests
         Assert.Equal(1, cancelled);
     }
 
-    private sealed record StateComponent : Element
+    private sealed record StateComponent : Element, IComposableElement, IHasDelegatesElement
     {
         public Action<int>? Set;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx)
         {

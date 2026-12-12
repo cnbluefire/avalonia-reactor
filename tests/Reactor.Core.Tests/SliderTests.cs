@@ -240,7 +240,7 @@ public sealed class SliderTests
         throw new InvalidOperationException("滑杆组装根未找到。");
     }
 
-    private sealed record SliderHost : Element
+    private sealed record SliderHost : Element, IComposableElement, IHasDelegatesElement
     {
         public SliderHost(
             float value, Action<float>? onValueChange,
@@ -264,8 +264,6 @@ public sealed class SliderTests
         public Action? OnValueChangeFinished;
         public bool Enabled;
 
-        public override ElementTraits Traits =>
-            ElementTraits.Composable | ElementTraits.HasDelegates;
 
         public override Element? Render(RenderContext ctx) =>
             new Controls.Slider(Value, OnValueChange, Min, Max, Steps, OnValueChangeFinished, Enabled);

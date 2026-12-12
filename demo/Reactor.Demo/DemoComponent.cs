@@ -14,7 +14,7 @@ public sealed record DemoComponent(
     IImage? demoImage = null,
     bool frameStatsInitiallyEnabled = false,
     Action<bool>? onFrameStatsToggle = null,
-    Action<bool>? onThemeToggle = null) : Element
+    Action<bool>? onThemeToggle = null) : Element, IComposableElement, IHasDelegatesElement
 {
     private readonly Action? _openSecondWindow = openSecondWindow;
     private readonly IImage? _demoImage = demoImage;
@@ -118,8 +118,6 @@ public sealed record DemoComponent(
         return false;
     }
 
-    public override ElementTraits Traits =>
-        ElementTraits.Composable | ElementTraits.HasDelegates;
 
     public override Element? Render(RenderContext ctx)
     {
