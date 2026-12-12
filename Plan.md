@@ -158,34 +158,27 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 
 ## 6. 声明层重构：函数组件迁移（大任务，独立于 §5 流水）
 
-> 来源：2026-12-12 设计讨论的定案汇总（决策行见 §5 末行）。本节自包含，逐项打勾推进。
+> 来源：2026-12-12 设计讨论定案汇总（决策行见 §5 末行）。本节自包含，逐项打勾推进。
 > 已装本地技能（.opencode/skills，未入库）：官方 csharp-expert、社区 dotnet-csharp-source-generators（生成器工程外壳可参考；拦截器与 hooks 分析器须另查 Roslyn 官方设计文档）。
-
-### 6.0 关键纠正记录（讨论中被纠正、必须守住的点）
-
-- [ ] **函数组件不能当普通函数直调**：Compose 的直调发射是 Kotlin 编译器插件（组键/槽位/记忆化注入）的特产，C# 无法复制；我们走 React 模型——调用点只造凭据（生成 Element 类型实例），框架在展开时才调用函数体。直调 [Composable] 函数一律报错。
-- [ ] **默认不做相等跳过**：Render 每趟同步全量跑、vtree 始终取最新版（React 默认语义）；相等跳过留作以后实测热点的优化项，不进 v1。自有状态的快照捕获靠脏标记自愈；父层捕获值进子树内部的错误形态由分析器提示，不靠相等机制兜底。
-- [ ] **不需要基类 Children 虚属性**：结构元素子层继续由协调器类型分发（ChildrenOf）取得；生成类型一律经 Render 展开、从不走哨兵，不存在需要多态读 Children 的新类型。PropagateMinConstraints 落 Element 基类属性是另一件事，保留。
-- [ ] **不需要 ModuleInitializer 注册表**：引擎靠虚 Render 调用 + 哨兵分流自识别展开与结构同步，帧懒创建于首次 hook，没有需要登记的对象；生成器不做注册表。
-- [ ] **命名强制**：[Composable] 函数必须命名 <Component>_Render，否则生成器报 error；生成类型为裸名 <Component>（无 Element 后缀、无 Builder 后缀语义绑架）。
-- [ ] **Lock 可重入**：System.Threading.Lock 是可重入锁（owner 线程 + 递归计数，lock(obj){} 嵌套不死锁），生成 Render 内压栈用它保护无妨。
-- [ ] **lambda 不找身份**：不发站点键、不用 MethodHandle 派生、不用拦截器烘焙、不用 Caller 信息键、不引入 ComposableDelegate 包装。Traits.HasDelegates 只是分流开关：无委托可安全跳过更新，有委托必 Update 进修饰节点。Modifiers.Set 相等短路随之改语义（复用必Update、仅结构变化才Reset），动手时先审计各节点 Reset() 副作用。
-- [ ] **Element 保持 record**：加虚方法 MatchesInTree（默认走 Equals、不参与哈希）；含委托参数的生成类型重写为元组 Equals（字段逐项比，集合参数单独 SequenceEqual 分支），委托字段按普通委托相等即可（只影响抖动、不影响正确性，因为必 Update）。
+>
+> 注意事项（讨论中纠正过的关键点，非任务项）：
+> - 模型是 React 式而非 Compose 式：函数体由框架调用（生成类型是凭据），不是调用点直调发射。Compose 的直调发身靠 Kotlin 编译器插件组键+记忆化织入，C# 无此机制，不复制。
+> - 生成器只能新增文件、不能改写已有代码；拦截器只能拦普通方法调用，构造函数、运算符（含隐式转换）、委托转换明确禁拦。lambda 身份注入若将来真要做，只能落在显式普通方法调用点上。
 
 ### 6.1 作者面与生成器
 
 - [ ] Declarative 落三个公共属性：[Composable]（标函数，亦为分析器作用域判据）、[ReactorHook]（标自定义 hook 函数）、[RenderImplementation]（生成类型头部，nameof 引用 builder 供 F12 跳转）。
 - [ ] 生成器工程：netstandard2.0 分析器工程（IsRoslynComponent、Microsoft.CodeAnalysis.CSharp），职责一：扫描 [Composable] 静态函数生成嵌套 Element 类型。
-- [ ] 生成类型规则：嵌套于 Builder 所在类型内且该类型必须 partial；函数名 <Component>_Render 剥后缀得裸类名；参数逐个变 init 属性（ctx 参数除外、默认值与 params 保留）；Render(ctx) 转发调 Builder 并把 Builder 返回值原样透传（含 null）。
-- [ ] 生成器形状诊断（error）：函数名非 <Component>_Render 结尾；Builder 非 static 或在顶层语句里；容器类型非 partial；含 ref/out/in、async、迭代器、重载同名多义、泛型方法/泛型的记录形状生成失败时明确报不支持并给出改写方向。
-- [ ] 同步上下文：生成 Render 内压 ThreadStatic 当前帧并以可重入 Lock 保护，Builder 调用完还原（try/finally）；Hooks.* 读环境栈顶，Builder 签名不强制带 ctx 参数（显式传 ctx 亦允许，二者等价，以最终签名定案为准落到生成模板）。
+- [ ] 生成类型规则：嵌套于 Builder 所在类型内且该类型必须 partial；函数名 <Component>_Render 剥后缀得裸类名；参数逐个变 init 属性（ctx 参数除外、默认值与 params 保留）；Render(ctx) 转发调 Builder 并把 Builder 返回值原样透传（含 null）。（注：引擎不做类型注册表、不需要 ModuleInitializer——匹配靠虚 Render 调用 + 哨兵分流自足，帧懒创建于首次 hook；命名空间规则就此关闭，无需单独议生成子命名空间。）
+- [ ] 生成器形状诊断（error）：函数名非 <Component>_Render 结尾（强制约束，不得省略后缀裸用）；Builder 非 static 或在顶层语句里；容器类型非 partial；含 ref/out/in、async、迭代器、重载同名多义、泛型形状生成失败时明确报不支持并给出改写方向。
+- [ ] 同步上下文：生成 Render 内压 ThreadStatic 当前帧并以 System.Threading.Lock（可重入，官方文档确认：同线程可递归进入）保护，调完 Builder 还原（try/finally）；Hooks.* 读环境栈顶，Builder 签名不强制带 ctx 参数（显式传 ctx 亦允许，二者等价，以最终签名定案为准落到生成模板）。
 
 ### 6.2 运行时基座（Element / Traits / 帧 / 协调器）
 
-- [ ] Element 基类：Render 三态虚方法（哨兵=结构同步仅对框架结构类型；null=展开为空、子树=展开），内部哨兵元素类型（public 哨兵单例，internal sealed，私有构造）；MatchesInTree 虚方法默认 Equals。
-- [ ] Traits 标志位：Element 与 Modifier 描述符各一套 [Flags] 枚举（HasDelegates 首位、约定后续可扩展），基类虚属性 Traits + HasDelegates 便利访问器；生成类型静态算标志，结构元素/实例级扫 Modifier 链计算；框架内带委托的描述符（Clickable/KeyActivate/指针处理/绘制/Form 等）逐个标记。
-- [ ] Modifiers.Set 语义改造：同位置同类型复用必 UpdateNode（刷新委托字段）、仅结构变化（类型/预置实例/身份项变化）才 Reset；改前审计全部 Reset() 重写点的副作用（动画类节点优先）。
-- [ ] 帧运行时：帧记录按身份路径键控（父路径 + Key/下标段 + 元素类型判据，类型/Key 不一致强制重置并跑旧帧效应清理）；懒创建于首次 hook 调用；脏帧浅先深后渲染（祖先清后代）；双清理路径统一（身份代际清扫 + 包装脱离清扫，离场保留豁免、弹窗硬拆除同趟、孤儿帧可扫）；观察作用域挂帧。
+- [ ] Element 基类：保持 record 形态，加 Render 三态虚方法（哨兵=结构同步仅对框架结构类型；null=展开为空、子树=展开）与内部哨兵元素类型（internal sealed、私有构造）；加 MatchesInTree 虚方法（默认走记录 Equals、不参与哈希），含委托参数的生成类型重写为元组 Equals（集合参数单独 SequenceEqual 分支）。（注：不加基类 Children 虚属性——结构子元素继续由协调器类型分发取得，生成类型一律经 Render 展开不走哨兵；PropagateMinConstraints 落 Element 基类属性是另一件事，保留。）
+- [ ] Traits 标志位：Element 与 Modifier 描述符各一套 [Flags] 枚举（HasDelegates 首位，后续可扩展），基类虚属性 Traits + HasDelegates 便利访问器；生成类型静态算标志，结构元素实例级扫 Modifier 链计算；带委托的框架描述符（Clickable/KeyActivate/指针处理/绘制/焦点探针等）逐个标记。（注：HasDelegates 只是分流开关，不记录任何委托身份——无委托时相等可跳过，有委托时同步必 Update 进修饰节点；ComposableDelegate 包装与 MethodHandle/拦截器/Caller 信息键三案均不需要，仅留作实测抖动成热点时的备选。）
+- [ ] Modifiers.Set 语义改造：同位置同类型复用必 UpdateNode（刷新委托字段）、仅结构变化（类型/预置实例/身份项变化）才 Reset；改前审计全部 Reset() 重写点副作用（动画类节点优先）。
+- [ ] 帧运行时：帧记录按身份路径键控（父路径 + Key/下标段 + 元素类型判据，类型/Key 不一致强制重置并跑旧帧效应清理）；懒创建于首次 hook 调用；脏帧浅先深后渲染（祖先清后代）；双清理路径统一（身份代际清扫 + 包装脱离清扫，离场保留豁免、弹窗硬拆除同趟、孤儿帧可扫）；观察作用域挂帧。（注：v1 不做相等跳过——父同步无条件重调 Render 并取最新版，React 默认语义，状态跟位置走；容器回收/分支互换的状态延续还是重置只由类型+Key 判据决定。）
 - [ ] 协调器顺序：Render 调用提前到选型判断之前（返回值哨兵/空/子树决定节点形态），Matches 以期望节点类型（元素 CLR 类型 switch）为准；展开子树根用专属身份段与声明子层隔离（防模式切换串位）。
 - [ ] 删除公开 ElementKind：期望类型改类型 switch；能力元素封闭工厂，未知且非可展开类型抛错；生成类型统一包装容器节点（NodeKind 与 PropagateMinConstraints 落到 Element 基类属性并随模式切换更新布局）。
 - [ ] 委托通道分工落地：叶子回调走 Modifier（框架挂外层节点），逻辑回调走参数；参数里的委托保持裸类型（本轮不引入任何委托包装类型）。
@@ -193,7 +186,7 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 ### 6.3 分析器（独立诊断工程，与生成器同仓不同程序集或同工程双类）
 
 - [ ] hooks 作用域规则：hook 调用（含对 [ReactorHook] 函数的调用）只能出现在无条件顶层、且宿主为 [Composable] 函数 / [ReactorHook] 函数 / 生成 Render；事件回调、普通函数、非栈式 lambda 内调用一律报错。
-- [ ] hooks 分支规则：v1 语法启发式（if/else、switch 分支、循环、条件访问、&&/|| 右侧、条件早退之后用 hook）拦截，CFG 判定（支配出口）作增强；循环与早退不靠空 hook 占位绕过。
+- [ ] hooks 分支规则：v1 语法启发式（if/else、switch 分支、循环、条件访问、&&/|| 右侧、条件早退之后用 hook）拦截，CFG 判定（支配出口）作增强；循环与早退不靠空 hook 占位绕过。（注：lambda 捕获父层快照值进子树内部的错误形态在此拦——捕获的是非槽对象的参数/局部值时给警告；自有状态的 handler 靠脏标记自愈，不拦。）
 - [ ] 直调禁令：直接调用 [Composable] 函数体报 error（只许经生成类型展开）；[Composable] 函数缺 EditorBrowsable(Never) 时给提示（隐藏补全靠该属性本身，分析器只查缺失不负责隐藏，同程序集补全抑制的 IDE 限制在文档注明）。
 - [ ] 元素可变成员检查：Element 派生类型出现非 init 可变字段/set 属性（静态可变字段同禁）报警告以上；只读字段引用状态对象（ScrollState 等）豁免；内部桥接元素的只读状态引用同豁免。
 - [ ] CA1707 压制器：DiagnosticSuppressor 仅对 *_Render 方法抑制命名下划线警告（抑制 ID 独立、可审计可关闭）；其余下划线命名照报。
@@ -204,7 +197,7 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 - [ ] 简单控件先行：Button、Toggle（Switch/Checkbox/Radio）、Progress、Tab 改写为 [Composable] 函数 + 生成类型；交互源/焦点对改由槽位对象持有，CustomDraw 委托与状态规格用槽位记忆稳定描述符。
 - [ ] 复杂控件跟进：Slider/RangeSlider（双拇指焦点探针改读键盘焦点位不变）、Scrollbar。
 - [ ] ComboBox：桥接状态机（弹窗桥、宽度钉、居中武装）整体进槽位状态对象；PopupFocusBridge 等内部元素保持透传哨兵不改语义；打开居中焦/滚动武装时序不变。
-- [ ] DropdownMenuItem：悬停时序状态（Animatable + 代次）进槽位，ConditionalWeakTable 键从组件实例换状态对象；级联、assistant 展开态语义不变。
+- [ ] DropdownMenuItem：悬停时序状态（Animatable + 代次）进槽位，ConditionalWeakTable 键从组件实例换状态对象；级联展开态语义不变。
 - [ ] 日期/时间合成头：保持协调器合成透传元素路径，不进函数组件形态。
 - [ ] 删除旧层：Component / Component<TProps> / ComponentElement / ComponentRegistry / ControlRegistry 与 ControlSlot / ElementKind 全部移除；助手改由生成类型直接构造（静态入口类按需保留为语法糖）；引擎根与 ReactorHost 改收 Element；Demo 根改函数组件（长命对象进槽位）、测试与 Demo 共约 105 处引擎构造点迁移。
 - [ ] PropagateMinConstraints 逐控件核对落点（菜单行拉伸等），迁移漏带即整行命中范围回归，专项用例锁住。
