@@ -83,7 +83,7 @@ public static partial class Controls
             }
             : new Element[]
             {
-                new ContainerElement
+                new Container
                 {
                     Layout = LayoutKind.None,
                     Modifier = Modifier.Empty.CustomDraw(state, state.DrawForegroundArc, MeasureForeground)
@@ -91,7 +91,7 @@ public static partial class Controls
                 },
             };
 
-        return new ContainerElement
+        return new Container
         {
             Layout = LayoutKind.Box,
             Modifier = chain,
@@ -99,7 +99,7 @@ public static partial class Controls
         };
     }
 
-    static ContainerElement Indicator(ProgressSlot slot, double widthFraction, CompositionRef reference) => new()
+    static Container Indicator(ProgressSlot slot, double widthFraction, CompositionRef reference) => new()
     {
         Layout = LayoutKind.None,
         Modifier = Modifier.Empty.CustomDraw(

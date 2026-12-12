@@ -1113,8 +1113,8 @@ public sealed class SemanticsBridgeTests
 
         public override Element? Render(RenderContext ctx) =>
             ctx.TabRow(
-                ctx.Tab(true, onClick, content: new ContainerElement { Modifier = new SizeElement(60, 20) }),
-                ctx.Tab(false, onClick, content: new ContainerElement { Modifier = new SizeElement(60, 20) }));
+                ctx.Tab(true, onClick, content: new Container { Modifier = new SizeElement(60, 20) }),
+                ctx.Tab(false, onClick, content: new Container { Modifier = new SizeElement(60, 20) }));
     }
 
     private sealed record ButtonHost(Action onClick) : Element, IComposableElement, IHasDelegatesElement
@@ -1122,14 +1122,14 @@ public sealed class SemanticsBridgeTests
 
         public override Element? Render(RenderContext ctx) =>
             ctx.Button(ButtonVariant.Filled, onClick, true, false,
-                new ContainerElement { Modifier = new SizeElement(60, 20) });
+                new Container { Modifier = new SizeElement(60, 20) });
     }
 
     private sealed record MenuItemHost(Action onClick) : Element, IComposableElement, IHasDelegatesElement
     {
 
         public override Element? Render(RenderContext ctx) =>
-            ctx.DropdownMenuItem(onClick, content: new ContainerElement { Modifier = new SizeElement(60, 20) });
+            ctx.DropdownMenuItem(onClick, content: new Container { Modifier = new SizeElement(60, 20) });
     }
 
     private sealed record ToggleHost(Action<bool> onChange) : Element, IComposableElement, IHasDelegatesElement

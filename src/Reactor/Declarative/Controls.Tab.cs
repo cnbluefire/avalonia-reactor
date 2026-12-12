@@ -36,7 +36,7 @@ public static partial class Controls
         semantics.Set(SemanticsProperties.Role, SemanticsRole.Tab);
         semantics.Set(SemanticsProperties.Selected, selected);
 
-        return new ContainerElement
+        return new Container
         {
             Layout = LayoutKind.Box,
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -92,7 +92,7 @@ public static partial class Controls
     {
         var semantics = new SemanticsConfiguration();
         semantics.Set(SemanticsProperties.SelectableGroup, true);
-        return new ContainerElement
+        return new Container
         {
             Layout = LayoutKind.Row,
             Spacing = spacing,

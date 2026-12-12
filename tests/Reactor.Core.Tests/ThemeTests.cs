@@ -231,6 +231,6 @@ public sealed class ThemeTests
 
         public override Element? Render(RenderContext ctx) =>
             ctx.Button(ButtonVariant.Filled, null, true, false,
-                new ContainerElement { Modifier = new SizeElement(40, 16) });
+                new Container { Modifier = new SizeElement(40, 16) });
     }
 }

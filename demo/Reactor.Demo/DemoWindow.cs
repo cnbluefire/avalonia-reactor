@@ -106,15 +106,15 @@ public sealed class DemoWindow : Window
             // 与主窗口共用全局主题（Render 读 Current 建立重组合订阅，切换即换色）。
             var theme = ThemeAmbient.Current;
             var textStyle = TextStyle.Default with { Color = theme.TextFillColorPrimary };
-            return new ContainerElement
+            return new Container
             {
                 Layout = LayoutKind.Column,
                 Spacing = 12,
                 Children = new Element[]
                 {
-                    new TextElement { Text = "独立第二窗口（独立引擎/帧时钟）", Style = textStyle },
+                    new Text { Value = "独立第二窗口（独立引擎/帧时钟）", Style = textStyle },
                     ctx.Button(ButtonVariant.Outlined, onClose, true, false,
-                        new TextElement { Text = "关闭此窗口", Style = textStyle }),
+                        new Text { Value = "关闭此窗口", Style = textStyle }),
                 },
             }.Background(theme.SolidBackgroundFillColorBase).Padding(16);
         }

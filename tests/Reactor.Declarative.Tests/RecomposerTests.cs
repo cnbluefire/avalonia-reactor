@@ -245,7 +245,7 @@ public sealed class RecomposerTests
                 TwoWayConverters.Float);
             Progress = progress;
 
-            return new TextElement { Text = progress.Value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) };
+            return new Text { Value = progress.Value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) };
         }
     }
 
@@ -293,7 +293,7 @@ public sealed class RecomposerTests
                 TwoWayConverters.Float);
             Progress = progress;
 
-            return new TextElement { Text = progress.Value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) };
+            return new Text { Value = progress.Value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) };
         }
     }
 
@@ -338,7 +338,7 @@ public sealed class RecomposerTests
         {
             State = ctx.UseSnapshotState(0);
             var value = readTracked ? State.Value : State.Peek();
-            return new TextElement { Text = value.ToString() };
+            return new Text { Value = value.ToString() };
         }
     }
 
@@ -350,7 +350,7 @@ public sealed class RecomposerTests
         public override Element? Render(RenderContext ctx)
         {
             State = ctx.UseSnapshotState(0);
-            return new TextElement { Text = State.Peek().ToString() };
+            return new Text { Value = State.Peek().ToString() };
         }
     }
 
@@ -375,7 +375,7 @@ public sealed class RecomposerTests
                 set(value + 1);
             }
 
-            return new TextElement { Text = value.ToString() };
+            return new Text { Value = value.ToString() };
         }
     }
 }

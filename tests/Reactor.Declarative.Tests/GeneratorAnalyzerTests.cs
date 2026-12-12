@@ -53,7 +53,7 @@ public sealed class GeneratorAnalyzerTests
                 public static Element Button_Render(RenderContext ctx, string text, bool enabled = true)
                 {
                     var (count, _) = ctx.UseState(0);
-                    return new ContainerElement { Children = [new TextElement { Text = text + count }] };
+                    return new Container { Children = [new Text { Value = text + count }] };
                 }
             }
             """, out var diags);
@@ -76,7 +76,7 @@ public sealed class GeneratorAnalyzerTests
             public static partial class Widgets
             {
                 [Composable]
-                public static Element Button(RenderContext ctx) => new ContainerElement();
+                public static Element Button(RenderContext ctx) => new Container();
             }
             """, out var diags);
 
@@ -108,7 +108,7 @@ public sealed class GeneratorAnalyzerTests
                     {
                         _ = ctx.UseState(0);
                     }
-                    return new ContainerElement();
+                    return new Container();
                 }
             }
             """);
@@ -126,7 +126,7 @@ public sealed class GeneratorAnalyzerTests
             public static partial class Widgets
             {
                 [Composable]
-                public static Element Button_Render(RenderContext ctx) => new ContainerElement();
+                public static Element Button_Render(RenderContext ctx) => new Container();
 
                 public static Element Caller(RenderContext ctx) => Button_Render(ctx);
             }

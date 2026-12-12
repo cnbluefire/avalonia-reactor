@@ -11,12 +11,12 @@ namespace Reactor.Declarative;
 /// </summary>
 internal sealed class PagerMaterializer : IPagerPageMaterializer
 {
-    private readonly PagerElement _element;
+    private readonly Pager _element;
     private readonly Reconciler _reconciler;
     private readonly NodeMutator _mutator = new();
     private NodeIdentity? _fallbackIdentity;
 
-    public PagerMaterializer(NodeFactory factory, PagerElement element)
+    public PagerMaterializer(NodeFactory factory, Pager element)
     {
         ArgumentNullException.ThrowIfNull(factory);
         _element = element ?? throw new ArgumentNullException(nameof(element));

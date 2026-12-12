@@ -200,10 +200,10 @@ internal sealed class Reconciler
     {
         // 虚拟列表的子层由窗口物化器在测量期同步（内容节点是列表节点自持的），不归元素树协调，
         // 否则协调器会把内部内容节点当作过期子节点删掉。
-        var selfHeldChildren = element is LazyListElement or LazyGridElement or LazyStaggeredGridElement or PagerElement
+        var selfHeldChildren = element is LazyList or LazyGrid or LazyStaggeredGrid or Pager
             // 数值框、月历网格与时间面板的内嵌子节点是节点自持子层（同上），协调器不得删改其子层；
             // 文本字段的光标子节点同理（节点自持并在自身量测里摆放）。
-            || element is NumericUpDownElement or CalendarGridElement or TimePickerPanelElement or TextFieldElement;
+            || element is NumericUpDown or CalendarGrid or TimePickerPanel or TextField;
 
         if (!selfHeldChildren)
         {
@@ -218,13 +218,13 @@ internal sealed class Reconciler
     }
 
     /// <summary>浮层内容同步：把锚 modifier 携带的内容元素协调进其内容根，回填默认按钮并标脏宿主链。
-    /// 糖形态（<see cref="PopupElement"/>）内容与定义直接来自元素字段，锚节点即糖自身节点。</summary>
+    /// 糖形态（<see cref="PopupContainer"/>）内容与定义直接来自元素字段，锚节点即糖自身节点。</summary>
     void ReconcilePopupContent(Node anchorNode, Element element, NodeIdentity anchorIdentity, INodeMutator mutator)
     {
         Element? content = null;
         Element? defaultButton = null;
         var isOpen = false;
-        if (element is PopupElement sugar)
+        if (element is PopupContainer sugar)
         {
             content = sugar.Content;
             defaultButton = sugar.DefaultButton;
@@ -465,15 +465,15 @@ internal sealed class Reconciler
 
     IReadOnlyList<Element> ChildrenOf(Element element, NodeIdentity parentIdentity) => element switch
     {
-        ContainerElement container => container.Children,
-        ScrollElement scroll => scroll.Children,
-        DatePickerElement datePicker => DatePickerChildren(datePicker, parentIdentity),
-        TimePickerElement timePicker => TimePickerChildren(timePicker, parentIdentity),
+        Container container => container.Children,
+        Scroll scroll => scroll.Children,
+        DatePicker datePicker => DatePickerChildren(datePicker, parentIdentity),
+        TimePicker timePicker => TimePickerChildren(timePicker, parentIdentity),
         _ => Array.Empty<Element>(),
     };
 
     /// <summary>日期选择器的合成子元素：只读选择头锚点 + 模态浮层月历面板。</summary>
-    IReadOnlyList<Element> DatePickerChildren(DatePickerElement picker, NodeIdentity identity)
+    IReadOnlyList<Element> DatePickerChildren(DatePicker picker, NodeIdentity identity)
     {
         var headerText = picker.SelectedDate is { } date
             ? date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
@@ -484,7 +484,7 @@ internal sealed class Reconciler
             SelectionHeader(identity, headerText, picker.Expanded, picker.Enabled, picker.Width, picker.Style,
                 picker.OnToggleExpand, FocusSelectedCell),
             picker.Expanded,
-            new Element[] { new CalendarGridElement
+            new Element[] { new CalendarGrid
             {
                 SelectedDate = picker.SelectedDate,
                 Today = picker.Today,
@@ -496,7 +496,7 @@ internal sealed class Reconciler
     }
 
     /// <summary>时间选择器的合成子元素：只读选择头锚点 + 模态浮层时分步进面板。</summary>
-    IReadOnlyList<Element> TimePickerChildren(TimePickerElement picker, NodeIdentity identity)
+    IReadOnlyList<Element> TimePickerChildren(TimePicker picker, NodeIdentity identity)
     {
         var headerText = picker.Value.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
 
@@ -505,7 +505,7 @@ internal sealed class Reconciler
             SelectionHeader(identity, headerText, picker.Expanded, picker.Enabled, picker.Width, picker.Style,
                 picker.OnToggleExpand, FocusFirstColumn),
             picker.Expanded,
-            new Element[] { new TimePickerPanelElement
+            new Element[] { new TimePickerPanel
             {
                 Value = picker.Value,
                 OnValueChange = picker.OnValueChange,
@@ -603,30 +603,30 @@ internal sealed class Reconciler
                 enabled ? theme.TextFillColorSecondary : theme.TextFillColorDisabled);
         }
 
-        var chevron = new ContainerElement
+        var chevron = new Container
         {
             Layout = LayoutKind.Box,
             Modifier = new CustomDrawElement(null, DrawChevron)
                 .Then(new SizeElement(12, 12)),
         };
-        var spacer = new ContainerElement
+        var spacer = new Container
         {
             Layout = LayoutKind.Box,
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
-        var row = new ContainerElement
+        var row = new Container
         {
             Layout = LayoutKind.Row,
             VerticalAlignment = VerticalAlignment.Center,
             Children = new Element[]
             {
-                new TextElement { Text = text, Style = style },
+                new Text { Value = text, Style = style },
                 spacer,
                 chevron,
             },
         };
 
-        return new ContainerElement
+        return new Container
         {
             Layout = LayoutKind.Box,
             HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -723,19 +723,19 @@ internal sealed class Reconciler
             .Then(new BorderElement(theme.CardStrokeColorDefault, 1));
 
         // 外层 Padding 提供阴影扩散空间（装饰归内容：量测尺寸含该空间，定位排除装饰计算）。
-        var panelBody = new ContainerElement
+        var panelBody = new Container
         {
             Layout = LayoutKind.Box,
             Modifier = panelModifier,
             Children = new Element[]
             {
-                new ScrollElement
+                new Scroll
                 {
                     State = scrollState,
                     FillCrossAxis = false,
                     Children = new Element[]
                     {
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Column,
                             // 项横向拉满面板宽（WinUI 菜单项语义）：命中区与视觉一致，不只文字宽。
@@ -748,7 +748,7 @@ internal sealed class Reconciler
                 },
             },
         };
-        var decorated = new ContainerElement
+        var decorated = new Container
         {
             Layout = LayoutKind.Box,
             Padding = PopupShadow.Insets,

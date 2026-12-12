@@ -793,7 +793,7 @@ public sealed class ComboBoxTests
                 });
 
             return padded
-                ? new ContainerElement
+                ? new Container
                 {
                     Layout = LayoutKind.Box,
                     Modifier = new PaddingElement(new Thickness(0, 100, 0, 0)),
@@ -818,7 +818,7 @@ public sealed class ComboBoxTests
                 },
                 maxVisibleItems: 4);
 
-            return new ContainerElement
+            return new Container
             {
                 Layout = LayoutKind.Box,
                 Modifier = new PaddingElement(new Thickness(0, 100, 0, 0)),
@@ -863,7 +863,7 @@ public sealed class ComboBoxTests
                 },
                 maxVisibleItems: 4);
 
-            return new ContainerElement
+            return new Container
             {
                 Layout = LayoutKind.Box,
                 Modifier = new PaddingElement(new Thickness(0, 100, 0, 0)),
@@ -891,7 +891,7 @@ public sealed class ComboBoxTests
                 },
                 maxVisibleItems: 4);
 
-            return new ContainerElement
+            return new Container
             {
                 Layout = LayoutKind.Box,
                 Modifier = new PaddingElement(new Thickness(0, 100, 0, 0)),

@@ -6,9 +6,9 @@ namespace Reactor.Declarative.Tests;
 
 public sealed class CommitTests
 {
-    private static TextElement Text(string value) => new() { Text = value };
+    private static Text Text(string value) => new() { Value = value };
 
-    private static ContainerElement Column(params Element[] children) => new()
+    private static Container Column(params Element[] children) => new()
     {
         Layout = LayoutKind.Column,
         Children = children,
@@ -85,7 +85,7 @@ public sealed class CommitTests
         {
             var (value, setValue) = ctx.UseState(0);
             Set = setValue;
-            return new TextElement { Text = value.ToString() };
+            return new Text { Value = value.ToString() };
         }
     }
 }

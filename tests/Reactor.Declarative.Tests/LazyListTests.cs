@@ -126,18 +126,18 @@ public sealed class LazyListTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new ContainerElement
+            new Container
             {
                 Layout = LayoutKind.Box,
                 Modifier = new SizeElement(200, 64),
                 Children = new Element[]
                 {
-                    new LazyGridElement
+                    new LazyGrid
                     {
                         State = state,
                         Cells = GridCells.Fixed(3),
                         ItemCount = () => 1000,
-                        ItemFactory = i => new TextElement { Text = $"item {i}" },
+                        ItemFactory = i => new Text { Value = $"item {i}" },
                         KeySelector = i => i,
                     },
                 },
@@ -148,17 +148,17 @@ public sealed class LazyListTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new ContainerElement
+            new Container
             {
                 Layout = LayoutKind.Box,
                 Modifier = new SizeElement(200, 64),
                 Children = new Element[]
                 {
-                    new LazyListElement
+                    new LazyList
                     {
                         State = state,
                         ItemCount = () => 1000,
-                        ItemFactory = i => new TextElement { Text = $"item {i}" },
+                        ItemFactory = i => new Text { Value = $"item {i}" },
                         KeySelector = i => i,
                         NestedScrollConnection = new BlockAllConnection(),
                     },
@@ -204,17 +204,17 @@ public sealed class LazyListTests
         {
             var (index, setIndex) = ctx.UseState(50);
             SetIndex = setIndex;
-            return new ContainerElement
+            return new Container
             {
                 Layout = LayoutKind.Box,
                 Modifier = new SizeElement(200, 64),
                 Children = new Element[]
                 {
-                    new LazyListElement
+                    new LazyList
                     {
                         State = state,
                         ItemCount = () => 1000,
-                        ItemFactory = i => new TextElement { Text = $"item {i}" },
+                        ItemFactory = i => new Text { Value = $"item {i}" },
                         KeySelector = i => i,
                     }.BringItemIntoView(index, ScrollAlignment.Center),
                 },
@@ -226,17 +226,17 @@ public sealed class LazyListTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new ContainerElement
+            new Container
             {
                 Layout = LayoutKind.Box,
                 Modifier = new SizeElement(200, 64),
                 Children = new Element[]
                 {
-                    new LazyListElement
+                    new LazyList
                     {
                         State = state,
                         ItemCount = () => 1000,
-                        ItemFactory = i => new TextElement { Text = $"item {i}" },
+                        ItemFactory = i => new Text { Value = $"item {i}" },
                         KeySelector = i => i,
                     },
                 },

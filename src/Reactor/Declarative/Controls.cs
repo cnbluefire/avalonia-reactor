@@ -40,7 +40,7 @@ public static partial class Controls
         var semantics = new SemanticsConfiguration();
         semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
 
-        return new ContainerElement
+        return new Container
         {
             Layout = LayoutKind.Box,
             HorizontalAlignment = HorizontalAlignment.Center,

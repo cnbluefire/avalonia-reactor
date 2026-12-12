@@ -202,7 +202,7 @@ public sealed class FocusTrapTests
 
         public override Element? Render(RenderContext ctx) =>
             ctx.Button(ButtonVariant.Filled, null, true, false,
-                new ContainerElement { Modifier = new SizeElement(60, 20) });
+                new Container { Modifier = new SizeElement(60, 20) });
     }
 
     static Controls.ButtonState StateOf(Node node) =>

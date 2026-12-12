@@ -78,19 +78,19 @@ public sealed class TransitionEngineTests
 
             var children = new List<Element>
             {
-                new TextElement { Text = "anchor" },
+                new Text { Value = "anchor" },
             };
             if (show)
             {
-                children.Add(new ContainerElement
+                children.Add(new Container
                 {
                     Key = ElementKey.From("panel"),
                     Modifier = new TransitionElement(Transition.Fade, Spec),
-                    Children = new Element[] { new TextElement { Text = "panel" } },
+                    Children = new Element[] { new Text { Value = "panel" } },
                 });
             }
 
-            return new ContainerElement
+            return new Container
             {
                 Layout = LayoutKind.Column,
                 Children = children,

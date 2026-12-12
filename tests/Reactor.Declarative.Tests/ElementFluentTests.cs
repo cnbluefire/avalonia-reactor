@@ -11,10 +11,10 @@ public sealed class ElementFluentTests
     [Fact]
     public void Fluent_Preserves_Type_And_Appends_In_Order_Without_Mutating_Source()
     {
-        var source = new ContainerElement();
+        var source = new Container();
         var fluent = source.Size(100, 100).Padding(8).Background(Color.FromRgb(1, 2, 3));
 
-        Assert.IsType<ContainerElement>(fluent);
+        Assert.IsType<Container>(fluent);
         Assert.Empty(Collect(source.Modifier));
         Assert.Equal(
             new[] { typeof(SizeElement), typeof(PaddingElement), typeof(BackgroundElement) },
@@ -30,7 +30,7 @@ public sealed class ElementFluentTests
     public void CompositionRef_Fluent_And_Chain_Factory_Preserve_Reference_Identity()
     {
         var reference = new CompositionRef();
-        var source = new ContainerElement();
+        var source = new Container();
 
         var fluent = source.CompositionRef(reference);
         var fluentDescriptor = Assert.IsType<CompositionRefElement>(Assert.Single(Collect(fluent.Modifier)));
@@ -108,7 +108,7 @@ public sealed class ElementFluentTests
 
         public override Element? Render(RenderContext ctx)
         {
-            var box = new ContainerElement().Size(100, 100);
+            var box = new Container().Size(100, 100);
             return paddingOutside
                 ? box.Padding(20).Clickable(onClick)
                 : box.Clickable(onClick).Padding(20);

@@ -152,7 +152,7 @@ public sealed class StateTransitionHookTests
                     s => s ? 1f : 0.4f);
             }
 
-            return new TextElement { Text = Width.Value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) };
+            return new Text { Value = Width.Value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) };
         }
     }
 }

@@ -7,14 +7,14 @@ namespace Reactor.Declarative.Tests;
 
 public sealed class ReconcilerTests
 {
-    private static TextElement Text(string value, string? key = null) =>
+    private static Text Text(string value, string? key = null) =>
         new()
         {
-            Text = value,
+            Value = value,
             Key = ElementKey.From(key),
         };
 
-    private static ContainerElement Column(params Element[] children) =>
+    private static Container Column(params Element[] children) =>
         new()
         {
             Layout = LayoutKind.Column,
@@ -138,7 +138,7 @@ public sealed class ReconcilerTests
     public void Modifier_Is_Applied_And_Reused_Across_Reconcile()
     {
         var reconciler = new Reconciler(new NodeFactory(new FixedTextShaper()));
-        var element = new ContainerElement
+        var element = new Container
         {
             Modifier = new BackgroundElement(Color.FromRgb(1, 2, 3)),
         };
@@ -162,7 +162,7 @@ public sealed class ReconcilerTests
     {
         var reconciler = new Reconciler(new NodeFactory(new FixedTextShaper()));
         var requester = new FocusRequester();
-        var element = new ContainerElement
+        var element = new Container
         {
             Modifier = Modifier.Empty
                 .FocusRequester(requester)
@@ -194,7 +194,7 @@ public sealed class ReconcilerTests
             });
         var spec = new TweenSpec<float>(250, easing: EasingFunctions.Linear);
 
-        ContainerElement Panel() =>
+        Container Panel() =>
             new()
             {
                 Key = ElementKey.From("panel"),
@@ -223,7 +223,7 @@ public sealed class ReconcilerTests
             onNodeExitCancelled: _ => cancelled++);
         var spec = new TweenSpec<float>(250, easing: EasingFunctions.Linear);
 
-        ContainerElement Panel() =>
+        Container Panel() =>
             new()
             {
                 Key = ElementKey.From("panel"),
@@ -250,7 +250,7 @@ public sealed class ReconcilerTests
         {
             var (value, setValue) = ctx.UseState(0);
             Set = setValue;
-            return new TextElement { Text = value.ToString() };
+            return new Text { Value = value.ToString() };
         }
     }
 }

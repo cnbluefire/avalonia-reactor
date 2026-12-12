@@ -201,28 +201,28 @@ public sealed class ContextMenuGuardTests
         public readonly InteractionSource CounterSource = new();
 
         public override Element? Render(RenderContext ctx) =>
-            new ContainerElement
+            new Container
             {
                 Layout = LayoutKind.Column,
                 Children = new Element[]
                 {
                     ctx.ContextMenu(
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Box,
                             Modifier = new SizeElement(200, 100),
-                            Children = new Element[] { new TextElement { Text = "box" } },
+                            Children = new Element[] { new Text { Value = "box" } },
                         },
                         new Element[]
                         {
-                            ctx.DropdownMenuItem(() => { }, content: new TextElement { Text = "甲" }),
+                            ctx.DropdownMenuItem(() => { }, content: new Text { Value = "甲" }),
                         }),
-                    new ContainerElement
+                    new Container
                     {
                         Layout = LayoutKind.Box,
                         Modifier = new SizeElement(100, 50)
                             .Then(new ClickableElement(onCounter) { InteractionSource = CounterSource }),
-                        Children = new Element[] { new TextElement { Text = "counter" } },
+                        Children = new Element[] { new Text { Value = "counter" } },
                     },
                 },
             };

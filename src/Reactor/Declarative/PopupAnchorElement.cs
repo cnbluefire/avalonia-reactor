@@ -48,7 +48,7 @@ public sealed class PopupAnchorElement : ModifierNodeElement<PopupAnchorModifier
     /// <summary>点锚点（父节点本地坐标，右键菜单点击点；为空回落锚点节点矩形）。</summary>
     public Point? AnchorPoint { get; init; }
 
-    /// <summary>锚回落父级节点矩形（糖形态 PopupElement 用；主路径恒 false）。</summary>
+    /// <summary>锚回落父级节点矩形（糖形态 PopupContainer 用；主路径恒 false）。</summary>
     public bool AnchorToParent { get; init; }
 
     /// <summary>入场滑动（默认关；右键菜单开，参数对齐 WinUI PopupThemeTransition）。</summary>

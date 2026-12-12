@@ -62,7 +62,7 @@ public sealed record AppComponent : Element, IComposableElement, IHasDelegatesEl
         string error, Action tryLogin)
     {
         var canSubmit = user.Length > 0 && pass.Length > 0;
-        return new ContainerElement
+        return new Container
         {
             Layout = LayoutKind.Column,
             Spacing = 14,
@@ -70,13 +70,13 @@ public sealed record AppComponent : Element, IComposableElement, IHasDelegatesEl
             {
                 Text("登录", 24, Foreground),
                 Text("演示账号：admin / 1234（密码框按 Enter 提交）", 12, Dim),
-                new TextFieldElement
+                new TextField
                 {
                     Value = user,
                     OnValueChange = setUser,
                     Placeholder = "用户名",
                 }.Size(320, 34).Clip(6).Background(Card),
-                new TextFieldElement
+                new TextField
                 {
                     Value = pass,
                     OnValueChange = setPass,
@@ -86,7 +86,7 @@ public sealed record AppComponent : Element, IComposableElement, IHasDelegatesEl
                 }.Size(320, 34).Clip(6).Background(Card),
                 error.Length > 0
                     ? Text(error, 13, Danger)
-                    : new ContainerElement(),
+                    : new Container(),
                 ctx.Button(ButtonVariant.Filled, tryLogin, canSubmit, false,
                     Text("登录", 14, ThemeAmbient.Peek.TextOnAccentFillColorPrimary)),
             },
@@ -103,13 +103,13 @@ public sealed record AppComponent : Element, IComposableElement, IHasDelegatesEl
             .Where(item => search.Length == 0 || item.Contains(search, StringComparison.OrdinalIgnoreCase))
             .ToArray();
 
-        return new ContainerElement
+        return new Container
         {
             Layout = LayoutKind.Column,
             Spacing = 12,
             Children = new Element[]
             {
-                new ContainerElement
+                new Container
                 {
                     Layout = LayoutKind.Row,
                     Spacing = 16,
@@ -120,7 +120,7 @@ public sealed record AppComponent : Element, IComposableElement, IHasDelegatesEl
                             Text("登出", 13, Foreground)),
                     },
                 },
-                new TextFieldElement
+                new TextField
                 {
                     Value = search,
                     OnValueChange = v =>
@@ -135,18 +135,18 @@ public sealed record AppComponent : Element, IComposableElement, IHasDelegatesEl
                         ? $"共 {filtered.Length} 项（点行查看详情）"
                         : $"共 {filtered.Length} 项 · 已选：{selected}",
                     12, Dim),
-                new ContainerElement
+                new Container
                 {
                     Layout = LayoutKind.Row,
                     Spacing = 4,
                     Children = new Element[]
                     {
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Box,
                             Children = new Element[]
                             {
-                                new LazyListElement
+                                new LazyList
                                 {
                                     State = _listState,
                                     ItemCount = () => filtered.Length,
@@ -164,16 +164,16 @@ public sealed record AppComponent : Element, IComposableElement, IHasDelegatesEl
     }
 
     private static Element Row(string text, bool isSelected, Action onClick) =>
-        new ContainerElement
+        new Container
         {
             Layout = LayoutKind.Box,
             Children = new Element[] { Text(text, 13, Foreground) },
         }.Clickable(onClick).Background(isSelected ? Accent : Card).Padding(8);
 
     private static Element Text(string value, double size, Color color) =>
-        new TextElement
+        new Text
         {
-            Text = value,
+            Value = value,
             Style = TextStyle.Default with { FontSize = size, Color = color },
         };
 }

@@ -56,7 +56,7 @@ public static partial class Controls
             SemanticsProperties.ToggleableState,
             ToggleControl.State(toggleKind, isChecked, indeterminate));
 
-        return new ContainerElement
+        return new Container
         {
             Layout = LayoutKind.None,
             Modifier = new SizeElement(ToggleControl.Width(toggleKind), ToggleControl.Height(toggleKind))
@@ -75,18 +75,18 @@ public static partial class Controls
         };
     }
 
-    static ContainerElement RadioDot(ToggleSlot slot)
+    static Container RadioDot(ToggleSlot slot)
     {
         var state = slot.State;
         var glyphSpec = state.GlyphFast ? ToggleState.GlyphFastSpec : ToggleState.GlyphNormalSpec;
         var scale = state.GlyphScaleTarget;
-        return new ContainerElement
+        return new Container
         {
             Layout = LayoutKind.None,
             Modifier = new OffsetElement(new Point(4, 4)),
             Children = new Element[]
             {
-                new ContainerElement
+                new Container
                 {
                     Layout = LayoutKind.None,
                     Modifier = new VisualPropertiesElement(
@@ -102,17 +102,17 @@ public static partial class Controls
         };
     }
 
-    static ContainerElement PressedDot(ToggleSlot slot)
+    static Container PressedDot(ToggleSlot slot)
     {
         var state = slot.State;
         var scale = state.PressedDotScaleTarget;
-        return new ContainerElement
+        return new Container
         {
             Layout = LayoutKind.None,
             Modifier = new OffsetElement(new Point(5, 5)),
             Children = new Element[]
             {
-                new ContainerElement
+                new Container
                 {
                     Layout = LayoutKind.None,
                     Modifier = new VisualPropertiesElement(
@@ -128,10 +128,10 @@ public static partial class Controls
         };
     }
 
-    static ContainerElement CheckGlyph(ToggleSlot slot)
+    static Container CheckGlyph(ToggleSlot slot)
     {
         var state = slot.State;
-        return new ContainerElement
+        return new Container
         {
             Layout = LayoutKind.None,
             Modifier = new VisualPropertiesElement(
@@ -142,10 +142,10 @@ public static partial class Controls
         };
     }
 
-    static ContainerElement Dash(ToggleSlot slot)
+    static Container Dash(ToggleSlot slot)
     {
         var state = slot.State;
-        return new ContainerElement
+        return new Container
         {
             Layout = LayoutKind.None,
             Modifier = new VisualPropertiesElement(opacity: state.DashOpacityTarget)

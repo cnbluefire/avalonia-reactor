@@ -127,7 +127,7 @@ public sealed class FunctionComponentRuntimeTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new ContainerElement
+            new Container
             {
                 Layout = LayoutKind.Column,
                 Children = new Element[]
@@ -150,7 +150,7 @@ public sealed class FunctionComponentRuntimeTests
             var (count, setCount) = ctx.UseState(0);
             var semantics = new SemanticsConfiguration();
             semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
-            return new ContainerElement
+            return new Container
             {
                 Layout = LayoutKind.Box,
                 Modifier = Modifier.Empty
@@ -159,7 +159,7 @@ public sealed class FunctionComponentRuntimeTests
                     .Then(new SemanticsElement(semantics))
                     .Then(new FocusRingElement { Source = interaction.Source })
                     .Then(new SizeElement(120, 32)),
-                Children = new Element[] { new TextElement { Text = $"{Label}:{count}" } },
+                Children = new Element[] { new Text { Value = $"{Label}:{count}" } },
             };
         }
     }

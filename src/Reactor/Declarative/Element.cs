@@ -12,7 +12,7 @@ public enum LayoutKind
     Row,
     Box,
 
-    /// <summary>网格（轨道由 <see cref="ContainerElement.GridRows"/>/<see cref="ContainerElement.GridColumns"/> 定义，子项经 GridCell 修饰器定位）。</summary>
+    /// <summary>网格（轨道由 <see cref="Container.GridRows"/>/<see cref="Container.GridColumns"/> 定义，子项经 GridCell 修饰器定位）。</summary>
     Grid,
 
     /// <summary>画布绝对定位（子项经 CanvasPlacement 修饰器定位）。</summary>
@@ -56,7 +56,7 @@ public interface ITreeMatchableElement
 
 /// <summary>最小约束透传能力：量测时把父级最小宽高继续传给子层、不断在中间容器上
 ///（菜单行/下拉项在定宽环境下须顶满外层宽度，靠它把最小宽送到行根）。
-/// 结构元素以自身数据属性满足（ContainerElement.PropagateMinConstraints）；生成类型不实现——
+/// 结构元素以自身数据属性满足（Container.PropagateMinConstraints）；生成类型不实现——
 /// 协调器从展开根读取本能力，落到包装节点的 BoxLayout 开关上。</summary>
 public interface IPropagateMinConstraints
 {
@@ -108,7 +108,7 @@ public abstract record Element
 }
 
 /// <summary>容器元素：声明排列方式、间距、内边距和对齐。</summary>
-public sealed record ContainerElement : Element, IPropagateMinConstraints
+public sealed record Container : Element, IPropagateMinConstraints
 {
 
     public LayoutKind Layout { get; init; } = LayoutKind.Box;
@@ -143,11 +143,12 @@ public sealed record ContainerElement : Element, IPropagateMinConstraints
     public IReadOnlyList<Element> Children { get; init; } = Array.Empty<Element>();
 }
 
-/// <summary>文本元素：只描述文本和样式，不包含整形结果。</summary>
-public sealed record TextElement : Element
+/// <summary>文本元素：只描述文本和样式，不包含整形结果。
+/// 值属性名 Value：与类型同名 Text 的属性无法声明（CS0542）；Compose 的对应参数为 text。</summary>
+public sealed record Text : Element
 {
 
-    public string Text { get; init; } = string.Empty;
+    public string Value { get; init; } = string.Empty;
 
     public TextStyle Style { get; init; } = TextStyle.Default;
 
@@ -158,7 +159,7 @@ public sealed record TextElement : Element
 /// 文本输入元素（对应 Compose 的 <c>BasicTextField</c> 受控模型）：Value 由调用方持有，
 /// 编辑经 <see cref="OnValueChange"/> 回写；光标/选区在节点内。单行（Enter 不插入换行）。
 /// </summary>
-public sealed record TextFieldElement : Element
+public sealed record TextField : Element
 {
 
     /// <summary>当前文本（受控）。</summary>
@@ -190,11 +191,12 @@ public sealed record TextFieldElement : Element
 /// 图片元素（对应 Compose 的 <c>Image</c>）：持有后端图片句柄（Core 只认尺寸），
 /// Stretch 决定在节点内的摆放；尺寸缺省取图片自然尺寸（DesiredSize 可覆盖）。
 /// </summary>
-public sealed record ImageElement : Element
+public sealed record Image : Element
 {
 
-    /// <summary>后端图片句柄（尺寸由它决定；业务侧用后端包构造，如 AvaloniaImage）。</summary>
-    public required IImage Image { get; init; }
+    /// <summary>后端图片句柄（尺寸由它决定；业务侧用后端包构造，如 AvaloniaImage）。
+    /// 属性名 Value：与类型同名 Image 的属性无法声明（CS0542），与 Text 属性同口径改 Value。</summary>
+    public required IImage Value { get; init; }
 
     /// <summary>摆放方式（默认 Uniform 等比居中）。</summary>
     public Stretch Stretch { get; init; } = Stretch.Uniform;
@@ -234,7 +236,7 @@ public sealed record VectorImageElement : Element
 /// 数值步进框元素（对应 WinUI <c>NumberBox</c>）：文本可直接编辑，
 /// 右侧双箭头与 ↑/↓ 步进，Value 受控并钳到 [Min, Max]。
 /// </summary>
-public sealed record NumericUpDownElement : Element
+public sealed record NumericUpDown : Element
 {
 
     /// <summary>当前值（受控）。</summary>
@@ -267,7 +269,7 @@ public sealed record NumericUpDownElement : Element
 /// 协调器把它合成为只读选择头锚点 + Popup 月历；点选日期经 <see cref="OnDateSelected"/>
 /// 回写（通常同时收起），外点/Escape 经 <see cref="OnDismissRequest"/> 上报。
 /// </summary>
-public sealed record DatePickerElement : Element
+public sealed record DatePicker : Element
 {
 
     /// <summary>当前选中日期（受控；为空时选择头显示占位文本）。</summary>
@@ -306,9 +308,9 @@ public sealed record DatePickerElement : Element
 
 /// <summary>
 /// 月历网格元素（对应 WinUI <c>CalendarView</c> 单月视图）：42 格由节点自持生成，
-/// 协调器跳过其子层；一般经 <see cref="DatePickerElement"/> 的 Popup 内容使用。
+/// 协调器跳过其子层；一般经 <see cref="DatePicker"/> 的 Popup 内容使用。
 /// </summary>
-public sealed record CalendarGridElement : Element
+public sealed record CalendarGrid : Element
 {
 
     /// <summary>当前选中日期（受控）。</summary>
@@ -332,7 +334,7 @@ public sealed record CalendarGridElement : Element
 /// 协调器把它合成为只读选择头锚点 + Popup 时分步进面板；步进/确认经 <see cref="OnValueChange"/>
 /// 回写（通常同时收起），外点/Escape 经 <see cref="OnDismissRequest"/> 上报。
 /// </summary>
-public sealed record TimePickerElement : Element
+public sealed record TimePicker : Element
 {
 
     /// <summary>当前值（受控）。</summary>
@@ -368,9 +370,9 @@ public sealed record TimePickerElement : Element
 
 /// <summary>
 /// 时间步进面板元素（对应 WinUI <c>TimePicker</c> 展开面板）：时分两列由节点自持生成，
-/// 协调器跳过其子层；一般经 <see cref="TimePickerElement"/> 的 Popup 内容使用。
+/// 协调器跳过其子层；一般经 <see cref="TimePicker"/> 的 Popup 内容使用。
 /// </summary>
-public sealed record TimePickerPanelElement : Element
+public sealed record TimePickerPanel : Element
 {
 
     /// <summary>当前值（受控）。</summary>
@@ -393,7 +395,7 @@ public sealed record TimePickerPanelElement : Element
 /// 滚动元素：单子节点可滚动视口。滚动状态必须长期持有（经钩子保存后传入），
 /// 元素本身可丢弃；状态实例变化时按新状态重绑。
 /// </summary>
-public sealed record ScrollElement : Element
+public sealed record Scroll : Element
 {
 
     public required ScrollState State { get; init; }
@@ -419,7 +421,7 @@ public sealed record ScrollElement : Element
 /// 视口模式（M77）：主轴有界时自带滚动视口（独立）；主轴无界时借祖先滚动器/窗口的
 /// 可见切片物化（内嵌，自身不滚动、定位委托祖先），任意层级套在滚动容器里都虚拟化。
 /// </summary>
-public sealed record LazyListElement : Element
+public sealed record LazyList : Element
 {
 
     /// <summary>滚动状态（长期持有；窗口与尺寸缓存都挂在它上面）。</summary>
@@ -458,7 +460,7 @@ public sealed record LazyListElement : Element
 /// 只提供泳道定义与“第 i 项是什么”的工厂，运行时只物化窗口内的项。状态须长期持有。
 /// 视口模式同虚拟列表（M77）：主轴有界独立、无界内嵌借祖先切片。
 /// </summary>
-public sealed record LazyGridElement : Element
+public sealed record LazyGrid : Element
 {
 
     /// <summary>滚动状态（长期持有）。</summary>
@@ -503,7 +505,7 @@ public sealed record LazyGridElement : Element
 /// 项依次装入最短泳道，运行时只物化窗口内的项。状态须长期持有。
 /// 视口模式同虚拟列表（M77）：主轴有界独立、无界内嵌借祖先切片。
 /// </summary>
-public sealed record LazyStaggeredGridElement : Element
+public sealed record LazyStaggeredGrid : Element
 {
 
     /// <summary>滚动状态（长期持有）。</summary>
@@ -548,7 +550,7 @@ public sealed record LazyStaggeredGridElement : Element
 /// 只提供页数与“第 i 页是什么”的工厂，运行时只物化窗口页；松手/滚轮后吸附到页边界。状态须长期持有。
 /// 分页不参与内嵌切片模式（页尺寸以自身视口为准），使用时须给有界主轴尺寸。
 /// </summary>
-public sealed record PagerElement : Element
+public sealed record Pager : Element
 {
 
     /// <summary>滚动状态（长期持有）。</summary>
@@ -593,7 +595,7 @@ public sealed record PagerElement : Element
 /// 锚回落到**父级节点**矩形——须置于 Box 类裹锚容器内（与 Flyout 组装形态一致），与锚点内容同为父级子元素。
 /// 精确到任意元素的场景请直接给元素挂 <see cref="PopupAnchorElement"/> modifier。
 /// </summary>
-public sealed record PopupElement : Element
+public sealed record PopupContainer : Element
 {
 
     /// <summary>是否打开（关闭时不测量、不拦截输入）。</summary>

@@ -351,27 +351,27 @@ public sealed class ContextMenuTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new ContainerElement
+            new Container
             {
                 Layout = LayoutKind.Column,
                 Children = new Element[]
                 {
                     ctx.ContextMenu(
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Box,
                             Modifier = new SizeElement(200, 100),
-                            Children = new Element[] { new TextElement { Text = "A" } },
+                            Children = new Element[] { new Text { Value = "A" } },
                         },
-                        new Element[] { ctx.DropdownMenuItem(() => { }, content: new TextElement { Text = "甲" }) }),
+                        new Element[] { ctx.DropdownMenuItem(() => { }, content: new Text { Value = "甲" }) }),
                     ctx.ContextMenu(
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Box,
                             Modifier = new SizeElement(200, 100),
-                            Children = new Element[] { new TextElement { Text = "B" } },
+                            Children = new Element[] { new Text { Value = "B" } },
                         },
-                        new Element[] { ctx.DropdownMenuItem(() => { }, content: new TextElement { Text = "乙" }) }),
+                        new Element[] { ctx.DropdownMenuItem(() => { }, content: new Text { Value = "乙" }) }),
                 },
             };
     }
@@ -702,16 +702,16 @@ public sealed class ContextMenuTests
 
         public override Element? Render(RenderContext ctx) =>
             ctx.ContextMenu(
-                new ContainerElement
+                new Container
                 {
                     Layout = LayoutKind.Box,
                     Modifier = new SizeElement(200, 100),
-                    Children = new Element[] { new TextElement { Text = "右键此处" } },
+                    Children = new Element[] { new Text { Value = "右键此处" } },
                 },
                 new Element[]
                 {
-                    ctx.DropdownMenuItem(() => Activated = "甲", content: new TextElement { Text = "甲" }),
-                    ctx.DropdownMenuItem(() => Activated = "乙", content: new TextElement { Text = "乙" }),
+                    ctx.DropdownMenuItem(() => Activated = "甲", content: new Text { Value = "甲" }),
+                    ctx.DropdownMenuItem(() => Activated = "乙", content: new Text { Value = "乙" }),
                 });
     }
 
@@ -723,9 +723,9 @@ public sealed class ContextMenuTests
                 null,
                 submenuItems: new Element[]
                 {
-                    ctx.DropdownMenuItem(() => Activated = "子", content: new TextElement { Text = "子" }),
+                    ctx.DropdownMenuItem(() => Activated = "子", content: new Text { Value = "子" }),
                 },
-                content: new TextElement { Text = "父项很长很长很长" });
+                content: new Text { Value = "父项很长很长很长" });
     }
 
     private sealed record CascadeHost : Element, IComposableElement, IHasDelegatesElement
@@ -733,23 +733,23 @@ public sealed class ContextMenuTests
 
         public override Element? Render(RenderContext ctx) =>
             ctx.ContextMenu(
-                new ContainerElement
+                new Container
                 {
                     Layout = LayoutKind.Box,
                     Modifier = new SizeElement(200, 100),
-                    Children = new Element[] { new TextElement { Text = "右键此处" } },
+                    Children = new Element[] { new Text { Value = "右键此处" } },
                 },
                 new Element[]
                 {
-                    ctx.DropdownMenuItem(() => Activated = "宽", shortcutText: "Ctrl+9", content: new TextElement { Text = "宽项" }),
-                    ctx.DropdownMenuItem(() => Activated = "窄", shortcutText: "Ctrl+0", content: new TextElement { Text = "窄" }),
+                    ctx.DropdownMenuItem(() => Activated = "宽", shortcutText: "Ctrl+9", content: new Text { Value = "宽项" }),
+                    ctx.DropdownMenuItem(() => Activated = "窄", shortcutText: "Ctrl+0", content: new Text { Value = "窄" }),
                     ctx.DropdownMenuItem(
                         null,
                         submenuItems: new Element[]
                         {
-                            ctx.DropdownMenuItem(() => Activated = "子", content: new TextElement { Text = "子" }),
+                            ctx.DropdownMenuItem(() => Activated = "子", content: new Text { Value = "子" }),
                         },
-                        content: new TextElement { Text = "级联" }),
+                        content: new Text { Value = "级联" }),
                 });
     }
 
@@ -758,31 +758,31 @@ public sealed class ContextMenuTests
 
         public override Element? Render(RenderContext ctx) =>
             ctx.ContextMenu(
-                new ContainerElement
+                new Container
                 {
                     Layout = LayoutKind.Box,
                     Modifier = new SizeElement(200, 100),
-                    Children = new Element[] { new TextElement { Text = "右键此处" } },
+                    Children = new Element[] { new Text { Value = "右键此处" } },
                 },
                 new Element[]
                 {
-                    ctx.DropdownMenuItem(() => Activated = "计数+1", shortcutText: "Ctrl+1", content: new TextElement { Text = "计数 +1" }),
-                    ctx.DropdownMenuItem(() => Activated = "清零", shortcutText: "Ctrl+0", content: new TextElement { Text = "清零" }),
+                    ctx.DropdownMenuItem(() => Activated = "计数+1", shortcutText: "Ctrl+1", content: new Text { Value = "计数 +1" }),
+                    ctx.DropdownMenuItem(() => Activated = "清零", shortcutText: "Ctrl+0", content: new Text { Value = "清零" }),
                     ctx.DropdownMenuItem(
                         null,
                         submenuItems: new Element[]
                         {
-                            ctx.DropdownMenuItem(() => Activated = "计数+10", content: new TextElement { Text = "计数 +10" }),
+                            ctx.DropdownMenuItem(() => Activated = "计数+10", content: new Text { Value = "计数 +10" }),
                             ctx.DropdownMenuItem(
                                 null,
                                 submenuItems: new Element[]
                                 {
-                                    ctx.DropdownMenuItem(() => Activated = "计数+100", content: new TextElement { Text = "计数+100" }),
-                                    ctx.DropdownMenuItem(() => Activated = "清零（深层）", content: new TextElement { Text = "清零（深层）" }),
+                                    ctx.DropdownMenuItem(() => Activated = "计数+100", content: new Text { Value = "计数+100" }),
+                                    ctx.DropdownMenuItem(() => Activated = "清零（深层）", content: new Text { Value = "清零（深层）" }),
                                 },
-                                content: new TextElement { Text = "更多" }),
+                                content: new Text { Value = "更多" }),
                         },
-                        content: new TextElement { Text = "级联菜单" }),
+                        content: new Text { Value = "级联菜单" }),
                 });
     }
 }

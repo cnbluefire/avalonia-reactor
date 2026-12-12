@@ -122,19 +122,19 @@ public sealed class LazyFlingHeadlessTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new ContainerElement
+            new Container
             {
                 Layout = LayoutKind.Box,
                 Modifier = new SizeElement(320, 110),
                 Children = new Element[]
                 {
-                    new LazyListElement
+                    new LazyList
                     {
                         State = state,
                         ItemCount = () => 1000,
-                        ItemFactory = i => new TextElement
+                        ItemFactory = i => new Text
                         {
-                            Text = $"虚拟行 {i + 1}",
+                            Value = $"虚拟行 {i + 1}",
                             Style = TextStyle.Default with { FontSize = 13 },
                         },
                         KeySelector = i => i,

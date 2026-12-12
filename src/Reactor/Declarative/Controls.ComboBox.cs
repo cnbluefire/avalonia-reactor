@@ -241,7 +241,7 @@ public static partial class Controls
             panelModifier = panelModifier.Then(
                 new TransitionElement(Transition.Exit(Transition.Fade), ComboBoxExitFadeSpec));
 
-        var lazy = new LazyListElement
+        var lazy = new LazyList
         {
             State = slot.LazyState,
             ItemCount = () => displayOptions.Count,
@@ -250,14 +250,14 @@ public static partial class Controls
         };
 
         var pinWidth = slot.Width > 0 ? slot.Width : 200;
-        var panelBody = new ContainerElement
+        var panelBody = new Container
         {
             Layout = LayoutKind.Box,
             PropagateMinConstraints = true,
             Modifier = panelModifier,
             Children = new Element[]
             {
-                new ContainerElement
+                new Container
                 {
                     Layout = LayoutKind.Column,
                     PropagateMinConstraints = true,
@@ -269,7 +269,7 @@ public static partial class Controls
             },
         };
 
-        return new ContainerElement
+        return new Container
         {
             Layout = LayoutKind.Box,
             PropagateMinConstraints = true,
@@ -289,7 +289,7 @@ public static partial class Controls
         return new Controls.ComboBoxItem(
             () => SelectOption(slot, option),
             slot.Enabled,
-            new Element[] { new TextElement { Text = option, Style = style } },
+            new Element[] { new Text { Value = option, Style = style } },
             Selected: !slot.IsEditable && index == slot.SelectedIndex);
     }
 
@@ -310,30 +310,30 @@ public static partial class Controls
                 slot.ExpandedState.Value = false;
         }));
 
-        var chevron = new ContainerElement
+        var chevron = new Container
         {
             Layout = LayoutKind.Box,
             Modifier = new CustomDrawElement(slot, slot.ChevronDraw)
                 .Then(new SizeElement(12, 12)),
         };
-        var spacer = new ContainerElement
+        var spacer = new Container
         {
             Layout = LayoutKind.Box,
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
-        var row = new ContainerElement
+        var row = new Container
         {
             Layout = LayoutKind.Row,
             VerticalAlignment = VerticalAlignment.Center,
             Children = new Element[]
             {
-                new TextElement { Text = slot.DisplayTextNow, Style = style },
+                new Text { Value = slot.DisplayTextNow, Style = style },
                 spacer,
                 chevron,
             },
         };
 
-        return new ContainerElement
+        return new Container
         {
             Layout = LayoutKind.Box,
             HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -369,7 +369,7 @@ public static partial class Controls
                 slot.ExpandedState.Value = false;
         }));
 
-        var field = new TextFieldElement
+        var field = new TextField
         {
             Value = slot.CurrentText,
             OnValueChange = slot.EditTextHandler,
@@ -378,14 +378,14 @@ public static partial class Controls
             SingleLine = true,
             OnDone = slot.SubmitHandler,
         };
-        var fieldBox = new ContainerElement
+        var fieldBox = new Container
         {
             Layout = LayoutKind.Box,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch,
             Children = new Element[] { field },
         };
-        var chevron = new ContainerElement
+        var chevron = new Container
         {
             Layout = LayoutKind.Box,
             VerticalAlignment = VerticalAlignment.Stretch,
@@ -393,14 +393,14 @@ public static partial class Controls
                 .Then(new CustomDrawElement(slot, slot.EditableChevronDraw))
                 .Then(new SizeElement(26, null)),
         };
-        var row = new ContainerElement
+        var row = new Container
         {
             Layout = LayoutKind.Row,
             VerticalAlignment = VerticalAlignment.Stretch,
             Children = new Element[] { fieldBox, chevron },
         };
 
-        return new ContainerElement
+        return new Container
         {
             Layout = LayoutKind.Box,
             HorizontalAlignment = HorizontalAlignment.Stretch,

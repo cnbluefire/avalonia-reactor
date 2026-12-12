@@ -126,7 +126,7 @@ public sealed class PopupLifecycleTests
                 ProbeStarted++;
                 return () => ProbeCleaned++;
             });
-            return new TextElement { Text = "probe" };
+            return new Text { Value = "probe" };
         }
     }
 
@@ -141,24 +141,24 @@ public sealed class PopupLifecycleTests
         {
             var (open, setOpen) = ctx.UseState(false);
             SetOpen = setOpen;
-            var dialogPanel = new ContainerElement
+            var dialogPanel = new Container
             {
                 Layout = LayoutKind.Box,
                 Modifier = new FocusableElement(existingNode: Dialog),
-                Children = new Element[] { new TextElement { Text = "dlg" } },
+                Children = new Element[] { new Text { Value = "dlg" } },
             }.Size(80, 30);
-            return new ContainerElement
+            return new Container
             {
                 Layout = LayoutKind.Column,
                 Children = new Element[]
                 {
-                    new ContainerElement
+                    new Container
                     {
                         Layout = LayoutKind.Box,
                         Modifier = new FocusableElement(existingNode: External),
-                        Children = new Element[] { new TextElement { Text = "ext" } },
+                        Children = new Element[] { new Text { Value = "ext" } },
                     }.Size(100, 30),
-                    new ContainerElement
+                    new Container
                     {
                         Layout = LayoutKind.Box,
                         Modifier = new PopupAnchorElement
@@ -168,7 +168,7 @@ public sealed class PopupLifecycleTests
                             FocusTrapping = true,
                             OnDismissRequest = () => setOpen(false),
                         },
-                        Children = new Element[] { new TextElement { Text = "open" } },
+                        Children = new Element[] { new Text { Value = "open" } },
                     }.Size(100, 30),
                 },
             };
@@ -184,12 +184,12 @@ public sealed class PopupLifecycleTests
         {
             var (open, setOpen) = ctx.UseState(true);
             SetOpen = setOpen;
-            var panel = new ContainerElement
+            var panel = new Container
             {
                 Layout = LayoutKind.Box,
                 Children = new Element[] { new Probe() },
             };
-            return new ContainerElement
+            return new Container
             {
                 Layout = LayoutKind.Box,
                 Modifier = new PopupAnchorElement
@@ -198,7 +198,7 @@ public sealed class PopupLifecycleTests
                     IsOpen = open,
                     OnDismissRequest = () => setOpen(false),
                 },
-                Children = new Element[] { new TextElement { Text = "anchor" } },
+                Children = new Element[] { new Text { Value = "anchor" } },
             };
         }
     }

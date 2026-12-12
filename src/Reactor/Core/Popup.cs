@@ -198,7 +198,7 @@ internal sealed class PopupState
     /// </summary>
     public Point? AnchorPointLocal { get; set; }
 
-    /// <summary>锚回落父级（糖形态 <c>PopupElement</c> 用）：锚矩形取宿主节点的父节点而非自身。</summary>
+    /// <summary>锚回落父级（糖形态 <c>PopupContainer</c> 用）：锚矩形取宿主节点的父节点而非自身。</summary>
     public bool AnchorToParent { get; set; }
 
     /// <summary>

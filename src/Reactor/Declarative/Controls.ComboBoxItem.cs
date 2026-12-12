@@ -20,7 +20,7 @@ public static partial class Controls
         semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
         semantics.Set(SemanticsProperties.Selected, selected);
 
-        return new ContainerElement
+        return new Container
         {
             Layout = LayoutKind.Row,
             // 最小宽穿透到文本：旧 ComboBoxItemComponent 的无条件 override 落点（§6.4 核对）。

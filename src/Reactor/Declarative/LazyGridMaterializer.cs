@@ -11,12 +11,12 @@ namespace Reactor.Declarative;
 /// </summary>
 internal sealed class LazyGridMaterializer : ILazyGridMaterializer
 {
-    private readonly LazyGridElement _element;
+    private readonly LazyGrid _element;
     private readonly Reconciler _reconciler;
     private readonly NodeMutator _mutator = new();
     private NodeIdentity? _fallbackIdentity;
 
-    public LazyGridMaterializer(NodeFactory factory, LazyGridElement element)
+    public LazyGridMaterializer(NodeFactory factory, LazyGrid element)
     {
         ArgumentNullException.ThrowIfNull(factory);
         _element = element ?? throw new ArgumentNullException(nameof(element));

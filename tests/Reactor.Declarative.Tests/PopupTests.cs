@@ -122,25 +122,25 @@ public sealed class PopupTests
             var (open, setOpen) = ctx.UseState(true);
             SetOpen = setOpen;
 
-            return new ContainerElement
+            return new Container
             {
                 Layout = LayoutKind.Box,
                 Modifier = new PopupAnchorElement
                 {
                     IsOpen = open,
-                    Content = new ContainerElement
+                    Content = new Container
                     {
                         Layout = LayoutKind.Box,
                         Modifier = new TransitionElement(
                             Transition.Exit(Transition.Fade), new TweenSpec<float>(120)),
-                        Children = new Element[] { new TextElement { Text = "浮层内容" } },
+                        Children = new Element[] { new Text { Value = "浮层内容" } },
                     },
                 },
             };
         }
     }
 
-    /// <summary>糖形态 PopupElement：零尺寸占位、锚回落父级矩形，内容随开关进出内容根。</summary>
+    /// <summary>糖形态 PopupContainer：零尺寸占位、锚回落父级矩形，内容随开关进出内容根。</summary>
     [Fact]
     public void PopupSugar_ParentIsAnchor_ContentSyncsWithOpenState()
     {
@@ -172,17 +172,17 @@ public sealed class PopupTests
             var (open, setOpen) = ctx.UseState(true);
             SetOpen = setOpen;
 
-            return new ContainerElement
+            return new Container
             {
                 Layout = LayoutKind.Box,
                 Modifier = new SizeElement(120, 40),
                 Children = new Element[]
                 {
-                    new TextElement { Text = "锚点" },
-                    new PopupElement
+                    new Text { Value = "锚点" },
+                    new PopupContainer
                     {
                         IsOpen = open,
-                        Content = new TextElement { Text = "浮层内容" },
+                        Content = new Text { Value = "浮层内容" },
                         OnDismissRequest = () => setOpen(false),
                     },
                 },
@@ -277,9 +277,9 @@ public sealed class PopupTests
                     setOpen(false);
                 },
                 true, true,
-                new TextElement { Text = "确定" });
+                new Text { Value = "确定" });
 
-            return new ContainerElement
+            return new Container
             {
                 Layout = LayoutKind.Box,
                 Modifier = new SizeElement(300, 200).Then(new PopupAnchorElement
@@ -288,13 +288,13 @@ public sealed class PopupTests
                     FocusTrapping = true,
                     DefaultButton = confirm,
                     OnDismissRequest = () => setOpen(false),
-                    Content = new ContainerElement
+                    Content = new Container
                     {
                         Layout = LayoutKind.Column,
                         Children = new Element[]
                         {
                             ctx.Button(ButtonVariant.Filled, () => OtherClicked = true, true, false,
-                                new TextElement { Text = "其他" }),
+                                new Text { Value = "其他" }),
                             confirm,
                         },
                     },
@@ -307,14 +307,14 @@ public sealed class PopupTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new ContainerElement
+            new Container
             {
                 Layout = LayoutKind.Box,
                 Modifier = new PopupAnchorElement
                 {
                     IsOpen = true,
                     FocusTrapping = true,
-                    Content = new TextElement { Text = "对话框" },
+                    Content = new Text { Value = "对话框" },
                 },
             };
     }
@@ -360,7 +360,7 @@ public sealed class PopupTests
         {
             var (open, setOpen) = ctx.UseState(true);
 
-            return new ContainerElement
+            return new Container
             {
                 Layout = LayoutKind.Box,
                 Modifier = new SizeElement(200, 200).Then(new PopupAnchorElement
@@ -369,7 +369,7 @@ public sealed class PopupTests
                     OffsetX = 10,
                     OffsetY = 10,
                     OnDismissRequest = () => setOpen(false),
-                    Content = new TextElement { Text = "浮层内容" },
+                    Content = new Text { Value = "浮层内容" },
                 }),
             };
         }

@@ -86,7 +86,7 @@ public static partial class Controls
         var itemChildren = new List<Element>();
         if (checkedState is not null || radio)
         {
-            itemChildren.Add(new ContainerElement
+            itemChildren.Add(new Container
             {
                 Layout = LayoutKind.Box,
                 Modifier = new MinSizeElement(DropdownPlaceholderWidth, 16),
@@ -95,7 +95,7 @@ public static partial class Controls
 
         if (leadingIcon is not null)
         {
-            itemChildren.Add(new ContainerElement
+            itemChildren.Add(new Container
             {
                 Layout = LayoutKind.Box,
                 HorizontalAlignment = HorizontalAlignment.Left,
@@ -109,19 +109,19 @@ public static partial class Controls
 
         if (shortcutText is not null || hasSubmenuVisual)
         {
-            itemChildren.Add(new ContainerElement { HorizontalAlignment = HorizontalAlignment.Stretch });
+            itemChildren.Add(new Container { HorizontalAlignment = HorizontalAlignment.Stretch });
             if (shortcutText is not null)
             {
-                itemChildren.Add(new ContainerElement
+                itemChildren.Add(new Container
                 {
                     Layout = LayoutKind.Box,
                     VerticalAlignment = VerticalAlignment.Center,
                     Modifier = new PaddingElement(new Thickness(24, 0, 0, 0)),
                     Children = new Element[]
                     {
-                        new TextElement
+                        new Text
                         {
-                            Text = shortcutText,
+                            Value = shortcutText,
                             Style = TextStyle.Default with { FontSize = 12, Color = theme.TextFillColorSecondary },
                         },
                     },
@@ -130,16 +130,16 @@ public static partial class Controls
 
             if (hasSubmenuVisual)
             {
-                itemChildren.Add(new ContainerElement
+                itemChildren.Add(new Container
                 {
                     Layout = LayoutKind.Box,
                     VerticalAlignment = VerticalAlignment.Center,
                     Modifier = new PaddingElement(new Thickness(24, 0, 0, 0)),
                     Children = new Element[]
                     {
-                        new TextElement
+                        new Text
                         {
-                            Text = "›",
+                            Value = "›",
                             Style = TextStyle.Default with { FontSize = 14, Color = theme.TextFillColorSecondary },
                         },
                     },
@@ -147,7 +147,7 @@ public static partial class Controls
             }
         }
 
-        var item = new ContainerElement
+        var item = new Container
         {
             Layout = LayoutKind.Row,
             // 最小宽须穿透到文本/快捷键：旧 DropdownMenuItemComponent 的无条件 override 落点（§6.4 核对）。
@@ -167,7 +167,7 @@ public static partial class Controls
         if (!slot.HasSubmenuContent)
             return item;
 
-        var panel = new ContainerElement
+        var panel = new Container
         {
             Layout = LayoutKind.Column,
             HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -178,7 +178,7 @@ public static partial class Controls
                 .Then(new BorderElement(theme.CardStrokeColorDefault, 1)),
             Children = submenuItems!,
         };
-        var decorated = new ContainerElement
+        var decorated = new Container
         {
             Layout = LayoutKind.Box,
             Padding = PopupShadow.Insets,
@@ -443,7 +443,7 @@ public static partial class Controls
                 Controls.DropdownMenuItem generated => generated.SubmenuItems is { Count: > 0 },
                 _ => false,
             };
-            wrappedItems[i] = new ContainerElement
+            wrappedItems[i] = new Container
             {
                 Layout = LayoutKind.Box,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -462,7 +462,7 @@ public static partial class Controls
             };
         }
 
-        var panel = new ContainerElement
+        var panel = new Container
         {
             Layout = LayoutKind.Column,
             HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -473,7 +473,7 @@ public static partial class Controls
                 .Then(new BorderElement(theme.CardStrokeColorDefault, 1)),
             Children = wrappedItems,
         };
-        var decorated = new ContainerElement
+        var decorated = new Container
         {
             Layout = LayoutKind.Box,
             Padding = PopupShadow.Insets,
@@ -499,7 +499,7 @@ public static partial class Controls
             }),
         };
 
-        return new ContainerElement
+        return new Container
         {
             Layout = LayoutKind.Box,
             Modifier = new PointerHandlerElement(slot.Handler),
@@ -572,12 +572,12 @@ public static partial class Controls
             }),
         };
 
-        return new ContainerElement
+        return new Container
         {
             Layout = LayoutKind.Box,
             Children = new Element[]
             {
-                new ContainerElement
+                new Container
                 {
                     Layout = LayoutKind.Box,
                     Modifier = new PointerHandlerElement(slot.ToggleHandler),
@@ -635,14 +635,14 @@ public static partial class Controls
         {
             Modifier = content.Modifier.Then(new PopupAnchorElement
             {
-                Content = new ContainerElement
+                Content = new Container
                 {
                     Layout = LayoutKind.Box,
                     Modifier = new ClipElement(radius: CornerRadius.All(UiTheme.ControlCornerRadius))
                         .Then(new BackgroundElement(theme.SolidBackgroundFillColorTertiary))
                         .Then(new BorderElement(theme.CardStrokeColorDefault, 1))
                         .Then(new PaddingElement(new Thickness(8, 4, 8, 4))),
-                    Children = new Element[] { new TextElement { Text = text } },
+                    Children = new Element[] { new Text { Value = text } },
                 },
                 IsOpen = visible,
                 IsLightDismissEnabled = false,
@@ -650,7 +650,7 @@ public static partial class Controls
             }),
         };
 
-        return new ContainerElement
+        return new Container
         {
             Layout = LayoutKind.Box,
             Modifier = new PointerHandlerElement(slot.Handler),

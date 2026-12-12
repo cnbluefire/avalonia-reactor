@@ -56,12 +56,12 @@ public static partial class Controls
         var dotOffsetX = 11 + 178 * fraction - 6;
         var innerSpec = state.InnerThumbFast ? SliderInnerFastSpec : SliderInnerNormalSpec;
 
-        return new ContainerElement
+        return new Container
         {
             Layout = LayoutKind.None,
             Children = new Element[]
             {
-                new ContainerElement
+                new Container
                 {
                     Layout = LayoutKind.None,
                     Modifier = Modifier.Empty.CustomDraw(state, slot.Draw)
@@ -71,13 +71,13 @@ public static partial class Controls
                         .Then(new SemanticsElement(new SemanticsConfiguration(), slot.Semantics))
                         .Then(new SizeElement(200, 24)),
                 },
-                new ContainerElement
+                new Container
                 {
                     Layout = LayoutKind.None,
                     Modifier = new OffsetElement(new Point(dotOffsetX, 6)),
                     Children = new Element[]
                     {
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.None,
                             Modifier = new VisualPropertiesElement(
@@ -181,7 +181,7 @@ public static partial class Controls
         state.StartValue = startValue;
         state.EndValue = endValue;
 
-        return new ContainerElement
+        return new Container
         {
             Layout = LayoutKind.None,
             Modifier = new PointerHandlerElement(state.OnPointer) { Cancelled = state.OnPointerCancelled }
@@ -197,7 +197,7 @@ public static partial class Controls
         };
     }
 
-    static ContainerElement Thumb(Focusable focusable, Func<KeyEvent, KeyEventPass, bool> keyHandler, Semantics semantics) => new()
+    static Container Thumb(Focusable focusable, Func<KeyEvent, KeyEventPass, bool> keyHandler, Semantics semantics) => new()
     {
         Layout = LayoutKind.None,
         Modifier = new FocusableElement(existingNode: focusable)
@@ -205,12 +205,12 @@ public static partial class Controls
             .Then(new SemanticsElement(new SemanticsConfiguration(), semantics)),
     };
 
-    static ContainerElement Dot(RangeSliderSlot slot, int thumb, Action<DrawScope> draw)
+    static Container Dot(RangeSliderSlot slot, int thumb, Action<DrawScope> draw)
     {
         var state = slot.State;
         var spec = state.InnerFastFor(thumb) ? SliderInnerFastSpec : SliderInnerNormalSpec;
         var scale = state.InnerScaleFor(thumb);
-        return new ContainerElement
+        return new Container
         {
             Layout = LayoutKind.None,
             Modifier = new VisualPropertiesElement(
@@ -257,7 +257,7 @@ public static partial class Controls
 
         slot.State.ApplyConfig(state, orientation, thickness, thumbColor, trackColor, visibility);
 
-        return new ContainerElement
+        return new Container
         {
             Layout = LayoutKind.None,
             Modifier = Modifier.Empty.CustomDraw(slot.State, slot.Draw, slot.Measure)

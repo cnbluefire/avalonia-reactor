@@ -213,7 +213,7 @@ public sealed class DropdownTests
             var (open, setOpen) = ctx.UseState(false);
             var (value, setValue) = ctx.UseState(new TimeOnly(10, 30));
 
-            return new TimePickerElement
+            return new TimePicker
             {
                 Value = value,
                 Expanded = open,
@@ -238,7 +238,7 @@ public sealed class DropdownTests
             var (open, setOpen) = ctx.UseState(false);
             var (selected, setSelected) = ctx.UseState<DateOnly?>(new DateOnly(2026, 12, 15));
 
-            return new DatePickerElement
+            return new DatePicker
             {
                 SelectedDate = selected,
                 Expanded = open,
@@ -270,13 +270,13 @@ public sealed class DropdownTests
                 setOpen(false);
             }
 
-            var panel = new ContainerElement
+            var panel = new Container
             {
                 Layout = LayoutKind.Box,
                 Padding = PopupShadow.Insets,
                 Children = new Element[]
                 {
-                    new ContainerElement
+                    new Container
                     {
                         Layout = LayoutKind.Box,
                         Modifier = new BackgroundElement(ThemeAmbient.Peek.SolidBackgroundFillColorQuarternary)
@@ -284,7 +284,7 @@ public sealed class DropdownTests
                             .Then(new ClipElement(radius: CornerRadius.All(8))),
                         Children = new Element[]
                         {
-                            new ContainerElement
+                            new Container
                             {
                                 Layout = LayoutKind.Column,
                                 Padding = new Thickness(0, 2, 0, 2),
@@ -293,10 +293,10 @@ public sealed class DropdownTests
                                 {
                                     ctx.DropdownMenuItem(
                                         () => Pick("甲"), true,
-                                        new TextElement { Text = "甲" }),
+                                        new Text { Value = "甲" }),
                                     ctx.DropdownMenuItem(
                                         () => Pick("乙"), true,
-                                        new TextElement { Text = "乙" }),
+                                        new Text { Value = "乙" }),
                                 },
                             },
                         },
@@ -304,7 +304,7 @@ public sealed class DropdownTests
                 },
             };
 
-            return new ContainerElement
+            return new Container
             {
                 Layout = LayoutKind.Box,
                 Modifier = new PopupFocusBridgeElement(FocusFirstMenuItem)
@@ -317,7 +317,7 @@ public sealed class DropdownTests
                         OnDismissRequest = () => setOpen(false),
                     })
                     .Then(new SizeElement(100, 32)),
-                Children = new Element[] { new TextElement { Text = "锚点" } },
+                Children = new Element[] { new Text { Value = "锚点" } },
             };
         }
 

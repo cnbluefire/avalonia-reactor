@@ -169,17 +169,17 @@ public sealed class FlyoutTooltipTests
 
         public override Element? Render(RenderContext ctx) =>
             ctx.Flyout(
-                new ContainerElement
+                new Container
                 {
                     Layout = LayoutKind.Box,
                     Modifier = new SizeElement(100, 32),
-                    Children = new Element[] { new TextElement { Text = "锚点" } },
+                    Children = new Element[] { new Text { Value = "锚点" } },
                 },
-                new ContainerElement
+                new Container
                 {
                     Layout = LayoutKind.Box,
                     Modifier = new SizeElement(80, 40),
-                    Children = new Element[] { new TextElement { Text = "浮层内容" } },
+                    Children = new Element[] { new Text { Value = "浮层内容" } },
                 });
     }
 
@@ -188,11 +188,11 @@ public sealed class FlyoutTooltipTests
 
         public override Element? Render(RenderContext ctx) =>
             ctx.Tooltip(
-                new ContainerElement
+                new Container
                 {
                     Layout = LayoutKind.Box,
                     Modifier = new SizeElement(100, 32),
-                    Children = new Element[] { new TextElement { Text = "悬停此处" } },
+                    Children = new Element[] { new Text { Value = "悬停此处" } },
                 },
                 "提示文本",
                 initialDelayMillis: 300);

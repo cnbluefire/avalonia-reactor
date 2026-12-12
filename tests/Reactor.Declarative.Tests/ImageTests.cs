@@ -54,9 +54,9 @@ public sealed class ImageTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new ImageElement
+            new Image
             {
-                Image = image,
+                Value = image,
                 Stretch = Stretch.UniformToFill,
                 ContentDescription = "演示图",
             };

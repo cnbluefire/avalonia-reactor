@@ -5,7 +5,7 @@ namespace Reactor.Declarative;
 
 /// <summary>
 /// 把某种 Element 翻译成对应的 Node 和默认布局。它是唯一知道
-/// “TextElement 对应 TextNode”的地方；不做新旧对比。
+/// “Text 对应 TextNode”的地方；不做新旧对比。
 /// </summary>
 internal sealed class NodeFactory
 {
@@ -37,10 +37,10 @@ internal sealed class NodeFactory
     {
         Node node = element switch
         {
-            TextElement text => new TextNode(_textShaper, text.Text, text.Style, text.MaxWidth),
-            TextFieldElement field => new TextFieldNode(
+            Text text => new TextNode(_textShaper, text.Value, text.Style, text.MaxWidth),
+            TextField field => new TextFieldNode(
                 _textShaper, field.Value, field.OnValueChange, field.Placeholder, field.Style, _frameClock, field.Enabled, field.SingleLine, field.Password, field.OnDone),
-            ImageElement image => new ImageNode(image.Image, image.ContentDescription)
+            Image image => new ImageNode(image.Value, image.ContentDescription)
             {
                 Stretch = image.Stretch,
                 DesiredSize = image.DesiredSize,
@@ -51,16 +51,16 @@ internal sealed class NodeFactory
                 TintColor = vector.TintColor,
                 DesiredSize = vector.DesiredSize,
             },
-            NumericUpDownElement numeric => new NumericUpDownNode(_textShaper, numeric.Value, numeric.OnValueChange, numeric.Min, numeric.Max, numeric.Step, numeric.Enabled, numeric.Width, numeric.Style, _frameClock),
-            DatePickerElement datePicker => new ContainerNode(new BoxLayout()),
-            TimePickerElement timePicker => new ContainerNode(new BoxLayout()),
-            TimePickerPanelElement panel => new TimePickerPanelNode(_textShaper, panel.Value, panel.OnValueChange, panel.MinuteStep, panel.Enabled, panel.Style),
-            CalendarGridElement calendar => new CalendarGridNode(_textShaper, calendar.SelectedDate, calendar.Today ?? DateOnly.FromDateTime(DateTime.Today), calendar.OnDateSelected, calendar.Enabled, calendar.Style),
-            ScrollElement scroll => new ScrollNode(scroll.State, scroll.Orientation, _frameClock, scroll.OverscrollEffect, scroll.NestedScrollConnection)
+            NumericUpDown numeric => new NumericUpDownNode(_textShaper, numeric.Value, numeric.OnValueChange, numeric.Min, numeric.Max, numeric.Step, numeric.Enabled, numeric.Width, numeric.Style, _frameClock),
+            DatePicker datePicker => new ContainerNode(new BoxLayout()),
+            TimePicker timePicker => new ContainerNode(new BoxLayout()),
+            TimePickerPanel panel => new TimePickerPanelNode(_textShaper, panel.Value, panel.OnValueChange, panel.MinuteStep, panel.Enabled, panel.Style),
+            CalendarGrid calendar => new CalendarGridNode(_textShaper, calendar.SelectedDate, calendar.Today ?? DateOnly.FromDateTime(DateTime.Today), calendar.OnDateSelected, calendar.Enabled, calendar.Style),
+            Scroll scroll => new ScrollNode(scroll.State, scroll.Orientation, _frameClock, scroll.OverscrollEffect, scroll.NestedScrollConnection)
             {
                 FillCrossAxis = scroll.FillCrossAxis,
             },
-            LazyListElement lazy => new LazyListNode(
+            LazyList lazy => new LazyListNode(
                 lazy.State,
                 new LazyListMaterializer(this, lazy),
                 lazy.Orientation,
@@ -70,7 +70,7 @@ internal sealed class NodeFactory
                 lazy.OverscrollEffect,
                 lazy.NestedScrollConnection,
                 lazy.AnimateItems),
-            LazyGridElement grid => new LazyGridNode(
+            LazyGrid grid => new LazyGridNode(
                 grid.State,
                 new LazyGridMaterializer(this, grid),
                 grid.Cells,
@@ -82,7 +82,7 @@ internal sealed class NodeFactory
                 grid.OverscrollEffect,
                 grid.NestedScrollConnection,
                 grid.SpanSelector),
-            LazyStaggeredGridElement staggered => new LazyStaggeredGridNode(
+            LazyStaggeredGrid staggered => new LazyStaggeredGridNode(
                 staggered.State,
                 new LazyStaggeredGridMaterializer(this, staggered),
                 staggered.Cells,
@@ -94,7 +94,7 @@ internal sealed class NodeFactory
                 staggered.OverscrollEffect,
                 staggered.NestedScrollConnection,
                 staggered.SpanSelector),
-            PagerElement pager => new PagerNode(
+            Pager pager => new PagerNode(
                 pager.State,
                 new PagerMaterializer(this, pager),
                 pager.Orientation,
@@ -106,8 +106,8 @@ internal sealed class NodeFactory
                 _frameClock,
                 pager.OverscrollEffect,
                 pager.NestedScrollConnection),
-            PopupElement popup => CreatePopupSugar(popup),
-            ContainerElement container => new ContainerNode(CreateLayout(container)),
+            PopupContainer popup => CreatePopupSugar(popup),
+            Container container => new ContainerNode(CreateLayout(container)),
             _ => throw new NotSupportedException($"Unsupported element type: {element.GetType().Name}"),
         };
 
@@ -125,7 +125,7 @@ internal sealed class NodeFactory
     /// 糖形态浮层：零尺寸占位容器节点 + 钉住的 popup anchor modifier 节点（锚回落父级）；
     /// 内容由协调器按糖元素字段同步进 modifier 的内容根（见 Reconciler.ReconcilePopupContent）。
     /// </summary>
-    private ContainerNode CreatePopupSugar(PopupElement popup)
+    private ContainerNode CreatePopupSugar(PopupContainer popup)
     {
         var node = new ContainerNode(new BoxLayout());
         var anchor = new PopupAnchorModifierNode();
@@ -135,7 +135,7 @@ internal sealed class NodeFactory
     }
 
     /// <summary>把糖元素定义写进 modifier 节点共享状态（锚回落父级）。</summary>
-    static void ApplyPopupDefinition(PopupAnchorModifierNode anchor, PopupElement popup)
+    static void ApplyPopupDefinition(PopupAnchorModifierNode anchor, PopupContainer popup)
     {
         anchor.IsOpen = popup.IsOpen;
         var state = anchor.State;
@@ -193,18 +193,18 @@ internal sealed class NodeFactory
     /// <summary>元素的期望节点类型（与创建分支一一对应）。</summary>
     internal static Type ExpectedNodeTypeFor(Element element) => element switch
     {
-        TextElement => typeof(TextNode),
-        TextFieldElement => typeof(TextFieldNode),
-        ImageElement => typeof(ImageNode),
+        Text => typeof(TextNode),
+        TextField => typeof(TextFieldNode),
+        Image => typeof(ImageNode),
         VectorImageElement => typeof(VectorImageNode),
-        NumericUpDownElement => typeof(NumericUpDownNode),
-        CalendarGridElement => typeof(CalendarGridNode),
-        TimePickerPanelElement => typeof(TimePickerPanelNode),
-        ScrollElement => typeof(ScrollNode),
-        LazyListElement => typeof(LazyListNode),
-        LazyGridElement => typeof(LazyGridNode),
-        LazyStaggeredGridElement => typeof(LazyStaggeredGridNode),
-        PagerElement => typeof(PagerNode),
+        NumericUpDown => typeof(NumericUpDownNode),
+        CalendarGrid => typeof(CalendarGridNode),
+        TimePickerPanel => typeof(TimePickerPanelNode),
+        Scroll => typeof(ScrollNode),
+        LazyList => typeof(LazyListNode),
+        LazyGrid => typeof(LazyGridNode),
+        LazyStaggeredGrid => typeof(LazyStaggeredGridNode),
+        Pager => typeof(PagerNode),
         _ => typeof(ContainerNode),
     };
 
@@ -234,25 +234,25 @@ internal sealed class NodeFactory
     {
         switch (element)
         {
-            case TextElement text when node is TextNode textNode:
-                textNode.Text = text.Text;
+            case Text text when node is TextNode textNode:
+                textNode.Text = text.Value;
                 textNode.Style = text.Style;
                 textNode.MaxWidth = text.MaxWidth;
                 break;
 
-            case ContainerElement container when node is ContainerNode containerNode:
+            case Container container when node is ContainerNode containerNode:
                 containerNode.MeasurePolicy = CreateLayout(container);
                 containerNode.InvalidateMeasure();
                 break;
 
-            case PopupElement popup when node is ContainerNode popupNode:
+            case PopupContainer popup when node is ContainerNode popupNode:
                 // 糖形态：定义刷新进钉住的 modifier 节点（内容同步在协调器收尾）。
                 if (popupNode.Modifiers.Find<PopupAnchorModifierNode>() is { } popupAnchor)
                     ApplyPopupDefinition(popupAnchor, popup);
                 popupNode.InvalidateMeasure();
                 break;
 
-            case TextFieldElement field when node is TextFieldNode fieldNode:
+            case TextField field when node is TextFieldNode fieldNode:
                 fieldNode.Value = field.Value;
                 fieldNode.Placeholder = field.Placeholder;
                 fieldNode.Style = field.Style;
@@ -263,8 +263,8 @@ internal sealed class NodeFactory
                 fieldNode.OnValueChange = field.OnValueChange;
                 break;
 
-            case ImageElement image when node is ImageNode imageNode:
-                imageNode.Image = image.Image;
+            case Image image when node is ImageNode imageNode:
+                imageNode.Image = image.Value;
                 imageNode.Stretch = image.Stretch;
                 imageNode.DesiredSize = image.DesiredSize;
                 imageNode.SetContentDescription(image.ContentDescription);
@@ -278,7 +278,7 @@ internal sealed class NodeFactory
                 vectorNode.SetContentDescription(vector.ContentDescription);
                 break;
 
-            case NumericUpDownElement numeric when node is NumericUpDownNode numericNode:
+            case NumericUpDown numeric when node is NumericUpDownNode numericNode:
                 numericNode.Min = numeric.Min;
                 numericNode.Max = numeric.Max;
                 numericNode.Step = numeric.Step;
@@ -289,11 +289,11 @@ internal sealed class NodeFactory
                 numericNode.Value = numeric.Value;
                 break;
 
-            case DatePickerElement:
+            case DatePicker:
                 // 无标量属性：同 DropdownMenu，经 ChildrenOf 合成驱动。
                 break;
 
-            case CalendarGridElement calendar when node is CalendarGridNode calendarNode:
+            case CalendarGrid calendar when node is CalendarGridNode calendarNode:
                 calendarNode.SelectedDate = calendar.SelectedDate;
                 calendarNode.Today = calendar.Today ?? DateOnly.FromDateTime(DateTime.Today);
                 calendarNode.OnDateSelected = calendar.OnDateSelected;
@@ -302,11 +302,11 @@ internal sealed class NodeFactory
                 calendarNode.InvalidateMeasure();
                 break;
 
-            case TimePickerElement:
+            case TimePicker:
                 // 无标量属性：同 DropdownMenu，经 ChildrenOf 合成驱动。
                 break;
 
-            case TimePickerPanelElement panel when node is TimePickerPanelNode panelNode:
+            case TimePickerPanel panel when node is TimePickerPanelNode panelNode:
                 panelNode.MinuteStep = panel.MinuteStep;
                 panelNode.OnValueChange = panel.OnValueChange;
                 panelNode.Enabled = panel.Enabled;
@@ -314,7 +314,7 @@ internal sealed class NodeFactory
                 panelNode.Value = panel.Value;
                 break;
 
-            case ScrollElement scroll when node is ScrollNode scrollNode:
+            case Scroll scroll when node is ScrollNode scrollNode:
                 if (!ReferenceEquals(scrollNode.State, scroll.State) || scrollNode.Orientation != scroll.Orientation)
                 {
                     scrollNode.State = scroll.State;
@@ -343,7 +343,7 @@ internal sealed class NodeFactory
 
                 break;
 
-            case LazyListElement lazy when node is LazyListNode lazyNode:
+            case LazyList lazy when node is LazyListNode lazyNode:
                 lazyNode.ApplyConfig(
                     lazy.State,
                     lazy.Orientation,
@@ -355,7 +355,7 @@ internal sealed class NodeFactory
                     lazy.AnimateItems);
                 break;
 
-            case LazyGridElement grid when node is LazyGridNode gridNode:
+            case LazyGrid grid when node is LazyGridNode gridNode:
                 gridNode.ApplyConfig(
                     grid.State,
                     grid.Cells,
@@ -369,7 +369,7 @@ internal sealed class NodeFactory
                     grid.SpanSelector);
                 break;
 
-            case LazyStaggeredGridElement staggered when node is LazyStaggeredGridNode staggeredNode:
+            case LazyStaggeredGrid staggered when node is LazyStaggeredGridNode staggeredNode:
                 staggeredNode.ApplyConfig(
                     staggered.State,
                     staggered.Cells,
@@ -383,7 +383,7 @@ internal sealed class NodeFactory
                     staggered.SpanSelector);
                 break;
 
-            case PagerElement pager when node is PagerNode pagerNode:
+            case Pager pager when node is PagerNode pagerNode:
                 pagerNode.ApplyConfig(
                     pager.State,
                     pager.Orientation,
@@ -411,7 +411,7 @@ internal sealed class NodeFactory
         node.Modifiers.Set(element.Modifier);
     }
 
-    public MeasurePolicy CreateLayout(ContainerElement element)
+    public MeasurePolicy CreateLayout(Container element)
     {
         MeasurePolicy layout = element.Layout switch
         {

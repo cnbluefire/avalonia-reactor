@@ -97,7 +97,7 @@ public sealed class ComponentScopeTests
             RenderCount++;
             var (count, set) = ctx.UseState(0);
             SetCount = set;
-            return new TextElement { Text = $"child={count}" };
+            return new Text { Value = $"child={count}" };
         }
     }
 
@@ -113,11 +113,11 @@ public sealed class ComponentScopeTests
             RenderCount++;
             var (label, set) = ctx.UseState(0);
             SetParent = set;
-            return new ContainerElement
+            return new Container
             {
                 Children = new Element[]
                 {
-                    new TextElement { Text = $"parent={label}" },
+                    new Text { Value = $"parent={label}" },
                     child,
                 },
             };
@@ -133,7 +133,7 @@ public sealed class ComponentScopeTests
         public override Element? Render(RenderContext ctx)
         {
             RenderCount++;
-            return new TextElement { Text = $"props={Props}" };
+            return new Text { Value = $"props={Props}" };
         }
     }
 
@@ -147,7 +147,7 @@ public sealed class ComponentScopeTests
             var (value, set) = ctx.UseState(0);
             SetValue = set;
             child.Props = value;
-            return new ContainerElement
+            return new Container
             {
                 Children = new Element[] { child },
             };

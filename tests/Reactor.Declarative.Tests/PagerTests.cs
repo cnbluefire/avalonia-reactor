@@ -58,17 +58,17 @@ public sealed class PagerTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new ContainerElement
+            new Container
             {
                 Layout = LayoutKind.Box,
                 Modifier = new SizeElement(200, 64),
                 Children = new Element[]
                 {
-                    new PagerElement
+                    new Pager
                     {
                         State = state,
                         PageCount = () => 1000,
-                        PageContent = i => new TextElement { Text = $"page {i}" },
+                        PageContent = i => new Text { Value = $"page {i}" },
                         KeySelector = i => i,
                     },
                 },

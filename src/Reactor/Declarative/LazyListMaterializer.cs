@@ -11,12 +11,12 @@ namespace Reactor.Declarative;
 /// </summary>
 internal sealed class LazyListMaterializer : ILazyListMaterializer
 {
-    private readonly LazyListElement _element;
+    private readonly LazyList _element;
     private readonly Reconciler _reconciler;
     private readonly NodeMutator _mutator = new();
     private NodeIdentity? _fallbackIdentity;
 
-    public LazyListMaterializer(NodeFactory factory, LazyListElement element)
+    public LazyListMaterializer(NodeFactory factory, LazyList element)
     {
         ArgumentNullException.ThrowIfNull(factory);
         _element = element ?? throw new ArgumentNullException(nameof(element));

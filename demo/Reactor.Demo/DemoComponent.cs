@@ -275,7 +275,7 @@ public sealed record DemoComponent(
         var togglePanel = OutlinedButton(ctx, showPanel ? "隐藏面板" : "显示面板",
             () => setShowPanel(!showPanel));
 
-        // 对话框默认按钮：同一元素引用既是内容子节点，也挂到 PopupElement.DefaultButton。
+        // 对话框默认按钮：同一元素引用既是内容子节点，也挂到 PopupContainer.DefaultButton。
         var dialogConfirm = ctx.Button(
             ButtonVariant.Filled, () => setShowDialog(false), true, true,
             Text("关闭", 14, AccentForeground));
@@ -290,7 +290,7 @@ public sealed record DemoComponent(
         if (showPanel)
             cardChildren.Add(TransitionPanel());
 
-        var card = new ContainerElement
+        var card = new Container
         {
             Layout = LayoutKind.Column,
             Spacing = 12,
@@ -312,25 +312,25 @@ public sealed record DemoComponent(
         }
 
         // 最外层套页面滚动器：整页内容超高时由它接管（内层列表优先、到顶让位页面，链式让位与回弹同前）。
-        return new ContainerElement
+        return new Container
         {
             Layout = LayoutKind.Box,
             Children = new Element[]
             {
-                new ScrollElement
+                new Scroll
                 {
                     State = _pageState,
                     Children = new Element[]
                     {
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Column,
                             Spacing = 16,
                             Children = new Element[]
                             {
-                        new TextElement
+                        new Text
                         {
-                            Text = "Reactor on Avalonia",
+                            Value = "Reactor on Avalonia",
                             Style = TextStyle.Default with
                             {
                                 FontSize = 26,
@@ -340,14 +340,14 @@ public sealed record DemoComponent(
                         // 组合层演示：透明度由点击奇偶决定，变化由组合动画在服务端插值。
                         }.VisualProperties(opacity: clicks % 2 == 0 ? 1 : 0.35, opacityTransition: FadeTween),
                         Text("自研布局 + 自研命中测试 + 自研绘制指令，Avalonia 只负责渲染管线", 13, Dim),
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Row,
                             Spacing = 12,
                             Children = new Element[] { click, reset, togglePanel },
                         },
                         card,
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Row,
                             Spacing = 10,
@@ -361,7 +361,7 @@ public sealed record DemoComponent(
                                 Text("帧统计浮层（底部热力图 + 左上角 FPS；关掉更跟手）", 12, Dim),
                             },
                         },
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Row,
                             Spacing = 10,
@@ -375,7 +375,7 @@ public sealed record DemoComponent(
                                 Text("深色主题（关闭切浅色：页面底色与全部控件语义色同步切换）", 12, Dim),
                             },
                         },
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Column,
                             Spacing = 8,
@@ -389,22 +389,22 @@ public sealed record DemoComponent(
                             },
                         },
                         Text("滚动列表（拖动内容）：", 12, Dim),
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Row,
                             Children = new Element[]
                             {
-                                new ContainerElement
+                                new Container
                                 {
                                     Layout = LayoutKind.Box,
                                     Children = new Element[]
                                     {
-                                        new ScrollElement
+                                        new Scroll
                                         {
                                             State = _scrollState,
                                             Children = new Element[]
                                             {
-                                                new ContainerElement
+                                                new Container
                                                 {
                                                     Layout = LayoutKind.Column,
                                                     Spacing = 6,
@@ -418,7 +418,7 @@ public sealed record DemoComponent(
                             },
                         }.Size(332, 110).Clip(8).Background(Card),
                         Text($"多行文本输入（点进框打字，Enter 换行，当前内容 {draft.Length} 字）：", 12, Dim),
-                        new TextFieldElement
+                        new TextField
                         {
                             Value = draft,
                             OnValueChange = v => setDraft(v),
@@ -426,7 +426,7 @@ public sealed record DemoComponent(
                             SingleLine = false,
                         }.Size(320, 72).Clip(6).Background(ButtonColor),
                         Text($"密码框（显示掩码 {password.Length} 字，复制/剪切禁用，粘贴可用）：", 12, Dim),
-                        new TextFieldElement
+                        new TextField
                         {
                             Value = password,
                             OnValueChange = v => setPassword(v),
@@ -435,7 +435,7 @@ public sealed record DemoComponent(
                         }.Size(320, 32).Clip(6).Background(ButtonColor),
                         OutlinedButton(ctx, "滚到标记行（BringIntoView）", () => _markerRequester.BringIntoView()),
                         Text("图片 Stretch（同一 96×96 位图）：", 12, Dim),
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Row,
                             Spacing = 8,
@@ -448,7 +448,7 @@ public sealed record DemoComponent(
                         },
                         Text("虚拟列表（1000 行，窗口外不建节点，拖动/滚轮，右侧滚动条可拖滑块/点轨道翻页）：", 12, Dim),
                         Text($"偏移={_lazyState.Offset:0} 首项={_lazyState.FirstVisibleIndex}", 11, Dim),
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Row,
                             Spacing = 8,
@@ -460,17 +460,17 @@ public sealed record DemoComponent(
                                 OutlinedButton(ctx, $"拦截拖动: {(blockLazy ? "开" : "关")}", () => setBlockLazy(!blockLazy)),
                             },
                         },
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Row,
                             Children = new Element[]
                             {
-                                new ContainerElement
+                                new Container
                                 {
                                     Layout = LayoutKind.Box,
                                     Children = new Element[]
                                     {
-                                        new LazyListElement
+                                        new LazyList
                                         {
                                             State = _lazyState,
                                             ItemCount = () => 1000,
@@ -485,17 +485,17 @@ public sealed record DemoComponent(
                             },
                         }.Size(332, 110).Clip(8).Background(Card),
                         Text("虚拟网格（3 列，1000 格，格间隙 4px）：", 12, Dim),
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Row,
                             Children = new Element[]
                             {
-                                new ContainerElement
+                                new Container
                                 {
                                     Layout = LayoutKind.Box,
                                     Children = new Element[]
                                     {
-                                        new LazyGridElement
+                                        new LazyGrid
                                         {
                                             State = _gridState,
                                             Cells = GridCells.Fixed(3),
@@ -511,24 +511,24 @@ public sealed record DemoComponent(
                             },
                         }.Size(332, 110).Clip(8).Background(Card),
                         Text("瀑布流（3 道不等高卡片，依次填最短道）：", 12, Dim),
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Row,
                             Children = new Element[]
                             {
-                                new ContainerElement
+                                new Container
                                 {
                                     Layout = LayoutKind.Box,
                                     Children = new Element[]
                                     {
-                                        new LazyStaggeredGridElement
+                                        new LazyStaggeredGrid
                                         {
                                             State = _staggeredState,
                                             Cells = GridCells.Fixed(3),
                                             Spacing = 4,
                                             CrossSpacing = 4,
                                             ItemCount = () => 1000,
-                                            ItemFactory = i => new ContainerElement
+                                            ItemFactory = i => new Container
                                             {
                                                 Layout = LayoutKind.Box,
                                                 Children = new Element[]
@@ -545,12 +545,12 @@ public sealed record DemoComponent(
                         }.Size(332, 130).Clip(8).Background(Card),
                         Text("菜单与对话框（Popup 叠层：外点或浮层内按 Escape 关闭；多窗口另开）：", 12, Dim),
                         // 菜单浮层挂在按钮列上、对话框浮层挂在外层卡片上（Center 与锚无关）——modifier 锚点形态。
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Box,
                             Modifier = new PopupAnchorElement
                             {
-                                Content = new ContainerElement
+                                Content = new Container
                                 {
                                     Layout = LayoutKind.Column,
                                     Spacing = 10,
@@ -568,13 +568,13 @@ public sealed record DemoComponent(
                             },
                             Children = new Element[]
                             {
-                                new ContainerElement
+                                new Container
                                 {
                                     Layout = LayoutKind.Column,
                                     Spacing = 8,
                                     Modifier = new PopupAnchorElement
                                     {
-                                        Content = new ContainerElement
+                                        Content = new Container
                                         {
                                             Layout = LayoutKind.Column,
                                             Spacing = 4,
@@ -599,16 +599,16 @@ public sealed record DemoComponent(
                             },
                         }.Size(320, 190).Background(Card),
                         Text($"分页（20 页，松手吸附翻页）：当前页={_pagerState.CurrentPage + 1}/20 偏离={_pagerState.CurrentPageOffsetFraction:0.00}", 11, Dim),
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Box,
                             Children = new Element[]
                             {
-                                new PagerElement
+                                new Pager
                                 {
                                     State = _pagerState,
                                     PageCount = () => 20,
-                                    PageContent = i => new ContainerElement
+                                    PageContent = i => new Container
                                     {
                                         Layout = LayoutKind.Box,
                                         HorizontalAlignment = HorizontalAlignment.Center,
@@ -623,7 +623,7 @@ public sealed record DemoComponent(
                             },
                         }.Size(320, 120).Clip(8).Background(Card),
                         Text("开关控件（点选或聚焦后 Space 切换）：", 12, Dim),
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Row,
                             Spacing = 10,
@@ -633,7 +633,7 @@ public sealed record DemoComponent(
                                 Text($"开关 {(switchOn ? "开" : "关")}", 13, Foreground),
                             },
                         },
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Row,
                             Spacing = 10,
@@ -643,7 +643,7 @@ public sealed record DemoComponent(
                                 Text($"复选 {(checkOn ? "选中" : "未选")}", 13, Foreground),
                             },
                         },
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Row,
                             Spacing = 10,
@@ -661,7 +661,7 @@ public sealed record DemoComponent(
                                 Text("子乙", 13, Foreground),
                             },
                         },
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Row,
                             Spacing = 10,
@@ -676,7 +676,7 @@ public sealed record DemoComponent(
                             },
                         },
                         Text("滑杆（拖动/点轨道跳转；聚焦后方向键小步、PageUp/PageDown 大步、Home/End 到端）：", 12, Dim),
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Row,
                             Spacing = 10,
@@ -686,7 +686,7 @@ public sealed record DemoComponent(
                                 Text($"连续 {sliderVal:0}", 13, Foreground),
                             },
                         },
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Row,
                             Spacing = 10,
@@ -696,7 +696,7 @@ public sealed record DemoComponent(
                                 Text($"四档 {stepVal:0}", 13, Foreground),
                             },
                         },
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Row,
                             Spacing = 10,
@@ -713,7 +713,7 @@ public sealed record DemoComponent(
                             },
                         },
                         Text("弹簧方块（拖动直跟、松手弹簧追随；撞界即停）：", 12, Dim),
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.None,
                             Modifier = Modifier.Empty
@@ -723,7 +723,7 @@ public sealed record DemoComponent(
                             Children = new Element[]
                             {
                                 // 外层只偏移（定位小方块），内层挂绘制/拖拽/尺寸（同 Slider 内点嵌套形）。
-                                new ContainerElement
+                                new Container
                                 {
                                     Layout = LayoutKind.None,
                                     Modifier = new OffsetElement(new Point(
@@ -731,7 +731,7 @@ public sealed record DemoComponent(
                                         Math.Clamp(springBoxPos.Value.Y, 0, SpringBoxHeight - SpringBoxSmall))),
                                     Children = new Element[]
                                     {
-                                        new ContainerElement
+                                        new Container
                                         {
                                             Layout = LayoutKind.None,
                                             Modifier = Modifier.Empty
@@ -744,13 +744,13 @@ public sealed record DemoComponent(
                             },
                         },
                         Text("数值步进框（双箭头或 ↑/↓ 步进，Page 大步；可直接打数字 Enter 提交）：", 12, Dim),
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Row,
                             Spacing = 10,
                             Children = new Element[]
                             {
-                                new NumericUpDownElement
+                                new NumericUpDown
                                 {
                                     Value = numericVal,
                                     OnValueChange = v => setNumericVal(v),
@@ -763,7 +763,7 @@ public sealed record DemoComponent(
                             },
                         },
                         Text("进度指示器（确定跟随滑杆；不确定自动循环）：", 12, Dim),
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Row,
                             Spacing = 10,
@@ -773,7 +773,7 @@ public sealed record DemoComponent(
                                 ctx.LinearProgress(null),
                             },
                         },
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Row,
                             Spacing = 10,
@@ -790,7 +790,7 @@ public sealed record DemoComponent(
                             ctx.Tab(tabSel == 2, () => setTabSel(2), content: Text("丙页", 13, Foreground))),
                         Text($"面板内容：{new[] { "甲", "乙", "丙" }[tabSel]} 页正文", 13, Dim),
                         Text("按钮三变体（悬停/按下变色，禁用不响应；聚焦后 Space 触发）：", 12, Dim),
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Row,
                             Spacing = 10,
@@ -808,19 +808,19 @@ public sealed record DemoComponent(
                             },
                         },
                         Text("下拉菜单（点锚点展开，选一项关闭；展开后方向键/Space 可键盘选）：", 12, Dim),
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Box,
                             Modifier = new PopupFocusBridgeElement(FocusFirstMenuItem)
                                 .Then(new PopupAnchorElement
                                 {
-                                    Content = new ContainerElement
+                                    Content = new Container
                                     {
                                         Layout = LayoutKind.Box,
                                         Padding = PopupShadow.Insets,
                                         Children = new Element[]
                                         {
-                                            new ContainerElement
+                                            new Container
                                             {
                                                 Layout = LayoutKind.Box,
                                                 Modifier = new DropShadowElement(CornerRadius.All(8),
@@ -830,7 +830,7 @@ public sealed record DemoComponent(
                                                     .Then(new BorderElement(ThemeAmbient.Peek.CardStrokeColorDefault, 1)),
                                                 Children = new Element[]
                                                 {
-                                                    new ContainerElement
+                                                    new Container
                                                     {
                                                         Layout = LayoutKind.Column,
                                                         Padding = new Thickness(0, 2, 0, 2),
@@ -879,7 +879,7 @@ public sealed record DemoComponent(
                             style: TextStyle.Default with { FontSize = 13, Color = Foreground }),
                         Text($"右键菜单（在下框右键，菜单在点击点展开、点项关闭；已点 {ctxClicks} 次）：", 12, Dim),
                         ctx.ContextMenu(
-                            new ContainerElement
+                            new Container
                             {
                                 Layout = LayoutKind.Box,
                                 Modifier = new SizeElement(220, 56)
@@ -904,7 +904,7 @@ public sealed record DemoComponent(
                                 }, content: Text("级联菜单", 13, Foreground)),
                             }),
                         Text("基础布局组件（Grid Auto/Star、Flex Grow、Canvas 绝对定位）：", 12, Dim),
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Grid,
                             GridColumns = new[] { GridTrack.Auto, GridTrack.Star(1), GridTrack.Star(2) },
@@ -918,7 +918,7 @@ public sealed record DemoComponent(
                                 Cell("D", 1, 0), Cell("E", 1, 1), Cell("F", 1, 2),
                             },
                         },
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.FlexBox,
                             FlexDirection = FlexDirection.Row,
@@ -932,7 +932,7 @@ public sealed record DemoComponent(
                                 FlexCell("Grow=2", grow: 2),
                             },
                         },
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Canvas,
                             Modifier = new SizeElement(360, 48)
@@ -947,7 +947,7 @@ public sealed record DemoComponent(
                         Text("通用浮层 Flyout（点按钮开关，面板在锚点下方展开，外点关闭）：", 12, Dim),
                         ctx.Flyout(
                             ctx.Button(ButtonVariant.Outlined, null, true, false, Text("浮层锚点", 13, Foreground)),
-                            new ContainerElement
+                            new Container
                             {
                                 Layout = LayoutKind.Box,
                                 Modifier = new SizeElement(180, 64)
@@ -958,7 +958,7 @@ public sealed record DemoComponent(
                             }),
                         Text("工具提示 Tooltip（悬停下框约半秒显示提示）：", 12, Dim),
                         ctx.Tooltip(
-                            new ContainerElement
+                            new Container
                             {
                                 Layout = LayoutKind.Box,
                                 Modifier = new SizeElement(160, 36)
@@ -968,7 +968,7 @@ public sealed record DemoComponent(
                             },
                             "这是一个工具提示"),
                         Text("日期选择器（点选择头展开月历，点日期回写并关闭；展开后方向键移动、Space 选定）：", 12, Dim),
-                        new DatePickerElement
+                        new DatePicker
                         {
                             SelectedDate = pickedDate,
                             Expanded = dateOpen,
@@ -983,7 +983,7 @@ public sealed record DemoComponent(
                             Style = TextStyle.Default with { FontSize = 13, Color = Foreground },
                         },
                         Text("时间选择器（点选择头展开步进面板，点箭头步进即回写；展开后 ↑/↓ 按列步进、Space 确认）：", 12, Dim),
-                        new TimePickerElement
+                        new TimePicker
                         {
                             Value = pickedTime,
                             Expanded = timeOpen,
@@ -998,7 +998,7 @@ public sealed record DemoComponent(
                             Style = TextStyle.Default with { FontSize = 13, Color = Foreground },
                         },
                         Text("矢量图标（SVG 路径数据：同一数据多尺寸缩放；含染色、EvenOdd 镂空与组裁剪）：", 12, Dim),
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Row,
                             Spacing = 16,
@@ -1015,9 +1015,9 @@ public sealed record DemoComponent(
                             },
                         },
                         Text("渐变文本（TextStyle.Brush 压过 Color，水平红→蓝）：", 12, Dim),
-                        new TextElement
+                        new Text
                         {
-                            Text = "Gradient Text 渐变文本",
+                            Value = "Gradient Text 渐变文本",
                             Style = TextStyle.Default with
                             {
                                 FontSize = 26,
@@ -1029,17 +1029,17 @@ public sealed record DemoComponent(
                             },
                         },
                         Text("TreeView（扁平化：父子共享一个滚动器，点根节点展开/收起）：", 12, Dim),
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Row,
                             Children = new Element[]
                             {
-                                new ContainerElement
+                                new Container
                                 {
                                     Layout = LayoutKind.Box,
                                     Children = new Element[]
                                     {
-                                        new LazyListElement
+                                        new LazyList
                                         {
                                             State = _treeState,
                                             ItemCount = () => treeRows.Count,
@@ -1056,17 +1056,17 @@ public sealed record DemoComponent(
                             },
                         }.Size(332, 150).Clip(8).Background(Card),
                         Text("嵌套列表（各自独立滚动器：外层根列表 + 内层限高子列表，滚轮/拖动内层优先、到顶让位外层）：", 12, Dim),
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Row,
                             Children = new Element[]
                             {
-                                new ContainerElement
+                                new Container
                                 {
                                     Layout = LayoutKind.Box,
                                     Children = new Element[]
                                     {
-                                        new LazyListElement
+                                        new LazyList
                                         {
                                             State = _nestedOuterState,
                                             ItemCount = () => 5,
@@ -1081,7 +1081,7 @@ public sealed record DemoComponent(
                         }.Size(332, 150).Clip(8).Background(Card),
                         Text("内嵌虚拟列表（无界直放页面滚动流：借页面视口只物化可见切片，页面滚动驱动，定位委托页面滚动）：", 12, Dim),
                         Text($"内嵌首项={_embeddedState.FirstVisibleIndex}", 11, Dim),
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Row,
                             Spacing = 8,
@@ -1091,7 +1091,7 @@ public sealed record DemoComponent(
                                 OutlinedButton(ctx, "回到顶部", () => _embeddedState.ScrollToItem(0)),
                             },
                         },
-                        new LazyListElement
+                        new LazyList
                         {
                             State = _embeddedState,
                             ItemCount = () => 1000,
@@ -1104,7 +1104,7 @@ public sealed record DemoComponent(
                     },
                 },
                 // 页面滚动条：覆盖层贴窗口右缘（Auto 空闲仅细线，滚动/悬停展开带箭头）。
-                new ContainerElement
+                new Container
                 {
                     Layout = LayoutKind.Box,
                     HorizontalAlignment = HorizontalAlignment.Right,
@@ -1128,22 +1128,22 @@ public sealed record DemoComponent(
 
     /// <summary>单个 Stretch 演示格：100×80 盒内放图片 + 下方标签。</summary>
     private Element StretchDemo(string label, Stretch stretch) =>
-        new ContainerElement
+        new Container
         {
             Layout = LayoutKind.Column,
             Spacing = 4,
             Children = new Element[]
             {
-                new ContainerElement
+                new Container
                 {
                     Layout = LayoutKind.Box,
                     Children = new Element[]
                     {
                         _demoImage is null
                             ? Text("无图片", 11, Dim)
-                            : new ImageElement
+                            : new Image
                             {
-                                Image = _demoImage,
+                                Value = _demoImage,
                                 Stretch = stretch,
                                 ContentDescription = label,
                             },
@@ -1192,24 +1192,24 @@ public sealed record DemoComponent(
     // 嵌套范式的外层项：根标题 + 限高内层虚拟子列表（各自独立滚动器；限高=独立模式，
     // 不限高则内层走内嵌模式借外层视口，见下方内嵌演示）。
     private Element NestedRoot(RenderContext ctx, int index) =>
-        new ContainerElement
+        new Container
         {
             Layout = LayoutKind.Column,
             Spacing = 4,
             Children = new Element[]
             {
                 Text($"嵌套根 {index + 1}（展开）", 13, Foreground),
-                new ContainerElement
+                new Container
                 {
                     Layout = LayoutKind.Row,
                     Children = new Element[]
                     {
-                        new ContainerElement
+                        new Container
                         {
                             Layout = LayoutKind.Box,
                             Children = new Element[]
                             {
-                                new LazyListElement
+                                new LazyList
                                 {
                                     State = _nestedInnerStates[index],
                                     ItemCount = () => 20,
@@ -1228,7 +1228,7 @@ public sealed record DemoComponent(
     // TreeView 扁平行：深度缩进；根行整行可点切换展开（子行点击无操作）。
     private static Element TreeRow((int Depth, string Label, int Root) row, Action toggle)
     {
-        var element = new ContainerElement
+        var element = new Container
         {
             Layout = LayoutKind.Box,
             Children = new Element[] { Text(row.Label, 13, row.Depth == 0 ? Foreground : Dim) },
@@ -1244,12 +1244,12 @@ public sealed record DemoComponent(
         const double height = 3;
 
         // 填充不参与布局：固定全宽矩形，靠左轴心缩放表达进度，由组合层动画补间（布局零变化）。
-        return new ContainerElement
+        return new Container
         {
             Layout = LayoutKind.Box,
             Children = new Element[]
             {
-                new ContainerElement
+                new Container
                 {
                     Layout = LayoutKind.None,
                 }.Size(width, height)
@@ -1270,12 +1270,12 @@ public sealed record DemoComponent(
         const double width = 220;
         const double height = 3;
 
-        return new ContainerElement
+        return new Container
         {
             Layout = LayoutKind.Box,
             Children = new Element[]
             {
-                new ContainerElement
+                new Container
                 {
                     Layout = LayoutKind.None,
                 }.Size(Math.Clamp(value, 0f, 1f) * width, height).Background(Accent),
@@ -1289,19 +1289,19 @@ public sealed record DemoComponent(
         const double width = 220;
         const double height = 20;
 
-        return new ContainerElement
+        return new Container
         {
             Layout = LayoutKind.Box,
             Children = new Element[]
             {
-                new ContainerElement
+                new Container
                 {
                     Layout = LayoutKind.Box,
                     Children = new Element[]
                     {
-                        new TextElement
+                        new Text
                         {
-                            Text = "性能测试文本 ABCDEFGHIJ 0123456789",
+                            Value = "性能测试文本 ABCDEFGHIJ 0123456789",
                             Style = TextStyle.Default with
                             {
                                 FontSize = 12,
@@ -1317,7 +1317,7 @@ public sealed record DemoComponent(
 
     // 进/出过渡面板：固定 Key 让它在离场保留期间能被同一身份复活；淡入 + 从下方上滑（对称）。
     private static Element TransitionPanel() =>
-        new ContainerElement
+        new Container
         {
             Key = ElementKey.From("transition-panel"),
             Layout = LayoutKind.Box,
@@ -1343,7 +1343,7 @@ public sealed record DemoComponent(
 
     // 基础布局组件冒烟:格子/弹性子项均为带底边框的盒子 + 居中文本。
     private static Element Cell(string label, int row, int column) =>
-        new ContainerElement
+        new Container
         {
             Layout = LayoutKind.Box,
             HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -1355,7 +1355,7 @@ public sealed record DemoComponent(
         };
 
     private static Element FlexCell(string label, double grow) =>
-        new ContainerElement
+        new Container
         {
             Layout = LayoutKind.Box,
             Modifier = new FlexItemElement(grow: grow)
@@ -1365,7 +1365,7 @@ public sealed record DemoComponent(
         };
 
     private static Element CanvasCell(string label, double? left = null, double? top = null, double? right = null, double? bottom = null) =>
-        new ContainerElement
+        new Container
         {
             Layout = LayoutKind.Box,
             Modifier = new CanvasPlacementElement(left: left, top: top, right: right, bottom: bottom)
@@ -1376,9 +1376,9 @@ public sealed record DemoComponent(
         };
 
     private static Element Text(string value, double size, Color color, bool bold = false) =>
-        new TextElement
+        new Text
         {
-            Text = value,
+            Value = value,
             Style = TextStyle.Default with
             {
                 FontSize = size,
