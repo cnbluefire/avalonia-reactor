@@ -299,16 +299,14 @@ public sealed class RenderContext
         float value, Action<float>? onValueChange,
         float min = 0f, float max = 1f, int steps = 0,
         Action? onValueChangeFinished = null, bool enabled = true) =>
-        new ComponentElement<SliderProps>(UseMemo(() => ResolveControl<SliderComponent>(ControlSlot.Slider)),
-            new SliderProps(value, onValueChange, min, max, steps, onValueChangeFinished, enabled));
+        new Controls.Slider(value, onValueChange, min, max, steps, onValueChangeFinished, enabled);
 
     /// <summary>双端滑杆（对应 Compose Material3 <c>RangeSlider</c>）。</summary>
     public Element RangeSlider(
         float startValue, float endValue, Action<float, float>? onValueChange,
         float min = 0f, float max = 1f, int steps = 0,
         Action? onValueChangeFinished = null, bool enabled = true) =>
-        new ComponentElement<RangeSliderProps>(UseMemo(() => ResolveControl<RangeSliderComponent>(ControlSlot.RangeSlider)),
-            new RangeSliderProps(startValue, endValue, onValueChange, min, max, steps, onValueChangeFinished, enabled));
+        new Controls.RangeSlider(startValue, endValue, onValueChange, min, max, steps, onValueChangeFinished, enabled);
 
     /// <summary>线性进度指示器（对应 Compose Material3 <c>LinearProgressIndicator</c>；null 为不确定型）。</summary>
     public Element LinearProgress(float? progress) =>
@@ -388,8 +386,7 @@ public sealed class RenderContext
         ScrollState state, ScrollOrientation orientation = ScrollOrientation.Vertical,
         double thickness = 12, Color? thumbColor = null, Color? trackColor = null,
         ScrollbarVisibility visibility = ScrollbarVisibility.Visible) =>
-        new ComponentElement<ScrollbarProps>(UseMemo(() => ResolveControl<ScrollbarComponent>(ControlSlot.Scrollbar)),
-            new ScrollbarProps(state, orientation, thickness, thumbColor, trackColor, visibility));
+        new Controls.Scrollbar(state, orientation, thickness, thumbColor, trackColor, visibility);
 
     /// <summary>组件卸载时调用所有已注册的清理函数�?/summary>
     public void DisposeEffects()

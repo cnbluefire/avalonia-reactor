@@ -174,6 +174,15 @@ public sealed class ComposableGenerator : IIncrementalGenerator
             return true;
 
         var v = p.ExplicitDefaultValue;
+        if (p.Type.TypeKind == TypeKind.Enum)
+        {
+            // 枚举默认值装箱后是底层整数, 必须显式转回枚举类型(裸整数不能作默认参数)
+            text = v is null
+                ? "default"
+                : $"({p.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}){Convert.ToInt64(v, CultureInfo.InvariantCulture)}";
+            return true;
+        }
+
         switch (v)
         {
             case null:
