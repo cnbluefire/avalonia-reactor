@@ -587,6 +587,11 @@ internal sealed class FocusOwner
             }
         }
 
+        // BringIntoViewOnFocusChange（对标 Compose）：焦点落点不在可视区时沿祖先滚动链最小滚动带入视口。
+        // 目标尚未摆放（刚物化、未排列）时坐标无意义，跳过本趟（后续 arrange 后再次落焦自会校正）。
+        if (targetNode.Coordinates.IsAttached)
+            ScrollBehavior.BringIntoViewNode(targetNode, null, ScrollAlignment.Minimal, ScrollAlignment.Minimal);
+
         return true;
     }
 

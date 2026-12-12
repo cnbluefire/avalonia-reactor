@@ -364,7 +364,7 @@ internal sealed class LazyGridNode : Node, IScrollViewport
 
         Modifiers.AddPinned(new Clip());
         ScrollPins.Attach(this, _behavior);
-        Modifiers.AddPinned(new Focusable());
+        Modifiers.AddPinned(new Focusable { IsTabStop = false });
         Modifiers.AddPinned(_semantics);
         ScrollSemantics.Refresh(_semantics, _behavior);
         _semantics.ScrollToIndex = index =>

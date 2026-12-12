@@ -93,6 +93,36 @@ public sealed class FocusTests
         Assert.False(firstFocus.IsFocused);
     }
 
+    /// <summary>获取焦点的元素自动移入视口（BringIntoViewOnFocusChange）：视口外元素被聚焦时
+    /// 祖先滚动器最小滚动把它带入可见区；已聚焦元素重复请求不再滚动。</summary>
+    [Fact]
+    public void RequestFocus_Brings_BelowFold_Target_Into_View()
+    {
+        var first = new FixedNode(new Size(100, 36));
+        var second = new FixedNode(new Size(100, 36));
+        var secondFocus = AddFocusable(second);
+        var column = new ContainerNode(new ColumnLayout());
+        column.Add(first, second);
+        var state = new ScrollState();
+        var scroll = new ScrollNode(state);
+        scroll.Add(column);
+        scroll.Measure(Constraints.Tight(100, 36), new MeasureContext());
+        scroll.Place(Point.Zero, new PlacementContext());
+        var owner = new FocusOwner(scroll);
+
+        Assert.True(owner.RequestFocus(secondFocus));
+
+        Assert.Equal(36, state.Offset);
+        scroll.Place(Point.Zero, new PlacementContext());
+        Assert.Equal(0, second.Position.Y);
+
+        // 手动滚走后再请求同一目标：不重复滚动（早退路径）。
+        state.ScrollTo(0);
+        scroll.Place(Point.Zero, new PlacementContext());
+        Assert.True(owner.RequestFocus(secondFocus));
+        Assert.Equal(0, state.Offset);
+    }
+
     [Fact]
     public void MoveFocus_Next_And_Previous_Follow_Document_Order()
     {
