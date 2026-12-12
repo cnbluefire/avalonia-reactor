@@ -402,6 +402,94 @@ public sealed class RenderContext
         new Controls.TimePicker(value, expanded, onToggleExpand, onValueChange,
             onDismissRequest, onClosed, minuteStep, width, enabled, style);
 
+    /// <summary>超链接按钮（强调色文本 + 悬停下划线；对应 WinUI <c>HyperlinkButton</c>）。</summary>
+    public Element HyperlinkButton(Action? onClick, bool enabled = true, params Element[] children) =>
+        new Controls.HyperlinkButton(onClick, enabled, children);
+
+    /// <summary>内联超链接文本（常下划线强调色；对应 WinUI <c>Hyperlink</c>）。</summary>
+    public Element Hyperlink(string text, Action? onClick, bool enabled = true, TextStyle style = default) =>
+        new Controls.Hyperlink(text, onClick, enabled, style);
+
+    /// <summary>切换按钮（按下后保持选中态；对应 WinUI <c>ToggleButton</c>）。</summary>
+    public Element ToggleButton(bool isChecked, Action<bool>? onCheckedChange, bool enabled = true, params Element[] children) =>
+        new Controls.ToggleButton(isChecked, onCheckedChange, enabled, children);
+
+    /// <summary>重复按钮（按住重复触发；对应 WinUI <c>RepeatButton</c>）。</summary>
+    public Element RepeatButton(Action? onClick, bool enabled = true, int delayMillis = 400, int intervalMillis = 50, params Element[] children) =>
+        new Controls.RepeatButton(onClick, enabled, delayMillis, intervalMillis, children);
+
+    /// <summary>下拉按钮（点击展开浮层内容；对应 WinUI <c>DropDownButton</c>）。</summary>
+    public Element DropDownButton(Element? content = null, bool enabled = true, Action? onDismissRequest = null, params Element[] children) =>
+        new Controls.DropDownButton(content, enabled, onDismissRequest, children);
+
+    /// <summary>分离按钮（主段点击 + 箭头段展开浮层；对应 WinUI <c>SplitButton</c>）。</summary>
+    public Element SplitButton(Action? onClick, Element? content = null, bool enabled = true, params Element[] children) =>
+        new Controls.SplitButton(onClick, content, enabled, children);
+
+    /// <summary>单选组（组头 + 纵/横排列单选；对应 WinUI <c>RadioButtons</c>）。</summary>
+    public Element RadioButtons(IReadOnlyList<string> options, int selectedIndex, Action<int>? onSelectionChanged, string? header = null, bool enabled = true, bool vertical = true) =>
+        new Controls.RadioButtons(options, selectedIndex, onSelectionChanged, header, enabled, vertical);
+
+    /// <summary>密码框（样式壳 TextField 的密码形态；对应 WinUI <c>PasswordBox</c>）。</summary>
+    public Element PasswordBox(string value, Action<string> onValueChange, string? placeholder = null, bool enabled = true, Action? onDone = null) =>
+        new Controls.PasswordBox(value, onValueChange, placeholder, enabled, onDone);
+
+    /// <summary>分割线（对应 Compose <c>HorizontalDivider/VerticalDivider</c>）。</summary>
+    public Element Divider(bool vertical = false, double thickness = 1, Color? color = null) =>
+        new Controls.Divider(vertical, thickness, color);
+
+    /// <summary>卡片（投影/填充/描边三变体；对应 WinUI 通用卡面与 Compose <c>Card</c>）。</summary>
+    public Element Card(CardVariant variant, Action? onClick = null, bool enabled = true, double padding = 16, params Element[] children) =>
+        new Controls.Card(variant, onClick, enabled, padding, children);
+
+    /// <summary>图标按钮（透明底方形按钮；对应 Compose <c>IconButton</c> / WinUI AppBarButton）。</summary>
+    public Element IconButton(Action? onClick, bool enabled = true, params Element[] children) =>
+        new Controls.IconButton(onClick, enabled, children);
+
+    /// <summary>徽章（内容为空为圆点、否则计数胶囊；对应 WinUI <c>StatusBadge</c>）。</summary>
+    public Element Badge(string? content = null, Color? background = null, Color? foreground = null, double dotSize = 8) =>
+        new Controls.Badge(content, background, foreground, dotSize);
+
+    /// <summary>头像（圆形底 + 单字缩写；对应 WinUI <c>PersonPicture</c>）。</summary>
+    public Element PersonPicture(string? initials = null, double size = 40, Color? background = null) =>
+        new Controls.PersonPicture(initials, size, background);
+
+    /// <summary>信息提醒条（对应 WinUI <c>InfoBar</c>）。</summary>
+    public Element InfoBar(InfoBarSeverity severity, string title, string? message = null, bool isOpen = true, Action? onCloseRequest = null, string? actionText = null, Action? onActionClick = null, bool enabled = true) =>
+        new Controls.InfoBar(severity, title, message, isOpen, onCloseRequest, actionText, onActionClick, enabled);
+
+    /// <summary>面包屑条（对应 WinUI <c>BreadcrumbBar</c>）。</summary>
+    public Element BreadcrumbBar(IReadOnlyList<string> items, Action<int>? onItemClick = null, bool enabled = true) =>
+        new Controls.BreadcrumbBar(items, onItemClick, enabled);
+
+    /// <summary>选择条（胶囊单选行；对应 WinUI <c>SelectorBar</c>）。</summary>
+    public Element SelectorBar(IReadOnlyList<string> items, int selectedIndex, Action<int>? onSelectionChanged, bool enabled = true) =>
+        new Controls.SelectorBar(items, selectedIndex, onSelectionChanged, enabled);
+
+    /// <summary>分段按钮（连体单选段；对应 Compose <c>SegmentedButton</c>）。</summary>
+    public Element SegmentedButton(IReadOnlyList<string> items, int selectedIndex, Action<int>? onSelectionChanged, bool enabled = true) =>
+        new Controls.SegmentedButton(items, selectedIndex, onSelectionChanged, enabled);
+
+    /// <summary>底部导航栏（对应 Compose <c>NavigationBar</c>）。</summary>
+    public Element NavigationBar(IReadOnlyList<string> labels, IReadOnlyList<Element?>? icons, int selectedIndex, Action<int>? onSelectedChange, bool enabled = true) =>
+        new Controls.NavigationBar(labels, icons, selectedIndex, onSelectedChange, enabled);
+
+    /// <summary>评分（星形行；对应 WinUI <c>RatingControl</c>）。</summary>
+    public Element RatingControl(float value, Action<float>? onValueChange = null, bool enabled = true, int starCount = 5, double starSize = 24, double spacing = 4) =>
+        new Controls.RatingControl(value, onValueChange, enabled, starCount, starSize, spacing);
+
+    /// <summary>展开器（标题行 + 可展开内容；对应 WinUI <c>Expander</c>）。</summary>
+    public Element Expander(string header, Element content, bool expanded, Action<bool>? onExpandedChanged, bool enabled = true) =>
+        new Controls.Expander(header, content, expanded, onExpandedChanged, enabled);
+
+    /// <summary>翻页视图（对应 WinUI <c>FlipView</c>，基 Pager）。</summary>
+    public Element FlipView(IReadOnlyList<Element> items, int selectedIndex, Action<int>? onSelectionChanged, double? width = null, double? height = null) =>
+        new Controls.FlipView(items, selectedIndex, onSelectionChanged, width, height);
+
+    /// <summary>页指示点（对应 WinUI <c>PipsPager</c>，基 PagerState）。</summary>
+    public Element PipsPager(PagerState state, int pageCount, double dotSize = 6, double spacing = 5, bool enabled = true) =>
+        new Controls.PipsPager(state, pageCount, dotSize, spacing, enabled);
+
     /// <summary>组件卸载时调用所有已注册的清理函数�?/summary>
     public void DisposeEffects()
     {
