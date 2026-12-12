@@ -868,10 +868,23 @@ internal sealed class PopupNode : Node
         }
         else if (_trapCaptured)
         {
-            _previousFocus?.RequestFocus();
-            _previousFocus = null;
-            _trapCaptured = false;
+            RestoreCapturedFocus();
         }
+    }
+
+    /// <summary>
+    /// 关闭沿恢复打开前的焦点（幂等）：呈现器在真关窗（Hide/硬终止）时调用——原生弹窗窗关后
+    /// 本树不会再量测，只挂量测沿的恢复永远轮不到。恢复目标已离树时 RequestFocus 自行失效为空转。
+    /// </summary>
+    internal void RestoreCapturedFocus()
+    {
+        if (!_trapCaptured)
+            return;
+
+        _trapCaptured = false;
+        var previous = _previousFocus;
+        _previousFocus = null;
+        previous?.RequestFocus();
     }
 
     /// <summary>打开沿的「此前焦点」：优先经跨树焦点桥取（内容根不在宿主父链上）；

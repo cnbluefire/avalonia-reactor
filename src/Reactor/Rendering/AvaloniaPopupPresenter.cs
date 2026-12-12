@@ -404,6 +404,7 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
             }
         }
 
+        node.ContentRoot.RestoreCapturedFocus();
         CloseDescendantAnchors(node);
     }
 
@@ -456,6 +457,9 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         // 真正关窗完成（退场播完后走到这里）：通知声明层做关闭收尾（与请求关闭成对，恰一次）。
         if (openState is not null)
             node.State.OnClosed?.Invoke();
+
+        // 焦点回打开前位置（量测沿恢复在原生窗关后轮不到，关窗收口必须在此确定性触发）。
+        node.ContentRoot.RestoreCapturedFocus();
 
         if (ScrollDiagnostics.Enabled)
         {

@@ -309,6 +309,7 @@ public sealed class FakePopupPresenter : IPopupPresenter
             state.IsOpen = false;
         }
 
+        node.ContentRoot.RestoreCapturedFocus();
         CloseDescendantAnchors(node);
     }
 
@@ -342,6 +343,9 @@ public sealed class FakePopupPresenter : IPopupPresenter
 
         if (wasOpen)
             node.State.OnClosed?.Invoke();
+
+        // 焦点回打开前位置（镜像真实实现，在真关收口触发，不等下一次量测）。
+        node.ContentRoot.RestoreCapturedFocus();
 
         // 后代锚点级联硬终止（镜像真实实现）：父窗已关，子浮层状态随之失效。
         CloseDescendantAnchors(node);

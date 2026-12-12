@@ -61,6 +61,41 @@ public sealed class PopupLifecycleTests
         Assert.Equal(2, ProbeStarted);
     }
 
+    /// <summary>陷阱对话框关闭恢复：开窗陷阱夺焦，声明层关闭后焦点回打开前的按钮
+    ///（恢复在呈现器真关收口触发，不依赖弹窗树再量测——原生窗关后量测永远不会再来）。</summary>
+    [Fact]
+    public void TrappingDialog_Close_Restores_PreOpenFocus()
+    {
+        var scheduler = new ManualRecomposerScheduler();
+        var hostComp = new TrappingHost();
+        using var engine = new ComponentEngine(hostComp, new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var owner = new FocusOwner(root);
+        var popup = FindPopupAnchor(root);
+        var fake = new FakePopupPresenter { ExternalFocusProvider = () => owner.Focused };
+
+        Assert.True(owner.RequestFocus(hostComp.External));
+
+        hostComp.SetOpen!(true);
+        scheduler.RunFrame();
+        Layout(root);
+        // 真实顺序：呈现器先装跨树焦点桥、显示前同步量测（捕获此前焦点并陷阱夺焦），开窗投递随后。
+        fake.SyncPopup(popup);
+        fake.Pump();
+        Assert.True(hostComp.Dialog.IsFocused);
+
+        hostComp.SetOpen!(false);
+        scheduler.RunFrame();
+        fake.SyncPopup(popup);
+        fake.Pump();
+
+        Assert.False(hostComp.Dialog.IsFocused);
+        Assert.True(hostComp.External.IsFocused);
+    }
+
     static void Layout(Node root)
     {
         root.Measure(Constraints.Loose(500, 500), new MeasureContext());
@@ -91,6 +126,50 @@ public sealed class PopupLifecycleTests
                 return () => ProbeCleaned++;
             });
             return new TextElement { Text = "probe" };
+        }
+    }
+
+    private sealed class TrappingHost : Component
+    {
+        public readonly Focusable External = new();
+        public readonly Focusable Dialog = new();
+        public Action<bool>? SetOpen;
+
+        public override Element Render()
+        {
+            var (open, setOpen) = UseState(false);
+            SetOpen = setOpen;
+            var dialogPanel = new ContainerElement
+            {
+                Layout = LayoutKind.Box,
+                Modifier = new FocusableElement(existingNode: Dialog),
+                Children = new Element[] { new TextElement { Text = "dlg" } },
+            }.Size(80, 30);
+            return new ContainerElement
+            {
+                Layout = LayoutKind.Column,
+                Children = new Element[]
+                {
+                    new ContainerElement
+                    {
+                        Layout = LayoutKind.Box,
+                        Modifier = new FocusableElement(existingNode: External),
+                        Children = new Element[] { new TextElement { Text = "ext" } },
+                    }.Size(100, 30),
+                    new ContainerElement
+                    {
+                        Layout = LayoutKind.Box,
+                        Modifier = new PopupAnchorElement
+                        {
+                            Content = dialogPanel,
+                            IsOpen = open,
+                            FocusTrapping = true,
+                            OnDismissRequest = () => setOpen(false),
+                        },
+                        Children = new Element[] { new TextElement { Text = "open" } },
+                    }.Size(100, 30),
+                },
+            };
         }
     }
 
