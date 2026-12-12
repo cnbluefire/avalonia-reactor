@@ -31,7 +31,7 @@ public sealed class DropdownTests
 
         // 菜单项是组件元素：面板直接子层是组件包装节点，组装根在其下——按子树数菜单项状态持有者。
         static int CountMenuItems(Node node) =>
-            (node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is DropdownMenuItemComponent ? 1 : 0) +
+            ((node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is DropdownMenuItemComponent or Controls.DropdownMenuItemSlot) ? 1 : 0) +
             node.Children.Sum(CountMenuItems);
 
         Assert.Equal(2, CountMenuItems(panel));
@@ -157,7 +157,7 @@ public sealed class DropdownTests
 
     static Node FindMenuItemHost(Node node)
     {
-        if (node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is DropdownMenuItemComponent)
+        if (node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is DropdownMenuItemComponent or Controls.DropdownMenuItemSlot)
             return node;
 
         foreach (var child in node.Children)
@@ -322,7 +322,7 @@ public sealed class DropdownTests
         {
             foreach (var child in subtree.Children)
             {
-                if (child.Modifiers.Find<KeyActivateModifierNode>()?.Holder is DropdownMenuItemComponent &&
+                if ((child.Modifiers.Find<KeyActivateModifierNode>()?.Holder is DropdownMenuItemComponent or Controls.DropdownMenuItemSlot) &&
                     child.Modifiers.Find<Focusable>()!.RequestFocus())
                     return true;
 

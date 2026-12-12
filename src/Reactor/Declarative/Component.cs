@@ -345,8 +345,10 @@ public sealed class RenderContext
         bool? checkedState = null, bool radio = false, bool hasSubmenu = false,
         IReadOnlyList<Element>? submenuItems = null,
         params Element[] content) =>
-        new ComponentElement<DropdownMenuItemProps>(UseMemo(() => ResolveControl<DropdownMenuItemComponent>(ControlSlot.DropdownMenuItem)),
-            new DropdownMenuItemProps(onClick, enabled, content, leadingIcon, shortcutText, checkedState, radio, hasSubmenu, submenuItems));
+        new Controls.DropdownMenuItem(onClick, enabled, content, leadingIcon, shortcutText, checkedState, radio, hasSubmenu, submenuItems)
+        {
+            PropagateMinConstraints = true,
+        };
 
     /// <summary>下拉框（对应 WinUI3 <c>ComboBox</c>；展开态组件内部持有）。</summary>
     public Element ComboBox(
@@ -362,23 +364,20 @@ public sealed class RenderContext
     public Element ContextMenu(
         Element content, IReadOnlyList<Element> items,
         FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top, bool enabled = true) =>
-        new ComponentElement<ContextMenuProps>(UseMemo(() => new ContextMenuComponent()),
-            new ContextMenuProps(content, items, placementMode, enabled));
+        new Controls.ContextMenu(content, items, placementMode, enabled);
 
     /// <summary>通用浮层（对应 WinUI3 <c>Flyout</c>；浮层能力件、开闭自管，不进控件注册表）。</summary>
     public Element Flyout(
         Element anchor, Element content,
         FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top,
         double offsetX = 0, double offsetY = 0, bool enabled = true) =>
-        new ComponentElement<FlyoutProps>(UseMemo(() => new FlyoutComponent()),
-            new FlyoutProps(anchor, content, placementMode, offsetX, offsetY, enabled));
+        new Controls.Flyout(anchor, content, placementMode, offsetX, offsetY, enabled);
 
     /// <summary>工具提示（对应 WinUI3 <c>ToolTip</c>；浮层能力件、悬停延迟自管，不进控件注册表）。</summary>
     public Element Tooltip(
         Element content, string text, int initialDelayMillis = 500,
         FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top, bool enabled = true) =>
-        new ComponentElement<TooltipProps>(UseMemo(() => new TooltipComponent()),
-            new TooltipProps(content, text, initialDelayMillis, placementMode, enabled));
+        new Controls.Tooltip(content, text, initialDelayMillis, placementMode, enabled);
 
     /// <summary>滚动条（对应 Compose Desktop 的 <c>VerticalScrollbar</c>/<c>HorizontalScrollbar</c>）。</summary>
     public Element Scrollbar(
