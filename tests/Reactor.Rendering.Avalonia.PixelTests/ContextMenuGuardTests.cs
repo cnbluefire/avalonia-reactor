@@ -1,0 +1,136 @@
+using System;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Themes.Fluent;
+using Avalonia.Threading;
+using Reactor.Core;
+using Reactor.Declarative;
+using Xunit;
+
+namespace Reactor.Rendering.Avalonia.PixelTests;
+
+/// <summary>
+/// 右键菜单宿主守卫端到端（Win32/WinUI 口径，M77 后续）：菜单开着时——
+/// 左键点元素：关菜单 + 吞事件（元素不激活）；右键按下：关旧菜单但放行派发；
+/// 右键松手才开新菜单。走真实 headless 窗口 + 真实呈现器叠层路径。
+/// </summary>
+public sealed class ContextMenuGuardTests
+{
+    [Fact]
+    public void OutsideGuards_LeftSwallows_RightForwards()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var counter = 0;
+            var host = new ReactorHost(new GuardHost(() => counter++));
+            var window = new Window
+            {
+                Width = 400,
+                Height = 300,
+                Content = host.View,
+            };
+            window.Styles.Add(new FluentTheme());
+            window.Show();
+            try
+            {
+                var root = host.Root!;
+                var popup = FindPopupAnchor(root);
+                var contentRoot = popup.ContentRoot!;
+
+                void PumpUntil(Func<bool> condition)
+                {
+                    for (var attempt = 0; attempt < 30 && !condition(); attempt++)
+                    {
+                        Dispatcher.UIThread.RunJobs();
+                        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                        Dispatcher.UIThread.RunJobs();
+                    }
+                }
+
+                // 先让窗口完成首趟布局再注入鼠标（未排列的树命不中）。
+                PumpUntil(() => root.Size.Width > 0 && root.Size.Height > 0);
+
+                // 右键完整手势（按下+弹起）开菜单。
+                window.MouseDown(new global::Avalonia.Point(60, 40), MouseButton.Right);
+                window.MouseUp(new global::Avalonia.Point(60, 40), MouseButton.Right);
+                PumpUntil(() => contentRoot.Children.Count == 1);
+                Assert.Single(contentRoot.Children);
+
+                // 左键点计数元素：菜单关闭且事件被吞（计数不增）。
+                window.MouseDown(new global::Avalonia.Point(50, 125), MouseButton.Left);
+                window.MouseUp(new global::Avalonia.Point(50, 125), MouseButton.Left);
+                PumpUntil(() => contentRoot.Children.Count == 0);
+                Assert.Empty(contentRoot.Children);
+                Assert.Equal(0, counter);
+
+                // 再次右键完整手势开菜单。
+                window.MouseDown(new global::Avalonia.Point(60, 40), MouseButton.Right);
+                window.MouseUp(new global::Avalonia.Point(60, 40), MouseButton.Right);
+                PumpUntil(() => contentRoot.Children.Count == 1);
+                Assert.Single(contentRoot.Children);
+
+                // 右键按下（仅按下）：旧菜单立即消失，且按下被放行到元素。
+                // 按下点须在盒子内且不落在已开菜单面板上（面板自 (60,40) 向下展开，取其左上未遮区）。
+                window.MouseDown(new global::Avalonia.Point(20, 15), MouseButton.Right);
+                PumpUntil(() => contentRoot.Children.Count == 0);
+                Assert.Empty(contentRoot.Children);
+
+                // 右键松手：新菜单出现。
+                window.MouseUp(new global::Avalonia.Point(30, 20), MouseButton.Right);
+                PumpUntil(() => contentRoot.Children.Count == 1);
+                Assert.Single(contentRoot.Children);
+                Assert.Equal(0, counter);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    static PopupAnchorModifierNode FindPopupAnchor(Node node)
+    {
+        if (node.Modifiers.Find<PopupAnchorModifierNode>() is { } found)
+            return found;
+
+        foreach (var child in node.Children)
+        {
+            try { return FindPopupAnchor(child); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException("未找到 PopupAnchorModifierNode。");
+    }
+
+    private sealed class GuardHost(Action onCounter) : Component
+    {
+        public override Element Render() =>
+            new ContainerElement
+            {
+                Layout = LayoutKind.Column,
+                Children = new Element[]
+                {
+                    ContextMenu(
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Box,
+                            Modifier = new SizeElement(200, 100),
+                            Children = new Element[] { new TextElement { Text = "box" } },
+                        },
+                        new Element[]
+                        {
+                            DropdownMenuItem(() => { }, content: new TextElement { Text = "甲" }),
+                        }),
+                    new ContainerElement
+                    {
+                        Layout = LayoutKind.Box,
+                        Modifier = new SizeElement(100, 50)
+                            .Then(new ClickableElement(onCounter)),
+                        Children = new Element[] { new TextElement { Text = "counter" } },
+                    },
+                },
+            };
+    }
+}

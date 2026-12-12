@@ -18,6 +18,7 @@ public sealed class InputTranslator
     private readonly AvaloniaVisual? _relativeTo;
     private readonly Dictionary<int, CorePoint> _lastPositions = new();
     private readonly Dictionary<int, bool> _lastPressed = new();
+    private readonly Dictionary<int, PointerButtons> _lastButtons = new();
 
     public InputTranslator(AvaloniaVisual? relativeTo = null)
     {
@@ -100,6 +101,7 @@ public sealed class InputTranslator
     {
         _lastPositions.Remove(pointerId);
         _lastPressed.Remove(pointerId);
+        _lastButtons.Remove(pointerId);
     }
 
     public static CorePoint ToCore(global::Avalonia.Point point) => new(point.X, point.Y);
@@ -216,10 +218,28 @@ public sealed class InputTranslator
         _lastPositions[pointerId] = position;
         _lastPressed[pointerId] = pressed;
 
+        // 弹起事件的属性在部分平台（含 headless）已不带被释放的按钮位：回落到按下次跟踪的按钮集，
+        // 使松手触发（右键菜单/Click）能辨认是哪个键弹起；真实平台属性非空时行为不变。
+        var buttons = ButtonOf(e.Properties);
+        if (type == PointerEventType.Release)
+        {
+            if (buttons == PointerButtons.None &&
+                _lastButtons.TryGetValue(pointerId, out var lastButtons))
+            {
+                buttons = lastButtons;
+            }
+
+            _lastButtons[pointerId] = PointerButtons.None;
+        }
+        else
+        {
+            _lastButtons[pointerId] = buttons;
+        }
+
         return new PointerEvent(
             type,
             new[] { change },
-            ButtonOf(e.Properties),
+            buttons,
             MapModifiers(e.KeyModifiers));
     }
 

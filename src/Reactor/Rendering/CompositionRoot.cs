@@ -300,14 +300,20 @@ public sealed class CompositionRoot : Control
         context.FillRectangle(Brushes.Transparent, new global::Avalonia.Rect(Bounds.Size));
     }
 
+    /// <summary>本次按下是否含右键（外点守卫分流用：右键关旧浮层但放行派发）。</summary>
+    private bool IsSecondaryPress(PointerPressedEventArgs e) =>
+        e.GetCurrentPoint(this).Properties.IsRightButtonPressed;
+
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
 
         // 外点关闭转发优先于模态守卫：来源是宿主本身（叠层模式下按进浮层子元素者 Source 不等本控件，
-        // 不误吞面板内点击）时对最上层轻Dismiss 浮层发请求关闭并吞掉；未命中再走模态吞噬。
+        // 不误吞面板内点击）时对最上层轻Dismiss 浮层发请求关闭；左键吞掉（元素不激活），
+        // 右键不吞、继续派发——右键菜单以弹起为触发，同元素重按必须能到达元素处理器（按下关旧、松手开新）。
         if (ReferenceEquals(e.Source, this) &&
-            _popupPresenter?.RequestDismissFromOutside() == true)
+            _popupPresenter?.RequestDismissFromOutside() == true &&
+            !IsSecondaryPress(e))
         {
             e.Handled = true;
             return;
@@ -714,6 +720,9 @@ public sealed class CompositionRoot : Control
                 $"[diag-tree] detach self={System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this)} hadTree={_tree is not null}");
         }
 
+        // 树消亡全清：本树内浮层锚点会话硬终止（窗已去、树不再更新，Prune 等不到，
+        // 状态与窗体只能在此确定性回收；含内部组件效应的声明层硬拆除）。
+        _tree?.CloseAllAnchors();
         ElementComposition.SetElementChildVisual(this, null);
         _tree = null;
         _firstTreeUpdateLogged = false;

@@ -226,6 +226,31 @@ internal sealed class CompositionNodeTree
         return visual;
     }
 
+    /// <summary>收集子树内的全部浮层锚点修饰节点（文档序；供关窗级联与树消亡全清共用遍历）。</summary>
+    internal static void CollectAnchors(Node subtree, List<PopupAnchorModifierNode> acc)
+    {
+        if (subtree.Modifiers.Find<PopupAnchorModifierNode>() is { } anchor)
+            acc.Add(anchor);
+
+        foreach (var child in subtree.Children)
+            CollectAnchors(child, acc);
+    }
+
+    /// <summary>
+    /// 树消亡全清（宿主脱离视觉树时调用）：本树内全部锚点会话硬终止。
+    /// 窗口关闭后本树不会再被 Update，Prune 的逐节点关闭永远等不到——消亡本身才是确定事件。
+    /// </summary>
+    internal void CloseAllAnchors()
+    {
+        if (_root is null || _popupPresenter is null)
+            return;
+
+        var anchors = new List<PopupAnchorModifierNode>();
+        CollectAnchors(_root, anchors);
+        foreach (var anchor in anchors)
+            _popupPresenter.ClosePopup(anchor);
+    }
+
     private void Prune()
     {
         if (_visuals.Count == _visited.Count)

@@ -23,7 +23,7 @@ public sealed class ContextMenuTests
         Layout(root);
         var processor = new PointerInputEventProcessor();
 
-        Send(processor, root, PointerEventType.Press, new Point(50, 30), PointerButtons.Secondary);
+        RightClick(processor, root, new Point(50, 30));
         scheduler.RunFrame();
         Layout(root);
 
@@ -67,7 +67,7 @@ public sealed class ContextMenuTests
         scheduler.RunFrame();
         Assert.Empty(FindPopupAnchor(root).ContentRoot!.Children);
 
-        Send(processor, root, PointerEventType.Press, new Point(50, 30), PointerButtons.Secondary);
+        RightClick(processor, root, new Point(50, 30));
         scheduler.RunFrame();
         Layout(root);
         var popup2 = FindPopupAnchor(root);
@@ -128,6 +128,253 @@ public sealed class ContextMenuTests
         Assert.Empty(anchor.ContentRoot.Children);
     }
 
+    /// <summary>回归：鼠标停在项左内边距区（x &lt; 左内边距 15）时悬停开窗同样触发——
+    /// 悬停处理器须与 Clickable 同面积（Padding 之前），旧序下左缘区可点却不触发悬停。</summary>
+    [Fact]
+    public async Task SubmenuItem_Hover_In_LeftPaddingArea_Opens()
+    {
+        Activated = null;
+        var clock = new ManualFrameClock();
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new SubmenuHost(), new FixedTextShaper(), scheduler: scheduler, frameClock: clock);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var processor = new PointerInputEventProcessor();
+        var anchor = FindPopupAnchor(root);
+        var host = anchor.Host!;
+        var leftPaddingPoint = new Point(host.Position.X + 5, host.Position.Y + host.Size.Height / 2);
+
+        Send(processor, root, PointerEventType.Move, leftPaddingPoint, PointerButtons.None);
+        scheduler.RunFrame();
+        await AdvancePastExit(clock, scheduler);
+
+        Assert.Single(anchor.ContentRoot!.Children);
+    }
+
+    /// <summary>Win32 口径：按下后在元素内拖动、松手点开菜单于松手位置（按下不打开、拖动不取消）。</summary>
+    [Fact]
+    public void RightRelease_AfterDragWithinElement_OpensAtReleasePoint()
+    {
+        var clock = new ManualFrameClock();
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new Host(), new FixedTextShaper(), scheduler: scheduler, frameClock: clock);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var processor = new PointerInputEventProcessor();
+        var popup = FindPopupAnchor(root);
+
+        Send(processor, root, PointerEventType.Press, new Point(30, 30), PointerButtons.Secondary);
+        Send(processor, root, PointerEventType.Move, new Point(120, 60), PointerButtons.Secondary);
+        scheduler.RunFrame();
+        Assert.Empty(popup.ContentRoot!.Children);
+
+        Send(processor, root, PointerEventType.Release, new Point(120, 60), PointerButtons.Secondary);
+        scheduler.RunFrame();
+
+        Assert.Single(popup.ContentRoot.Children);
+        var anchor = popup.ResolveAnchorBounds();
+        Assert.Equal(120, anchor.X);
+        Assert.Equal(60, anchor.Y);
+    }
+
+    /// <summary>拖出元素外松手不开（捕获路径到达处理器但坐标出界被门控）。</summary>
+    [Fact]
+    public void RightRelease_OutsideElement_DoesNotOpen()
+    {
+        var clock = new ManualFrameClock();
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new Host(), new FixedTextShaper(), scheduler: scheduler, frameClock: clock);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var processor = new PointerInputEventProcessor();
+        var popup = FindPopupAnchor(root);
+
+        Send(processor, root, PointerEventType.Press, new Point(30, 30), PointerButtons.Secondary);
+        Send(processor, root, PointerEventType.Move, new Point(300, 200), PointerButtons.Secondary);
+        Send(processor, root, PointerEventType.Release, new Point(300, 200), PointerButtons.Secondary);
+        scheduler.RunFrame();
+
+        Assert.Empty(popup.ContentRoot!.Children);
+    }
+
+    /// <summary>同元素重复右键：菜单开着时按下即关旧菜单，松手再开新菜单于松手点。</summary>
+    [Fact]
+    public void RepeatRightPress_ClosesOnPress_AndReopensOnRelease()
+    {
+        var clock = new ManualFrameClock();
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new Host(), new FixedTextShaper(), scheduler: scheduler, frameClock: clock);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var processor = new PointerInputEventProcessor();
+        var popup = FindPopupAnchor(root);
+
+        RightClick(processor, root, new Point(50, 30));
+        scheduler.RunFrame();
+        Assert.Single(popup.ContentRoot!.Children);
+
+        Send(processor, root, PointerEventType.Press, new Point(80, 50), PointerButtons.Secondary);
+        scheduler.RunFrame();
+        Assert.Empty(popup.ContentRoot.Children);
+
+        Send(processor, root, PointerEventType.Release, new Point(90, 55), PointerButtons.Secondary);
+        scheduler.RunFrame();
+        Assert.Single(popup.ContentRoot.Children);
+        var anchor = popup.ResolveAnchorBounds();
+        Assert.Equal(90, anchor.X);
+        Assert.Equal(55, anchor.Y);
+    }
+
+    /// <summary>跨元素：A 按下拖到 B 松手——捕获路径归 A 且出界门控，两边都不开
+    ///（与 Win32"释放点元素开菜单"的差异：需释放点命中路由，另行课题；此处锁定当前行为防漂移）。</summary>
+    [Fact]
+    public void RightDrag_AcrossElements_OpensNeitherSide()
+    {
+        var clock = new ManualFrameClock();
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new TwoBoxHost(), new FixedTextShaper(), scheduler: scheduler, frameClock: clock);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var processor = new PointerInputEventProcessor();
+        var anchors = FindPopupAnchors(root);
+        Assert.Equal(2, anchors.Count);
+        var (a, b) = (anchors[0], anchors[1]);
+
+        Send(processor, root, PointerEventType.Press, new Point(30, 30), PointerButtons.Secondary);
+        Send(processor, root, PointerEventType.Move, new Point(30, 150), PointerButtons.Secondary);
+        Send(processor, root, PointerEventType.Release, new Point(30, 150), PointerButtons.Secondary);
+        scheduler.RunFrame();
+
+        Assert.Empty(a.ContentRoot!.Children);
+        Assert.Empty(b.ContentRoot!.Children);
+    }
+
+    /// <summary>跨元素（按下起源于目标元素）：宿主守卫先关旧菜单(A)、放行按下，松手时 B 开新菜单。</summary>
+    [Fact]
+    public void RightPress_OnSecondElement_ClosesFirstViaGuard_AndOpensSecondOnRelease()
+    {
+        var clock = new ManualFrameClock();
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new TwoBoxHost(), new FixedTextShaper(), scheduler: scheduler, frameClock: clock);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var processor = new PointerInputEventProcessor();
+        var anchors = FindPopupAnchors(root);
+        var (a, b) = (anchors[0], anchors[1]);
+        var fake = new FakePopupPresenter();
+
+        RightClick(processor, root, new Point(30, 30));
+        scheduler.RunFrame();
+        fake.SyncPopup(a);
+        fake.Pump();
+        Assert.True(fake.IsOpenFor(a));
+
+        // 宿主守卫的右键路径：先请求关闭最上层（A 关）、再放行按下到达 B。
+        Assert.True(fake.RequestDismissFromOutside());
+        Send(processor, root, PointerEventType.Press, new Point(30, 150), PointerButtons.Secondary);
+        scheduler.RunFrame();
+        Assert.Empty(a.ContentRoot!.Children);
+
+        Send(processor, root, PointerEventType.Release, new Point(30, 150), PointerButtons.Secondary);
+        scheduler.RunFrame();
+        fake.SyncPopup(b);
+        fake.Pump();
+
+        Assert.True(fake.IsOpenFor(b));
+        Assert.False(fake.IsOpenFor(a));
+    }
+
+    /// <summary>窗口失活关菜单（保留行为）：宿主失活请求关闭后声明翻转、内容摘除。</summary>
+    [Fact]
+    public void HostDeactivation_ClosesMenu()
+    {
+        var clock = new ManualFrameClock();
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new Host(), new FixedTextShaper(), scheduler: scheduler, frameClock: clock);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var processor = new PointerInputEventProcessor();
+        var popup = FindPopupAnchor(root);
+        var fake = new FakePopupPresenter();
+
+        RightClick(processor, root, new Point(50, 30));
+        scheduler.RunFrame();
+        fake.SyncPopup(popup);
+        fake.Pump();
+        Assert.True(fake.IsOpenFor(popup));
+
+        fake.SimulateHostDeactivation();
+        scheduler.RunFrame();
+
+        Assert.Empty(popup.ContentRoot!.Children);
+    }
+
+    static List<PopupAnchorModifierNode> FindPopupAnchors(Node node)
+    {
+        var acc = new List<PopupAnchorModifierNode>();
+        CollectAnchors(node, acc);
+        return acc;
+    }
+
+    static void CollectAnchors(Node node, List<PopupAnchorModifierNode> acc)
+    {
+        if (node.Modifiers.Find<PopupAnchorModifierNode>() is { } found)
+            acc.Add(found);
+
+        foreach (var child in node.Children)
+            CollectAnchors(child, acc);
+    }
+
+    /// <summary>两块右键盒纵排（A 在 (0,0)-(200,100)，B 在 (0,100)-(200,200)）：跨元素手势测试台。</summary>
+    private sealed class TwoBoxHost : Component
+    {
+        public override Element Render() =>
+            new ContainerElement
+            {
+                Layout = LayoutKind.Column,
+                Children = new Element[]
+                {
+                    ContextMenu(
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Box,
+                            Modifier = new SizeElement(200, 100),
+                            Children = new Element[] { new TextElement { Text = "A" } },
+                        },
+                        new Element[] { DropdownMenuItem(() => { }, content: new TextElement { Text = "甲" }) }),
+                    ContextMenu(
+                        new ContainerElement
+                        {
+                            Layout = LayoutKind.Box,
+                            Modifier = new SizeElement(200, 100),
+                            Children = new Element[] { new TextElement { Text = "B" } },
+                        },
+                        new Element[] { DropdownMenuItem(() => { }, content: new TextElement { Text = "乙" }) }),
+                },
+            };
+    }
+
     /// <summary>右键菜单内级联：点带子菜单项展开子菜单（不关整菜单），子菜单与父面板等宽、叶子行顶满。</summary>
     [Fact]
     public void Cascade_In_ContextMenu_Opens_Equal_Width_And_Leaf_Fills()
@@ -143,7 +390,7 @@ public sealed class ContextMenuTests
         Layout(root);
         var processor = new PointerInputEventProcessor();
 
-        Send(processor, root, PointerEventType.Press, new Point(50, 30), PointerButtons.Secondary);
+        RightClick(processor, root, new Point(50, 30));
         scheduler.RunFrame();
         Layout(root);
 
@@ -184,7 +431,7 @@ public sealed class ContextMenuTests
         Layout(root);
         var processor = new PointerInputEventProcessor();
 
-        Send(processor, root, PointerEventType.Press, new Point(50, 30), PointerButtons.Secondary);
+        RightClick(processor, root, new Point(50, 30));
         scheduler.RunFrame();
         Layout(root);
         var contentRoot = FindPopupAnchor(root).ContentRoot!;
@@ -224,7 +471,7 @@ public sealed class ContextMenuTests
         Layout(root);
         var processor = new PointerInputEventProcessor();
 
-        Send(processor, root, PointerEventType.Press, new Point(50, 30), PointerButtons.Secondary);
+        RightClick(processor, root, new Point(50, 30));
         scheduler.RunFrame();
         Layout(root);
         var contentRoot = FindPopupAnchor(root).ContentRoot!;
@@ -281,7 +528,7 @@ public sealed class ContextMenuTests
         Layout(root);
         var processor = new PointerInputEventProcessor();
 
-        Send(processor, root, PointerEventType.Press, new Point(50, 30), PointerButtons.Secondary);
+        RightClick(processor, root, new Point(50, 30));
         scheduler.RunFrame();
         Layout(root);
         var contentRoot = FindPopupAnchor(root).ContentRoot!;
@@ -342,6 +589,13 @@ public sealed class ContextMenuTests
     {
         Send(processor, root, PointerEventType.Press, position, PointerButtons.Primary);
         Send(processor, root, PointerEventType.Release, position, PointerButtons.Primary);
+    }
+
+    /// <summary>右键完整手势：按下 + 弹起（弹起才是开菜单触发点，Win32 口径）。</summary>
+    static void RightClick(PointerInputEventProcessor processor, Node root, Point position)
+    {
+        Send(processor, root, PointerEventType.Press, position, PointerButtons.Secondary);
+        Send(processor, root, PointerEventType.Release, position, PointerButtons.Secondary);
     }
 
     static void Send(

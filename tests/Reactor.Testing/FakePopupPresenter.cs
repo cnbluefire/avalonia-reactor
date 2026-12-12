@@ -116,7 +116,8 @@ public sealed class FakePopupPresenter : IPopupPresenter
             return;
         if (_states.TryGetValue(node, out var state) && state.IsOpen)
         {
-            state.IsOpen = false;
+            // 与真实 Closed 处理器同序：先会话硬终止（置位+硬拆除+级联），再请求声明层翻转。
+            TerminateSession(node);
             node.ContentRoot.RequestDismiss();
         }
     }
@@ -137,6 +138,13 @@ public sealed class FakePopupPresenter : IPopupPresenter
 
     public void SyncPopup(PopupAnchorModifierNode node)
     {
+        // 硬终止会话只收口不再开（与真实实现同口径，见 AvaloniaPopupPresenter.TerminateSession）。
+        if (node.State.HardClosed)
+        {
+            TerminateSession(node);
+            return;
+        }
+
         if (!node.HasContent)
         {
             if (!node.HasExitingDescendant)
@@ -145,6 +153,11 @@ public sealed class FakePopupPresenter : IPopupPresenter
         }
 
         var state = GetOrCreate(node);
+
+        // 父级归属登记（与真实实现同口径）。
+        if (node.HostTreeTop() is PopupNode popupTop && popupTop.AnchorModifier is { } owner)
+            node.State.OwnerAnchor = owner;
+
         var anchor = node.ResolveAnchorBounds();
         var hostRect = ComputeHostRect(node, state);
 
@@ -201,7 +214,7 @@ public sealed class FakePopupPresenter : IPopupPresenter
             _posts.Enqueue(() =>
             {
                 state.OpenQueued = false;
-                if (!_states.ContainsKey(node) || !node.HasContent || state.IsOpen)
+                if (!_states.ContainsKey(node) || !node.HasContent || state.IsOpen || node.State.HardClosed)
                     return;
 
                 _syncing = true;
@@ -239,9 +252,20 @@ public sealed class FakePopupPresenter : IPopupPresenter
         return false;
     }
 
-    public void ClosePopup(PopupAnchorModifierNode node)
+    /// <summary>锚点离树/释放：会话硬终止（与真实实现同一收口）。</summary>
+    public void ClosePopup(PopupAnchorModifierNode node) => TerminateSession(node);
+
+    /// <summary>
+    /// 会话硬终止收口（镜像真实实现）：置硬终止位、硬拆除声明层内容、摘状态、级联后代锚点。
+    /// 内部关闭（Hide）不走此路。幂等可重复调用。
+    /// </summary>
+    private void TerminateSession(PopupAnchorModifierNode node)
     {
+        node.State.HardClosed = true;
         _openOrder.Remove(node);
+
+        node.ForceTeardownContent?.Invoke();
+
         if (_states.TryGetValue(node, out var state))
         {
             CancelSlide(state);
@@ -249,6 +273,22 @@ public sealed class FakePopupPresenter : IPopupPresenter
             _states.Remove(node);
             state.IsOpen = false;
         }
+
+        CloseDescendantAnchors(node);
+    }
+
+    /// <summary>级联终止登记归属指向本锚点的后代（镜像真实实现：按状态表归属扫描，不走树遍历）。</summary>
+    private void CloseDescendantAnchors(PopupAnchorModifierNode node)
+    {
+        var descendants = new List<PopupAnchorModifierNode>();
+        foreach (var anchor in _states.Keys.ToArray())
+        {
+            if (!ReferenceEquals(anchor, node) && ReferenceEquals(anchor.State.OwnerAnchor, node))
+                descendants.Add(anchor);
+        }
+
+        foreach (var descendant in descendants)
+            TerminateSession(descendant);
     }
 
     private void Hide(PopupAnchorModifierNode node)
@@ -267,6 +307,9 @@ public sealed class FakePopupPresenter : IPopupPresenter
 
         if (wasOpen)
             node.State.OnClosed?.Invoke();
+
+        // 后代锚点级联硬终止（镜像真实实现）：父窗已关，子浮层状态随之失效。
+        CloseDescendantAnchors(node);
     }
 
     private FakeState GetOrCreate(PopupAnchorModifierNode node)

@@ -242,7 +242,7 @@ public sealed class FakePopupPresenterTests
     }
 
     [Fact]
-    public void ClosePopup_Releases_State_And_Allows_Reopen()
+    public void ClosePopup_Terminates_Session_Until_Redeclared()
     {
         var (_, mod, _) = BuildHost();
         mod.ContentRoot.Add(new FixedNode(new Size(80, 40)));
@@ -255,10 +255,76 @@ public sealed class FakePopupPresenterTests
         Assert.False(fake.IsOpenFor(mod));
         Assert.Null(fake.PlacementRectFor(mod));
 
+        // 硬终止后仅靠同步不得复活（防旧代锚点被跟随同步重开成叠盖死窗）；
         fake.SyncPopup(mod);
+        fake.Pump();
         Assert.False(fake.IsOpenFor(mod));
+
+        // 声明层真实重开同步清零硬终止位后可再开（手动树无协调器，直写内部位即清零点）。
+        mod.State.HardClosed = false;
+        fake.SyncPopup(mod);
         fake.Pump();
         Assert.True(fake.IsOpenFor(mod));
+    }
+
+    /// <summary>两级锚点树：父锚内容里挂子锚项，供级联终止用例组装。</summary>
+    static (PopupAnchorModifierNode Parent, PopupAnchorModifierNode Child) BuildCascadeHost()
+    {
+        var (_, parentMod, _) = BuildHost();
+        var panel = new FixedNode(new Size(120, 80));
+        parentMod.ContentRoot.Add(panel);
+        var childMod = new PopupAnchorModifierNode();
+        var childItem = new FixedNode(new Size(100, 30));
+        childItem.Modifiers.Add(childMod);
+        panel.Add(childItem);
+        childMod.ContentRoot.Add(new FixedNode(new Size(90, 40)));
+        return (parentMod, childMod);
+    }
+
+    [Fact]
+    public void ExternalClose_Of_Parent_Terminates_Descendant_And_Blocks_Resurrection()
+    {
+        var (parentMod, childMod) = BuildCascadeHost();
+        var fake = new FakePopupPresenter();
+        fake.SyncPopup(parentMod);
+        fake.SyncPopup(childMod);
+        fake.Pump();
+        Assert.True(fake.IsOpenFor(parentMod));
+        Assert.True(fake.IsOpenFor(childMod));
+
+        fake.SimulateExternalClose(parentMod);
+
+        Assert.False(fake.IsOpenFor(parentMod));
+        Assert.False(fake.IsOpenFor(childMod));
+        Assert.True(childMod.State.HardClosed);
+
+        // 跟随同步全量触发 + 直接同步都不得复活后代（旧代残留锚点的复活路径）。
+        fake.SimulateHostMoved();
+        fake.Pump();
+        fake.SyncPopup(childMod);
+        fake.Pump();
+        Assert.False(fake.IsOpenFor(childMod));
+    }
+
+    [Fact]
+    public void InternalClose_Of_Parent_Terminates_Descendants()
+    {
+        var (parentMod, childMod) = BuildCascadeHost();
+        var fake = new FakePopupPresenter();
+        fake.SyncPopup(parentMod);
+        fake.SyncPopup(childMod);
+        fake.Pump();
+        Assert.True(fake.IsOpenFor(childMod));
+
+        // 内部关闭：声明层摘内容（无退场过渡）→ 同步真关且后代一并硬终止。
+        parentMod.ContentRoot.Children.RemoveAt(0);
+        fake.SyncPopup(parentMod);
+        fake.Pump();
+
+        Assert.False(fake.IsOpenFor(parentMod));
+        Assert.False(fake.IsOpenFor(childMod));
+        Assert.True(childMod.State.HardClosed);
+        Assert.False(parentMod.State.HardClosed);
     }
 
     [Fact]

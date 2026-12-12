@@ -131,6 +131,21 @@ internal sealed class PopupState
     public Action? OnClosed { get; set; }
 
     /// <summary>
+    /// 会话硬终止位（双通道关闭之二）：窗口被外部关闭 / 锚点离树 / 所在树消亡 / 父窗级联终止时
+    /// 由呈现器置位——此后内容同步跳过退场直接硬拆除（效应同趟清扫），呈现器拒绝再开本站会话；
+    /// 声明层在真实重开同步（协调器见到打开态描述符）时清零。内部关闭（声明翻转→退场播完）
+    /// 不置此位，配对直接复用下一会话。
+    /// </summary>
+    internal bool HardClosed { get; set; }
+
+    /// <summary>
+    /// 父级归属（呈现器同步时登记）：宿主链顶为某弹窗树根时，其配对锚点即父级。
+    /// 关窗级联按此归属扫状态表找后代——不依赖关窗时的树形（声明层可能已先把内容摘空，
+    /// 子树遍历届时找不着任何锚点）。只在链顶确为弹窗树根时刷新，脱离子树不清空旧归属。
+    /// </summary>
+    internal PopupAnchorModifierNode? OwnerAnchor { get; set; }
+
+    /// <summary>
     /// 内容宽跟随锚宽（级联子菜单与父菜单同宽）：量测内容时按锚节点已量测宽作最小宽
     ///（含装饰边距），内容更窄时由行拉伸撑满、更宽时按内容（见 PopupNode 量测端）。
     /// </summary>
@@ -234,6 +249,32 @@ public sealed class PopupAnchorModifierNode : ModifierNode
 
     /// <summary>当前是否有内容（打开态，含离场保留期间）。</summary>
     internal bool HasContent => ContentRoot.Children.Count > 0;
+
+    /// <summary>
+    /// 锚点宿主链的顶端节点（宿主未挂载时 null）：主树的根、某弹窗树根（内容根），
+    /// 或脱离子树残留的根。呈现器在同步时据此登记父级归属（见 PopupState.OwnerAnchor）。
+    /// </summary>
+    internal Node? HostTreeTop()
+    {
+        var node = Host;
+        if (node is null)
+            return null;
+
+        while (node.Parent is { } parent)
+            node = parent;
+
+        return node;
+    }
+
+    /// <summary>
+    /// 声明层注册的内容硬拆除回调（协调器在每趟锚点同步时登记）：外部终止（窗被外部关闭/
+    /// 锚点离树/所在树消亡）时由呈现器调用，立即摘除内容子树并清扫组件效应，不走退场保留——
+    /// 树已死、无后续更新，和平退场永远走不完，效应生命周期只能在此收口。
+    /// </summary>
+    internal Action? ForceTeardownContent { get; set; }
+
+    /// <summary>最近一次内容同步用的弹窗身份（硬拆除独立协调时复用同一身份段定位内容根子层）。</summary>
+    internal NodeIdentity? PopupIdentity { get; set; }
 
     /// <summary>内容子树任意深度是否还有节点在退场保留（关窗须等其播完：全部播完才真正关窗）。</summary>
     internal bool HasExitingDescendant => ContentRoot.HasExitingDescendant;

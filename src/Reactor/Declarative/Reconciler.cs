@@ -20,6 +20,7 @@ internal sealed class Reconciler
     private readonly INodeMutator _defaultMutator;
     private readonly Action<Node, long>? _onNodeExiting;
     private readonly Action<Node>? _onNodeExitCancelled;
+    private readonly Action? _sweepDetached;
 
 
     /// <summary>
@@ -60,12 +61,14 @@ internal sealed class Reconciler
         NodeFactory factory,
         INodeMutator? mutator = null,
         Action<Node, long>? onNodeExiting = null,
-        Action<Node>? onNodeExitCancelled = null)
+        Action<Node>? onNodeExitCancelled = null,
+        Action? sweepDetached = null)
     {
         _factory = factory;
         _defaultMutator = mutator ?? new NodeMutator();
         _onNodeExiting = onNodeExiting;
         _onNodeExitCancelled = onNodeExitCancelled;
+        _sweepDetached = sweepDetached;
     }
 
     /// <summary>用默认 mutator 协调。测试和不关心变更批次的调用方使用这个重载。</summary>
@@ -152,12 +155,22 @@ internal sealed class Reconciler
 
         var contentRoot = anchor.ContentRoot;
         var popupIdentity = new NodeIdentity(anchorIdentity, "$popup");
-        IReadOnlyList<Element> contentChildren = isOpen
+
+        // 硬拆除回调每趟登记（呈现器外部终止时调用）：登记的同一协调器实例负责立即摘除。
+        anchor.PopupIdentity = popupIdentity;
+        anchor.ForceTeardownContent = () => TeardownPopupContent(anchor);
+
+        // 硬终止（HardClosed）的清零只认真实重开同步：协调器只为活树元素跑到这里，
+        // 见到打开态描述符即新会话声明（卡在 true 的陈旧配对无人再跑到这里，故不会误清）。
+        if (isOpen)
+            anchor.State.HardClosed = false;
+        var hardRemove = anchor.State.HardClosed;
+        IReadOnlyList<Element> contentChildren = isOpen && !hardRemove
             ? new[] { content! }
             : Array.Empty<Element>();
         // 内容子恒用字符串段：离场保留期间重开走复活分支（原节点取消退场），
         // 位置序号段会被排除在复活身份表外、新旧并存撞内容根单子上限。
-        ReconcileChildList(contentRoot, contentChildren, _ => "$content", popupIdentity, mutator);
+        ReconcileChildList(contentRoot, contentChildren, _ => "$content", popupIdentity, mutator, hardRemove);
 
         // 默认按钮在内容子树同步完成后按已同步标记解析回填共享状态。
         anchor.State.DefaultButton = NodeFactory.ResolveDefaultButton(contentRoot, defaultButton);
@@ -165,6 +178,25 @@ internal sealed class Reconciler
         // 内容结构变化只脏弹窗树；同步标脏锚点链，保证本次提交后的宿主同步能到达锚节点执行 SyncPopup
         //（开闭/位置），不依赖其他状态变化顺带脏宿主树。
         anchorNode.InvalidateMeasure();
+    }
+
+    /// <summary>
+    /// 内容硬拆除（呈现器在会话硬终止时调用）：立即摘除内容根全部子树（跳过退场保留），
+    /// 随后清扫已断链组件登记——它们的效应（订阅/动画/计时器）在本次调用内销毁。
+    /// 外部关窗时内容树不会再更新，和平退场永远走不完，这是效应生命周期唯一的收口点。
+    /// </summary>
+    internal void TeardownPopupContent(PopupAnchorModifierNode anchor)
+    {
+        var contentRoot = anchor.ContentRoot;
+        if (contentRoot.Children.Count > 0)
+        {
+            var identity = anchor.PopupIdentity
+                ?? new NodeIdentity(anchor.Host?.Identity, "$popup");
+            ReconcileChildList(
+                contentRoot, Array.Empty<Element>(), _ => "$content", identity, _defaultMutator, hardRemove: true);
+        }
+
+        _sweepDetached?.Invoke();
     }
 
     static PopupAnchorElement? FindPopupAnchorDescriptor(Modifier modifier)
@@ -198,7 +230,8 @@ internal sealed class Reconciler
         IReadOnlyList<Element> children,
         Func<int, object> segmentOf,
         NodeIdentity parentIdentity,
-        INodeMutator mutator)
+        INodeMutator mutator,
+        bool hardRemove = false)
     {
         var oldChildren = parent.Children.ToList();
         if (children.Count == 0 && oldChildren.Count == 0)
@@ -295,9 +328,9 @@ internal sealed class Reconciler
                 continue;
 
             // 带离场过渡的旧节点先保留播完离场（标记 Exiting），到期由引擎摘除；
-            // 其余立即移除。
+            // 硬拆除（外部终止）跳过保留直接摘除并取消离场登记。
             var transitionNode = oldNode.Modifiers.Find<EnterExitTransitionNode>();
-            if (transitionNode?.Exit is not null)
+            if (transitionNode?.Exit is not null && !hardRemove)
             {
                 if (!oldNode.Exiting)
                 {
@@ -309,6 +342,12 @@ internal sealed class Reconciler
                 }
 
                 continue;
+            }
+
+            if (oldNode.Exiting)
+            {
+                oldNode.Exiting = false;
+                _onNodeExitCancelled?.Invoke(oldNode);
             }
 
             EvictIdentity(oldNode.Identity);

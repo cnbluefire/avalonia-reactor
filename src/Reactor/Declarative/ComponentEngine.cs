@@ -42,7 +42,8 @@ internal sealed class ComponentEngine : IDisposable
         _reconciler = new Reconciler(
             new NodeFactory(textShaper, frameClock, clipboardProvider, _components),
             onNodeExiting: OnNodeExiting,
-            onNodeExitCancelled: OnNodeExitCancelled);
+            onNodeExitCancelled: OnNodeExitCancelled,
+            sweepDetached: () => _components.SweepDetached(Root));
         _context = new RenderContext(RequestRootRender);
         _context.FrameClock = frameClock;
         _context.Registry = _controls;

@@ -7,8 +7,9 @@ namespace Reactor.Declarative;
 /// <summary>
 /// 右键菜单参数（对应 WinUI3 <c>MenuFlyout</c> 的右键形）：被右键的内容元素 +
 /// 菜单项元素列表 + 放置模式（默认 Top：点击点下方展开、空间不足翻面钳位）。
-/// 开闭由组件内部持有：右键（Secondary 按键按下）打开并以点击点为锚，
-/// 点菜单外/Escape 收起（经浮层既有模态机制）。
+/// 开闭由组件内部持有（Win32 口径）：右键弹起打开并以弹起点为锚（拖动轨迹不影响）；
+/// 菜单开着时在元素上再次右键按下立刻关旧菜单、弹起再开新菜单；
+/// 点菜单外/Escape/窗口失活收起（经浮层既有模态机制）。
 /// </summary>
 public sealed record ContextMenuProps(
     Element Content,
@@ -26,19 +27,35 @@ public class ContextMenuComponent : Component<ContextMenuProps>
     private Action<PointerEvent, PointerEventPass, Size>? _handler;
     private Action<bool>? _setOpen;
     private Action<Point>? _setPoint;
+    private bool _open;
 
     void OnPointer(PointerEvent pointerEvent, PointerEventPass pass, Size size)
     {
-        if (!Props.Enabled ||
-            pass != PointerEventPass.Main ||
-            pointerEvent.Type != PointerEventType.Press ||
-            !pointerEvent.Buttons.HasFlag(PointerButtons.Secondary))
+        if (!Props.Enabled || pass != PointerEventPass.Main)
+            return;
+
+        if (pointerEvent.Type == PointerEventType.Press &&
+            pointerEvent.Buttons.HasFlag(PointerButtons.Secondary))
         {
+            // 按下只关旧菜单（松手才开新）；宿主守卫在按下时已请求关闭最上层，这里是同元素情形的直达关。
+            if (_open)
+                _setOpen?.Invoke(false);
             return;
         }
 
-        _setPoint?.Invoke(pointerEvent.Position);
-        _setOpen?.Invoke(true);
+        if (pointerEvent.Type == PointerEventType.Release &&
+            pointerEvent.Buttons.HasFlag(PointerButtons.Secondary))
+        {
+            // Win32 口径：右键弹起即开（不看按下位置与拖动轨迹）。松手沿按下捕获路径到达本处理器，
+            // 位置已在本元素本地系：拖出元素外弹起时坐标出界，不开（对应元素的菜单归释放点命中，
+            // 跨元素拖放需释放点命中路由，另行设计）。
+            var point = pointerEvent.Position;
+            if (point.X < 0 || point.Y < 0 || point.X >= size.Width || point.Y >= size.Height)
+                return;
+
+            _setPoint?.Invoke(point);
+            _setOpen?.Invoke(true);
+        }
     }
 
     public override Element Render()
@@ -47,6 +64,7 @@ public class ContextMenuComponent : Component<ContextMenuProps>
         var (point, setPoint) = UseState(Point.Zero);
         _setOpen = setOpen;
         _setPoint = setPoint;
+        _open = open;
         _handler ??= OnPointer;
 
         var theme = ThemeAmbient.Current;

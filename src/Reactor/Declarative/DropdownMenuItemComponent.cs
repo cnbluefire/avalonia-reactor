@@ -402,8 +402,10 @@ public class DropdownMenuItemComponent : Component<DropdownMenuItemProps>
                 .Then(new SemanticsElement(semantics))
                 .Then(new KeyActivateElement(_activate) { Enabled = Props.Enabled, Holder = this })
                 .Then(new MinSizeElement(null, ItemMinHeight))
-                .Then(new PaddingElement(ItemPadding))
-                .Then(new PointerHandlerElement(_itemHandler)),
+                // 悬停处理器必须在 Padding 之前：其命中面积按链上布局修饰器累计空间计算，
+                // 排在 Padding 后只剩内容区——左内边距区（x<15）可点击却不触发悬停开窗（与 Clickable 同面积才对齐 WinUI 整项悬停）。
+                .Then(new PointerHandlerElement(_itemHandler))
+                .Then(new PaddingElement(ItemPadding)),
             Children = children,
         };
 

@@ -103,6 +103,13 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
 
     public void SyncPopup(PopupAnchorModifierNode node)
     {
+        // 硬终止会话只收口不再开（双通道关闭之二）：声明层真实重开同步会清零硬终止位。
+        if (node.State.HardClosed)
+        {
+            TerminateSession(node);
+            return;
+        }
+
         // 入参是锚点节点的 popup modifier：开闭看其内容根是否有内容，锚矩形由它按定义解析。
         if (!node.HasContent)
         {
@@ -115,6 +122,12 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
 
         EnsureFollowSubscriptions();
         var state = GetOrCreate(node);
+
+        // 父级归属登记：宿主链顶为弹窗树根时其配对锚即父级（级联终止按此找后代，
+        // 不依赖关窗时的树形——脱离子树顶非弹窗根时保留旧归属不清）。
+        if (node.HostTreeTop() is PopupNode popupTop && popupTop.AnchorModifier is { } owner)
+            node.State.OwnerAnchor = owner;
+
         var popup = state.Popup;
         popup.PlacementTarget = _hostRoot;
         popup.Placement = PlacementMode.AnchorAndGravity;
@@ -223,7 +236,7 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
             global::Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
                 state.OpenQueued = false;
-                if (!_states.ContainsKey(node) || !node.HasContent || popup.IsOpen)
+                if (!_states.ContainsKey(node) || !node.HasContent || popup.IsOpen || node.State.HardClosed)
                 {
                     if (ScrollDiagnostics.Enabled)
                     {
@@ -322,11 +335,26 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         state.DeactivationHandler = null;
     }
 
-    public void ClosePopup(PopupAnchorModifierNode node)
+    /// <summary>
+    /// 节点离开宿主树（或调用方要求释放）：会话硬终止（见 <see cref="TerminateSession"/>）。
+    /// 内容根实例本身不回写标记（角色终生不变），下次经声明层真实重开同步清零硬终止位后复用。
+    /// </summary>
+    public void ClosePopup(PopupAnchorModifierNode node) => TerminateSession(node);
+
+    /// <summary>
+    /// 会话硬终止收口（双通道关闭之二）：外部关窗 / 锚点离树 / 所在树消亡 / 父窗级联统一走此路——
+    /// 置硬终止位、硬拆除声明层内容（组件效应同趟销毁）、真机关窗、摘状态、级联终止内容树内后代锚点。
+    /// 内部关闭（声明翻转→退场播完→Hide）不走此路，配对直接复用下一会话。幂等可重复调用。
+    /// </summary>
+    private void TerminateSession(PopupAnchorModifierNode node)
     {
-        // 节点离开宿主树：关窗并释放呈现对象。内容根实例本身不回写任何标记（角色终生不变），
-        // 其弹窗树随内容宿主关闭而无人再驱动；下次由新配对实例重新建树。
+        node.State.HardClosed = true;
         _openOrder.Remove(node);
+        _syncQueued.Remove(node);
+
+        // 先硬拆除声明层内容：窗还开着，效应清理需要的视觉/节点状态最完整。
+        node.ForceTeardownContent?.Invoke();
+
         if (_states.TryGetValue(node, out var state))
         {
             CancelSlide(state);
@@ -343,6 +371,26 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
                 _syncing = false;
             }
         }
+
+        CloseDescendantAnchors(node);
+    }
+
+    /// <summary>
+    /// 级联终止：登记归属指向本锚点的后代（子浮层）一并硬终止——父窗关闭后其树无人再驱动，
+    /// 后代状态留着会被后续跟随同步当活窗复活（双窗叠盖空白的根源）。按状态表归属扫描
+    /// （不走内容子树的遍历：真关时声明层可能已把内容摘空，树形届时已不在）。
+    /// </summary>
+    private void CloseDescendantAnchors(PopupAnchorModifierNode node)
+    {
+        var descendants = new List<PopupAnchorModifierNode>();
+        foreach (var anchor in _states.Keys.ToArray())
+        {
+            if (!ReferenceEquals(anchor, node) && ReferenceEquals(anchor.State.OwnerAnchor, node))
+                descendants.Add(anchor);
+        }
+
+        foreach (var descendant in descendants)
+            TerminateSession(descendant);
     }
 
     private void Hide(PopupAnchorModifierNode node)
@@ -384,6 +432,8 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         }
 
         // 内容根实例保持弹窗树根角色不动（下次打开复用同一状态直接重开窗，无需重assert）。
+        // 后代锚点级联硬终止：父窗已关，其内容树内的子浮层状态随之失效（见 TerminateSession）。
+        CloseDescendantAnchors(node);
     }
 
     private PopupState GetOrCreate(PopupAnchorModifierNode node)
@@ -419,10 +469,14 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
                     $"[diag-popup] avalonia-closed node={System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(node)} syncing={_syncing}");
             }
 
-            // 外部关闭（宿主窗关闭等）同步给声明层翻转打开状态；程序化关闭（_syncing）不重复请求。
+            // 外部关闭（宿主窗关闭等）：会话硬终止（置位+硬拆除内容与组件效应+级联后代），
+            // 再请求声明层翻转打开状态保持组件状态一致；程序化关闭（_syncing）两样都不重复做。
             // 平台轻Dismiss 已恒关，外点不再从这里关窗。
             if (!_syncing)
+            {
+                TerminateSession(node);
                 popupRoot.RequestDismiss();
+            }
         };
         // 挂到宿主根的逻辑树：PopupRoot 的样式父链经本 Popup 回到宿主窗口，主题（透明背景等）才能生效；
         // 脱离树创建的 Popup 拿不到主题、PopupRoot 背景为默认白色，内容白字白底不可见。
