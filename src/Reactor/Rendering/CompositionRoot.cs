@@ -56,11 +56,18 @@ public sealed class CompositionRoot : Control
     /// </summary>
     internal FocusOwner? SharedFocusOwner { get; set; }
 
+    /// <summary>
+    /// 是否为弹窗内容宿主（由呈现器建弹窗宿主时置位）：全窗共享同一呈现器后，宿主根专属的外点转发/
+    /// 模态守卫只应在真正的宿主根上生效——弹窗窗自己的按下是"面板内"（由 PopupNode 处理器裁决），
+    /// 不能被全局状态表当成外点关掉或被模态守卫吞掉自身移动。
+    /// </summary>
+    internal bool IsPopupContentRoot { get; set; }
+
     private IPopupPresenter PopupPresenter =>
         _popupPresenter ??= PopupPresenterOverride ?? new AvaloniaPopupPresenter(this, _textShaper);
 
     /// <summary>是否有模态浮层（焦点陷阱型）经本宿主打开：打开期间宿主输入被拦截（弹窗窗/叠层之外的点击不落到下层控件）。</summary>
-    private bool IsModalPopupOpen => _popupPresenter?.HasModalPopup == true;
+    private bool IsModalPopupOpen => !IsPopupContentRoot && _popupPresenter?.HasModalPopup == true;
 
     /// <summary>
     /// 悬停准入（轻Dismiss 浮层打开期间抑制底层悬停，WinUI 语义）：本树即弹窗树时全放行；
@@ -351,7 +358,8 @@ public sealed class CompositionRoot : Control
         // 外点关闭转发优先于模态守卫：来源是宿主本身（叠层模式下按进浮层子元素者 Source 不等本控件，
         // 不误吞面板内点击）时对最上层轻Dismiss 浮层发请求关闭；左键吞掉（元素不激活），
         // 右键不吞、继续派发——右键菜单以弹起为触发，同元素重按必须能到达元素处理器（按下关旧、松手开新）。
-        if (ReferenceEquals(e.Source, this) &&
+        if (!IsPopupContentRoot &&
+            ReferenceEquals(e.Source, this) &&
             _popupPresenter?.RequestDismissFromOutside() == true &&
             !IsSecondaryPress(e))
         {
@@ -414,7 +422,8 @@ public sealed class CompositionRoot : Control
         base.OnPointerWheelChanged(e);
 
         // 浮层打开时滚轮落在宿主上：先尝试请求关闭（优先于模态守卫），未命中再吞噬。
-        if (ReferenceEquals(e.Source, this) &&
+        if (!IsPopupContentRoot &&
+            ReferenceEquals(e.Source, this) &&
             _popupPresenter?.RequestDismissFromOutside() == true)
         {
             e.Handled = true;

@@ -133,13 +133,10 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
             node.State.OwnerAnchor = owner;
 
         var popup = state.Popup;
-        popup.PlacementTarget = _hostRoot;
+        var (placementTarget, hostRect) = ResolvePlacementSpace(node, state);
+        popup.PlacementTarget = placementTarget;
         popup.Placement = PlacementMode.AnchorAndGravity;
         var anchor = node.ResolveAnchorBounds();
-        // 钳制界按呈现形态选：独立弹窗窗按屏幕工作区（可溢出宿主窗口，Avalonia 自身的
-        // ManagedPopupPositioner 也是按屏幕 WorkingArea 翻转/滑动）；窗口内叠层回退按宿主窗口界；
-        // Center 对话框按宿主窗口居中（与屏幕无关）。
-        var hostRect = ComputeHostRect(node, state);
         // 显示前测量：内容根未量测时先同步量测一遍（界尺寸作可用空间），摆放永远吃真实尺寸，
         // 不再编造估算（首帧窗口尺寸亦由量测结果经 SizeToContent 得出）。
         if (node.ContentRoot.Size.Width <= 0 && node.ContentRoot.Size.Height <= 0)
@@ -481,6 +478,10 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         // 跨树焦点桥接线到宿主焦点域（每次求值现取宿主当前 FocusOwner）。
         var popupRoot = node.ContentRoot;
         popupRoot.State.CaptureExternalFocus = () => _hostRoot.FocusOwner?.Focused;
+        // 全窗共享同一呈现器实例（宿主根的）：状态表跨弹窗窗统一——外点/Escape 兜底才能看见
+        // 整条链并选中最深级；弹窗窗各自惰性新建呈现器会让状态按窗分裂（宿主侧只看得见链根）。
+        contentRoot.PopupPresenterOverride = this;
+        contentRoot.IsPopupContentRoot = true;
         // 一窗一焦点所有者：弹窗树与宿主树共用宿主根的所有者（遍历展开在 FocusOwner 收集侧）。
         contentRoot.SharedFocusOwner = _hostRoot.FocusOwner;
         contentRoot.SetRoot(popupRoot);
@@ -621,22 +622,31 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
     }
 
     /// <summary>
-    /// 摆放钳制界（宿主坐标系）：独立弹窗窗按屏幕工作区（可溢出宿主窗口，与 WinUI 独立浮层窗一致）；
-    /// 叠层回退与 Center 对话框按宿主窗口界；取不到屏幕信息时回落宿主窗口界。
+    /// 摆放坐标系解析：锚点在主树时目标为主宿主根；在某弹窗树内（级联）时目标为该弹窗的内容宿主根，
+    /// 锚矩形（该树本地坐标）与钳制界（按目标根换算的屏幕工作区/窗口界）同系。
+    /// 全窗共享呈现器后若一律按主根坐标系摆放，级联窗口会按主窗原点错位漂移。
+    /// 钳制界按呈现形态选：独立弹窗窗按屏幕工作区（可溢出宿主窗口，与 WinUI 独立浮层窗一致）；
+    /// 叠层回退与 Center 对话框按目标窗口界；取不到屏幕信息时回落目标窗口界。
     /// </summary>
-    Rect ComputeHostRect(PopupAnchorModifierNode node, PopupState state)
+    (CompositionRoot Target, Rect HostRect) ResolvePlacementSpace(PopupAnchorModifierNode node, PopupState state)
     {
-        var hostBounds = new Rect(0, 0, _hostRoot.Bounds.Width, _hostRoot.Bounds.Height);
-        if (node.State.PlacementMode == FlyoutPlacementMode.Center || state.OverlayFallback)
-            return hostBounds;
+        var target = _hostRoot;
+        if (node.HostTreeTop() is PopupNode popupTop && popupTop.AnchorModifier is { } owner
+            && _states.TryGetValue(owner, out var ownerState))
+        {
+            target = ownerState.ContentRoot;
+        }
 
-        return ScreenWorkingAreaInHostCoords() ?? hostBounds;
+        var hostRect = node.State.PlacementMode == FlyoutPlacementMode.Center || state.OverlayFallback
+            ? new Rect(0, 0, target.Bounds.Width, target.Bounds.Height)
+            : ScreenWorkingAreaInHostCoords(target) ?? new Rect(0, 0, target.Bounds.Width, target.Bounds.Height);
+        return (target, hostRect);
     }
 
-    /// <summary>屏幕工作区换算成宿主客户端逻辑坐标矩形（设备像素 ÷ 屏幕缩放，再减宿主原点）。</summary>
-    Rect? ScreenWorkingAreaInHostCoords()
+    /// <summary>屏幕工作区换算成目标根客户端逻辑坐标矩形（设备像素 ÷ 屏幕缩放，再减目标根原点）。</summary>
+    Rect? ScreenWorkingAreaInHostCoords(CompositionRoot relativeTo)
     {
-        var top = TopLevel.GetTopLevel(_hostRoot);
+        var top = TopLevel.GetTopLevel(relativeTo);
         if (top is null || top.PlatformImpl is null)
             return null;
 
@@ -661,7 +671,7 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
             return null;
 
         var origin = global::Avalonia.VisualExtensions.PointToScreen(
-            _hostRoot, new global::Avalonia.Point(0, 0));
+            relativeTo, new global::Avalonia.Point(0, 0));
         var area = screen.WorkingArea;
         return new Rect(
             (area.X - origin.X) / scale,
