@@ -361,11 +361,41 @@ public sealed class Batch3ControlsTests
         Layout(root);
 
         var processor = new PointerInputEventProcessor();
-        Click(processor, root, CenterOf(FindText(root, "✕")));
+        // 关闭钮：右侧 24 宽区（右内边距 8），字形为矢量绘制无文本节点，按几何定位。
+        var closePoint = new Point(root.ArrangedSize.Width - 20, root.ArrangedSize.Height / 2);
+        Click(processor, root, closePoint);
         scheduler.RunFrame();
 
         Assert.Equal(1, ChipCloses);
         Assert.Equal(0, ChipClicks);
+    }
+
+    /// <summary>§7.3 Chip 语义回归：FilterChip 选中时对勾为矢量字形（无文本 ✓ 节点）、语义 Selected 置位、底为强调色。</summary>
+    [Fact]
+    public void FilterChip_Selected_Check_Is_Glyph_With_Selected_Semantics()
+    {
+        var (engine, _) = Mount(new FilterChipSelectedHost());
+        using var _engine = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        Assert.ThrowsAny<Exception>(() => FindText(root, "✓"));
+
+        static bool Walk(Node n) =>
+            n.Modifiers.Find<Semantics>() is { } s && s.Configuration.Get(SemanticsProperties.Selected)
+            || n.Children.Any(Walk);
+        Assert.True(Walk(root));
+
+        var list = new DrawList();
+        root.Draw(list, new DrawContext());
+        Assert.Contains(list.Ops.OfType<FillRoundedRectOp>(),
+            op => op.Fill is SolidColor c && c.Color == ThemeAmbient.Current.AccentFillColorDefault);
+    }
+
+    private sealed record FilterChipSelectedHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx) =>
+            ctx.FilterChip("筛选", true, _ => { });
     }
 
     private sealed record FilterChipHost : Element, IComposableElement, IHasDelegatesElement

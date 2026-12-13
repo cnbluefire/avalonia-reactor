@@ -226,6 +226,12 @@ public static class IconImages
     /// <summary>U+F78D Show password 眼睛（PasswordBox 显示切换字形，16px）。</summary>
     public static VectorImage Eye16 { get; } = FromGlyph("Eye", IconGlyphs.Eye16, 16);
 
+    /// <summary>U+E73E Checkmark（选中勾，16px）。</summary>
+    public static VectorImage Check16 { get; } = FromGlyph("Check", IconGlyphs.Check16, 16);
+
+    /// <summary>U+E8BB Close（关闭，16px）。</summary>
+    public static VectorImage Close16 { get; } = FromGlyph("Close", IconGlyphs.Close16, 16);
+
     /// <summary>U+E73A Basic Input 类别（16px）。</summary>
     public static VectorImage CatBasicInput16 { get; } = FromGlyph("CatBasicInput", IconGlyphs.CatBasicInput16, 16);
 
@@ -1558,6 +1564,42 @@ public static class IconGlyphs
         new PathNode.QuadTo(0.547, 4, 1.035, 3.789), new PathNode.QuadTo(1.523, 3.578, 1.883, 3.219),
         new PathNode.QuadTo(2.242, 2.859, 2.453, 2.375),
         new PathNode.QuadTo(2.664, 1.891, 2.664, 1.336), PathNode.Close.Instance,
+    };
+    // —— 以下字形轮廓自 SegoeIcons.ttf 抠取（16px 画幅，字形边界居中，y 朝下），禁止手绘近似。 ——
+    /// <summary>U+E73E（Segoe Fluent Icons 抠取轮廓，16px）。</summary>
+    public static PathNode[] Check16 { get; } =
+    {
+        new PathNode.MoveTo(-6, 0.25), new PathNode.QuadTo(-6, 0.047, -5.852, -0.102),
+        new PathNode.QuadTo(-5.703, -0.25, -5.5, -0.25),
+        new PathNode.QuadTo(-5.297, -0.25, -5.148, -0.102), new PathNode.LineTo(-2, 3.039),
+        new PathNode.LineTo(5.148, -4.102), new PathNode.QuadTo(5.297, -4.25, 5.5, -4.25),
+        new PathNode.QuadTo(5.703, -4.25, 5.852, -4.102), new PathNode.QuadTo(6, -3.953, 6, -3.75),
+        new PathNode.QuadTo(6, -3.547, 5.852, -3.398), new PathNode.LineTo(-1.648, 4.102),
+        new PathNode.QuadTo(-1.797, 4.25, -2, 4.25), new PathNode.QuadTo(-2.203, 4.25, -2.352, 4.102),
+        new PathNode.LineTo(-5.852, 0.602), new PathNode.QuadTo(-6, 0.453, -6, 0.25),
+        PathNode.Close.Instance,
+    };
+
+    /// <summary>U+E8BB（Segoe Fluent Icons 抠取轮廓，16px）。</summary>
+    public static PathNode[] Close16 { get; } =
+    {
+        new PathNode.MoveTo(0, 1.133), new PathNode.LineTo(-6.633, 7.766),
+        new PathNode.QuadTo(-6.867, 8, -7.195, 8), new PathNode.QuadTo(-7.539, 8, -7.77, 7.77),
+        new PathNode.QuadTo(-8, 7.539, -8, 7.195), new PathNode.QuadTo(-8, 6.867, -7.766, 6.633),
+        new PathNode.LineTo(-1.133, 0), new PathNode.LineTo(-7.766, -6.633),
+        new PathNode.QuadTo(-8, -6.867, -8, -7.203), new PathNode.QuadTo(-8, -7.367, -7.938, -7.516),
+        new PathNode.QuadTo(-7.875, -7.664, -7.766, -7.77),
+        new PathNode.QuadTo(-7.656, -7.875, -7.508, -7.938),
+        new PathNode.QuadTo(-7.359, -8, -7.195, -8), new PathNode.QuadTo(-6.867, -8, -6.633, -7.766),
+        new PathNode.LineTo(0, -1.133), new PathNode.LineTo(6.633, -7.766),
+        new PathNode.QuadTo(6.867, -8, 7.203, -8), new PathNode.QuadTo(7.367, -8, 7.512, -7.938),
+        new PathNode.QuadTo(7.656, -7.875, 7.766, -7.766),
+        new PathNode.QuadTo(7.875, -7.656, 7.938, -7.512), new PathNode.QuadTo(8, -7.367, 8, -7.203),
+        new PathNode.QuadTo(8, -6.867, 7.766, -6.633), new PathNode.LineTo(1.133, 0),
+        new PathNode.LineTo(7.766, 6.633), new PathNode.QuadTo(8, 6.867, 8, 7.195),
+        new PathNode.QuadTo(8, 7.359, 7.938, 7.508), new PathNode.QuadTo(7.875, 7.656, 7.77, 7.766),
+        new PathNode.QuadTo(7.664, 7.875, 7.516, 7.938), new PathNode.QuadTo(7.367, 8, 7.203, 8),
+        new PathNode.QuadTo(6.867, 8, 6.633, 7.766), PathNode.Close.Instance,
     };
 }
 
