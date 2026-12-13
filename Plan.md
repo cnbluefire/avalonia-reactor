@@ -347,7 +347,7 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 
 ### 7.5 设置页（#22）
 
-- [ ] 设置界面（NavigationView footer 设置项，齿轮图标）：浅色/深色切换（与 TitleBar 主题按钮双向同步）、渲染帧数浮层开关（FrameStats overlay）；其余预留不加。
+- [x] 设置界面（NavigationView footer 设置项，齿轮图标）：浅色/深色切换（与 TitleBar 主题按钮双向同步）、渲染帧数浮层开关（FrameStats overlay）；其余预留不加。（完工 2026-12-13：NavigationView 内置设置项（isSettingsVisible + __settings Tag）进设置页；深色模式开关与 TitleBar 主题钮共用同一 dark 状态双向同步（GalleryComponent 构造增 onFrameStatsToggle 回调接 ReactorHost.FrameStatsOverlayEnabled）；帧率浮层开关直连宿主属性。实机验证：齿轮进页、两开关切换即时生效（整窗主题翻转 + 浮层条出现）。）
 
 ### 7.6 验收与收尾
 

@@ -19,7 +19,7 @@ public sealed class GalleryWindow : Window
         Height = 680;
         Background = new SolidColorBrush(ToAvalonia(UiTheme.Dark().SolidBackgroundFillColorBase));
 
-        _host = new ReactorHost(new GalleryComponent(ApplyTheme));
+        _host = new ReactorHost(new GalleryComponent(ApplyTheme, value => _host.FrameStatsOverlayEnabled = value));
         _host.Theme = UiTheme.Dark();
         Content = _host.View;
 

@@ -12,10 +12,11 @@ namespace Reactor.Gallery;
 /// Auto 响应窗宽）。路由三态：home（分类卡片）/ cat:&lt;分类键&gt;（控件卡片）/ ctrl:&lt;控件键&gt;（单控件页），
 /// 返回按层级回退。主题订阅在根帧，亮/暗由窗口层同步宿主主题。
 /// </summary>
-public sealed record GalleryComponent(Action<bool> onThemeToggle) : Element, IComposableElement, IHasDelegatesElement
+public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool> onFrameStatsToggle) : Element, IComposableElement, IHasDelegatesElement
 {
     const string ThemeTag = "__theme";
     const string HomeTag = "home";
+    const string SettingsRoute = "settings";
     const string CategoryPrefix = "cat:";
     const string ControlPrefix = "ctrl:";
 
@@ -23,6 +24,7 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle) : Element, ICo
     {
         var (route, setRoute) = ctx.UseState(HomeTag);
         var (dark, setDark) = ctx.UseState(true);
+        var (frameStats, setFrameStats) = ctx.UseState(false);
         var (paneOpen, setPaneOpen) = ctx.UseState(true);
         var (searchQuery, setSearchQuery) = ctx.UseState("");
         var theme = ThemeAmbient.Current;
@@ -54,6 +56,23 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle) : Element, ICo
         {
             content = new GalleryPages.HomePage(key => Navigate(CategoryPrefix + key));
             selectedTag = HomeTag;
+        }
+        else if (route == SettingsRoute)
+        {
+            content = new GalleryPages.SettingsPage(
+                dark,
+                value =>
+                {
+                    setDark(value);
+                    onThemeToggle(value);
+                },
+                frameStats,
+                value =>
+                {
+                    setFrameStats(value);
+                    onFrameStatsToggle(value);
+                });
+            selectedTag = Controls.NavigationViewSettingsTag;
         }
         else if (route.StartsWith(CategoryPrefix, StringComparison.Ordinal))
         {
@@ -180,6 +199,10 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle) : Element, ICo
                 {
                     Navigate(HomeTag);
                 }
+                else if (tag == Controls.NavigationViewSettingsTag)
+                {
+                    Navigate(SettingsRoute);
+                }
                 else if (tag is not null && GalleryPages.Categories.Any(c => c.Key == tag))
                 {
                     Navigate(CategoryPrefix + tag);
@@ -196,6 +219,7 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle) : Element, ICo
             },
             isBackButtonVisible: false,
             isPaneToggleButtonVisible: false,
+            isSettingsVisible: true,
             isPaneOpen: paneOpen,
             onPaneOpenChanged: value => setPaneOpen(value),
             paneDisplayMode: NavigationViewPaneDisplayMode.Auto);

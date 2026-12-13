@@ -107,19 +107,22 @@ public static partial class GalleryPages
             _ => IconImages.CatBasicInput16,
         }, size);
 
-    /// <summary>分类卡 / 控件行卡共用表面：圆角 + 边框 + 次级填充 + 整卡可点。</summary>
-    static Element GalleryCard(Element content, Action onClick)
+    /// <summary>分类卡 / 控件行卡共用表面：圆角 + 边框 + 次级填充 + 整卡可点（onClick 为空则不可点）。</summary>
+    static Element GalleryCard(Element content, Action? onClick = null)
     {
         var theme = ThemeAmbient.Current;
+        var modifier = Modifier.Empty
+            .Then(new ClipElement(radius: CornerRadius.All(8)))
+            .Then(new BackgroundElement(theme.SubtleFillColorSecondary))
+            .Then(new BorderElement(theme.CardStrokeColorDefault, 1));
+        if (onClick is not null)
+            modifier = modifier.Then(new ClickableElement(onClick));
+        modifier = modifier.Then(new PaddingElement(new Thickness(16, 14, 16, 14)));
+
         return new Container
         {
             Layout = LayoutKind.Box,
-            Modifier = Modifier.Empty
-                .Then(new ClipElement(radius: CornerRadius.All(8)))
-                .Then(new BackgroundElement(theme.SubtleFillColorSecondary))
-                .Then(new BorderElement(theme.CardStrokeColorDefault, 1))
-                .Then(new ClickableElement(onClick))
-                .Then(new PaddingElement(new Thickness(16, 14, 16, 14))),
+            Modifier = modifier,
             Children = new Element[] { content },
         };
     }
@@ -205,6 +208,55 @@ public static partial class GalleryPages
             Layout = LayoutKind.Column,
             Spacing = 12,
             Children = children,
+        };
+    }
+
+    /// <summary>
+    /// 设置页（§7.5 #22，对照 WinUI Gallery Settings）：深/浅主题（与 TitleBar 主题钮双向同步，同一状态）+
+    /// 帧率统计浮层开关（宿主 ReactorHost.FrameStatsOverlayEnabled）。其余项预留、不加。
+    /// </summary>
+    [Composable]
+    public static Element SettingsPage_Render(
+        RenderContext ctx, bool dark, Action<bool> onDarkChanged, bool frameStats, Action<bool> onFrameStatsChanged)
+    {
+        Element SettingRow(string title, string description, Element control) =>
+            new Container
+            {
+                Layout = LayoutKind.Row,
+                Spacing = 16,
+                VerticalAlignment = VerticalAlignment.Center,
+                Children = new Element[]
+                {
+                    new Container
+                    {
+                        Layout = LayoutKind.Column,
+                        Spacing = 4,
+                        HorizontalAlignment = HorizontalAlignment.Stretch,
+                        Children = new Element[]
+                        {
+                            Txt(title, 15, bold: true),
+                            Muted(description),
+                        },
+                    },
+                    control,
+                },
+            };
+
+        return new Container
+        {
+            Layout = LayoutKind.Column,
+            Spacing = 16,
+            Children = new Element[]
+            {
+                Txt("设置", 26, bold: true),
+                Muted("Settings"),
+                GalleryCard(
+                    SettingRow("深色模式", "与标题栏主题按钮同步；切换立即应用于全窗口（含样例与浮层）。",
+                        ctx.Switch(dark, v => onDarkChanged(v)))),
+                GalleryCard(
+                    SettingRow("帧率统计浮层", "在窗口左上角显示帧耗时与绘制合并统计（FrameStats overlay）。",
+                        ctx.Switch(frameStats, v => onFrameStatsChanged(v)))),
+            },
         };
     }
 
