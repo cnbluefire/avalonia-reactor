@@ -269,7 +269,7 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 主题过渡（ThemeTransition / VisualState Storyboard / ThemeAnimation）逐控件记录（2026-12-13 全仓扫描核实，`perf2026` 优先）：
 
 - NavigationView：`NavigationView.xaml` 内 Storyboard×4（窗格开合等状态动画在模板内），无 ThemeTransition 元素、无 ThemeAnimation 字面量；窗格模式切换逻辑在 `NavigationView.cpp`。
-- SplitButton：`SplitButton.xaml`/`SplitButton_themeresources.xaml` 均无 Storyboard/ThemeTransition 字面量（状态色走 VisualState Setter，动画构造点在 `SplitButton.cpp`，修时定位）。
+- SplitButton：`SplitButton.xaml`/`SplitButton_themeresources.xaml` 均无 Storyboard/ThemeTransition 字面量；`SplitButton.cpp` 经核（2026-12-13）无 Storyboard/ThemeAnimation/Animation 构造点——状态色走 VisualState Setter 瞬时切换，无动画需复刻。
 - ComboBox：`ComboBox_themeresources_perf2026.xaml` 内 ThemeAnimation×2、Storyboard×7（下拉展开/收起动画在此，修时逐行提取时长曲线）；原版 `ComboBox_themeresources.xaml` Storyboard×20 备查。
 - TextBox（TextField）：`TextBox_themeresources_perf2026.xaml` Storyboard×1；焦点下边框等状态动画在模板内；行为逻辑 `TextBox.cpp`（dxaml）。
 - PasswordBox：`PasswordBox_themeresources_perf2026.xaml` Storyboard×1；逻辑 `PasswordBox.cpp`（dxaml）。
@@ -301,7 +301,7 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 ### 7.3 逐控件对齐（每项：读 perf2026 模板+cpp 动画点 → 复刻 → 截图对照 reactor gallery → 状态矩阵 → 打勾）
 
 - [x] NavigationView 本体（#1 前半 + #20）：顶部图标尺寸（返回/窗格/搜索/设置 glyph 与 WinUI 一致）、选中胶囊与内容纵向居中、窗格列表滚动、左下角主题项底部空挡消除；页内 NavigationView 示例点菜单后侧栏与按钮消失（分组展开/飞出路径）修复。（2026-12-13：TitleBar 返回钮改 40 宽+2 边距纵向拉伸（perf2026 TitleBarBackButtonWidth/Margin）、窗格钮同口径、NavView 返回钮 48→40（SmallerPaneToggleButtonWidth）；项行内容居中根因在外盒顶对齐已修（外盒纵向拉伸+行内交叉居中）；底部空挡根因在 ColumnLayout 无纵向拉伸分配、窗格滚动区测得内容高使页脚停在中途，已补纵向拉伸分配（与 Row 横向对偶）；#20 根因 Expanded 收起时窗格头随窗格消失、无切换钮重开，内容卡补同款头行（PaneToggleButtonGrid 口径），NavViewAlignmentTests/LayoutTests 锁定。Gallery 两层导航本体见 §7.4。）
-- [ ] SplitButton 样式（#2）
+- [x] SplitButton 样式（#2）。（2026-12-13：按 SplitButton.xaml 模板分段绘制——主段/箭头段独立背景与半边框（PrimaryButtonBorder 1,1,0,1、SecondaryButtonBorder 0,1,1,1）+ 1px 分割列，尺寸取主题资源（主段 MinWidth 35、箭头段宽 35、Padding 11,6,11,7、箭头右距 12、圆角 4,0,0,4/0,4,4,0）；状态色按 VisualState：PointerOver→ControlFillColorSecondary、Pressed/FlyoutOpen→Tertiary、Disabled 透明底，边框统一 ControlStrokeColorDefault（elevation 渐变实色近似）；SplitButton.cpp 经核无动画构造点（状态瞬时切换）。SimpleControlsTests.SplitButton_TemplateSegments_DrawDefaultFills + 原点击/展开测试锁定，Gallery 实机截图对照。）
 - [ ] ComboBox（#3）：闭合头与展开面板内容可见，选中居中/键盘回归不退。
 - [ ] TextField（TextBox）+ PasswordBox（#4）：输入内容与占位符可见，光标/选区回归。
 - [x] NumberBox（#5）+ 收口删除 NumericUpDown 公共面（#10：仅留 NumberBox，Core 节点内部保留供壳层；Demo/AppDemo 引用同步）。（2026-12-13：NumericUpDown 元素转 internal 仅供 NumberBox 壳；Demo/Gallery 样例改 ctx.NumberBox/删除重复段；默认高亮根因见 §7.2。）

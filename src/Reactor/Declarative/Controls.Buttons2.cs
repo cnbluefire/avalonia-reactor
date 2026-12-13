@@ -286,19 +286,28 @@ public static partial class Controls
         public Action? Activate { get; set; }
     }
 
-    static Container ChevronBox(bool expanded, bool enabled)
+    static Container ChevronBox(bool expanded, bool enabled, InteractionSource? source = null,
+        HorizontalAlignment horizontalAlignment = HorizontalAlignment.Left,
+        VerticalAlignment verticalAlignment = VerticalAlignment.Top)
     {
         return new Container
         {
             Layout = LayoutKind.Box,
+            HorizontalAlignment = horizontalAlignment,
+            VerticalAlignment = verticalAlignment,
             Modifier = new CustomDrawElement(null, scope =>
             {
                 var theme = ThemeAmbient.Current;
                 var bounds = scope.SpaceBounds;
+                // 箭头段前景（SplitButton 模板）：按下/浮层打开时为三级文本色，其余为二级文本色。
+                var color = !enabled ? theme.TextFillColorDisabled
+                    : source is not null && (expanded || source.CaptureState(theme, enabled).Pressed)
+                        ? theme.TextFillColorTertiary
+                        : theme.TextFillColorSecondary;
                 scope.FillGlyph(
                     expanded ? IconGlyphs.ChevronUp12 : IconGlyphs.ChevronDown12,
                     new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2),
-                    enabled ? theme.TextFillColorSecondary : theme.TextFillColorDisabled);
+                    color);
             }).Then(new SizeElement(12, 12)),
         };
     }
@@ -374,6 +383,80 @@ public static partial class Controls
         public required InteractionState Chevron { get; init; }
         public Action? OnPrimary { get; set; }
         public Action? Toggle { get; set; }
+        public bool FlyoutOpen { get; set; }
+        public bool Enabled { get; set; } = true;
+    }
+
+    // SplitButton 模板尺寸（SplitButton_themeresources.xaml）：主段 MinWidth 35、箭头段宽 35、Padding 11,6,11,7、箭头右距 12。
+    private static readonly Thickness SplitButtonPadding = new(11, 6, 11, 7);
+    private const double SplitButtonPrimaryMinWidth = 35;
+    private const double SplitButtonSecondaryWidth = 35;
+
+    /// <summary>
+    /// 分段绘制（对照 SplitButton.xaml 模板）：每段独立背景（ControlFill 状态色）+ 半边框（主段 1,1,0,1 / 箭头段 0,1,1,1，
+    /// 圆角 4,0,0,4 / 0,4,4,0），接缝由 1px 分割列承担。边框色各状态在主题资源中同为 ControlElevationBorder/ControlStrokeColorDefault，
+    /// 按现有按钮口径取 ControlStrokeColorDefault 实色近似。FlyoutOpen 时两段同为按下色。
+    /// </summary>
+    static void DrawSplitSegment(DrawScope scope, VisualState state, bool isPrimary, bool flyoutOpen)
+    {
+        var theme = state.Theme;
+        var bounds = scope.SpaceBounds;
+        var r = UiTheme.ControlCornerRadius;
+        var radius = isPrimary
+            ? new CornerRadius(r, 0, 0, r)
+            : new CornerRadius(0, r, r, 0);
+
+        if (state.Enabled)
+        {
+            var background = state.Pressed || flyoutOpen ? theme.ControlFillColorTertiary
+                : state.Hovered ? theme.ControlFillColorSecondary
+                : theme.ControlFillColorDefault;
+            scope.Fill(bounds, radius, background);
+        }
+
+        // 边框中心线矩形：内缩 0.5 使 1px 描边完整落在段内（接缝侧端点止于分割列前）。
+        var borderRect = new Rect(bounds.X + 0.5, bounds.Y + 0.5, bounds.Width - 1, bounds.Height - 1);
+        StrokeSplitBorder(scope, borderRect, isPrimary, r, theme.ControlStrokeColorDefault);
+
+        if (state.KeyboardFocused)
+        {
+            // 焦点外环只向外侧扩张（接缝侧不越界），内环与边框同矩形。
+            var outerRect = isPrimary
+                ? new Rect(bounds.X - 1, bounds.Y - 1, bounds.Width + 1, bounds.Height + 2)
+                : new Rect(bounds.X, bounds.Y - 1, bounds.Width + 1, bounds.Height + 2);
+            StrokeSplitBorder(scope, outerRect, isPrimary, r + 1, theme.FocusStrokeColorOuter);
+            StrokeSplitBorder(scope, borderRect, isPrimary, r, theme.FocusStrokeColorInner);
+        }
+    }
+
+    /// <summary>描外侧三边（主段左/上/下，箭头段右/上/下），接缝侧开口；rect 为描边中心线矩形。</summary>
+    static void StrokeSplitBorder(DrawScope scope, Rect bounds, bool isPrimary, double radius, Color color)
+    {
+        var x0 = bounds.X;
+        var x1 = bounds.X + bounds.Width;
+        var y0 = bounds.Y;
+        var y1 = bounds.Y + bounds.Height;
+        var r = Math.Min(radius, Math.Min(bounds.Width, bounds.Height) / 2);
+        PathNode[] path = isPrimary
+            ? new PathNode[]
+            {
+                new PathNode.MoveTo(x1, y0),
+                new PathNode.LineTo(x0 + r, y0),
+                new PathNode.QuadTo(x0, y0, x0, y0 + r),
+                new PathNode.LineTo(x0, y1 - r),
+                new PathNode.QuadTo(x0, y1, x0 + r, y1),
+                new PathNode.LineTo(x1, y1),
+            }
+            : new PathNode[]
+            {
+                new PathNode.MoveTo(x0, y0),
+                new PathNode.LineTo(x1 - r, y0),
+                new PathNode.QuadTo(x1, y0, x1, y0 + r),
+                new PathNode.LineTo(x1, y1 - r),
+                new PathNode.QuadTo(x1, y1, x1 - r, y1),
+                new PathNode.LineTo(x0, y1),
+            };
+        scope.StrokePath(path, color, 1);
     }
 
     [Composable]
@@ -385,6 +468,8 @@ public static partial class Controls
         var primaryInteraction = ctx.UseInteraction();
         var chevronInteraction = ctx.UseInteraction();
         var slot = ctx.UseMemo(() => new SplitButtonSlot { Primary = primaryInteraction, Chevron = chevronInteraction });
+        slot.Enabled = enabled;
+        slot.FlyoutOpen = open;
         slot.OnPrimary = () =>
         {
             if (enabled)
@@ -408,37 +493,56 @@ public static partial class Controls
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             Modifier = Modifier.Empty
+                .CustomDraw(slot, scope => DrawSplitSegment(scope,
+                    slot.Primary.Source.CaptureState(ThemeAmbient.Current, slot.Enabled), true, slot.FlyoutOpen))
                 .Then(new ClickableElement(slot.OnPrimary!) { Enabled = enabled, InteractionSource = primaryInteraction.Source })
                 .Then(new FocusableElement(existingNode: primaryInteraction.Focusable))
                 .Then(new SemanticsElement(primarySemantics))
                 .Then(new KeyActivateElement(slot.OnPrimary!) { Enabled = enabled, Holder = slot })
-                .Then(new MinSizeElement(null, ButtonMinHeight))
-                .Then(new PaddingElement(ButtonPadding)),
+                .Then(new MinSizeElement(SplitButtonPrimaryMinWidth, ButtonMinHeight))
+                .Then(new PaddingElement(SplitButtonPadding)),
             Children = children ?? Array.Empty<Element>(),
+        };
+
+        // 分割列（模板 Separator 列宽 1，DividerBackgroundGrid 全高描线）。
+        var divider = new Container
+        {
+            Layout = LayoutKind.Box,
+            Modifier = Modifier.Empty
+                .CustomDraw(slot, scope =>
+                {
+                    var b = scope.SpaceBounds;
+                    scope.Fill(new Rect(b.X, b.Y, 1, b.Height), CornerRadius.Zero, ThemeAmbient.Current.ControlStrokeColorDefault);
+                })
+                .Then(new SizeElement(1, null)),
         };
 
         var chevron = new Container
         {
             Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
             Modifier = Modifier.Empty
+                .CustomDraw(slot, scope => DrawSplitSegment(scope,
+                    slot.Chevron.Source.CaptureState(ThemeAmbient.Current, slot.Enabled), false, slot.FlyoutOpen))
                 .Then(new ClickableElement(slot.Toggle!) { Enabled = enabled, InteractionSource = chevronInteraction.Source })
                 .Then(new FocusableElement(existingNode: chevronInteraction.Focusable))
                 .Then(new SemanticsElement(chevronSemantics))
                 .Then(new KeyActivateElement(slot.Toggle!) { Enabled = enabled, Holder = slot })
-                .Then(new SizeElement(32, null))
-                .Then(new MinSizeElement(null, ButtonMinHeight)),
-            Children = new Element[] { ChevronBox(open, enabled) },
+                .Then(new SizeElement(SplitButtonSecondaryWidth, null))
+                .Then(new MinSizeElement(null, ButtonMinHeight))
+                .Then(new PaddingElement(new Thickness(0, 0, 12, 0))),
+            Children = new Element[]
+            {
+                ChevronBox(open, enabled, chevronInteraction.Source, HorizontalAlignment.Right, VerticalAlignment.Center),
+            },
         };
 
         var row = new Container
         {
             Layout = LayoutKind.Row,
             VerticalAlignment = VerticalAlignment.Stretch,
-            Modifier = Modifier.Empty
-                .CustomDraw(slot, scope => DrawButton(scope, ButtonVariant.Outlined, enabled, false, primaryInteraction.Source)),
-            Children = new Element[] { primary, chevron },
+            Children = new Element[] { primary, divider, chevron },
         };
 
         var scrollState = ctx.UseMemo(() => new ScrollState());

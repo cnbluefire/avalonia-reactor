@@ -191,13 +191,40 @@ public sealed class SimpleControlsTests
         Assert.Equal(1, Clicks);
         Assert.ThrowsAny<Exception>(() => FindPopupAnchor(root).ContentRoot!.Children.Single());
 
-        // 箭头段：根最右 32px 区中心（根量测宽即按钮总宽）。
-        var chevronPoint = new Point(root.ArrangedSize.Width - 16, root.ArrangedSize.Height / 2);
+        // 箭头段：根最右区中心（模板箭头列宽 35 + 分割列 1，根量测宽即按钮总宽）。
+        var chevronPoint = new Point(root.ArrangedSize.Width - 17, root.ArrangedSize.Height / 2);
         Click(processor, root, chevronPoint);
         scheduler.RunFrame();
         Layout(root);
         var anchor = FindPopupAnchor(root);
         Assert.Single(anchor.ContentRoot.Children);
+    }
+
+    /// <summary>§7.3 SplitButton 模板回归：箭头列固定 35、分割列 1；默认态两段各填 ControlFillColorDefault、无悬停底。</summary>
+    [Fact]
+    public void SplitButton_TemplateSegments_DrawDefaultFills()
+    {
+        var (engine, _) = Mount(new SplitHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        static IEnumerable<Node> Walk(Node n)
+        {
+            yield return n;
+            foreach (var c in n.Children)
+                foreach (var d in Walk(c))
+                    yield return d;
+        }
+
+        var nodes = Walk(root).ToList();
+        Assert.Contains(nodes, n => Math.Abs(n.ArrangedSize.Width - 35) < 0.01);
+        Assert.Contains(nodes, n => Math.Abs(n.ArrangedSize.Width - 1) < 0.01);
+
+        var theme = ThemeAmbient.Current;
+        var fills = DrawOps(root).OfType<FillRoundedRectOp>().ToList();
+        Assert.Equal(2, fills.Count(op => op.Fill is SolidColor s && s.Color == theme.ControlFillColorDefault));
+        Assert.DoesNotContain(fills, op => op.Fill is SolidColor s && s.Color == theme.ControlFillColorSecondary);
     }
 
     [Fact]
