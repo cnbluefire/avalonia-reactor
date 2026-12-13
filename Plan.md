@@ -297,9 +297,19 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 - **异形（掩膜）阴影**：`DropShadow.SourcePolicy` 三态（命名对齐 WinUI `CompositionDropShadow.SourcePolicy`）：`Auto`（子树含文本/图片绘制 op 时掩膜，否则回落矩形）、`InheritFromVisualContent`（恒掩膜）、`Rect`（恒矩形）。掩膜生成：子树快照重放取 alpha→三趟盒式模糊→染色→乘 `(1-源alpha)` 掏洞；大图降采样。Avalonia 公开 `DropShadowEffect` 为整层滤镜、无掏洞开关且内容重复输出，不采用；GPU 路（SkiaSharp 直连）需扩 `UnsafeAccessor` 批准范围，未拍板前不走。
 - **顺序规则（已定）**：源尺寸恒为原尺寸（矩形=完整矩形；掩膜=未被本节点 clip 裁过的子树 alpha），顺序只决定影子像素是否被本节点 clip 裁：先 shadow 后 clip → 不裁；先 clip 后 shadow → 裁。矩形与掩膜一致。祖先 clip 恒裁影子像素（层级结构）。整数像素级裁剪，不存在几何求交问题；圆角不规整只是裁后像素形状。
 
+### 7.1b 调试系统（最先做，后续一切修复的前置；2026-12-13 用户定）
+
+> 顺序调整：先调试器 → 再阴影实现 → 再逐控件修复。新说明：没有可观察性时阴影/Clip 问题只能靠猜和像素试错（本轮实证），调试器是一切后续修复的眼睛。
+> 参照系：Compose（Layout Inspector 看层级/边界/重组）、WinUI（Live Visual Tree 看树/边界/现场改属性）、Avalonia（DevTools 外置包看控件树/属性/边界分色）。我们缺的就是这三样中的树与边界。
+
+- [ ] 应用侧调试服务（`src/Reactor/Rendering/ReactorDebug.cs` 单例）：默认关；编程式 `Connect(pipeName)` 显式连接；环境变量 `REACTOR_DEBUG_AUTOCONNECT=1` 开启后才自动消费启动参数 `--reactor-debug-pipe=<名>`（或两段式）连接。命名管道客户端，后台线程收发，请求在 UI 线程取快照。
+- [ ] 三棵树快照（各一个独立方法、大快照走文件交接、管道只回小应答）：①Element 树：尽可能序列化（类型/属性/children），二进制（图片流等）只报类型+长度，委托报标记，深度/条数封顶防爆；②Node 树：类型、边界（Position/Size）、测量尺寸、是否已排列、可见性、modifier 链类型名、Clip 几何（根坐标矩形+圆角+内缩）、阴影槽（层深/外扩/矩形/掩膜）、文本值；③CompositionVisual 树：对齐 Avalonia 调试器可见信息（类型/Size/Offset/Opacity/Scale/Rotation/Translation/ClipToBounds/Clip 几何界/Effect 摘要/子序），不可见项反射兜底（后续可随框架升级替换）。信封四层：进程（名+pid）→ 窗口（标题+kind 窗口/popup）→ Avalonia 路径（从 Avalonia 根到 CompositionRoot 的类型/Name 路径）→ 树；节点带路径 id 供三棵树互相定位（visual 的 node 归属）。
+- [ ] MCP 服务（`tools/ReactorMcp`，独立进程 stdio）：`start_session`（分配管道名并监听，回传启动参数与环境变量提示）、`app_status`、`dump_element_tree`/`dump_node_tree`/`dump_visual_tree`（三独立调用；传 resultPath 或 MCP 分配临时路径，等应用写完只回路径+字节数）、`stop_session`。查询过滤后置（第一期满足自用取证）。
+- [ ] 实机验证：MCP 驱动 Gallery（带管道参数+环境变量启动）完成三棵树各一次取证，结构合法且与画面一致。
+
 ### 7.2 基础层（先行，通用修复）
 
-- [ ] 阴影实现（独立子视觉+顺序规则，置于逐控件修复之前）：行为按上方《阴影基线》末条已定规则（源恒原尺寸；shadow→clip 不裁、clip→shadow 被裁；矩形与掩膜一致）。实现要点：抽取 outset 阴影 op 时记录所处 clip 层深、影子视觉按层深挂进 clip 容器链（深度 0=根下第一位）；掩膜取 alpha 时跳过本节点自身 clip 的推/弹以保原尺寸（后代 clip 保留）。现状差距：clip→shadow 顺序两种影子都不被本节点 clip 裁（NavigationView 一处）、掩膜源会被本节点 clip 裁小。验收：新增像素测试覆盖两顺序×两类影子 + 全量绿 + Gallery 浮层抽查；完成后回头复验 §7.2/§7.3 全部已勾项再重新打勾。
+- [ ] 阴影实现（独立子视觉+顺序规则，置于逐控件修复之前；调试器落地后开工）：行为按上方《阴影基线》末条已定规则（源恒原尺寸；shadow→clip 不裁、clip→shadow 被裁；矩形与掩膜一致）。实现要点：抽取 outset 阴影 op 时记录所处 clip 层深、影子视觉按层深挂进 clip 容器链（深度 0=根下第一位）；掩膜取 alpha 时跳过本节点自身 clip 的推/弹以保原尺寸（后代 clip 保留）。现状差距：clip→shadow 顺序两种影子都不被本节点 clip 裁（NavigationView 一处）、掩膜源会被本节点 clip 裁小。验收：新增像素测试覆盖两顺序×两类影子 + 全量绿 + Gallery 浮层抽查；完成后回头复验 §7.2/§7.3 全部已勾项再重新打勾。
 - [ ] 内容不可见类共因定位（ComboBox / TextField / PasswordBox / ToolTip / MenuBar 内容不可见，含 Status 页 ScrollBar 样例不显示同类线索）：纯逻辑层复现（真实控件 + 真实字体量测）先定位层级（量测/排列/绘制/前景色——首查 LocalTextStyle 未指定颜色在绘制端的回落是否完整），通用修复后再逐控件回归；不猜单点原因。（2026-12-13 进展：根因确认为绘制端未回落——框架内部文本样式全未指定时 EffectiveBrush/TextColorFor 直用 A=0 透明色，已统一回落主题主文本色；逻辑审计 TextVisibilityTests 转绿，实机 ComboBox 头/面板项、TextField 值、PasswordBox 占位、ColorPicker 字段均可见。ToolTip/MenuBar 剩余可见性随面板基线项收尾，本项暂不打勾。）
 - [ ] 浮层面板背景基线（Flyout / ContentDialog / ToolTip / MenuBar 面板）：统一面板绘制面（背景+边框+阴影+圆角）走通用容器修饰，对照 FlyoutPresenter/ContentDialog/ToolTip themeresources，不逐控件补背景。（2026-12-13 进展：PanelSurface 落地且四者在 §7.3 收尾；阴影已拆独立子视觉（outset 规格抽离、画布按规格外溢外扩、挖洞保留环、继承面板变换，不占布局、不受面板画布裁切，CompositionPixelTests.Outset_Shadow_Holes_Out_Panel_Rect 锁定半透明面板内部不透阴影）。MenuBar 面板在 §7.3 MenuBar 项，本项随其收尾打勾。）
 - [ ] TeachingTip 生命周期（锚点出视口触发关闭 #14 + 未关闭切页清理 #15）：锚点可见性判定走通用 popup 链（锚点矩形与工作区无交集时 placement 失败 → 通用关闭请求信号，禁止飞到窗口原点），切页硬终止级联覆盖 TeachingTip。（2026-12-13：两呈现器 SyncPopup 共用 AnchorIntersects 判据出界即 RequestDismiss；TeachingTipLifecycleTests 双场景绿。）
