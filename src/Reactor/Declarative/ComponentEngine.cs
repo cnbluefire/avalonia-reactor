@@ -122,6 +122,11 @@ internal sealed class ComponentEngine : IDisposable
             if (wrapper is null || element is null)
                 continue;
 
+            // 快照里的过期记录不得渲染：祖先先渲染期间该包装可能已被新帧认领或随结构接管退役，
+            // 所有权不再是本记录时整帧跳过（防旧元素覆盖新子树）。
+            if (!ReferenceEquals(_frames.RecordOfWrapper(wrapper), record))
+                continue;
+
             if (!ReferenceEquals(wrapper, Root) && wrapper.Parent is null)
                 continue;
 

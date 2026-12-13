@@ -236,6 +236,21 @@ internal sealed class NodeFactory
         return wrapper;
     }
 
+    /// <summary>恢复包装节点策略为 CreateWrapper 口径（Stretch/Stretch 单子透传）：
+    /// 节点被结构元素占用期换过策略时（跨页复用），认领回组合元素须重置，否则 RowLayout
+    /// 按策略形态判定拉伸子项会错位（单子项吞掉整行剩余宽、其余被挤出界）。</summary>
+    static void EnsureWrapperPolicy(ContainerNode node)
+    {
+        if (node.MeasurePolicy is BoxLayout { HorizontalAlignment: HorizontalAlignment.Stretch, VerticalAlignment: VerticalAlignment.Stretch })
+            return;
+
+        node.MeasurePolicy = new BoxLayout
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+        };
+    }
+
     /// <summary>更新节点上与结构无关的属性。</summary>
     public void Update(Node node, Element element)
     {
@@ -247,8 +262,11 @@ internal sealed class NodeFactory
                 textNode.MaxWidth = text.MaxWidth;
                 break;
 
-            case TextStyleScope when node is ContainerNode:
+            case TextStyleScope when node is ContainerNode scopeNode:
                 // 作用域节点无自身属性：样式在协调器子层同步期间压栈，子层每趟重新同步即刷新。
+                // 量测须失效：节点跨元素复用时单子透传尺寸不得吃旧缓存（同上）。
+                EnsureWrapperPolicy(scopeNode);
+                node.InvalidateMeasure();
                 break;
 
             case Container container when node is ContainerNode containerNode:
@@ -403,8 +421,16 @@ internal sealed class NodeFactory
 
 
             case Element composable when composable is IComposableElement
-                && node is ContainerNode:
+                && node is ContainerNode composableNode:
                 // 展开型元素本身无字段可更新; Modifier 链由尾部 Set 应用(委托字段在此刷新)。
+                // 但必须失效量测：包装节点跨元素复用（切页同槽位换类型）时旧量测结果
+                // （含旧子项的排列闭包）会经缓存原样返回，尺寸/子项全错位——实机切页后控件消失根因。
+                // 失效代价低：包装只是单子透传，子层量测缓存仍各自有效。
+                // 同步恢复包装策略（CreateWrapper 的 Stretch/Stretch 透传）：复用节点可能
+                // 来自结构元素占用期（其策略为那个元素布局），不重置则 RowLayout 拉伸判定
+                // （isStretchChild 按策略形态）会把同行控件的剩余宽度全吞给单个子项。
+                EnsureWrapperPolicy(composableNode);
+                node.InvalidateMeasure();
                 break;
 
             default:

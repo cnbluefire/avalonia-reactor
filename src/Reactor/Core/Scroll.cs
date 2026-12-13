@@ -194,7 +194,7 @@ internal class ScrollBehavior
 
     public ScrollBehavior(ScrollState state, ScrollOrientation orientation, MonotonicFrameClock? clock = null, IOverscrollEffect? overscrollEffect = null)
     {
-        _cancelHook = CancelAllScrollAnimations;
+        _cancelHook = () => CancelAllScrollAnimations();
         State = state ?? throw new ArgumentNullException(nameof(state));
         Orientation = orientation;
         OverscrollEffect = overscrollEffect ?? new SpringOverscrollEffect();
@@ -227,11 +227,12 @@ internal class ScrollBehavior
         }
     }
 
-    /// <summary>停掉飞行、滚轮续行与越界收回（定位 API 与祖先取消共用；虚拟列表的未决定位请求一并取消）。</summary>
-    void CancelAllScrollAnimations()
+    /// <summary>停掉飞行、滚轮续行与越界收回（定位 API 与祖先取消共用；虚拟列表的未决定位请求一并取消）。
+    /// clearPending=false 供内嵌模式量测分支：停自身动画但保留待决项锚给排列闭包委托祖先消费。</summary>
+    internal void CancelAllScrollAnimations(bool clearPending = true)
     {
         CancelFling();
-        CancelWheelAnimation();
+        CancelWheelAnimation(clearPending);
     }
 
     public ScrollOrientation Orientation { get; internal set; }
@@ -540,10 +541,11 @@ internal class ScrollBehavior
         if (State is LazyListState lazy)
             lazy.PendingScrollToItem = null;
 
-        if (ScrollDiagnostics.Enabled)
+        if (Diag.Scroll.IsEnabled(DiagLevel.Verbose))
         {
-            ScrollDiagnostics.Log(
-                $"[wheel-in] delta={deltaPixels:0.0} animate={animate} off={State.Offset:0} amt={OverscrollEffect.CurrentOverscroll:0}");
+            Diag.Scroll.LogVerbose(
+                "wheel-in delta={Delta:0.0} animate={Animate} off={Offset:0} amt={Overscroll:0}",
+                deltaPixels, animate, State.Offset, OverscrollEffect.CurrentOverscroll);
         }
 
         CancelFling();
@@ -586,10 +588,11 @@ internal class ScrollBehavior
         _wheelVelocity = Math.Clamp(
             _wheelVelocity + (logicalDelta - immediate) / WheelTauSeconds,
             -20000f, 20000f);
-        if (ScrollDiagnostics.Enabled)
+        if (Diag.Scroll.IsEnabled(DiagLevel.Verbose))
         {
-            ScrollDiagnostics.Log(
-                $"[wheel] delta={deltaPixels:0} logical={logicalDelta:0} imm={immediate:0} vel={_wheelVelocity:0} off={State.Offset:0}");
+            Diag.Scroll.LogVerbose(
+                "wheel delta={Delta:0} logical={Logical:0} imm={Immediate:0} vel={Velocity:0} off={Offset:0}",
+                deltaPixels, logicalDelta, immediate, _wheelVelocity, State.Offset);
         }
 
         EnsureWheelLoop();
@@ -629,10 +632,11 @@ internal class ScrollBehavior
                 var step = _wheelVelocity * WheelTauSeconds * (1f - decay);
                 // 续行步同样经嵌套连接（拦截连接逐帧吃下时子项不动、速度自然衰减走完）。
                 var applied = DispatchRawDelta(step, NestedScrollSource.Wheel);
-                if (ScrollDiagnostics.Enabled)
+                if (Diag.Scroll.IsEnabled(DiagLevel.Verbose))
                 {
-                    ScrollDiagnostics.Log(
-                        $"[wloop] dt={dt * 1000:0.0}ms step={step:0.0} applied={applied:0.0} vel={_wheelVelocity:0} off={State.Offset:0}");
+                    Diag.Scroll.LogVerbose(
+                        "wloop dt={DtMs:0.0}ms step={Step:0.0} applied={Applied:0.0} vel={Velocity:0} off={Offset:0}",
+                        dt * 1000, step, applied, _wheelVelocity, State.Offset);
                 }
                 if (applied == 0f && Math.Sign(step) == Math.Sign(_wheelVelocity))
                 {
@@ -657,15 +661,16 @@ internal class ScrollBehavior
         }
     }
 
-    /// <summary>停掉在途的滚轮/回弹动画（拖动按下时调用）；逻辑位与越界量各自停在原地。</summary>
-    internal void CancelWheelAnimation()
+    /// <summary>停掉在途的滚轮/回弹动画（拖动按下时调用）；逻辑位与越界量各自停在原地。
+    /// clearPending=false 时不取消虚拟列表未决定位请求（内嵌量测分支停自身动画须保留它给排列委托）。</summary>
+    internal void CancelWheelAnimation(bool clearPending = true)
     {
         _wheelVelocity = 0f;
         _wheelLoopStop?.Cancel();
         _overscrollIdleStop?.Cancel();
         State.Animatable.Stop();
         OverscrollEffect.CancelAnimations();
-        if (State is LazyListState lazy)
+        if (clearPending && State is LazyListState lazy)
             lazy.PendingScrollToItem = null;
     }
 

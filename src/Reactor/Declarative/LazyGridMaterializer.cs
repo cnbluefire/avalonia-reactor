@@ -16,6 +16,11 @@ internal sealed class LazyGridMaterializer : ILazyGridMaterializer
     private readonly NodeMutator _mutator = new();
     private NodeIdentity? _fallbackIdentity;
 
+    // 按绝对索引缓存元素实例：量测期内窗口同步反复调用时返回同一实例，
+    // 协调器据此跳过 Update（否则每次同步全量失效量测、布局趟无法收敛）。
+    // 物化器随配置更新重建，缓存寿命与配置一致；窗口外项即时淘汰界内存。
+    private readonly Dictionary<int, Element> _cache = new();
+
     public LazyGridMaterializer(NodeFactory factory, LazyGrid element)
     {
         ArgumentNullException.ThrowIfNull(factory);
@@ -32,11 +37,29 @@ internal sealed class LazyGridMaterializer : ILazyGridMaterializer
         var items = new List<Element>(Math.Max(0, lastIndex - firstIndex + 1));
         for (var i = firstIndex; i <= lastIndex; i++)
         {
-            var item = _element.ItemFactory(i);
-            if (_element.KeySelector?.Invoke(i) is { } key)
-                item = item with { Key = ElementKey.From(key.ToString()) };
+            if (!_cache.TryGetValue(i, out var item))
+            {
+                item = _element.ItemFactory(i);
+                if (_element.KeySelector?.Invoke(i) is { } key)
+                    item = item with { Key = ElementKey.From(key.ToString()) };
+
+                _cache[i] = item;
+            }
 
             items.Add(item);
+        }
+
+        if (_cache.Count > items.Count)
+        {
+            var stale = new List<int>();
+            foreach (var key in _cache.Keys)
+            {
+                if (key < firstIndex || key > lastIndex)
+                    stale.Add(key);
+            }
+
+            foreach (var key in stale)
+                _cache.Remove(key);
         }
 
         var parentIdentity = owner.Identity ?? (_fallbackIdentity ??= new NodeIdentity(null, "__lazy_grid__"));

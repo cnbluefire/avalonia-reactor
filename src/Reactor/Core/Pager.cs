@@ -641,6 +641,10 @@ internal sealed class PagerNode : Node, IScrollViewport
     private int _materializedLast = -1;
     private float _lastMeasureOffset;
     private bool _hasMeasured;
+
+    // 最近一次排列的槽视口（父级拉伸后的实际槽尺寸）：有界模式量测视口以此为准，
+    // 否则「量测按估算钳制、排列按槽拉伸」每趟互斥、守卫逐轮自失效死循环。
+    private double _slotViewportAxis = double.NaN;
     private int _cacheDirection = 1;
 
     public PagerNode(
@@ -758,7 +762,7 @@ internal sealed class PagerNode : Node, IScrollViewport
 
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
-        var diagWatch = ScrollDiagnostics.Enabled ? System.Diagnostics.Stopwatch.StartNew() : null;
+        var diagWatch = Diag.Virtualization.Enabled ? System.Diagnostics.Stopwatch.StartNew() : null;
         var state = State;
         var count = Math.Max(0, Materializer.PageCount);
         if (count != _lastCount)
@@ -785,7 +789,9 @@ internal sealed class PagerNode : Node, IScrollViewport
         var step = pageSizePx + (float)PageSpacing;
         var viewportAxis = unbounded
             ? TotalMain(count, pageSizePx)
-            : Math.Clamp(TotalMain(count, pageSizePx), minAxis, maxAxis);
+            : double.IsFinite(_slotViewportAxis)
+                ? Math.Clamp(_slotViewportAxis, minAxis, maxAxis)
+                : Math.Clamp(TotalMain(count, pageSizePx), minAxis, maxAxis);
 
         state.LastPageStep = step;
         state.LastPageSize = pageSizePx;
@@ -866,16 +872,26 @@ internal sealed class PagerNode : Node, IScrollViewport
             vertical ? measuredSize.Height : (double.IsInfinity(constraints.MaxHeight) ? measuredSize.Height : constraints.MaxHeight)));
         if (diagWatch is not null)
         {
-            ScrollDiagnostics.Log(
-                $"[pager-measure] {diagWatch.Elapsed.TotalMilliseconds:0.00}ms off={State.Offset:0} win=[{_materializedFirst},{_materializedLast}] vis={desired.FirstVisible} page={state.CurrentPage} step={step:0} dir={_cacheDirection} kids={_content.Children.Count} count={count}");
+            Diag.Virtualization.LogInfo(
+                "pager-measure {ElapsedMs:0.00}ms off={Offset:0} win=[{First},{Last}] vis={FirstVisible} page={Page} step={Step:0} dir={Dir} kids={Kids} count={Count}",
+                diagWatch.Elapsed.TotalMilliseconds, State.Offset,
+                _materializedFirst, _materializedLast, desired.FirstVisible, state.CurrentPage, step,
+                _cacheDirection, _content.Children.Count, count);
         }
 
         var windowStart = _materializedFirst * step;
         return scope.Layout(size.Width, size.Height, s =>
         {
             var arrangeViewportAxis = vertical ? s.ParentHeight : s.ParentWidth;
+            if (!double.IsInfinity(arrangeViewportAxis) && arrangeViewportAxis > 0)
+                _slotViewportAxis = arrangeViewportAxis;
             if (!double.IsInfinity(arrangeViewportAxis) && !arrangeViewportAxis.Equals(viewportAxis))
+            {
+                Diag.Virtualization.LogThrottled(DiagLevel.Warn, "pager-viewport-mismatch", 1000,
+                    "pager viewport mismatch arrange={Arrange:0} measure={Measure:0} size={Measured:0}x{MeasuredH:0} maxAxis={MaxAxis:0}",
+                    arrangeViewportAxis, viewportAxis, MeasuredSize.Width, MeasuredSize.Height, maxAxis);
                 InvalidateMeasure();
+            }
 
             var shift = State.Offset + _behavior.OverscrollDisplay - windowStart;
             _behavior.LastPlacedOffset = State.Offset;

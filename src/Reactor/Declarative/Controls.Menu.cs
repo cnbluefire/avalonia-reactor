@@ -204,7 +204,7 @@ public static partial class Controls
 
     static void ActivateItem(DropdownMenuItemSlot slot)
     {
-        LogDropdownDiag(slot, $"activate hasSubmenuContent={slot.HasSubmenuContent} submenuOpen={slot.SubmenuOpen}");
+        LogDropdownDiag(slot, "activate hasSubmenuContent={Has} submenuOpen={Open}", slot.HasSubmenuContent, slot.SubmenuOpen);
         if (!slot.Enabled)
             return;
 
@@ -227,10 +227,10 @@ public static partial class Controls
     static void BeginDropdownOpen(DropdownMenuItemSlot slot)
     {
         var generation = ++slot.Generation;
-        LogDropdownDiag(slot, $"begin-open gen={generation}");
+        LogDropdownDiag(slot, "begin-open gen={Gen}", generation);
         _ = DelayDropdownThen(slot, generation, DropdownSubmenuOpenDelayMillis, () =>
         {
-            LogDropdownDiag(slot, $"open-fire gen={generation}");
+            LogDropdownDiag(slot, "open-fire gen={Gen}", generation);
             slot.SetSubmenuOpen?.Invoke(true);
         });
     }
@@ -238,16 +238,16 @@ public static partial class Controls
     static void ScheduleDropdownClose(DropdownMenuItemSlot slot)
     {
         var generation = ++slot.Generation;
-        LogDropdownDiag(slot, $"schedule-close gen={generation}");
+        LogDropdownDiag(slot, "schedule-close gen={Gen}", generation);
         _ = DelayDropdownThen(slot, generation, DropdownSubmenuCloseDelayMillis, () =>
         {
             if (slot.HoverCount > 0)
             {
-                LogDropdownDiag(slot, $"close-suppressed-by-pointer gen={generation} hoverCount={slot.HoverCount}");
+                LogDropdownDiag(slot, "close-suppressed-by-pointer gen={Gen} hoverCount={Hover}", generation, slot.HoverCount);
                 return;
             }
 
-            LogDropdownDiag(slot, $"close-fire gen={generation}");
+            LogDropdownDiag(slot, "close-fire gen={Gen}", generation);
             slot.SetSubmenuOpen?.Invoke(false);
         });
     }
@@ -286,13 +286,16 @@ public static partial class Controls
         }
     }
 
-    static void LogDropdownDiag(DropdownMenuItemSlot slot, string message)
+    static void LogDropdownDiag(DropdownMenuItemSlot slot, string template, params object?[] args)
     {
-        if (ScrollDiagnostics.Enabled)
-        {
-            ScrollDiagnostics.Log(
-                $"[diag-submenu] {message} self={RuntimeHelpers.GetHashCode(slot)} open={slot.SubmenuOpen}");
-        }
+        if (!Diag.Popup.Enabled)
+            return;
+
+        var all = new object?[args.Length + 2];
+        args.CopyTo(all, 0);
+        all[^2] = RuntimeHelpers.GetHashCode(slot);
+        all[^1] = slot.SubmenuOpen;
+        Diag.Popup.LogInfo("diag-submenu " + template + " self={Self} open={Open}", all);
     }
 
     static async Task DelayDropdownThen(DropdownMenuItemSlot slot, int generation, int delayMillis, Action action)

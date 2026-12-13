@@ -283,6 +283,16 @@ public sealed class ModifierChain : IReadOnlyList<ModifierNode>
         _owner.InvalidateMeasure();
     }
 
+    /// <summary>挂钉但不失效量测（仅绘制）：钉住的是纯元数据（如集合项语义）时用——
+    /// 量测中途挂钉若失效量测，刚测好的本节点会被打回失效，且后续根量测缓存可能吞掉重测。</summary>
+    public void AddPinnedWithoutMeasureInvalidation(ModifierNode modifier)
+    {
+        ArgumentNullException.ThrowIfNull(modifier);
+        modifier.Attach(_owner);
+        _items.Add(new Entry(null, modifier, Pinned: true));
+        _owner.InvalidateDraw();
+    }
+
     public void Insert(int index, ModifierNode modifier)
     {
         ArgumentNullException.ThrowIfNull(modifier);

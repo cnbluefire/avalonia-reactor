@@ -65,7 +65,7 @@ internal sealed class CompositionNodeTree
             return;
 
         _visited.Clear();
-        if (ScrollDiagnostics.Enabled || CountProcessed)
+        if (Diag.Visual.Enabled || CountProcessed)
         {
             _redrawnByType.Clear();
             _visitedCount = 0;
@@ -85,7 +85,8 @@ internal sealed class CompositionNodeTree
         {
             // 单节点处理抛错不丢更新：整树重标脏待下趟重试，并留痕（否则脏标记已被入口消费、更新永久丢失）。
             _root.MarkSubtreeVisualDirty();
-            ScrollDiagnostics.LogThrottled("nodetree-ex", $"[nodetree] 同步异常已重标脏待重试: {ex.GetType().Name}: {ex.Message}", 5000);
+            Diag.Visual.LogThrottled(DiagLevel.Warn, "nodetree-ex", 5000,
+                "nodetree sync exception redirtied for retry type={Type}: {Message}", ex.GetType().Name, ex.Message);
         }
         finally
         {
@@ -94,13 +95,15 @@ internal sealed class CompositionNodeTree
 
         LastProcessedCount = _processedCount;
 
-        if (ScrollDiagnostics.Enabled && _root is PopupNode)
+        if (Diag.Visual.Enabled && _root is PopupNode)
         {
-            ScrollDiagnostics.Log(
-                $"[diag-popup-tree] root#{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_root)} processed={_processedCount} pruned={_prunedCount} unplacedSkips={_unplacedSkips} visited={_visitedCount}");
+            Diag.Popup.LogInfo(
+                "diag-popup-tree root#{Root} processed={Processed} pruned={Pruned} unplacedSkips={Unplaced} visited={Visited}",
+                System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_root),
+                _processedCount, _prunedCount, _unplacedSkips, _visitedCount);
         }
 
-        if (ScrollDiagnostics.Enabled && _redrawnByType.Count > 0)
+        if (Diag.Visual.Enabled && _redrawnByType.Count > 0)
         {
             var total = 0;
             var parts = new List<string>();
@@ -110,9 +113,12 @@ internal sealed class CompositionNodeTree
                 parts.Add($"{type}={count}");
             }
 
-            ScrollDiagnostics.LogThrottled(
-                "nodetree",
-                $"[nodetree] root#{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_root)} redrawn={total} visited={_visitedCount} processed={_processedCount} pruned={_prunedCount} unplacedSkips={_unplacedSkips} {string.Join(" ", parts)}");
+            Diag.Visual.LogThrottled(
+                DiagLevel.Info, "nodetree", 500,
+                "nodetree root#{Root} redrawn={Redrawn} visited={Visited} processed={Processed} pruned={Pruned} unplacedSkips={Unplaced} {Parts}",
+                System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_root),
+                total, _visitedCount, _processedCount, _prunedCount, _unplacedSkips,
+                string.Join(" ", parts));
         }
     }
 
@@ -157,7 +163,7 @@ internal sealed class CompositionNodeTree
 
         CollectAnchor(node);
 
-        if (ScrollDiagnostics.Enabled)
+        if (Diag.Visual.Enabled)
             _visitedCount++;
 
         var existed = _visuals.ContainsKey(node);
@@ -169,7 +175,7 @@ internal sealed class CompositionNodeTree
         // 视觉对象刚创建（existed 为假）的节点永远完整处理一轮。
         if (existed && !node.SubtreeVisualDirty)
         {
-            if (ScrollDiagnostics.Enabled)
+            if (Diag.Visual.Enabled)
                 _prunedCount++;
 
             MarkVisitedSubtree(node);
@@ -188,14 +194,14 @@ internal sealed class CompositionNodeTree
 
         // 入口消费脏标记：处理期间再被失效会重新置位，留待下一趟（与 flush 重入循环配合）。
         node.ClearSubtreeVisualDirty();
-        if (ScrollDiagnostics.Enabled || CountProcessed)
+        if (Diag.Visual.Enabled || CountProcessed)
             _processedCount++;
 
         visual.UpdateVisual();
 
         if (!node.IsSelfDrawValid)
         {
-            if (ScrollDiagnostics.Enabled)
+            if (Diag.Visual.Enabled)
             {
                 var typeName = node.GetType().Name;
                 _redrawnByType[typeName] = _redrawnByType.GetValueOrDefault(typeName) + 1;
@@ -234,7 +240,7 @@ internal sealed class CompositionNodeTree
             CollectAnchor(current);
             foreach (var child in current.Children)
             {
-                if (_visited.Add(child) && ScrollDiagnostics.Enabled)
+                if (_visited.Add(child) && Diag.Visual.Enabled)
                     _visitedCount++;
 
                 stack.Add(child);

@@ -251,17 +251,26 @@ public static partial class GalleryPages
                     "new LazyList { State = state, ItemCount = () => 1000, ItemFactory = i => Row(i) }",
                     new Container
                     {
-                        Layout = LayoutKind.Box,
-                        Modifier = Modifier.Empty.Then(new SizeElement(320, 180)).Then(new ClipElement(radius: CornerRadius.All(8))),
+                        Layout = LayoutKind.Row,
+                        Modifier = Modifier.Empty.Then(new SizeElement(332, 180)),
                         Children = new Element[]
                         {
-                            new LazyList
+                            new Container
                             {
-                                State = lazyState,
-                                ItemCount = () => 1000,
-                                ItemFactory = i => LazyRow($"虚拟行 {i + 1}"),
-                                KeySelector = i => i,
+                                Layout = LayoutKind.Box,
+                                Modifier = Modifier.Empty.Then(new SizeElement(320, 180)).Then(new ClipElement(radius: CornerRadius.All(8))),
+                                Children = new Element[]
+                                {
+                                    new LazyList
+                                    {
+                                        State = lazyState,
+                                        ItemCount = () => 1000,
+                                        ItemFactory = i => LazyRow($"虚拟行 {i + 1}"),
+                                        KeySelector = i => i,
+                                    },
+                                },
                             },
+                            ctx.Scrollbar(lazyState, visibility: ScrollbarVisibility.Auto),
                         },
                     }),
                 new GalleryPages.Section("LazyGrid（虚拟网格）",
@@ -269,18 +278,27 @@ public static partial class GalleryPages
                     "new LazyGrid { Cells = GridCells.Fixed(3), ... }",
                     new Container
                     {
-                        Layout = LayoutKind.Box,
-                        Modifier = Modifier.Empty.Then(new SizeElement(320, 180)).Then(new ClipElement(radius: CornerRadius.All(8))),
+                        Layout = LayoutKind.Row,
+                        Modifier = Modifier.Empty.Then(new SizeElement(332, 180)),
                         Children = new Element[]
                         {
-                            new LazyGrid
+                            new Container
                             {
-                                State = gridState,
-                                Cells = GridCells.Fixed(3),
-                                ItemCount = () => 1000,
-                                ItemFactory = i => LazyRow($"格 {i + 1}"),
-                                KeySelector = i => i,
+                                Layout = LayoutKind.Box,
+                                Modifier = Modifier.Empty.Then(new SizeElement(320, 180)).Then(new ClipElement(radius: CornerRadius.All(8))),
+                                Children = new Element[]
+                                {
+                                    new LazyGrid
+                                    {
+                                        State = gridState,
+                                        Cells = GridCells.Fixed(3),
+                                        ItemCount = () => 1000,
+                                        ItemFactory = i => LazyRow($"格 {i + 1}"),
+                                        KeySelector = i => i,
+                                    },
+                                },
                             },
+                            ctx.Scrollbar(gridState, visibility: ScrollbarVisibility.Auto),
                         },
                     }),
                 new GalleryPages.Section("Pager + PipsPager",

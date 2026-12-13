@@ -143,17 +143,24 @@ public sealed class RowLayout : MeasurePolicy
         var placeables = new Placeable[measurables.Count];
         var width = 0.0;
         var height = 0.0;
+        var consumed = 0.0;
 
         for (var i = 0; i < measurables.Count; i++)
         {
+            // 后继子项量测宽按剩余空间（Compose Row 口径）：逐子项满宽量测会让贪婪子项
+            // （Scroll 报满宽）把后续兄弟挤出界、自身排列溢出父槽。
+            var remainingWidth = double.IsInfinity(constraints.MaxWidth)
+                ? double.PositiveInfinity
+                : Math.Max(0, constraints.MaxWidth - consumed);
             var placeable = scope.Measure(
                 measurables[i],
-                Constraints.Loose(constraints.MaxWidth, constraints.MaxHeight));
+                Constraints.Loose(remainingWidth, constraints.MaxHeight));
             placeables[i] = placeable;
             width += placeable.Width;
             height = Math.Max(height, placeable.Height);
             if (i > 0)
                 width += Spacing;
+            consumed += placeable.Width + (i < measurables.Count - 1 ? Spacing : 0);
         }
 
         // 期望尺寸 = 子项期望汇总（累计宽 × 最高子项高），约束钳制；

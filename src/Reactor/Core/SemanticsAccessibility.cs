@@ -213,7 +213,8 @@ internal sealed class CollectionItemSemanticsTracker
         if (semantics is null)
         {
             semantics = new Semantics();
-            item.Modifiers.AddPinned(semantics);
+            // 集合项语义不影响量测：挂钉只失效绘制（量测期挂钉会把刚测好的项打回失效）。
+            item.Modifiers.AddPinnedWithoutMeasureInvalidation(semantics);
         }
 
         var current = semantics.CollectionItemInfo;

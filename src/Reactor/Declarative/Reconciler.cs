@@ -22,6 +22,10 @@ internal sealed class Reconciler
     private readonly Action<Node>? _onNodeExitCancelled;
     private readonly Action? _sweepDetached;
 
+    // 每节点最近一次同步的元素实例：同实例再同步时整段跳过（描述不可变，Update/子层同步纯重复；
+    // 且每次 Update 都失效量测——量测期窗口同步会让宿主布局趟永远排不上排列）。
+    private readonly Dictionary<Node, Element> _lastElements = new();
+
 
 
 
@@ -80,8 +84,12 @@ internal sealed class Reconciler
         // 包装节点认领给帧必须在每次展开同步都做（不只新建时）：复用路径（同身份槽换类型、
         // 位置兜底复用）下新帧的 WrapperNode 否则永远为空，脏帧重组整帧跳过、该子树状态冻结
         //（页面切换后整页控件失活的根因）。认领幂等：同帧同节点重复认领无副作用。
+        // 结构元素接管节点时旧帧所有者必须当场退役：否则其残留脏标记会在本趟脏帧重组中
+        // 往已被顶替的节点里渲染旧元素子树（切页后结构槽位被旧控件内容覆盖/消失的根因）。
         if (expansion.Frame is { } frame)
             _factory.Frames.AdoptWrapper(frame, node);
+        else
+            _factory.Frames.RetireWrapperOwner(node);
 
         if (expansion.Kind == ExpansionKind.Structural)
             ReconcileChildren(node, element, identity, mutator);
@@ -305,7 +313,8 @@ internal sealed class Reconciler
         int firstIndex,
         NodeIdentity parentIdentity,
         INodeMutator mutator) =>
-        ReconcileChildList(parent, children, i => SegmentOf(children[i], firstIndex + i), parentIdentity, mutator);
+        ReconcileChildList(parent, children, i => SegmentOf(children[i], firstIndex + i), parentIdentity, mutator,
+            skipSameInstance: true);
 
     private void ReconcileChildList(
         Node parent,
@@ -313,7 +322,8 @@ internal sealed class Reconciler
         Func<int, object> segmentOf,
         NodeIdentity parentIdentity,
         INodeMutator mutator,
-        bool hardRemove = false)
+        bool hardRemove = false,
+        bool skipSameInstance = false)
     {
         var oldChildren = parent.Children.ToList();
         if (children.Count == 0 && oldChildren.Count == 0)
@@ -354,6 +364,7 @@ internal sealed class Reconciler
                     // 同身份换了类型：旧节点被替换（不走离场保留，与旧行为一致）。
                     node = CreateForExpansion(childElement, expansion);
                     node.Identity = identity;
+                    _lastElements.Remove(keyed);
                     mutator.ReplaceChild(parent, keyed, node);
                 }
             }
@@ -391,8 +402,6 @@ internal sealed class Reconciler
                 node.Identity = identity;
             }
 
-            _factory.Update(node, childElement);
-
             // 元素在离场保留期间重新出现：取消离场，回到正常参与。
             if (node.Exiting)
             {
@@ -400,7 +409,19 @@ internal sealed class Reconciler
                 _onNodeExitCancelled?.Invoke(node);
             }
 
-            SyncChildren(node, childElement, expansion, identity, mutator);
+            if (skipSameInstance &&
+                _lastElements.TryGetValue(node, out var lastElement) &&
+                ReferenceEquals(lastElement, childElement))
+            {
+                // 同实例跳过 Update 与子层同步（见 _lastElements 注释；仅窗口同步路径启用——
+                // 主树持有实例可变字段的既定模式须每次同步，不能跳）；脏帧重组走引擎帧注册表。
+            }
+            else
+            {
+                _factory.Update(node, childElement);
+                SyncChildren(node, childElement, expansion, identity, mutator);
+                _lastElements[node] = childElement;
+            }
 
             desired.Add(node);
         }
@@ -433,6 +454,7 @@ internal sealed class Reconciler
                 _onNodeExitCancelled?.Invoke(oldNode);
             }
 
+            _lastElements.Remove(oldNode);
             mutator.RemoveChild(parent, oldNode);
         }
 

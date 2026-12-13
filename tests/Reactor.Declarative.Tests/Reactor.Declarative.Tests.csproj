@@ -23,6 +23,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Reactor\Reactor.csproj" />
     <ProjectReference Include="..\Reactor.Testing\Reactor.Testing.csproj" />
+    <!-- Gallery 外壳本体回归：GalleryComponent 的 Render 只碰 Core/Declarative 纯逻辑面，不创建 Avalonia 对象 -->
+    <ProjectReference Include="..\..\demo\Reactor.Gallery\Reactor.Gallery.csproj" />
     <ProjectReference Include="..\..\src\Reactor.Generator\Reactor.Generator.csproj" />
   </ItemGroup>
 

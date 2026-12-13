@@ -237,6 +237,10 @@ internal sealed class LazyStaggeredGridNode : Node, IScrollViewport
     /// <summary>上一趟量测采用的切片起点（缓存窗口方向按切片位移判定）。</summary>
     private double _lastSliceStart;
 
+    // 最近一次排列的槽视口（父级拉伸后的实际槽尺寸）：有界模式量测视口以此为准，
+    // 否则「量测按估算钳制、排列按槽拉伸」每趟互斥、守卫逐轮自失效死循环。
+    private double _slotViewportAxis = double.NaN;
+
     public LazyStaggeredGridNode(
         LazyStaggeredGridState state,
         ILazyStaggeredGridMaterializer materializer,
@@ -370,7 +374,7 @@ internal sealed class LazyStaggeredGridNode : Node, IScrollViewport
 
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
-        var diagWatch = ScrollDiagnostics.Enabled ? System.Diagnostics.Stopwatch.StartNew() : null;
+        var diagWatch = Diag.Virtualization.Enabled ? System.Diagnostics.Stopwatch.StartNew() : null;
         var state = State;
         var count = Math.Max(0, Materializer.Count);
         if (count != _lastCount)
@@ -425,7 +429,9 @@ internal sealed class LazyStaggeredGridNode : Node, IScrollViewport
         }
         else
         {
-            viewportAxis = Math.Clamp(estimate, minAxis, maxAxis);
+            viewportAxis = double.IsFinite(_slotViewportAxis)
+                ? Math.Clamp(_slotViewportAxis, minAxis, maxAxis)
+                : Math.Clamp(estimate, minAxis, maxAxis);
             State.MaxValue = Math.Max(0f, (float)(estimate - viewportAxis));
             _behavior.ContainerAxis = (float)viewportAxis;
             state.LastViewportAxis = (float)viewportAxis;
@@ -441,8 +447,9 @@ internal sealed class LazyStaggeredGridNode : Node, IScrollViewport
             !state.Animatable.IsRunning && !state.ExternalAnimationActive;
         if (_embedded && pendingAnchor is not null)
         {
-            // 内嵌模式定位委托祖先（排列阶段执行）：先停掉自身一切动画值，待决项锚保留到排列闭包消费。
-            state.CancelScrollAnimationsHook?.Invoke();
+            // 内嵌模式定位委托祖先（排列阶段执行）：先停掉自身一切动画值，待决项锚保留到排列闭包消费
+            // （取消路径须显式保留待决项，否则被 CancelWheelAnimation 清掉）。
+            _behavior.CancelAllScrollAnimations(clearPending: false);
             state.Animatable.SnapTo(0f);
         }
         var anchorIndex = 0;
@@ -558,8 +565,11 @@ internal sealed class LazyStaggeredGridNode : Node, IScrollViewport
         }
         if (diagWatch is not null)
         {
-            ScrollDiagnostics.Log(
-                $"[staggered-measure] {diagWatch.Elapsed.TotalMilliseconds:0.00}ms off={State.Offset:0} emb={_embedded} slice={_sliceStart:0}+{_sliceLength:0} win=[{_materializedFirst},{_materializedLast}] vis=[{desired.FirstVisible},{desired.LastVisible}] lanes={laneCount} dir={_cacheDirection} kids={_content.Children.Count} count={count}");
+            Diag.Virtualization.LogInfo(
+                "staggered-measure {ElapsedMs:0.00}ms off={Offset:0} emb={Embedded} slice={SliceStart:0}+{SliceLength:0} win=[{First},{Last}] vis=[{FirstVisible},{LastVisible}] lanes={Lanes} dir={Dir} kids={Kids} count={Count}",
+                diagWatch.Elapsed.TotalMilliseconds, State.Offset, _embedded, _sliceStart, _sliceLength,
+                _materializedFirst, _materializedLast, desired.FirstVisible, desired.LastVisible,
+                laneCount, _cacheDirection, _content.Children.Count, count);
         }
 
         return scope.Layout(size.Width, size.Height, s =>
@@ -598,7 +608,12 @@ internal sealed class LazyStaggeredGridNode : Node, IScrollViewport
                     count, (float)Math.Clamp(freshStart, 0, Math.Max(0, total)), freshLength,
                     state, placements, false);
                 if (fresh.First != _materializedFirst || fresh.Last != _materializedLast)
+                {
+                    Diag.Virtualization.LogWarn(
+                        "slice divergence (staggered) fresh=[{FreshFirst},{FreshLast}] materialized=[{MatFirst},{MatLast}] slice={SliceStart:0}+{SliceLength:0} total={Total:0}",
+                        fresh.First, fresh.Last, _materializedFirst, _materializedLast, freshStart, freshLength, total);
                     InvalidateMeasure();
+                }
 
                 // 策略位置已是文档坐标：内嵌偏移恒 0，原样摆放。
                 _behavior.LastPlacedOffset = State.Offset;
@@ -610,8 +625,15 @@ internal sealed class LazyStaggeredGridNode : Node, IScrollViewport
             }
 
             var arrangeViewportAxis = vertical ? s.ParentHeight : s.ParentWidth;
+            if (!double.IsInfinity(arrangeViewportAxis) && arrangeViewportAxis > 0)
+                _slotViewportAxis = arrangeViewportAxis;
             if (!double.IsInfinity(arrangeViewportAxis) && !arrangeViewportAxis.Equals(viewportAxis))
+            {
+                Diag.Virtualization.LogThrottled(DiagLevel.Warn, "staggered-viewport-mismatch", 1000,
+                    "staggered viewport mismatch arrange={Arrange:0} measure={Measure:0} size={Measured:0}x{MeasuredH:0} maxAxis={MaxAxis:0}",
+                    arrangeViewportAxis, viewportAxis, MeasuredSize.Width, MeasuredSize.Height, maxAxis);
                 InvalidateMeasure();
+            }
 
             // 策略位置已是文档坐标：整体按 −偏移摆放（同列表的窗口起点在文档 0 处）。
             var shift = State.Offset + _behavior.OverscrollDisplay;

@@ -210,7 +210,7 @@ public sealed class AvaloniaFrameClock : MonotonicFrameClock, IDisposable
             batch = new List<IWaiter>(_waiters);
             _waiters.Clear();
 
-            if (ScrollDiagnostics.Enabled)
+            if (Diag.Frame.Enabled)
             {
                 _diagFrameCount++;
                 if (_diagWindowStartNanos == 0)
@@ -218,8 +218,11 @@ public sealed class AvaloniaFrameClock : MonotonicFrameClock, IDisposable
                 if (_diagFrameCount >= 120)
                 {
                     var windowMs = (frameNanos - _diagWindowStartNanos) / 1_000_000.0;
-                    ScrollDiagnostics.Log(
-                        $"[fps] {_diagFrameCount} frames in {windowMs:F0}ms ({(windowMs > 0 ? _diagFrameCount * 1000.0 / windowMs : 0):F1}/s) waiters={batch.Count} inv[{ScrollDiagnostics.DrainInvalidationSummary()}]");
+                    Diag.Frame.LogInfo(
+                        "fps {Frames} frames in {WindowMs:F0}ms ({Rate:F1}/s) waiters={Waiters} inv[{Summary}]",
+                        _diagFrameCount, windowMs,
+                        windowMs > 0 ? _diagFrameCount * 1000.0 / windowMs : 0,
+                        batch.Count, Diag.DrainInvalidationSummary());
                     _diagFrameCount = 0;
                     _diagWindowStartNanos = frameNanos;
                 }

@@ -16,6 +16,11 @@ internal sealed class PagerMaterializer : IPagerPageMaterializer
     private readonly NodeMutator _mutator = new();
     private NodeIdentity? _fallbackIdentity;
 
+    // 按页索引缓存元素实例：量测期内窗口同步反复调用时返回同一实例，
+    // 协调器据此跳过 Update（否则每次同步全量失效量测、布局趟无法收敛）。
+    // 物化器随配置更新重建，缓存寿命与配置一致；窗口外页即时淘汰界内存。
+    private readonly Dictionary<int, Element> _cache = new();
+
     public PagerMaterializer(NodeFactory factory, Pager element)
     {
         ArgumentNullException.ThrowIfNull(factory);
@@ -32,11 +37,29 @@ internal sealed class PagerMaterializer : IPagerPageMaterializer
         var pages = new List<Element>(Math.Max(0, lastPage - firstPage + 1));
         for (var i = firstPage; i <= lastPage; i++)
         {
-            var page = _element.PageContent(i);
-            if (_element.KeySelector?.Invoke(i) is { } key)
-                page = page with { Key = ElementKey.From(key.ToString()) };
+            if (!_cache.TryGetValue(i, out var page))
+            {
+                page = _element.PageContent(i);
+                if (_element.KeySelector?.Invoke(i) is { } key)
+                    page = page with { Key = ElementKey.From(key.ToString()) };
+
+                _cache[i] = page;
+            }
 
             pages.Add(page);
+        }
+
+        if (_cache.Count > pages.Count)
+        {
+            var stale = new List<int>();
+            foreach (var key in _cache.Keys)
+            {
+                if (key < firstPage || key > lastPage)
+                    stale.Add(key);
+            }
+
+            foreach (var key in stale)
+                _cache.Remove(key);
         }
 
         var parentIdentity = owner.Identity ?? (_fallbackIdentity ??= new NodeIdentity(null, "__pager__"));

@@ -42,6 +42,10 @@ public sealed class CompositionRoot : Control
     private Node? _root;
     private CompositionNodeTree? _tree;
     private bool _firstTreeUpdateLogged;
+
+    // 量测执行期内的量测失效合并迟发旗（见 RequestMeasureInvalidation）。
+    private bool _inMeasureOverride;
+    private bool _pendingMeasureInvalidation;
     private FocusOwner? _focusOwner;
     private SemanticsOwner? _semanticsOwner;
     private IFrameScheduler? _frameScheduler;
@@ -266,14 +270,24 @@ public sealed class CompositionRoot : Control
             UpdateTree();
         }
 
-        InvalidateMeasure();
+        RequestMeasureInvalidation();
     }
 
     /// <summary>Node 树发生变化后调用；布局会在下一帧重新测量，合成树可立即同步。</summary>
     public void InvalidateReactor()
     {
-        InvalidateMeasure();
+        RequestMeasureInvalidation();
         UpdateTree();
+    }
+
+    /// <summary>量测失效的统一入口：量测执行期内只登记一面旗（量测返回后迟发一趟），
+    /// 期外直发。期内的当场转发会把本控件翻回未量测态、饿死本趟排列（见 MeasureOverride）。</summary>
+    private void RequestMeasureInvalidation()
+    {
+        if (_inMeasureOverride)
+            _pendingMeasureInvalidation = true;
+        else
+            InvalidateMeasure();
     }
 
     protected override global::Avalonia.Size MeasureOverride(global::Avalonia.Size availableSize)
@@ -286,16 +300,33 @@ public sealed class CompositionRoot : Control
         // 画布尺寸喂给树根（内嵌虚拟化切片的根播种；无界时 setter 忽略、保留上值）。
         _root?.SetTreeViewportSize(new global::Reactor.Core.Size(availableSize.Width, availableSize.Height));
 
-        if (ScrollDiagnostics.Enabled) _measureRunCount++;
-        var watch = ScrollDiagnostics.Enabled ? Stopwatch.StartNew() : null;
-        _root.Measure(
-            Constraints.Loose(availableSize.Width, availableSize.Height),
-            _measureContext);
+        if (Diag.Layout.Enabled) _measureRunCount++;
+        var watch = Diag.Layout.Enabled ? Stopwatch.StartNew() : null;
+        _inMeasureOverride = true;
+        try
+        {
+            _root.Measure(
+                Constraints.Loose(availableSize.Width, availableSize.Height),
+                _measureContext);
+        }
+        finally
+        {
+            _inMeasureOverride = false;
+        }
+
+        // 量测期内登记的失效在此统一迟发：当场转发会翻转 Avalonia 的 IsMeasureValid，
+        // 让本趟量测后排列被 AncestorMeasureInvalid 饿死、反复重测永不排列；迟发一趟
+        // 后续量测（缓存命中）即放行排列，语义不变（失效合并到下一趟自然发生）。
+        if (_pendingMeasureInvalidation)
+        {
+            _pendingMeasureInvalidation = false;
+            InvalidateMeasure();
+        }
         if (watch is not null)
         {
-            ScrollDiagnostics.LogThrottled(
-                "root-measure",
-                $"[root-measure] {watch.Elapsed.TotalMilliseconds:F2}ms");
+            Diag.Layout.LogThrottled(
+                DiagLevel.Info, "root-measure", 500,
+                "root-measure {ElapsedMs:F2}ms", watch.Elapsed.TotalMilliseconds);
         }
 
         if (SizeToContent)
@@ -315,8 +346,8 @@ public sealed class CompositionRoot : Control
     {
         EnsureTree();
         UpdateOverlayLayout(finalSize);
-        if (ScrollDiagnostics.Enabled) _arrangeRunCount++;
-        var watch = ScrollDiagnostics.Enabled || _frameStatsEnabled ? Stopwatch.StartNew() : null;
+        if (Diag.Layout.Enabled) _arrangeRunCount++;
+        var watch = Diag.Layout.Enabled || _frameStatsEnabled ? Stopwatch.StartNew() : null;
         _root?.Place(Reactor.Core.Point.Zero, _placementContext);
         var placeMs = watch?.Elapsed.TotalMilliseconds ?? 0;
         UpdateTree();
@@ -325,11 +356,12 @@ public sealed class CompositionRoot : Control
         // 语义边界和焦点状态都依赖摆放结果，所以每次排列后重建快照。
         _semanticsOwner?.Update();
 
-        if (watch is not null && ScrollDiagnostics.Enabled)
+        if (watch is not null && Diag.Layout.Enabled)
         {
-            ScrollDiagnostics.LogThrottled(
-                "arrange",
-                $"[arrange] place={placeMs:F2}ms tree={treeMs:F2}ms sem={watch.Elapsed.TotalMilliseconds - placeMs - treeMs:F2}ms");
+            Diag.Layout.LogThrottled(
+                DiagLevel.Info, "arrange", 500,
+                "arrange place={PlaceMs:F2}ms tree={TreeMs:F2}ms sem={SemMs:F2}ms",
+                placeMs, treeMs, watch.Elapsed.TotalMilliseconds - placeMs - treeMs);
         }
 
         // 浮层喂数：本趟总耗时（摆放+树同步+语义）与树同步段耗时。
@@ -442,10 +474,12 @@ public sealed class CompositionRoot : Control
         }
 
         var translated = _inputTranslator.TranslateWheel(e);
-        if (ScrollDiagnostics.Enabled)
+        if (Diag.Scroll.Enabled)
         {
             var pos = translated.Changes[0].Position;
-            ScrollDiagnostics.Log($"[host-wheel] delta={e.Delta.X:0.###},{e.Delta.Y:0.###} pos={pos.X:0},{pos.Y:0}");
+            Diag.Scroll.LogInfo(
+                "host-wheel delta={DX:0.###},{DY:0.###} pos={X:0},{Y:0}",
+                e.Delta.X, e.Delta.Y, pos.X, pos.Y);
         }
 
         if (Dispatch(translated))
@@ -514,7 +548,7 @@ public sealed class CompositionRoot : Control
     /// </summary>
     private void OnRootInvalidated(Node node, InvalidationPhase phase)
     {
-        if (ScrollDiagnostics.Enabled)
+        if (Diag.Invalidation.Enabled)
         {
             switch (phase)
             {
@@ -533,10 +567,12 @@ public sealed class CompositionRoot : Control
             if (now - _ratesLastLogTicks >= 5000)
             {
                 _ratesLastLogTicks = now;
-                ScrollDiagnostics.Log(
-                    $"[rates] invMeasure={_invMeasureCount}({(_firstMeasureNodeType ?? "-")}) invArrange={_invArrangeCount}({(_firstArrangeNodeType ?? "-")}) invDraw={_invDrawCount} " +
-                    $"measureRuns={_measureRunCount} arrangeRuns={_arrangeRunCount} (5s window) " +
-                    $"byType[{ScrollDiagnostics.DrainInvalidationSummary()}]");
+                Diag.Invalidation.LogInfo(
+                    "rates invMeasure={Measure}({FirstMeasure}) invArrange={Arrange}({FirstArrange}) invDraw={Draw} " +
+                    "measureRuns={MeasureRuns} arrangeRuns={ArrangeRuns} (5s window) byType[{Summary}]",
+                    _invMeasureCount, _firstMeasureNodeType ?? "-", _invArrangeCount, _firstArrangeNodeType ?? "-",
+                    _invDrawCount, _measureRunCount, _arrangeRunCount,
+                    Diag.DrainInvalidationSummary());
                 _invMeasureCount = _invArrangeCount = _invDrawCount = 0;
                 _measureRunCount = _arrangeRunCount = 0;
                 _firstMeasureNodeType = _firstArrangeNodeType = null;
@@ -546,7 +582,7 @@ public sealed class CompositionRoot : Control
         switch (phase)
         {
             case InvalidationPhase.Measure:
-                InvalidateMeasure();
+                RequestMeasureInvalidation();
                 break;
             case InvalidationPhase.Arrange:
                 InvalidateArrange();
@@ -570,20 +606,20 @@ public sealed class CompositionRoot : Control
     /// </summary>
     private void ScheduleDrawFlush()
     {
-        ScrollDiagnostics.NoteInvalidation("FlushEntry", 100);
+        Diag.NoteInvalidation("FlushEntry", 100);
         if (_tree is null)
             return;
 
         if (_drawFlushing)
         {
             _drawFlushAgain = true;
-            ScrollDiagnostics.NoteInvalidation("FlushSkip", 101);
+            Diag.NoteInvalidation("FlushSkip", 101);
             return;
         }
 
         if (_drawFlushPending)
         {
-            ScrollDiagnostics.NoteInvalidation("FlushSkip", 102);
+            Diag.NoteInvalidation("FlushSkip", 102);
             return;
         }
 
@@ -757,11 +793,14 @@ public sealed class CompositionRoot : Control
     {
         base.OnAttachedToVisualTree(e);
 
-        if (ScrollDiagnostics.Enabled)
+        if (Diag.Visual.Enabled)
         {
-            ScrollDiagnostics.Log(
-                $"[diag-tree] attach self={System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this)} " +
-                $"coreRoot={_root?.GetType().Name}#{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_root!)} coreChildren={_root?.Children.Count} treeNull={_tree is null}");
+            Diag.Visual.LogInfo(
+                "diag-tree attach self={Self} coreRoot={RootType}#{RootHash} coreChildren={Children} treeNull={TreeNull}",
+                System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this),
+                _root?.GetType().Name,
+                System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_root!),
+                _root?.Children.Count, _tree is null);
         }
 
         EnsureTree();
@@ -821,11 +860,14 @@ public sealed class CompositionRoot : Control
         _tree = new CompositionNodeTree(elementVisual.Compositor, _drawContext, PopupPresenter);
         _tree.SetRoot(_root);
         AttachRootVisual();
-        if (ScrollDiagnostics.Enabled)
+        if (Diag.Visual.Enabled)
         {
-            ScrollDiagnostics.Log(
-                $"[diag-tree] tree-created self={System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this)} " +
-                $"coreRoot={_root?.GetType().Name}#{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_root!)} coreChildren={_root?.Children.Count}");
+            Diag.Visual.LogInfo(
+                "diag-tree tree-created self={Self} coreRoot={RootType}#{RootHash} coreChildren={Children}",
+                System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this),
+                _root?.GetType().Name,
+                System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_root!),
+                _root?.Children.Count);
         }
 
         UpdateTree();
@@ -833,10 +875,11 @@ public sealed class CompositionRoot : Control
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        if (ScrollDiagnostics.Enabled)
+        if (Diag.Visual.Enabled)
         {
-            ScrollDiagnostics.Log(
-                $"[diag-tree] detach self={System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this)} hadTree={_tree is not null}");
+            Diag.Visual.LogInfo(
+                "diag-tree detach self={Self} hadTree={HadTree}",
+                System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this), _tree is not null);
         }
 
         // 树消亡全清：本树内浮层锚点会话硬终止（窗已去、树不再更新，Prune 等不到，
@@ -903,12 +946,14 @@ public sealed class CompositionRoot : Control
     private void UpdateTree()
     {
         _tree?.Update();
-        if (ScrollDiagnostics.Enabled && _tree is not null && !_firstTreeUpdateLogged)
+        if (Diag.Visual.Enabled && _tree is not null && !_firstTreeUpdateLogged)
         {
             _firstTreeUpdateLogged = true;
-            ScrollDiagnostics.Log(
-                $"[diag-tree] first-update self={System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this)} " +
-                $"processed={_tree.LastProcessedCount} rootVisualChildren={_tree.RootVisual?.Children.Count} childVisual={ElementComposition.GetElementChildVisual(this) is not null}");
+            Diag.Visual.LogInfo(
+                "diag-tree first-update self={Self} processed={Processed} rootVisualChildren={Children} childVisual={HasChild}",
+                System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this),
+                _tree.LastProcessedCount, _tree.RootVisual?.Children.Count,
+                ElementComposition.GetElementChildVisual(this) is not null);
         }
         // 静止光标下内容滚动/布局变化后纠正 hover（无 Move 事件时 Enter/Exit 永不重合成，表现为高亮时灵时不灵）：
         // 布局后（Arrange→UpdateTree）与纯绘制帧（裁剪动画）都走到这里，统一在此刷新。

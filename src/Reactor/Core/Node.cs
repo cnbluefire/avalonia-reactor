@@ -59,6 +59,9 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
     private bool _isPlaced;
     private bool _isSelfDrawValid;
     private bool _subtreeVisualDirty = true;
+    // 子树量测脏：量测执行尾部无条件置有效位会吞掉执行期内的后置失效（根缓存命中后
+    // 后代永不重测）；本旗标在执行开始时清、执行期内的失效重新置起，缓存命中须无它。
+    private bool _subtreeMeasureDirty = true;
     private LayoutCoordinates? _coordinates;
     private NodeCoordinator[] _layoutCoordinators = Array.Empty<NodeCoordinator>();
     private Dictionary<IStateObservation, int>? _observations;
@@ -351,6 +354,7 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
     private void MeasureInternal(Constraints constraints, MeasureScope scope)
     {
         if (IsMeasureValid &&
+            !_subtreeMeasureDirty &&
             _lastConstraints is { } last &&
             last.Equals(constraints) &&
             _measureScope != null &&
@@ -361,6 +365,8 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
         }
 
         // 缓存命中时不执行、不更新观察；真正执行时，本轮读到的状态才会登记到本节点。
+        // 执行开始清子树量测脏：执行期内再被失效置起，下一趟仍须重测（尾部置有效位不吞）。
+        _subtreeMeasureDirty = false;
         // 实际量测使旧排列尺寸失效（PlaceAt 保留语义只在同次量测内有效，见 ArrangeAt 注释）。
         _arrangedSize = null;
         _arrangedForMeasuredSize = null;
@@ -867,7 +873,8 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
         IsDrawValid = false;
         _isSelfDrawValid = false;
         _subtreeVisualDirty = true;
-        ScrollDiagnostics.NoteInvalidation(GetType().Name, (int)InvalidationPhase.Measure);
+        _subtreeMeasureDirty = true;
+        Diag.NoteInvalidation(GetType().Name, (int)InvalidationPhase.Measure);
         Invalidated?.Invoke(this, InvalidationPhase.Measure);
         Parent?.InvalidateMeasure();
     }
@@ -878,7 +885,7 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
         IsDrawValid = false;
         _subtreeVisualDirty = true;
         // 摆放只改视觉偏移，不改变本地内容几何；因此不强制重录自身 DrawList。
-        ScrollDiagnostics.NoteInvalidation(GetType().Name, (int)InvalidationPhase.Arrange);
+        Diag.NoteInvalidation(GetType().Name, (int)InvalidationPhase.Arrange);
         Invalidated?.Invoke(this, InvalidationPhase.Arrange);
         Parent?.InvalidateArrange();
     }
@@ -888,7 +895,7 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
         IsDrawValid = false;
         _isSelfDrawValid = false;
         _subtreeVisualDirty = true;
-        ScrollDiagnostics.NoteInvalidation(GetType().Name, (int)InvalidationPhase.Draw);
+        Diag.NoteInvalidation(GetType().Name, (int)InvalidationPhase.Draw);
         Invalidated?.Invoke(this, InvalidationPhase.Draw);
         Parent?.InvalidateDraw();
     }
@@ -898,7 +905,7 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
     /// </summary>
     void IStateObserver.OnStateInvalidated(int phaseMask)
     {
-        if (ScrollDiagnostics.Enabled) ScrollDiagnostics.NoteInvalidation(GetType().Name + ":notify", phaseMask);
+        if (Diag.Invalidation.Enabled) Diag.NoteInvalidation(GetType().Name + ":notify", phaseMask);
         if ((phaseMask & (int)StateObservationPhase.Measure) != 0)
             InvalidateMeasure();
 

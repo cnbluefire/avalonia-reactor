@@ -187,11 +187,13 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
                         // 只在偏移真变化时写+失效：锚点节点每趟刷新必同步，无条件失效会自激成
                         // 刷新永动循环（同步→失效→刷新→同步…）饿死消息泵。
                         decorated.InvalidateDraw();
-                        if (ScrollDiagnostics.Enabled)
+                        if (Diag.Popup.Enabled)
                         {
                             var vis = state.ContentRoot.GetNodeVisual(decorated);
-                            ScrollDiagnostics.Log(
-                                $"[slide] write delta=({delta.X:F0},{delta.Y:F0}) open={popup.IsOpen} waiting={state.SlideWaiting} visualT={(vis is null ? "null" : $"({vis.Translation.X:F0},{vis.Translation.Y:F0})")}");
+                            Diag.Popup.LogInfo(
+                                "slide write delta=({DX:F0},{DY:F0}) open={Open} waiting={Waiting} visualT={Visual}",
+                                delta.X, delta.Y, popup.IsOpen, state.SlideWaiting,
+                                vis is null ? "null" : $"({vis.Translation.X:F0},{vis.Translation.Y:F0})");
                         }
                     }
 
@@ -207,13 +209,13 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         // 矩形是排除装饰的面板矩形（定位口径）；窗口含装饰空间，原点回退左上边距落到含装饰的量测框。
         var insets = node.State.DecorationInsets;
         popup.PlacementRect = new global::Avalonia.Rect(rect.X - insets.Left, rect.Y - insets.Top, 1, 1);
-        if (ScrollDiagnostics.Enabled)
+        if (Diag.Popup.Enabled)
         {
             var diag = $"[popup] present node={System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(node)} center={node.State.CenterItemIndex} rect=({rect.X:F0},{rect.Y:F0} {rect.Width:F0}x{rect.Height:F0}) frozenCenterY={(frozenCenterY?.ToString("F0") ?? "null")} content={contentSize.Width:F0}x{contentSize.Height:F0}";
             if (diag != _lastPlacementDiag)
             {
                 _lastPlacementDiag = diag;
-                ScrollDiagnostics.Log(diag);
+                Diag.Popup.LogInfo("{Message}", diag);
             }
         }
         popup.PlacementAnchor = PopupAnchor.TopLeft;
@@ -240,10 +242,11 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
                 state.OpenQueued = false;
                 if (!_states.ContainsKey(node) || !node.HasContent || popup.IsOpen || node.State.HardClosed)
                 {
-                    if (ScrollDiagnostics.Enabled)
+                    if (Diag.Popup.Enabled)
                     {
-                        ScrollDiagnostics.Log(
-                            $"[diag-popup] open-post-skip hasState={_states.ContainsKey(node)} hasContent={node.HasContent} isOpen={popup.IsOpen} overlay={popup.ShouldUseOverlayLayer}");
+                        Diag.Popup.LogInfo(
+                            "diag-popup open-post-skip hasState={HasState} hasContent={HasContent} isOpen={IsOpen} overlay={Overlay}",
+                            _states.ContainsKey(node), node.HasContent, popup.IsOpen, popup.ShouldUseOverlayLayer);
                     }
 
                     return;
@@ -271,10 +274,12 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
                     _syncing = false;
                 }
 
-                if (ScrollDiagnostics.Enabled)
+                if (Diag.Popup.Enabled)
                 {
-                    ScrollDiagnostics.Log(
-                        $"[diag-popup] open-post-done isOpen={popup.IsOpen} overlayFallback={state.OverlayFallback} contentChildren={node.ContentRoot.Children.Count} contentSize={node.ContentRoot.Size.Width:F0}x{node.ContentRoot.Size.Height:F0}");
+                    Diag.Popup.LogInfo(
+                        "diag-popup open-post-done isOpen={IsOpen} overlayFallback={OverlayFallback} contentChildren={Children} contentSize={W:F0}x{H:F0}",
+                        popup.IsOpen, state.OverlayFallback, node.ContentRoot.Children.Count,
+                        node.ContentRoot.Size.Width, node.ContentRoot.Size.Height);
                 }
 
                 // 入场滑动必须在开沿立即启动：开窗后宿主不再自动重排，迟到一趟 SyncPopup 才起步动画就丢了。
@@ -519,10 +524,12 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         if (openState is not null)
             FocusRoot(returnRoot);
 
-        if (ScrollDiagnostics.Enabled)
+        if (Diag.Popup.Enabled)
         {
-            ScrollDiagnostics.Log(
-                $"[diag-popup] hide node={System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(node)} wasOpen={openState is not null} contentChildren={node.ContentRoot.Children.Count}");
+            Diag.Popup.LogInfo(
+                "diag-popup hide node={Node} wasOpen={WasOpen} contentChildren={Children}",
+                System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(node),
+                openState is not null, node.ContentRoot.Children.Count);
         }
 
         // 内容根实例保持弹窗树根角色不动（下次打开复用同一状态直接重开窗，无需重assert）。
@@ -563,10 +570,11 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         };
         popup.Closed += (_, _) =>
         {
-            if (ScrollDiagnostics.Enabled)
+            if (Diag.Popup.Enabled)
             {
-                ScrollDiagnostics.Log(
-                    $"[diag-popup] avalonia-closed node={System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(node)} syncing={_syncing}");
+                Diag.Popup.LogInfo(
+                    "diag-popup avalonia-closed node={Node} syncing={Syncing}",
+                    System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(node), _syncing);
             }
 
             // 外部关闭（宿主窗关闭等）：会话硬终止（置位+硬拆除内容与组件效应+级联后代），
@@ -583,10 +591,12 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         ((global::Avalonia.Controls.ISetLogicalParent)popup).SetParent(_hostRoot);
         var state = new PopupState { Popup = popup, ContentRoot = contentRoot };
         _states[node] = state;
-        if (ScrollDiagnostics.Enabled)
+        if (Diag.Popup.Enabled)
         {
-            ScrollDiagnostics.Log(
-                $"[diag-popup] popup-created node={System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(node)} contentChildren={popupRoot.Children.Count} contentSize={popupRoot.Size.Width:F0}x{popupRoot.Size.Height:F0}");
+            Diag.Popup.LogInfo(
+                "diag-popup popup-created node={Node} contentChildren={Children} contentSize={W:F0}x{H:F0}",
+                System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(node),
+                popupRoot.Children.Count, popupRoot.Size.Width, popupRoot.Size.Height);
         }
 
         return state;
@@ -636,17 +646,21 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
                     // 字段直写不走声明层失效，必须显式触发绘制同步，绑定器才会把归零播成插值动画。
                     decorated.InvalidateDraw();
                     state.SlideLaunched = true;
-                    if (ScrollDiagnostics.Enabled)
-                        ScrollDiagnostics.Log($"[slide] LAUNCH attempt={attempt}");
+                    if (Diag.Popup.Enabled)
+                        Diag.Popup.LogInfo("slide LAUNCH attempt={Attempt}", attempt);
                     return;
                 }
 
-                if (ScrollDiagnostics.Enabled && attempt is 0 or 1 or 2 or 5 or 30 or 60 or 90)
+                if (Diag.Popup.IsEnabled(DiagLevel.Verbose) && attempt is 0 or 1 or 2 or 5 or 30 or 60 or 90)
                 {
                     var visNow = state.ContentRoot.GetNodeVisual(decorated);
                     var vpNow = decorated.Modifiers.Find<VisualProperties>();
-                    ScrollDiagnostics.Log(
-                        $"[slide] wait attempt={attempt} visualT={(visNow is null ? "null" : $"({visNow.Translation.X:F0},{visNow.Translation.Y:F0})")} field={(vpNow is null ? "null" : $"({vpNow.TranslationX:F0},{vpNow.TranslationY:F0})")} want=({delta.X:F0},{delta.Y:F0})");
+                    Diag.Popup.LogVerbose(
+                        "slide wait attempt={Attempt} visualT={Visual} field={Field} want=({WantX:F0},{WantY:F0})",
+                        attempt,
+                        visNow is null ? "null" : $"({visNow.Translation.X:F0},{visNow.Translation.Y:F0})",
+                        vpNow is null ? "null" : $"({vpNow.TranslationX:F0},{vpNow.TranslationY:F0})",
+                        delta.X, delta.Y);
                 }
             }
 
@@ -654,8 +668,8 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
             {
                 // 放弃等待也要恢复：滞留挂载偏移会把面板顶出窗口（空白卡住），
                 // 归零后由绑定器播为滑入，至少面板可见。
-                if (ScrollDiagnostics.Enabled)
-                    ScrollDiagnostics.Log("[slide] GIVEUP-RECOVER zeroing mount offset");
+                if (Diag.Popup.Enabled)
+                    Diag.Popup.LogInfo("slide GIVEUP-RECOVER zeroing mount offset");
 
                 if (decorated.Modifiers.Find<VisualProperties>() is { } giveUpProps)
                 {

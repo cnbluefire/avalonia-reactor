@@ -517,9 +517,11 @@ internal sealed class PopupNode : Node
         if (!target.RequestFocus())
             return false;
 
-        if (ScrollDiagnostics.Enabled)
+        if (Diag.Popup.Enabled)
         {
-            ScrollDiagnostics.Log($"[popup] arrow {(down ? "Down" : "Up")}: focus {index}->{next} of {targets.Count}");
+            Diag.Popup.LogInfo(
+                "popup arrow {Dir}: focus {From}->{To} of {Count}",
+                down ? "Down" : "Up", index, next, targets.Count);
         }
 
         ScrollItemIntoView(target.Host);
@@ -555,8 +557,10 @@ internal sealed class PopupNode : Node
             if (lazy.MaterializedItemAt(target) is { } node)
                 ScrollBehavior.BringIntoViewNode(node);
 
-            if (ScrollDiagnostics.Enabled)
-                ScrollDiagnostics.Log($"[popup] arrow-lazy {(down ? "Down" : "Up")}: focus {current}->{target} of {count} (materialized)");
+            if (Diag.Popup.Enabled)
+                Diag.Popup.LogInfo(
+                    "popup arrow-lazy {Dir}: focus {From}->{To} of {Count} (materialized)",
+                    down ? "Down" : "Up", current, target, count);
 
             return true;
         }
@@ -566,8 +570,10 @@ internal sealed class PopupNode : Node
         var viewportHeight = lazy.MeasuredSize.Height;
         state.ScrollToItem(target, (float)(down ? padTop + itemHeight - viewportHeight : padTop));
         State.PendingFocusIndex = target;
-        if (ScrollDiagnostics.Enabled)
-            ScrollDiagnostics.Log($"[popup] arrow-lazy {(down ? "Down" : "Up")}: focus {current}->{target} of {count} (pending)");
+        if (Diag.Popup.Enabled)
+            Diag.Popup.LogInfo(
+                "popup arrow-lazy {Dir}: focus {From}->{To} of {Count} (pending)",
+                down ? "Down" : "Up", current, target, count);
 
         return true;
     }
@@ -621,9 +627,9 @@ internal sealed class PopupNode : Node
                 if (!target.RequestFocus())
                     return false;
 
-                if (ScrollDiagnostics.Enabled)
+                if (Diag.Popup.Enabled)
                 {
-                    ScrollDiagnostics.Log($"[popup] typeahead '{typed}': focus ->{index} '{text}'");
+                    Diag.Popup.LogInfo("popup typeahead '{Typed}': focus ->{Index} '{Text}'", typed, index, text);
                 }
 
                 ScrollItemIntoView(target.Host);

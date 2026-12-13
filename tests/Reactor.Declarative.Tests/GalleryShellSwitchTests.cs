@@ -1,0 +1,110 @@
+using System;
+using Reactor.Core;
+using Point = Reactor.Core.Point;
+using Reactor.Gallery;
+using Xunit;
+
+namespace Reactor.Declarative.Tests;
+
+/// <summary>Gallery 外壳本体切页回归（纯逻辑面）：真实 GalleryComponent + TitleBar/NavigationView 结构，
+/// 真实鼠标时序（Move/Press/Release 分开发送、间隙跑调度与量测排列），多页往返后 Basics 页控件须完整重挂并正确排列。</summary>
+public sealed class GalleryShellSwitchTests
+{
+    static void Layout(Node root)
+    {
+        root.Measure(Constraints.Loose(1100, 750), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+    }
+
+    static Point CenterOf(Node node) =>
+        new(node.Position.X + node.ArrangedSize.Width / 2, node.Position.Y + node.ArrangedSize.Height / 2);
+
+    static TextNode? FindText(Node root, string value)
+    {
+        if (root is TextNode text && text.Text == value)
+            return text;
+
+        foreach (var child in root.Children)
+        {
+            var found = FindText(child, value);
+            if (found is not null)
+                return found;
+        }
+
+        return null;
+    }
+
+    // 字体量测引导见 Reactor.Testing.FontTestBootstrap（全进程共享单次）。
+
+    [Fact]
+    public void Real_Gallery_Shell_Switching_Keeps_Basics_Controls_Placed()
+    {
+        FontTestBootstrap.Ensure();
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new GalleryComponent(_ => { }), new AvaloniaTextShaper(), scheduler: scheduler);
+        engine.Mount();
+        var root = engine.Root!;
+        Layout(root);
+
+        var processor = new PointerInputEventProcessor();
+        void Send(PointerEventType type, Point point)
+        {
+            processor.Process(root, new PointerEvent(
+                type,
+                new[]
+                {
+                    new PointerInputChange(
+                        1, point, point,
+                        pressed: type == PointerEventType.Press,
+                        previousPressed: type == PointerEventType.Release),
+                }));
+            scheduler.RunFrame();
+        }
+
+        void RealMouseClick(string label)
+        {
+            var node = Assert.IsType<TextNode>(FindText(root, label));
+            var point = CenterOf(node);
+            Send(PointerEventType.Move, point);
+            Send(PointerEventType.Press, point);
+            Send(PointerEventType.Release, point);
+            Layout(root);
+        }
+
+        void AssertBasics(string stage)
+        {
+            var click = Assert.IsType<TextNode>(FindText(root, "点我 +1 (0)"));
+            Assert.True(click.IsPlaced, $"{stage}: 点我按钮未排列");
+            Assert.True(click.ArrangedSize.Width > 0, $"{stage}: 点我按钮宽度为零");
+
+            var toggle = Assert.IsType<TextNode>(FindText(root, "已关"));
+            Assert.True(toggle.IsPlaced, $"{stage}: ToggleButton 未排列");
+            Assert.True(toggle.Parent!.ArrangedSize.Width < 400,
+                $"{stage}: ToggleButton 父容器宽={toggle.Parent!.ArrangedSize.Width}");
+
+            var repeat = Assert.IsType<TextNode>(FindText(root, "连发 0"));
+            Assert.True(repeat.IsPlaced, $"{stage}: RepeatButton 未排列");
+            Assert.True(repeat.Position.X < 1100, $"{stage}: RepeatButton 位置越界 x={repeat.Position.X}");
+        }
+
+        AssertBasics("初始");
+
+        // 先点页内按钮（聚焦页内控件），再来回切页——与实机操作序列一致。
+        RealMouseClick("点我 +1 (0)");
+
+        RealMouseClick("布局与媒体");
+        Assert.NotNull(FindText(root, "Elevated"));
+        RealMouseClick("基础输入");
+        AssertBasics("Layout 返回后");
+
+        RealMouseClick("集合");
+        Assert.NotNull(FindText(root, "虚拟行 1"));
+        RealMouseClick("基础输入");
+        AssertBasics("Collections 返回后");
+
+        RealMouseClick("布局与媒体");
+        RealMouseClick("基础输入");
+        AssertBasics("二次 Layout 返回后");
+    }
+}

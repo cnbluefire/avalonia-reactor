@@ -161,7 +161,7 @@ public sealed class Recomposer
         _invalidated = false;
         _running = true;
         var passes = 0;
-        var diagWatch = ScrollDiagnostics.Enabled ? Stopwatch.StartNew() : null;
+        var diagWatch = Diag.Recompose.Enabled ? Stopwatch.StartNew() : null;
         try
         {
             do
@@ -186,9 +186,9 @@ public sealed class Recomposer
 
         if (diagWatch is not null)
         {
-            ScrollDiagnostics.LogThrottled(
-                "recompose",
-                $"[recompose] {diagWatch.Elapsed.TotalMilliseconds:F2}ms passes={passes}");
+            Diag.Recompose.LogThrottled(
+                DiagLevel.Info, "recompose", 500,
+                "recompose {ElapsedMs:F2}ms passes={Passes}", diagWatch.Elapsed.TotalMilliseconds, passes);
         }
 
         Drained?.Invoke();

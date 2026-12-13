@@ -329,6 +329,10 @@ internal sealed class LazyListNode : Node, IScrollViewport
     /// <summary>上一趟量测采用的切片起点（缓存窗口方向按切片位移判定）。</summary>
     private double _lastSliceStart;
 
+    // 最近一次排列的槽视口（父级拉伸后的实际槽尺寸）：有界模式量测视口以此为准，
+    // 否则「量测按估算钳制、排列按槽拉伸」每趟互斥、守卫逐轮自失效死循环。
+    private double _slotViewportAxis = double.NaN;
+
     /// <summary>项动画规格：位移弹簧（stiffness 400，对应 Compose 放置动画的中低刚度弹簧口径）。</summary>
     private static readonly SpringSpec<float> ItemPlacementSpec = new(dampingRatio: 1f, stiffness: 400f);
 
@@ -389,7 +393,11 @@ internal sealed class LazyListNode : Node, IScrollViewport
     public LazyListState State { get; private set; }
 
     /// <summary>待决项锚登记时唤醒排列（内嵌模式自身偏移恒 0、无值变化可触发，委托祖先靠这次失效）。</summary>
-    private void OnPendingAnchorSet() => InvalidateArrange();
+    private void OnPendingAnchorSet()
+    {
+        Diag.Virtualization.LogVerbose("pending anchor set -> invalidate arrange (list)");
+        InvalidateArrange();
+    }
 
     ScrollState IScrollViewport.State => State;
 
@@ -474,7 +482,7 @@ internal sealed class LazyListNode : Node, IScrollViewport
 
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
-        var diagWatch = ScrollDiagnostics.Enabled ? System.Diagnostics.Stopwatch.StartNew() : null;
+        var diagWatch = Diag.Virtualization.Enabled ? System.Diagnostics.Stopwatch.StartNew() : null;
         var state = State;
         var count = Math.Max(0, Materializer.Count);
         if (count != _lastCount)
@@ -519,7 +527,9 @@ internal sealed class LazyListNode : Node, IScrollViewport
         }
         else
         {
-            viewportAxis = Math.Clamp(estimate, minAxis, maxAxis);
+            viewportAxis = double.IsFinite(_slotViewportAxis)
+                ? Math.Clamp(_slotViewportAxis, minAxis, maxAxis)
+                : Math.Clamp(estimate, minAxis, maxAxis);
             State.MaxValue = Math.Max(0f, (float)(estimate - viewportAxis));
             _behavior.ContainerAxis = (float)viewportAxis;
             state.LastViewportAxis = (float)viewportAxis;
@@ -542,8 +552,8 @@ internal sealed class LazyListNode : Node, IScrollViewport
         if (_embedded && pendingAnchor is not null)
         {
             // 内嵌模式定位委托祖先（排列阶段执行）：先停掉自身一切动画值，偏移恒 0 不与委托打架；
-            // 待决项锚保留到排列闭包消费（动画定位在此降级为祖先瞬时落位）。
-            state.CancelScrollAnimationsHook?.Invoke();
+            // 待决项锚保留到排列闭包消费（取消路径须显式保留待决项，否则被 CancelWheelAnimation 清掉）。
+            _behavior.CancelAllScrollAnimations(clearPending: false);
             state.Animatable.SnapTo(0f);
         }
         var anchorIndex = 0;
@@ -673,8 +683,11 @@ internal sealed class LazyListNode : Node, IScrollViewport
         }
         if (diagWatch is not null)
         {
-            ScrollDiagnostics.Log(
-                $"[measure] {diagWatch.Elapsed.TotalMilliseconds:0.00}ms off={State.Offset:0} emb={_embedded} slice={_sliceStart:0}+{_sliceLength:0} win=[{_materializedFirst},{_materializedLast}] vis=[{desired.FirstVisible},{desired.LastVisible}] dir={_cacheDirection} kids={_content.Children.Count} count={count}");
+            Diag.Virtualization.LogInfo(
+                "measure {ElapsedMs:0.00}ms off={Offset:0} emb={Embedded} slice={SliceStart:0}+{SliceLength:0} win=[{First},{Last}] vis=[{FirstVisible},{LastVisible}] dir={Dir} kids={Kids} count={Count}",
+                diagWatch.Elapsed.TotalMilliseconds, State.Offset, _embedded, _sliceStart, _sliceLength,
+                _materializedFirst, _materializedLast, desired.FirstVisible, desired.LastVisible,
+                _cacheDirection, _content.Children.Count, count);
         }
 
         return scope.Layout(size.Width, size.Height, s =>
@@ -685,20 +698,35 @@ internal sealed class LazyListNode : Node, IScrollViewport
                 // 按当前几何重算切片并存下供下趟量测；目标物化范围变了才失效重测。
                 InheritedViewport.ObserveAncestors(this);
 
+                Diag.Virtualization.LogVerbose(
+                    "list arrange embedded pending={Pending} running={Running} external={External}",
+                    state.PendingScrollToItem?.Index.ToString() ?? "null",
+                    state.Animatable.IsRunning, state.ExternalAnimationActive);
+
                 // 待决项锚委托祖先链：以新鲜坐标把目标项矩形滚进最近真实滚动器可见区
                 // （内嵌祖先 MaxValue=0 自动跳过，链式逻辑与节点级 BringIntoView 同一套）。
-                if (state.PendingScrollToItem is { } pending &&
+                var pendingAnchor = state.PendingScrollToItem;
+                if (pendingAnchor is { } pending && state.Animatable.IsRunning)
+                {
+                    Diag.Virtualization.LogWarn(
+                        "bringinto-view blocked (list) index={Index} animRunning=true external={External}",
+                        pending.Index, state.ExternalAnimationActive);
+                }
+                else if (pendingAnchor is { } pending2 &&
                     !state.Animatable.IsRunning && !state.ExternalAnimationActive)
                 {
+                    Diag.Virtualization.LogInfo(
+                        "bringinto-view consumed (list) index={Index} px={Px:0}",
+                        pending2.Index, pending2.ScrollOffsetPx);
                     state.PendingScrollToItem = null;
-                    var anchorIndex = count > 0 ? Math.Min(pending.Index, count - 1) : pending.Index;
+                    var anchorIndex = count > 0 ? Math.Min(pending2.Index, count - 1) : pending2.Index;
                     var itemStart = state.EstimateItemStartPx(anchorIndex) +
-                        (pending.Alignment is null ? pending.ScrollOffsetPx : 0f);
+                        (pending2.Alignment is null ? pending2.ScrollOffsetPx : 0f);
                     var itemSize = state.EstimateItemSize(anchorIndex);
                     var rect = vertical
                         ? new Rect(0, itemStart, Size.Width, itemSize)
                         : new Rect(itemStart, 0, itemSize, Size.Height);
-                    var mainAlignment = pending.Alignment ?? ScrollAlignment.Start;
+                    var mainAlignment = pending2.Alignment ?? ScrollAlignment.Start;
                     ScrollBehavior.BringIntoViewNode(
                         this, rect,
                         vertical ? mainAlignment : ScrollAlignment.Minimal,
@@ -712,7 +740,12 @@ internal sealed class LazyListNode : Node, IScrollViewport
                 var fresh = ComputeDesiredRange(
                     count, (float)Math.Clamp(freshStart, 0, Math.Max(0, total)), freshLength, state, false);
                 if (fresh.First != _materializedFirst || fresh.Last != _materializedLast)
+                {
+                    Diag.Virtualization.LogWarn(
+                        "slice divergence fresh=[{FreshFirst},{FreshLast}] materialized=[{MatFirst},{MatLast}] slice={SliceStart:0}+{SliceLength:0} total={Total:0}",
+                        fresh.First, fresh.Last, _materializedFirst, _materializedLast, freshStart, freshLength, total);
                     InvalidateMeasure();
+                }
 
                 // 内容按全量坐标摆放：窗口首项子节点本地 0 对应内容坐标 windowStart。
                 _behavior.LastPlacedOffset = State.Offset;
@@ -726,8 +759,15 @@ internal sealed class LazyListNode : Node, IScrollViewport
             // 排列视口与量测视口不一致（父级拉伸改了槽尺寸）：窗口按旧视口物化、当前帧先按旧窗摆放，
             // 触发重测让下一趟以新视口重算窗口（WinUI 虚拟面板同类守卫）。
             var arrangeViewportAxis = vertical ? s.ParentHeight : s.ParentWidth;
+            if (!double.IsInfinity(arrangeViewportAxis) && arrangeViewportAxis > 0)
+                _slotViewportAxis = arrangeViewportAxis;
             if (!double.IsInfinity(arrangeViewportAxis) && !arrangeViewportAxis.Equals(viewportAxis))
+            {
+                Diag.Virtualization.LogThrottled(DiagLevel.Warn, "list-viewport-mismatch", 1000,
+                    "list viewport mismatch arrange={Arrange:0} measure={Measure:0} size={Measured:0}x{MeasuredH:0} maxAxis={MaxAxis:0}",
+                    arrangeViewportAxis, viewportAxis, MeasuredSize.Width, MeasuredSize.Height, maxAxis);
                 InvalidateMeasure();
+            }
 
             var shift = State.Offset + _behavior.OverscrollDisplay - windowStart;
             _behavior.LastPlacedOffset = State.Offset;

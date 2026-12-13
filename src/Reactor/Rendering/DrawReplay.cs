@@ -78,7 +78,7 @@ public sealed class DrawReplay
                         if (image.Image is not AvaloniaImage avaloniaImage)
                         {
                             // 非本层图片降级跳过（不毒化整帧快照）。
-                            ScrollDiagnostics.LogThrottled("drawreplay-image", "[drawreplay] 非 AvaloniaImage 的 DrawImageOp 已跳过", 5000);
+                            Diag.Visual.LogThrottled(DiagLevel.Warn, "drawreplay-image", 5000, "drawreplay skipped non-AvaloniaImage DrawImageOp");
                             break;
                         }
 
@@ -106,7 +106,7 @@ public sealed class DrawReplay
                         }
 
                         // 未知路径类型降级跳过（不毒化整帧快照）。
-                        ScrollDiagnostics.LogThrottled("drawreplay-path", "[drawreplay] 未知路径类型的 DrawPathOp 已跳过", 5000);
+                        Diag.Visual.LogThrottled(DiagLevel.Warn, "drawreplay-path", 5000, "drawreplay skipped unknown path type DrawPathOp");
                         break;
 
                     case FillPathOp fillPath:

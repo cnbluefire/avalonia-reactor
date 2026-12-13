@@ -816,8 +816,9 @@ internal sealed class PointerInputEventProcessor
     {
         if (!_tracker.IsEmpty)
         {
-            if (ScrollDiagnostics.Enabled)
-                ScrollDiagnostics.LogThrottled("hover-skip-scroll", $"[hover-skip] ProcessScroll 走捕获路径（tracker 非空，pos={pointerEvent.Position.X:F0},{pointerEvent.Position.Y:F0}）");
+            if (Diag.Input.Enabled)
+                Diag.Input.LogThrottled(DiagLevel.Info, "hover-skip-scroll", 500,
+                    "hover-skip ProcessScroll capture path pos={X:F0},{Y:F0}", pointerEvent.Position.X, pointerEvent.Position.Y);
             return _tracker.Dispatch(pointerEvent, root);
         }
 
@@ -844,8 +845,11 @@ internal sealed class PointerInputEventProcessor
     {
         if (_lastPointerPosition is not { } position || !_tracker.IsEmpty || Context.IsTouchEvent)
         {
-            if (ScrollDiagnostics.Enabled)
-                ScrollDiagnostics.LogThrottled("hover-skip-refresh", $"[hover-skip] RefreshHover 跳过：pos={(_lastPointerPosition is { } p ? $"{p.X:F0},{p.Y:F0}" : "null")} trackerEmpty={_tracker.IsEmpty} touch={Context.IsTouchEvent}");
+            if (Diag.Input.Enabled)
+                Diag.Input.LogThrottled(DiagLevel.Info, "hover-skip-refresh", 500,
+                    "hover-skip RefreshHover skipped pos={Pos} trackerEmpty={Empty} touch={Touch}",
+                    _lastPointerPosition is { } p ? $"{p.X:F0},{p.Y:F0}" : "null",
+                    _tracker.IsEmpty, Context.IsTouchEvent);
             return;
         }
 
@@ -944,10 +948,12 @@ internal sealed class PointerInputEventProcessor
         }
 
         var size = HitPathTracker.EntrySize(entry);
-        if (ScrollDiagnostics.Enabled)
+        if (Diag.Input.IsEnabled(DiagLevel.Verbose))
         {
-            ScrollDiagnostics.Log(
-                $"[hover] {type} node={entry.PointerInputNode.GetType().Name} entrySize={size.Width:F0}x{size.Height:F0} at=({pointerEvent.Position.X:F0},{pointerEvent.Position.Y:F0})");
+            Diag.Input.LogVerbose(
+                "hover {Type} node={Node} entrySize={W:F0}x{H:F0} at=({X:F0},{Y:F0})",
+                type, entry.PointerInputNode.GetType().Name, size.Width, size.Height,
+                pointerEvent.Position.X, pointerEvent.Position.Y);
         }
 
         var hoverEvent = pointerEvent.WithChanges(changes).WithType(type);

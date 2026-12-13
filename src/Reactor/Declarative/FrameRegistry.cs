@@ -164,8 +164,17 @@ internal sealed class FrameRegistry
             DisposeRecord(record);
     }
 
+    /// <summary>退役包装节点当前帧所有者（结构元素接管该节点时调用）：
+    /// 旧帧即刻注销并清脏，防脏帧快照之后再往已被顶替的节点里渲染（切页后控件消失根因）。</summary>
+    internal void RetireWrapperOwner(Node node)
+    {
+        if (RecordOfWrapper(node) is { } owner)
+            DisposeRecord(owner);
+    }
+
     void DisposeRecord(FrameRecord record)
     {
+        record.Dirty = false;
         record.Context.DisposeEffects();
         _byIdentity.Remove(record.Identity);
         if (record.WrapperNode is { } wrapper &&

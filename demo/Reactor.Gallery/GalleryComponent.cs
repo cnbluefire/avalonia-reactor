@@ -141,9 +141,28 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle) : Element, ICo
             },
         };
 
+        // 页面滚动条：覆盖层贴内容区右缘（Auto 空闲仅细线，悬停/滚动展开带箭头），与 Demo 页面同款。
+        var pageContent = new Container
+        {
+            Layout = LayoutKind.Box,
+            Children = new Element[]
+            {
+                pageScroll,
+                new Container
+                {
+                    Layout = LayoutKind.Box,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    Children = new Element[]
+                    {
+                        ctx.Scrollbar(scrollState, visibility: ScrollbarVisibility.Auto),
+                    },
+                }.FillMax(),
+            },
+        };
+
         var navigationView = ctx.NavigationView(
             menuItems,
-            pageScroll,
+            pageContent,
             selectedTag: page,
             onItemInvoked: tag =>
             {
