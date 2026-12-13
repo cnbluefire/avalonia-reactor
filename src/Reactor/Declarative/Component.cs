@@ -379,6 +379,58 @@ public sealed class RenderContext
         ScrollbarVisibility visibility = ScrollbarVisibility.Visible) =>
         new Controls.Scrollbar(state, orientation, thickness, thumbColor, trackColor, visibility);
 
+    /// <summary>模态对话框（对应 WinUI <c>ContentDialog</c>；居中、焦点陷阱、默认按钮回车）。</summary>
+    public Element ContentDialog(bool isOpen, string? title, Element? content, string? primaryText = null, Action? onPrimaryClick = null, string? secondaryText = null, Action? onSecondaryClick = null, string? closeText = "关闭", Action? onCloseClick = null, Action? onCloseRequest = null, Action? onClosed = null, bool isLightDismissEnabled = false, bool enabled = true, Element? anchorContent = null, double maxHeight = 560) =>
+        new Controls.ContentDialog(isOpen, title, content, primaryText, onPrimaryClick, secondaryText, onSecondaryClick, closeText, onCloseClick, onCloseRequest, onClosed, isLightDismissEnabled, enabled, anchorContent, maxHeight);
+
+    /// <summary>教学提示（锚点浮层卡片；对应 WinUI <c>TeachingTip</c>）。</summary>
+    public Element TeachingTip(Element anchor, string? title, string? subtitle, Element? content, bool isOpen, Action? onCloseRequest = null, string? actionText = null, Action? onActionClick = null, FlyoutPlacementMode placement = FlyoutPlacementMode.Top, bool enabled = true) =>
+        new Controls.TeachingTip(anchor, title, subtitle, content, isOpen, onCloseRequest, actionText, onActionClick, placement, enabled);
+
+    /// <summary>列表项（对应 WinUI <c>ListViewItem</c>；<paramref name="plain"/> 为 ListBox 项形）。</summary>
+    public Element ListItem(bool selected, bool enabled = true, bool plain = false, Action? onClick = null, params Element[] children) =>
+        new Controls.ListItem(selected, enabled, plain, onClick, children);
+
+    /// <summary>列表视图（虚拟化 + 选中同步 + 方向键；对应 WinUI <c>ListView</c>）。</summary>
+    public Element ListView(IReadOnlyList<Element> items, int selectedIndex, Action<int>? onSelectionChanged, bool enabled = true, ScrollOrientation orientation = ScrollOrientation.Vertical) =>
+        new Controls.ListView(items, selectedIndex, onSelectionChanged, enabled, orientation);
+
+    /// <summary>列表框（纯底选中形；对应 WinUI <c>ListBox</c>）。</summary>
+    public Element ListBox(IReadOnlyList<Element> items, int selectedIndex, Action<int>? onSelectionChanged, bool enabled = true, ScrollOrientation orientation = ScrollOrientation.Vertical) =>
+        new Controls.ListBox(items, selectedIndex, onSelectionChanged, enabled, orientation);
+
+    /// <summary>树视图（展开/收起 + 节点选择；对应 WinUI <c>TreeView</c> 简化形）。</summary>
+    public Element TreeView(IReadOnlyList<Controls.TreeItem> items, Action<Controls.TreeItem>? onSelectionChanged = null, bool enabled = true) =>
+        new Controls.TreeView(items, onSelectionChanged, enabled);
+
+    /// <summary>菜单栏（顶栏下拉；对应 WinUI <c>MenuBar</c>）。</summary>
+    public Element MenuBar(IReadOnlyList<MenuBarItem> items, bool enabled = true) =>
+        new Controls.MenuBar(items, enabled);
+
+    /// <summary>命令栏（主命令 + 溢出菜单；对应 WinUI <c>CommandBar</c>）。</summary>
+    public Element CommandBar(IReadOnlyList<CommandItem> primaryCommands, IReadOnlyList<CommandItem>? secondaryCommands = null, bool enabled = true) =>
+        new Controls.CommandBar(primaryCommands, secondaryCommands, enabled);
+
+    /// <summary>自动建议框（输入过滤建议；对应 WinUI <c>AutoSuggestBox</c>）。</summary>
+    public Element AutoSuggestBox(string query, Action<string> onQueryChanged, IReadOnlyList<string> suggestions, Action<string>? onSuggestionChosen = null, string? placeholder = null, bool enabled = true, double width = 320) =>
+        new Controls.AutoSuggestBox(query, onQueryChanged, suggestions, onSuggestionChosen, placeholder, enabled, width);
+
+    /// <summary>标签视图（标签行 + 内容切换 + 关闭/新增；对应 WinUI <c>TabView</c>）。</summary>
+    public Element TabView(IReadOnlyList<TabData> tabs, int selectedIndex, Action<int>? onSelectionChanged, Action? onAddTab = null, Action<int>? onCloseTab = null, bool enabled = true) =>
+        new Controls.TabView(tabs, selectedIndex, onSelectionChanged, onAddTab, onCloseTab, enabled);
+
+    /// <summary>轻提示条（自动关闭 + 操作钮；对应 Compose <c>Snackbar</c>）。</summary>
+    public Element Snackbar(string message, bool isOpen, Action? onDismissRequest = null, string? actionText = null, Action? onActionClick = null, int durationMillis = 4000, bool enabled = true) =>
+        new Controls.Snackbar(message, isOpen, onDismissRequest, actionText, onActionClick, durationMillis, enabled);
+
+    /// <summary>导航视图（窗格 + 内容切换；对应 WinUI <c>NavigationView</c> 简化形）。</summary>
+    public Element NavigationView(IReadOnlyList<NavigationItem> items, int selectedIndex, Action<int>? onSelectionChanged, Element? headerContent = null, Element? footerContent = null, bool isPaneOpen = true, Action<bool>? onPaneOpenChanged = null, bool isBackEnabled = false, Action? onBackRequested = null, bool enabled = true) =>
+        new Controls.NavigationView(items, selectedIndex, onSelectionChanged, headerContent, footerContent, isPaneOpen, onPaneOpenChanged, isBackEnabled, onBackRequested, enabled);
+
+    /// <summary>日历视图元素面（对应 WinUI <c>CalendarView</c>；打开行为由宿主 Popup 承担）。</summary>
+    public Element CalendarView(DateOnly? selectedDate, Action<DateOnly>? onDateSelected = null, DateOnly? today = null, bool enabled = true, TextStyle style = default) =>
+        new Controls.CalendarView(selectedDate, onDateSelected, today, enabled, style);
+
     /// <summary>带边框样式的文本字段（对应 WinUI <c>TextBox</c>；纯输入用 <see cref="TextInput"/> 元素）。</summary>
     public Element TextField(
         string value, Action<string> onValueChange, string? placeholder = null,

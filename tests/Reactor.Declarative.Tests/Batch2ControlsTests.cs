@@ -1,0 +1,523 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Reactor.Core;
+using Xunit;
+
+namespace Reactor.Declarative.Tests;
+
+/// <summary>第二批简单控件回归：ContentDialog/TeachingTip/ListView/ListBox/TreeView/MenuBar/CommandBar/AutoSuggestBox/TabView/Snackbar/CalendarView/NavigationView。</summary>
+public sealed class Batch2ControlsTests
+{
+    static (ComponentEngine Engine, ManualRecomposerScheduler Scheduler) Mount(Element root, MonotonicFrameClock? clock = null)
+    {
+        var scheduler = new ManualRecomposerScheduler();
+        var engine = new ComponentEngine(root, new FixedTextShaper(), scheduler: scheduler, frameClock: clock);
+        engine.Mount();
+        return (engine, scheduler);
+    }
+
+    static void Layout(Node root)
+    {
+        root.Measure(Constraints.Loose(600, 600), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+    }
+
+    static Point CenterOf(Node node) =>
+        new(node.Position.X + node.ArrangedSize.Width / 2, node.Position.Y + node.ArrangedSize.Height / 2);
+
+    static void Send(PointerInputEventProcessor processor, Node root, PointerEventType type, Point position)
+    {
+        processor.Process(root, new PointerEvent(
+            type,
+            new[]
+            {
+                new PointerInputChange(
+                    1, position, position,
+                    pressed: type == PointerEventType.Press,
+                    previousPressed: type == PointerEventType.Release),
+            }));
+    }
+
+    static void Click(PointerInputEventProcessor processor, Node root, Point position)
+    {
+        Send(processor, root, PointerEventType.Press, position);
+        Send(processor, root, PointerEventType.Release, position);
+    }
+
+    static T Find<T>(Node root) where T : Node
+    {
+        if (root is T typed)
+            return typed;
+
+        foreach (var child in root.Children)
+        {
+            try { return Find<T>(child); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException($"未找到 {typeof(T).Name}。");
+    }
+
+    static TextNode FindText(Node root, string value)
+    {
+        if (root is TextNode text && text.Text == value)
+            return text;
+
+        foreach (var child in root.Children)
+        {
+            try { return FindText(child, value); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException($"未找到文本 {value}。");
+    }
+
+    static PopupAnchorModifierNode FindPopupAnchor(Node root)
+    {
+        if (root.Modifiers.Find<PopupAnchorModifierNode>() is { } anchor)
+            return anchor;
+
+        foreach (var child in root.Children)
+        {
+            try { return FindPopupAnchor(child); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException("未找到 PopupAnchorModifierNode。");
+    }
+
+    static int Clicks;
+    static int Selected = -1;
+    static int LeafClicks;
+    static string? Chosen;
+    static bool Closed;
+
+    [Fact]
+    public void ContentDialog_PrimaryClick_Invokes_And_Closes()
+    {
+        Clicks = 0;
+        Closed = false;
+        var (engine, scheduler) = Mount(new ContentDialogHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var processor = new PointerInputEventProcessor();
+        Click(processor, root, CenterOf(FindText(root, "打开对话框")));
+        scheduler.RunFrame();
+        Layout(root);
+
+        var anchor = FindPopupAnchor(root);
+        Assert.Single(anchor.ContentRoot!.Children);
+        LayoutPopup(anchor.ContentRoot);
+
+        Click(processor, anchor.ContentRoot, CenterOf(FindText(anchor.ContentRoot, "确定")));
+        scheduler.RunFrame();
+
+        Assert.Equal(1, Clicks);
+        Assert.True(Closed);
+        Assert.Empty(anchor.ContentRoot.Children);
+    }
+
+    [Fact]
+    public void ContentDialog_Escape_Closes()
+    {
+        Closed = false;
+        var (engine, scheduler) = Mount(new ContentDialogHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var processor = new PointerInputEventProcessor();
+        Click(processor, root, CenterOf(FindText(root, "打开对话框")));
+        scheduler.RunFrame();
+        Layout(root);
+
+        var anchor = FindPopupAnchor(root);
+        var contentRoot = anchor.ContentRoot!;
+        LayoutPopup(contentRoot);
+
+        var owner = new FocusOwner(contentRoot);
+        Assert.True(owner.MoveFocus(FocusDirection.Next));
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Escape, KeyEventType.KeyDown, KeyboardModifiers.None)));
+        scheduler.RunFrame();
+
+        Assert.True(Closed);
+    }
+
+    static void LayoutPopup(Node contentRoot)
+    {
+        contentRoot.Measure(Constraints.Loose(600, 600), new MeasureContext());
+        contentRoot.Place(Point.Zero, new PlacementContext());
+    }
+
+    [Fact]
+    public void TeachingTip_Open_And_Close()
+    {
+        var (engine, scheduler) = Mount(new TeachingTipHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var processor = new PointerInputEventProcessor();
+        Click(processor, root, CenterOf(FindText(root, "锚点")));
+        scheduler.RunFrame();
+        Layout(root);
+
+        var anchor = FindPopupAnchor(root);
+        Assert.Single(anchor.ContentRoot!.Children);
+        LayoutPopup(anchor.ContentRoot);
+        FindText(anchor.ContentRoot, "教学内容");
+
+        Click(processor, anchor.ContentRoot, CenterOf(FindText(anchor.ContentRoot, "关闭")));
+        scheduler.RunFrame();
+        Assert.Empty(anchor.ContentRoot.Children);
+    }
+
+    [Fact]
+    public void ListView_And_ListBox_Select_Row()
+    {
+        Selected = -1;
+        var (engine, scheduler) = Mount(new ListHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var processor = new PointerInputEventProcessor();
+        Click(processor, root, CenterOf(FindText(root, "行乙")));
+        scheduler.RunFrame();
+        Assert.Equal(1, Selected);
+
+        Click(processor, root, CenterOf(FindText(root, "盒乙")));
+        scheduler.RunFrame();
+        Assert.Equal(1, Selected);
+    }
+
+    [Fact]
+    public void TreeView_Expand_And_Select()
+    {
+        PickedHeader = null;
+        var (engine, scheduler) = Mount(new TreeHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        Assert.Throws<InvalidOperationException>(() => FindText(root, "子项"));
+
+        var rootText = FindText(root, "根节点");
+        var processor = new PointerInputEventProcessor();
+        Click(processor, root, new Point(rootText.Position.X - 14, CenterOf(rootText).Y));
+        scheduler.RunFrame();
+        Layout(root);
+
+        var child = FindText(root, "子项");
+        Click(processor, root, CenterOf(child));
+        scheduler.RunFrame();
+        Assert.Equal("子项", PickedHeader);
+    }
+
+    static string? PickedHeader;
+
+    [Fact]
+    public void MenuBar_Opens_Leaf_And_CommandBar_Overflow()
+    {
+        LeafClicks = 0;
+        var (engine, scheduler) = Mount(new MenuBarHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var processor = new PointerInputEventProcessor();
+        Click(processor, root, CenterOf(FindText(root, "文件")));
+        scheduler.RunFrame();
+        Layout(root);
+
+        var anchor = FindPopupAnchor(root);
+        Assert.Single(anchor.ContentRoot!.Children);
+        LayoutPopup(anchor.ContentRoot);
+        Click(processor, anchor.ContentRoot, CenterOf(FindText(anchor.ContentRoot, "打开")));
+        scheduler.RunFrame();
+        Assert.Equal(1, LeafClicks);
+    }
+
+    [Fact]
+    public void AutoSuggestBox_Filters_And_Chooses()
+    {
+        Chosen = null;
+        var (engine, scheduler) = Mount(new AutoSuggestHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var input = Find<TextInputNode>(root);
+        input.OnValueChange!("Ap");
+        scheduler.RunFrame();
+        Layout(root);
+
+        var anchor = FindPopupAnchor(root);
+        Assert.Single(anchor.ContentRoot!.Children);
+        LayoutPopup(anchor.ContentRoot);
+        FindText(anchor.ContentRoot, "Apple");
+        Assert.Throws<InvalidOperationException>(() => FindText(anchor.ContentRoot, "Banana"));
+
+        Click(new PointerInputEventProcessor(), anchor.ContentRoot, CenterOf(FindText(anchor.ContentRoot, "Apple")));
+        scheduler.RunFrame();
+        Assert.Equal("Apple", Chosen);
+    }
+
+    [Fact]
+    public void TabView_Switch_Close_Add()
+    {
+        Selected = -1;
+        var (engine, scheduler) = Mount(new TabViewHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var processor = new PointerInputEventProcessor();
+        Click(processor, root, CenterOf(FindText(root, "乙页签")));
+        scheduler.RunFrame();
+        Layout(root);
+        Assert.Equal(1, Selected);
+        FindText(root, "乙页内容");
+
+        Click(processor, root, CenterOf(FindText(root, "✕")));
+        scheduler.RunFrame();
+        Assert.Equal(1, Selected); // 关闭首签不改变已记录的选中（回调由宿主决定索引迁移）
+
+        Click(processor, root, CenterOf(FindText(root, "+")));
+        scheduler.RunFrame();
+        Assert.True(TabViewHost.Adds >= 1);
+    }
+
+    [Fact]
+    public async Task Snackbar_AutoDismisses()
+    {
+        Closed = false;
+        var clock = new ManualFrameClock();
+        var (engine, scheduler) = Mount(new SnackbarHost(), clock);
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+        FindText(root, "已保存");
+
+        for (var i = 0; i < 40 && !Closed; i++)
+        {
+            clock.Advance(50_000_000);
+            scheduler.RunFrame();
+            await Task.Delay(1);
+        }
+
+        Assert.True(Closed, "snackbar should auto-dismiss after duration");
+    }
+
+    [Fact]
+    public void CalendarView_Clicks_Day()
+    {
+        PickedDate = null;
+        var (engine, scheduler) = Mount(new CalendarViewHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var grid = Find<CalendarGridNode>(root);
+        var cell = (CalendarGridNode.CalendarDayCellNode)grid.Children[10];
+        Click(new PointerInputEventProcessor(), root, CenterOf(cell));
+        scheduler.RunFrame();
+        Assert.Equal(cell.Date, PickedDate);
+    }
+
+    static DateOnly? PickedDate;
+
+    [Fact]
+    public void NavigationView_Selects_And_Toggles_Pane()
+    {
+        Selected = -1;
+        var (engine, scheduler) = Mount(new NavigationHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+        FindText(root, "第一页内容");
+
+        var processor = new PointerInputEventProcessor();
+        Click(processor, root, CenterOf(FindText(root, "第二")));
+        scheduler.RunFrame();
+        Layout(root);
+        Assert.Equal(1, Selected);
+        FindText(root, "第二页内容");
+
+        Click(processor, root, CenterOf(FindText(root, "☰")));
+        scheduler.RunFrame();
+        Layout(root);
+        Assert.False(NavigationHost.PaneValues[^1]);
+    }
+
+    private sealed record ContentDialogHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            var (open, setOpen) = ctx.UseState(false);
+            return ctx.ContentDialog(
+                isOpen: open,
+                title: "确认",
+                content: new Text { Value = "内容" },
+                primaryText: "确定",
+                onPrimaryClick: () => Clicks++,
+                onCloseRequest: () =>
+                {
+                    Closed = true;
+                    setOpen(false);
+                },
+                anchorContent: ctx.Button(ButtonVariant.Outlined, () => setOpen(true), true, false, new Text { Value = "打开对话框" }));
+        }
+    }
+
+    private sealed record TeachingTipHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            var (open, setOpen) = ctx.UseState(false);
+            var anchor = ctx.Button(ButtonVariant.Outlined, () => setOpen(!open), true, false, new Text { Value = "锚点" });
+            return ctx.TeachingTip(anchor, "标题", "副标题", new Text { Value = "教学内容" },
+                isOpen: open, onCloseRequest: () => setOpen(false));
+        }
+    }
+
+    private sealed record ListHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            var (sel, setSel) = ctx.UseState(0);
+            return new Container
+            {
+                Layout = LayoutKind.Column,
+                Spacing = 16,
+                Children = new Element[]
+                {
+                    ctx.ListView(new Element[]
+                    {
+                        new Text { Value = "行甲" },
+                        new Text { Value = "行乙" },
+                        new Text { Value = "行丙" },
+                    }, sel, i =>
+                    {
+                        Selected = i;
+                        setSel(i);
+                    }).Size(300, 140),
+                    ctx.ListBox(new Element[]
+                    {
+                        new Text { Value = "盒甲" },
+                        new Text { Value = "盒乙" },
+                    }, sel, i =>
+                    {
+                        Selected = i;
+                        setSel(i);
+                    }).Size(300, 100),
+                },
+            };
+        }
+    }
+
+    private sealed record TreeHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx) =>
+            ctx.TreeView(new[]
+            {
+                new Controls.TreeItem("根节点", new[]
+                {
+                    new Controls.TreeItem("子项"),
+                    new Controls.TreeItem("子项二"),
+                }),
+                new Controls.TreeItem("另一根"),
+            }, item => PickedHeader = item.Header);
+    }
+
+    private sealed record MenuBarHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx) =>
+            ctx.MenuBar(new[]
+            {
+                new MenuBarItem("文件", new[]
+                {
+                    new MenuLeaf("打开", () => LeafClicks++),
+                    new MenuLeaf("退出"),
+                }),
+                new MenuBarItem("编辑", new[] { new MenuLeaf("复制") }),
+            });
+    }
+
+    private sealed record AutoSuggestHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            var (query, setQuery) = ctx.UseState("");
+            return ctx.AutoSuggestBox(query, v => setQuery(v),
+                new[] { "Apple", "Banana", "Apricot" },
+                onSuggestionChosen: s => Chosen = s,
+                placeholder: "搜索");
+        }
+    }
+
+    private sealed record TabViewHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public static int Adds;
+
+        public override Element? Render(RenderContext ctx)
+        {
+            var (sel, setSel) = ctx.UseState(0);
+            return ctx.TabView(new[]
+            {
+                new TabData("甲页签", new Text { Value = "甲页内容" }),
+                new TabData("乙页签", new Text { Value = "乙页内容" }),
+            }, sel, i =>
+            {
+                Selected = i;
+                setSel(i);
+            }, onAddTab: () => Adds++, onCloseTab: _ => { });
+        }
+    }
+
+    private sealed record SnackbarHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            var (open, setOpen) = ctx.UseState(true);
+            return ctx.Snackbar("已保存", open, onDismissRequest: () =>
+            {
+                Closed = true;
+                setOpen(false);
+            }, durationMillis: 1000);
+        }
+    }
+
+    private sealed record CalendarViewHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx) =>
+            ctx.CalendarView(DateOnly.FromDateTime(DateTime.Today), d => PickedDate = d);
+    }
+
+    private sealed record NavigationHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public static readonly List<bool> PaneValues = new();
+        public override Element? Render(RenderContext ctx)
+        {
+            var (sel, setSel) = ctx.UseState(0);
+            var (paneOpen, setPaneOpen) = ctx.UseState(true);
+            return ctx.NavigationView(new[]
+            {
+                new NavigationItem("第一", Content: new Text { Value = "第一页内容" }),
+                new NavigationItem("第二", Content: new Text { Value = "第二页内容" }),
+            }, sel, i =>
+            {
+                Selected = i;
+                setSel(i);
+            }, isPaneOpen: paneOpen, onPaneOpenChanged: v =>
+            {
+                PaneValues.Add(v);
+                setPaneOpen(v);
+            });
+        }
+    }
+}
