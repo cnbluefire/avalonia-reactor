@@ -32,7 +32,7 @@ internal sealed class ComponentEngine : IDisposable
     {
         _rootElement = rootElement ?? throw new ArgumentNullException(nameof(rootElement));
         _mutator = mutator ?? new NodeMutator();
-        _frames = new FrameRegistry(frameClock, MarkFrameDirty);
+        _frames = new FrameRegistry(frameClock, MarkFrameDirty, clipboardProvider);
         _reconciler = new Reconciler(
             new NodeFactory(textShaper, frameClock, clipboardProvider, _frames),
             onNodeExiting: OnNodeExiting,

@@ -54,6 +54,19 @@ public sealed class RenderContext
     /// <summary>宿主注入的帧时钟（动画钩子用）；未注入时动画钩子会明确报错。</summary>
     internal MonotonicFrameClock? FrameClock { get; set; }
 
+    internal Func<IClipboard?>? ClipboardProvider { get; set; }
+
+    /// <summary>把文本写入宿主剪贴板（无提供者时返回 false）。</summary>
+    public bool TrySetClipboardText(string text)
+    {
+        var clipboard = ClipboardProvider?.Invoke();
+        if (clipboard is null)
+            return false;
+
+        _ = clipboard.SetTextAsync(text);
+        return true;
+    }
+
     internal void BeginRender() => _cursor = 0;
 
     public (T Value, Action<T> Set) UseState<T>(T initialValue)

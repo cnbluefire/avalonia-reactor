@@ -54,12 +54,14 @@ internal sealed class FrameRegistry
     private readonly Dictionary<NodeIdentity, FrameRecord> _byIdentity = new();
     private readonly Dictionary<Node, FrameRecord> _byWrapper = new(ReferenceEqualityComparer.Instance);
     private readonly MonotonicFrameClock? _frameClock;
+    private readonly Func<IClipboard?>? _clipboardProvider;
     private readonly Action<FrameRecord> _onDirty;
     private int _generation;
 
-    internal FrameRegistry(MonotonicFrameClock? frameClock, Action<FrameRecord> onDirty)
+    internal FrameRegistry(MonotonicFrameClock? frameClock, Action<FrameRecord> onDirty, Func<IClipboard?>? clipboardProvider = null)
     {
         _frameClock = frameClock;
+        _clipboardProvider = clipboardProvider;
         _onDirty = onDirty ?? throw new ArgumentNullException(nameof(onDirty));
     }
 
@@ -86,6 +88,7 @@ internal sealed class FrameRegistry
         record.Context = new RenderContext(() => MarkDirty(record));
         record.Scope = new CompositionObservationScope(() => MarkDirty(record));
         record.Context.FrameClock = _frameClock;
+        record.Context.ClipboardProvider = _clipboardProvider;
         _byIdentity.Add(identity, record);
         return record;
     }
