@@ -472,9 +472,9 @@ public static partial class GalleryPages
                     "ctx.NavigationView(items, content, selectedTag: tag, ...)",
                     ctx.NavigationView(new[]
                     {
-                        new NavigationItem("主页", Tag: "home"),
-                        new NavigationItem("设置", Tag: "settings"),
-                        new NavigationItem("关于", Tag: "about"),
+                        new NavigationItem("主页", Tag: "home", Icon: ctx.Icon(IconImages.NavHome16)),
+                        new NavigationItem("设置", Tag: "settings", Icon: ctx.Icon(IconImages.NavSettings16)),
+                        new NavigationItem("关于", Tag: "about", Icon: ctx.Icon(IconImages.CatStatus16)),
                     },
                     navViewTag switch
                     {

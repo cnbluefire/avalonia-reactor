@@ -553,6 +553,10 @@ public sealed class RenderContext
     public Element TextStyleProvider(TextStyle style, IReadOnlyList<Element> children) =>
         new Controls.TextStyleProvider(style, children);
 
+    /// <summary>图标（矢量图 + 染色；对应 Compose <c>Icon(ImageVector)</c>）。</summary>
+    public Element Icon(VectorImage image, double size = 16, Color? tint = null, bool enabled = true, string? contentDescription = null) =>
+        new Controls.Icon(image, size, tint, enabled, contentDescription);
+
     /// <summary>颜色选择器（光谱 + 色相 + 预览 + 通道字段；对应 WinUI <c>ColorPicker</c>，不编辑 Alpha）。</summary>
     public Element ColorPicker(Color value, Action<Color>? onValueChange, bool enabled = true, bool showChannelFields = true) =>
         new Controls.ColorPicker(value, onValueChange, enabled, showChannelFields);

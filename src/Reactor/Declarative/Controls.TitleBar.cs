@@ -70,6 +70,29 @@ public static partial class Controls
 
         var children = new List<Element>();
 
+        if (isBackButtonVisible)
+        {
+            children.Add(new Container
+            {
+                Layout = LayoutKind.Box,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Modifier = Modifier.Empty
+                    .Then(new ClickableElement(() =>
+                    {
+                        if (enabled && isBackEnabled)
+                            onBackRequested?.Invoke();
+                    }) { Enabled = enabled && isBackEnabled })
+                    .Then(new SizeElement(48, height)),
+                Children = new Element[]
+                {
+                    new Controls.Icon(IconImages.NavBack16, 16,
+                        enabled && isBackEnabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
+                        enabled && isBackEnabled),
+                },
+            });
+        }
+
         if (isPaneToggleButtonVisible)
         {
             children.Add(new Container
@@ -103,47 +126,9 @@ public static partial class Controls
                     .Then(new SizeElement(40, 36)),
                 Children = new Element[]
                 {
-                    new Text
-                    {
-                        Value = "☰",
-                        Style = LocalTextStyle.Current with
-                        {
-                            Color = enabled && isPaneToggleEnabled
-                                ? theme.TextFillColorPrimary
-                                : theme.TextFillColorDisabled,
-                        },
-                    },
-                },
-            });
-        }
-
-        if (isBackButtonVisible)
-        {
-            children.Add(new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-                Modifier = Modifier.Empty
-                    .Then(new ClickableElement(() =>
-                    {
-                        if (enabled && isBackEnabled)
-                            onBackRequested?.Invoke();
-                    }) { Enabled = enabled && isBackEnabled })
-                    .Then(new SizeElement(48, height)),
-                Children = new Element[]
-                {
-                    new Text
-                    {
-                        Value = "←",
-                        Style = LocalTextStyle.Current with
-                        {
-                            FontSize = 16,
-                            Color = enabled && isBackEnabled
-                                ? theme.TextFillColorPrimary
-                                : theme.TextFillColorDisabled,
-                        },
-                    },
+                    new Controls.Icon(IconImages.NavHamburger16, 16,
+                        enabled && isPaneToggleEnabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
+                        enabled && isPaneToggleEnabled),
                 },
             });
         }

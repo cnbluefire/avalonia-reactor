@@ -18,11 +18,8 @@ public static partial class Controls
             var index = i;
             if (i > 0)
             {
-                children.Add(new Text
-                {
-                    Value = "›",
-                    Style = LocalTextStyle.Current with { Color = theme.TextFillColorTertiary },
-                });
+                children.Add(new Controls.Icon(
+                    IconImages.ChevronRight8, 8, theme.TextFillColorTertiary, enabled));
             }
 
             children.Add(new Container

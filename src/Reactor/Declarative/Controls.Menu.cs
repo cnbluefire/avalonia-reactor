@@ -137,11 +137,7 @@ public static partial class Controls
                     Modifier = new PaddingElement(new Thickness(24, 0, 0, 0)),
                     Children = new Element[]
                     {
-                        new Text
-                        {
-                            Value = "›",
-                            Style = LocalTextStyle.Current with { FontSize = 14, Color = theme.TextFillColorSecondary },
-                        },
+                        new Controls.Icon(IconImages.ChevronRight8, 8, theme.TextFillColorSecondary, enabled),
                     },
                 });
             }

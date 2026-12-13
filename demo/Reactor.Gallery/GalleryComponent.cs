@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Reactor.Core;
 using Reactor.Declarative;
 
@@ -32,6 +33,7 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle) : Element, ICo
         var (prevPage, setPrevPage) = ctx.UseState<string?>(null);
         var (dark, setDark) = ctx.UseState(true);
         var (paneOpen, setPaneOpen) = ctx.UseState(true);
+        var (searchQuery, setSearchQuery) = ctx.UseState("");
         var theme = ThemeAmbient.Current;
         var scrollState = ctx.UseMemo(() => new ScrollState(), page);
 
@@ -66,28 +68,48 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle) : Element, ICo
                 menuItems.Add(new NavigationItem(category) { IsHeader = true });
             }
 
-            menuItems.Add(new NavigationItem(label, Tag: key));
+            menuItems.Add(new NavigationItem(label, Tag: key, Icon: ctx.Icon(key switch
+            {
+                "Collections" => IconImages.CatCollections16,
+                "DateTime" => IconImages.CatDateTime16,
+                "Dialogs" => IconImages.CatDialogs16,
+                "Layout" => IconImages.CatLayout16,
+                "Menus" => IconImages.CatMenus16,
+                "Navigation" => IconImages.NavHamburger16,
+                "Status" => IconImages.CatStatus16,
+                _ => IconImages.CatBasicInput16,
+            })));
         }
 
         var titleBar = ctx.TitleBar(
             "Avalonia Reactor Gallery",
             headerContent: new Container
             {
-                Layout = LayoutKind.Box,
-                Modifier = Modifier.Empty.Then(new SizeElement(132, null)),
+                Layout = LayoutKind.Row,
+                Spacing = 8,
+                VerticalAlignment = VerticalAlignment.Center,
                 Children = new Element[]
                 {
-                    ctx.ToggleButton(dark, value =>
+                    ctx.AutoSuggestBox(
+                        searchQuery,
+                        value => setSearchQuery(value),
+                        Pages.Select(p => p.Label).ToArray(),
+                        chosen =>
+                        {
+                            var hit = Pages.FirstOrDefault(p => p.Label == chosen);
+                            if (hit.Key is not null)
+                                Navigate(hit.Key);
+                        },
+                        placeholder: "搜索页面…",
+                        width: 320),
+                    ctx.IconButton(() =>
                     {
-                        setDark(value);
-                        onThemeToggle(value);
+                        var next = !dark;
+                        setDark(next);
+                        onThemeToggle(next);
                     }, children: new Element[]
                     {
-                        new Text
-                        {
-                            Value = "深色主题",
-                            Style = TextStyle.Default with { Color = theme.TextFillColorPrimary },
-                        },
+                        ctx.Icon(dark ? IconImages.ThemeSun16 : IconImages.ThemeMoon16),
                     }),
                 },
             },
@@ -138,7 +160,8 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle) : Element, ICo
             },
             footerMenuItems: new[]
             {
-                new NavigationItem(dark ? "浅色主题" : "深色主题", Tag: ThemeTag),
+                new NavigationItem(dark ? "浅色主题" : "深色主题", Tag: ThemeTag,
+                    Icon: ctx.Icon(dark ? IconImages.ThemeSun16 : IconImages.ThemeMoon16)),
             },
             isBackButtonVisible: false,
             isPaneToggleButtonVisible: false,

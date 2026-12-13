@@ -205,7 +205,7 @@ public static partial class Controls
         var expandedStyle = mode == NavDisplayMode.Expanded || isPaneOpen;
         var settingsItem = isSettingsVisible
             ? new NavigationItem("Settings", Tag: NavigationViewSettingsTag,
-                Icon: new Text { Value = "⚙", Style = LocalTextStyle.Current with { Color = theme.TextFillColorPrimary } })
+                Icon: new Controls.Icon(IconImages.NavSettings16, 16, theme.TextFillColorPrimary, true))
             : null;
 
         void Select(NavigationItem item)
@@ -386,15 +386,9 @@ public static partial class Controls
                 });
                 if (hasChildren)
                 {
-                    rowChildren.Add(new Text
-                    {
-                        Value = isExpandedGroup ? "⌄" : "›",
-                        Style = LocalTextStyle.Current with
-                        {
-                            FontSize = 12,
-                            Color = theme.TextFillColorSecondary,
-                        },
-                    });
+                    rowChildren.Add(new Controls.Icon(
+                        isExpandedGroup ? IconImages.ChevronDown8 : IconImages.ChevronRight8,
+                        8, theme.TextFillColorSecondary, enabled));
                 }
             }
             else
@@ -567,15 +561,8 @@ public static partial class Controls
                     .Then(new SizeElement(40, 36)),
                 Children = new Element[]
                 {
-                    new Text
-                    {
-                        Value = "☰",
-                        Style = LocalTextStyle.Current with
-                        {
-                            FontSize = 16,
-                            Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
-                        },
-                    },
+                    new Controls.Icon(IconImages.NavHamburger16, 16,
+                        enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled, enabled),
                 },
             };
         }
@@ -599,17 +586,9 @@ public static partial class Controls
                     .Then(new SizeElement(48, 40)),
                 Children = new Element[]
                 {
-                    new Text
-                    {
-                        Value = "←",
-                        Style = LocalTextStyle.Current with
-                        {
-                            FontSize = 16,
-                            Color = enabled && isBackEnabled
-                                ? theme.TextFillColorPrimary
-                                : theme.TextFillColorDisabled,
-                        },
-                    },
+                    new Controls.Icon(IconImages.NavBack16, 16,
+                        enabled && isBackEnabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
+                        enabled && isBackEnabled),
                 },
             };
         }
@@ -699,11 +678,7 @@ public static partial class Controls
                         .Then(new SizeElement(48, 40)),
                     Children = new Element[]
                     {
-                        new Text
-                        {
-                            Value = "🔍",
-                            Style = LocalTextStyle.Current with { Color = theme.TextFillColorPrimary },
-                        },
+                        new Controls.Icon(IconImages.NavSearch16, 16, theme.TextFillColorPrimary, enabled),
                     },
                 });
             }

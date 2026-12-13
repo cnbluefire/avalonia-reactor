@@ -350,7 +350,7 @@ public sealed class Batch2ControlsTests
         Assert.Equal("b", SelectedTag);
         FindText(root, "第二页内容");
 
-        Click(processor, root, CenterOf(FindText(root, "☰")));
+        Click(processor, root, CenterOf(Find<VectorImageNode>(root)));
         scheduler.RunFrame();
         Layout(root);
         Assert.False(NavigationHost.PaneValues[^1]);

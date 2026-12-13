@@ -626,7 +626,7 @@ public sealed class Batch3ControlsTests
         Assert.Throws<InvalidOperationException>(() => FindText(root, "Alpha"));
 
         var processor = new PointerInputEventProcessor();
-        Click(processor, root, CenterOf(FindText(root, "☰")));
+        Click(processor, root, CenterOf(Find<VectorImageNode>(root)));
         scheduler.RunFrame();
         LayoutWidth(root, 500);
 
@@ -669,6 +669,9 @@ public sealed class Batch3ControlsTests
         using var _engine = engine;
         var root = engine.Root!;
         Layout(root);
+
+        // 设置项图标为抠取字形的矢量图节点（非文本回退）。
+        Assert.NotNull(Find<VectorImageNode>(root));
 
         var processor = new PointerInputEventProcessor();
         Click(processor, root, CenterOf(FindText(root, "Settings")));
