@@ -231,6 +231,13 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 > 1. 顺序：先基础层共因（内容不可见类、浮层面板基线、TeachingTip 生命周期、NavView 内容溢出、NumberBox 默认高亮根因），再逐控件样式/动画对齐，最后 Gallery 两层重构与设置页——避免在未修地基上重画外壳；去重项（Pager 收口、NumberBox 唯一、SelectorBar 三样式）在逐控件期顺带收口引用。
 > 2. 范围：每控件只读其 perf2026 模板 + themeresources + 主 cpp 三件（见 7.1 清单），动画构造点在 XAML Storyboard 或 cpp 中按需定位，不全仓通读；无 WinUI 源者（Chip、NavigationBar）明确标注替代参考（Compose Material3 / Fluent bottom-nav），不假装对齐 WinUI。
 > 3. 防返工：内容不可见类先在纯逻辑层复现定位层（量测/排列/绘制/颜色），通用修复后再逐控件；验收标准统一为截图对照 + 状态矩阵（normal/hover/pressed/disabled/selected）+ 键盘焦点 + 逻辑回归测试；Gallery 两层导航依赖 NavigationView 本体先修好（§7.3 首项）再动外壳。
+>
+> 复审修订（2026-12-13 三遍审视后）：
+> - 顺序收紧：§7.2 基础层 → NavigationView 本体 → 去重删除（Pager 收口/NumberBox 唯一/SelectorBar 合一，先删后迁避免把死控件搬进新 Gallery）→ Gallery 两层骨架与单页壳（旧样例先平移入壳）→ 其余控件逐个修在最终页面里 → 设置页。避免样例页改两遍。
+> - 先验证再开工两项可能已随基础修复消失的问题：#7 内容溢出（RowLayout 剩余宽已落地）、#20 页内 NavView 示例消失（帧包装收口已落地）——复现不存在即直接打勾注记，不重复造工。
+> - 动画子项显式化：§7.3 每项含动画复刻（perf2026 Storyboard 时长/缓动或 cpp 构造点，位置记入 §7.1 对应行 ThemeTransition 记录），不单列动画大项（逐控件随样式一并验收）。
+> - 验收定义补齐：Chip 按型定义语义（Assist 无选中带图标 / Filter 可选带勾 / Input 带尾部关闭 / Suggestion 列表选择，参考 Compose Material3）；CommandBar 按 WinUI 行为验收（动态溢出、主次项开合、键盘）；TeachingTip 出视口关闭走 placement 失败信号（锚点与工作区无交集 → 关闭请求），不写 TeachingTip 私有几何补丁。
+> - 不在范围：reactor gallery 有而我们无的整类控件（ItemsRepeater/ItemsView/SemanticZoom/SwipeControl/DataGrid/PropertyGrid/ToggleSplitButton 等）不新增；Demo/AppDemo 仅同步去重删除的引用面，不借本任务重排 Demo。
 
 ### 7.1 参考清单（WinUI perf2026 / cpp 动画构造点，动手前已核文件存在）
 
@@ -254,19 +261,41 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 | SelectorBar | `controls/dev/SelectorBar/SelectorBar.xaml` | 同目录 themeresources | `SelectorBar.cpp` |
 | TabView | `controls/dev/TabView/TabView.xaml` | 同目录 themeresources | `TabView.cpp`（页签行样式来源） |
 | ScrollBar | `CommonStyles/ScrollBar_themeresources_perf2026.xaml` | 同左 | ScrollBar `controls.idl:2961`（dxaml 层；仅样式参考，样例页删除见 §7.4） |
-| Pager（无 WinUI 直对应） | 翻页动画参考 `CommonStyles/FlipView_themeresources_perf2026.xaml` + `controls/dev/ScrollView/` | 同左 | ScrollView/ScrollPresenter 分页语义（`controls/dev/ScrollView`、`ScrollPresenter`） |
+| Pager | `controls/dev/PagerControl/PagerControl.xaml`（RepositionThemeTransition） | 同目录 themeresources（修时核） | `controls/dev/PagerControl/`（cpp 修时定位）；翻页语义另参考 ScrollView/ScrollPresenter（`controls/dev/ScrollView`、`ScrollPresenter`）与 FlipView 模板 |
 | NavigationBar（无 WinUI3 源） | dev 目录无此控件、reactor 无此页——按 Fluent bottom-nav 规范自拟（图标+标签+指示器），决策见 §7.3 | — | — |
 | Chip（无 WinUI 源） | WinUI 无 Chip；参考 Compose Material3 Chip（`androidx`，修时定位）+ WinUI 气泡语义 | — | — |
 | Gallery 外壳对照 | `microsoft-ui-reactor/samples/ReactorGallery/GalleryShell.cs`（两层导航+页签路由） | 各页 `ControlPages/<Category>/<Control>Page.cs`（单页三段：说明+活样例+源码折叠块） | — |
 
-主题过渡（ThemeTransition/Storyboard）：多数在模板 XAML 的 VisualState Storyboard 内声明、随模板复刻；C++ 侧构造动画的控件在其主 cpp 中定位构造点（修该控件时在对应子项注明文件+方法）。`perf2026` 变体仅部分控件有（见上表），无变体者用原 themeresources 并注明。
+主题过渡（ThemeTransition / VisualState Storyboard / ThemeAnimation）逐控件记录（2026-12-13 全仓扫描核实，`perf2026` 优先）：
+
+- NavigationView：`NavigationView.xaml` 内 Storyboard×4（窗格开合等状态动画在模板内），无 ThemeTransition 元素、无 ThemeAnimation 字面量；窗格模式切换逻辑在 `NavigationView.cpp`。
+- SplitButton：`SplitButton.xaml`/`SplitButton_themeresources.xaml` 均无 Storyboard/ThemeTransition 字面量（状态色走 VisualState Setter，动画构造点在 `SplitButton.cpp`，修时定位）。
+- ComboBox：`ComboBox_themeresources_perf2026.xaml` 内 ThemeAnimation×2、Storyboard×7（下拉展开/收起动画在此，修时逐行提取时长曲线）；原版 `ComboBox_themeresources.xaml` Storyboard×20 备查。
+- TextBox（TextField）：`TextBox_themeresources_perf2026.xaml` Storyboard×1；焦点下边框等状态动画在模板内；行为逻辑 `TextBox.cpp`（dxaml）。
+- PasswordBox：`PasswordBox_themeresources_perf2026.xaml` Storyboard×1；逻辑 `PasswordBox.cpp`（dxaml）。
+- NumberBox：`NumberBox_perf2026.xaml` Storyboard×1；spin 按钮显隐逻辑在 `NumberBox.cpp`。
+- ListView/ListBox：`ListViewItem_themeresources_perf2026.xaml` ThemeAnimation×14、Storyboard×23（项状态/选中指示动画密度最高，逐项提取）；`ListBox_themeresources_perf2026.xaml` 无字面量动画。
+- Flyout：`FlyoutPresenter_themeresources.xaml` 无 Storyboard 字面量（入场动画在 `Flyout.cpp` dxaml 侧构造，修时定位）；菜单面 `MenuFlyout_themeresources_perf2026.xaml` 同样无字面量（动画在 MenuFlyout cpp）。
+- ToolTip：`ToolTip_themeresources.xaml` ThemeAnimation×2、Storyboard×2（淡入淡出在此）。
+- ContentDialog：`ContentDialog_themeresources.xaml` Storyboard×2（开/关过度画面在此，修时提取）；逻辑在 dxaml ContentDialog。
+- TeachingTip：`TeachingTip.xaml` 无 Storyboard/ThemeTransition 字面量——入场/锚定动画在 `TeachingTip.cpp` 构造（ConnectedAnimation 路线，§7.2/7.3 修时定位方法）。
+- MenuBar：`MenuBar.xaml` 无字面量动画；展开切换逻辑在 `MenuBar.cpp`（hover-switch 行为来源）。
+- CommandBar：`CommandBar_themeresources_perf2026.xaml` Storyboard×28（开合/溢出动画最密，逐项提取）；逻辑 `CommandBar.cpp`（dxaml）。
+- SelectorBar：`SelectorBar.xaml`/`SelectorBar_perf2026.xaml` RepositionThemeTransition×1、ThemeAnimation×3、Storyboard×6（选中指示器移动动画）。
+- TabView：`TabView_perf2026.xaml` AddDelete/Content/Entrance/ReorderThemeTransition 各×1、ThemeAnimation×7、Storyboard×9；`TabView.cpp` 亦有 ThemeTransition 字面量（cpp 构造点，修时定位）。
+- ScrollBar：`ScrollBar_themeresources_perf2026.xaml` Storyboard×11（展开/收缩动画，样例页虽删、控件本体动画保留）。
+- Pager：`PagerControl/PagerControl.xaml` RepositionThemeTransition×1（翻页重排动画）；FlipView 面 `FlipView_themeresources_perf2026.xaml` Storyboard×4 备查。
+- TreeView（对照）：`TreeView.xaml` Content/Entrance/ReorderThemeTransition（ListView 项动画可参照）。
+- Chip/NavigationBar：无 WinUI 源，无 ThemeTransition 记录（替代参考见上表，动画按替代参考+WinUI 通用时长曲线自拟并注明）。
+
+`perf2026` 变体仅部分控件有（见上表），无变体者用原 themeresources 并注明。C++ 侧构造动画的控件（TeachingTip/MenuBar/ComboBox 下拉等）在修该控件时把构造点文件+方法补记到本节对应行。
 
 ### 7.2 基础层（先行，通用修复）
 
-- [ ] 内容不可见类共因定位（ComboBox / TextField / PasswordBox / ToolTip / MenuBar 内容不可见）：纯逻辑层复现（真实控件 + 真实字体量测）先定位层级（量测/排列/绘制/前景色），通用修复后再逐控件回归；不猜单点原因。
+- [ ] 内容不可见类共因定位（ComboBox / TextField / PasswordBox / ToolTip / MenuBar 内容不可见，含 Status 页 ScrollBar 样例不显示同类线索）：纯逻辑层复现（真实控件 + 真实字体量测）先定位层级（量测/排列/绘制/前景色——首查 LocalTextStyle 未指定颜色在绘制端的回落是否完整），通用修复后再逐控件回归；不猜单点原因。
 - [ ] 浮层面板背景基线（Flyout / ContentDialog / ToolTip / MenuBar 面板）：统一面板绘制面（背景+边框+阴影+圆角）走通用容器修饰，对照 FlyoutPresenter/ContentDialog/ToolTip themeresources，不逐控件补背景。
-- [ ] TeachingTip 生命周期（锚点出视口触发关闭 #14 + 未关闭切页清理 #15）：锚点可见性判定走通用 popup 链，切页硬终止级联覆盖 TeachingTip，禁止锚点失效时飞到窗口原点。
-- [ ] NavView 右侧内容溢出（#7）：内容槽量测/排列与卡片裁剪契约核查，通用布局修复。
+- [ ] TeachingTip 生命周期（锚点出视口触发关闭 #14 + 未关闭切页清理 #15）：锚点可见性判定走通用 popup 链（锚点矩形与工作区无交集时 placement 失败 → 通用关闭请求信号，禁止飞到窗口原点），切页硬终止级联覆盖 TeachingTip。
+- [ ] NavView 右侧内容溢出（#7）：先验证 RowLayout 剩余宽修复后是否已不复现（复现才立项），残留则按内容槽量测/排列与卡片裁剪契约通用修复。
 - [ ] NumberBox 默认高亮根因（#5）：spin 按钮默认可见性/状态位来源核查（与 §7.3 NumberBox 项同批）。
 
 ### 7.3 逐控件对齐（每项：读 perf2026 模板+cpp 动画点 → 复刻 → 截图对照 reactor gallery → 状态矩阵 → 打勾）
@@ -275,16 +304,16 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 - [ ] SplitButton 样式（#2）
 - [ ] ComboBox（#3）：闭合头与展开面板内容可见，选中居中/键盘回归不退。
 - [ ] TextField（TextBox）+ PasswordBox（#4）：输入内容与占位符可见，光标/选区回归。
-- [ ] NumberBox（#5）+ 收口删除 NumericUpDown 公共面（#10：仅留 NumberBox，Core 节点内部保留供壳层）。
-- [ ] Chip 逻辑重做（#6）
-- [ ] Pager 收口（#8）：仅保留 Pager，删除 FlipView/Carousel（控件 + Gallery 页 + 测试迁移）。
+- [ ] NumberBox（#5）+ 收口删除 NumericUpDown 公共面（#10：仅留 NumberBox，Core 节点内部保留供壳层；Demo/AppDemo 引用同步）。
+- [ ] Chip 逻辑重做（#6）：按型语义验收（Assist 无选中带图标 / Filter 可选带勾 / Input 带尾部关闭可编辑 / Suggestion 列表选择），禁用与回调语义齐全。
+- [ ] Pager 收口（#8）：仅保留 Pager，删除 FlipView/Carousel（控件 + Gallery 页 + 测试迁移 + Demo 引用同步）。
 - [ ] ListView 样式（#9）：选中指示器改胶囊（ListViewItem perf2026 模板 SelectionIndicator）。
 - [ ] Flyout 背景（#11，基础在 §7.2，本项收尾对照）。
 - [ ] ToolTip（#12）：圆角矩形+描边+阴影按 ToolTip_themeresources，内容可见。
 - [ ] ContentDialog 样式（#13）：按 ContentDialog_themeresources（面板/按钮/遮罩）。
 - [ ] TeachingTip 样式对齐（生命周期在 §7.2）。
 - [ ] MenuBar（#16）：菜单内容可见 + 菜单打开时悬停切换顶部项自动展开新菜单（hover-switch）。
-- [ ] CommandBar（#17）：行为按 WinUI 复刻（开合/溢出/动态项）。
+- [ ] CommandBar（#17）：行为按 WinUI 复刻并逐项验收（主/次项开合、动态溢出折叠、键盘焦点与回车激活）。
 - [ ] NavigationBar（#18）：无 WinUI3 源，按 Fluent bottom-nav 规范重排（决策见 7.1）。
 - [ ] SelectorBar 三样式合一（#19）：单一控件 SelectorBar（WinUI 源），三种视觉样式（SelectorBar 下划线 / Segmented 胶囊 / TabRow 页签行）；删除 SegmentedButton 控件面，TabRow 作为样式而非独立控件。
 
