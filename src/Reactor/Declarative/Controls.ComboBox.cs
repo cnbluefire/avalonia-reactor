@@ -6,7 +6,8 @@ namespace Reactor.Declarative;
 
 public static partial class Controls
 {
-    private static readonly TweenSpec<float> ComboBoxExitFadeSpec = new(120);
+    // 模板 OverlayClosingAnimation：ControlFastAnimationDuration(167ms) + FastOutSlowIn(0,0,0,1)。
+    private static readonly TweenSpec<float> ComboBoxExitFadeSpec = new(167);
 
     /// <summary>ComboBox 的槽位状态（头焦点对、桥、列表状态、展开会话与当前参数镜像）。</summary>
     private sealed class ComboBoxSlot
@@ -235,7 +236,8 @@ public static partial class Controls
             CornerRadius.All(8), PopupShadow.ShadowsFor(theme.Variant == ThemeVariant.Dark)));
         panelModifier = panelModifier
             .Then(new ClipElement(radius: CornerRadius.All(8)))
-            .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary))
+            // 模板 ComboBoxDropDownBackground = AcrylicInAppFillColorDefault，按面板基线口径取 SolidBackgroundFillColorBase。
+            .Then(new BackgroundElement(theme.SolidBackgroundFillColorBase))
             .Then(new BorderElement(theme.CardStrokeColorDefault, 1));
         if (slot.SplitState is not null)
             panelModifier = panelModifier.Then(
@@ -321,13 +323,18 @@ public static partial class Controls
             Layout = LayoutKind.Box,
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
+        // 无选中项时显示占位符（模板 PlaceholderTextBlock：ComboBoxPlaceHolderForeground = TextFillColorSecondary）。
+        var textStyle = slot.SelectedIndex >= 0 && slot.SelectedIndex < slot.Options.Count || style.Color.A != 0
+            ? style
+            : style with { Color = ThemeAmbient.Current.TextFillColorSecondary };
+
         var row = new Container
         {
             Layout = LayoutKind.Row,
             VerticalAlignment = VerticalAlignment.Center,
             Children = new Element[]
             {
-                new Text { Value = slot.DisplayTextNow, Style = style },
+                new Text { Value = slot.DisplayTextNow, Style = textStyle },
                 spacer,
                 chevron,
             },
@@ -345,9 +352,10 @@ public static partial class Controls
                 .Then(new ComboBoxPopupModifierElement(slot.Bridge))
                 .Then(anchor)
                 .Then(new SizeElement(slot.Width > 0 ? slot.Width : 200, null))
-                .Then(new MinSizeElement(null, 32))
+                // 模板：MinWidth 64（ComboBoxThemeMinWidth）、MinHeight 32、Padding 12,5,0,7 + 字形右距 14（38 列内 Margin 0,0,14,0）。
+                .Then(new MinSizeElement(64, 32))
                 .Then(new CustomDrawElement(slot, slot.HeaderDraw))
-                .Then(new PaddingElement(new Thickness(12, 8, 10, 8))),
+                .Then(new PaddingElement(new Thickness(12, 5, 14, 7))),
             Children = new Element[] { row },
         };
     }
@@ -558,6 +566,11 @@ public static partial class Controls
         return false;
     }
 
+    /// <summary>
+    /// 只读头绘制（ComboBox perf2026 模板）：底 ComboBoxBackground* = ControlFillColorDefault/Secondary(悬停)/Tertiary(按下)，
+    /// 边 ComboBoxBorderBrush* 统一 ControlStrokeColorDefault（elevation 渐变实色近似）；键盘聚焦时 HighlightBackground
+    /// （外扩 4、圆角 7、2px FocusStrokeColorOuter）与左侧 Pill（3×16，Margin 1,0,0,0）现身，按下时 Pill 缩至 0.625。
+    /// </summary>
     static void DrawHeader(DrawScope scope, ComboBoxSlot slot)
     {
         var theme = ThemeAmbient.Current;
@@ -565,33 +578,50 @@ public static partial class Controls
         var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
         var state = slot.HeaderSource.CaptureState(theme, slot.Enabled);
 
-        var fill = !slot.Enabled ? theme.ControlFillColorDisabled
-            : state.Pressed ? theme.SolidBackgroundFillColorSecondary
-            : state.Hovered ? theme.SolidBackgroundFillColorTertiary
-            : theme.SolidBackgroundFillColorBase;
-        scope.Fill(bounds, radius, fill);
-        scope.Stroke(
-            bounds,
-            radius,
-            slot.Enabled ? theme.ControlStrokeColorDefault : theme.ControlFillColorDisabled,
-            1);
         if (slot.Enabled && state.KeyboardFocused)
         {
-            scope.Fill(
-                new Rect(bounds.X + 1, bounds.Bottom - 3, Math.Max(0, bounds.Width - 2), 2),
-                CornerRadius.Zero,
-                theme.AccentFillColorDefault);
+            var highlight = bounds.Inflate(Thickness.All(4));
+            scope.Stroke(highlight, CornerRadius.All(7), theme.FocusStrokeColorOuter, 2);
         }
+
+        var fill = !slot.Enabled ? theme.ControlFillColorDisabled
+            : state.Pressed ? theme.ControlFillColorTertiary
+            : state.Hovered ? theme.ControlFillColorSecondary
+            : theme.ControlFillColorDefault;
+        scope.Fill(bounds, radius, fill);
+        scope.Stroke(bounds, radius, theme.ControlStrokeColorDefault, 1);
+
+        if (slot.Enabled && state.KeyboardFocused)
+        {
+            var pillHeight = state.Pressed ? 16 * 0.625 : 16;
+            var pill = new Rect(
+                bounds.X + 1,
+                bounds.Y + (bounds.Height - pillHeight) / 2,
+                3,
+                pillHeight);
+            scope.Fill(pill, CornerRadius.All(1.5), theme.AccentFillColorDefault);
+        }
+    }
+
+    static Color ChevronColor(ComboBoxSlot slot, VisualState state)
+    {
+        var theme = state.Theme;
+        if (!slot.Enabled)
+            return theme.TextFillColorDisabled;
+
+        // 模板字形前景：常规/聚焦为二级文本色，聚焦按下为高亮主体色（近似取主文本色）。
+        return state.Pressed && state.KeyboardFocused ? theme.TextFillColorPrimary : theme.TextFillColorSecondary;
     }
 
     static void DrawChevron(DrawScope scope, ComboBoxSlot slot)
     {
         var theme = ThemeAmbient.Current;
         var bounds = scope.SpaceBounds;
+        var state = slot.HeaderSource.CaptureState(theme, slot.Enabled);
         scope.FillGlyph(
             (slot.ExpandedState?.Value ?? false) ? IconGlyphs.ChevronUp12 : IconGlyphs.ChevronDown12,
             new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2),
-            slot.Enabled ? theme.TextFillColorSecondary : theme.TextFillColorDisabled);
+            ChevronColor(slot, state));
     }
 
     static void DrawEditableChevron(DrawScope scope, ComboBoxSlot slot)

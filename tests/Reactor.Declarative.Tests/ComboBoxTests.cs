@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Reactor.Core;
 using Xunit;
@@ -773,6 +774,27 @@ public sealed class ComboBoxTests
         }
 
         throw new InvalidOperationException($"未找到 {typeof(T).Name}。");
+    }
+
+    /// <summary>模板回归（§7.3 ComboBox）：默认头填充 ControlFillColorDefault（旧实现误用固态底色族），无固态底填充。</summary>
+    [Fact]
+    public void Header_DefaultFill_IsControlFillDefault()
+    {
+        Selected = null;
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(new Host(initial: 0), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+
+        var list = new DrawList();
+        root.Draw(list, new DrawContext());
+        var theme = ThemeAmbient.Current;
+        Assert.Contains(list.Ops.OfType<FillRoundedRectOp>(),
+            op => op.Fill is SolidColor s && s.Color == theme.ControlFillColorDefault);
+        Assert.DoesNotContain(list.Ops.OfType<FillRoundedRectOp>(),
+            op => op.Fill is SolidColor s && s.Color == theme.SolidBackgroundFillColorBase);
     }
 
     private static int? Selected;

@@ -92,6 +92,13 @@ public static partial class Controls
         if (background is { } color)
             scope.Fill(fillBounds, CornerRadius.All(3), color);
 
+        // 模板 FocusVisualMargin=-3：键盘聚焦项在高亮区内描焦点环。
+        if (state.KeyboardFocused)
+        {
+            scope.Stroke(fillBounds, CornerRadius.All(3), theme.FocusStrokeColorOuter, 1);
+            scope.Stroke(fillBounds.Deflate(Thickness.All(1)), CornerRadius.All(2), theme.FocusStrokeColorInner, 1);
+        }
+
         if (selected)
         {
             var pillHeight = state.Pressed ? 16 * 0.625 : 16;
