@@ -74,9 +74,12 @@ internal sealed class CompositionNodeTree
             _unplacedSkips = 0;
         }
 
+        _collectedAnchors.Clear();
+        _collectedAnchorSet.Clear();
         try
         {
             UpdateNode(_root);
+            SyncCollectedAnchors();
         }
         catch (Exception ex)
         {
@@ -120,10 +123,39 @@ internal sealed class CompositionNodeTree
     private int _prunedCount;
     private int _unplacedSkips;
 
+    // 本趟更新收集到的浮层锚（遍历全程收集，趟后统一同步阶段消费）：
+    // 同步不随渲染遍历的中途状态（剪枝/未排列门/根排除）决定是否发生——发生与否只看锚是否在树上、宿主是否已排列。
+    private readonly List<PopupAnchorModifierNode> _collectedAnchors = new();
+    private readonly HashSet<PopupAnchorModifierNode> _collectedAnchorSet = new();
+
+    private void CollectAnchor(Node node)
+    {
+        if (_popupPresenter is null)
+            return;
+
+        if (node.Modifiers.Find<PopupAnchorModifierNode>() is { } anchor && _collectedAnchorSet.Add(anchor))
+            _collectedAnchors.Add(anchor);
+    }
+
+    /// <summary>趟后浮层同步阶段：收集到的锚逐个向呈现器同步（宿主已排列才同步，锚矩形取排列后值；未排列等下一趟排列后更新）。</summary>
+    private void SyncCollectedAnchors()
+    {
+        if (_popupPresenter is null)
+            return;
+
+        foreach (var anchor in _collectedAnchors)
+        {
+            if (anchor.Host is { IsPlaced: true })
+                _popupPresenter.SyncPopup(anchor);
+        }
+    }
+
     private void UpdateNode(Node node)
     {
         if (!_visited.Add(node))
             return;
+
+        CollectAnchor(node);
 
         if (ScrollDiagnostics.Enabled)
             _visitedCount++;
@@ -132,11 +164,10 @@ internal sealed class CompositionNodeTree
         var visual = GetOrCreate(node);
 
         // 干净子树剪枝：本节点与后代的视觉输入都未变（SubtreeVisualDirty 为假）时整棵跳过，
-        // 只补记到访供 Prune 判定存活。带浮层锚 modifier 的节点例外——SyncPopup 依赖锚点实时位置，
-        // 必须每趟同步（其自身子视觉仍正常建，只是不能因干净而整棵跳过）。
+        // 只补记到访（供 Prune 判定存活）并收集浮层锚（趟后同步阶段用）。视觉同步与浮层同步就此解耦：
+        // 剪枝只跳过视觉输入未变的部分，浮层开闭/位置每趟都同步，不依赖脏标记传播到锚点链。
         // 视觉对象刚创建（existed 为假）的节点永远完整处理一轮。
-        var popupAnchor = node.Modifiers.Find<PopupAnchorModifierNode>();
-        if (existed && !node.SubtreeVisualDirty && popupAnchor is null)
+        if (existed && !node.SubtreeVisualDirty)
         {
             if (ScrollDiagnostics.Enabled)
                 _prunedCount++;
@@ -176,11 +207,6 @@ internal sealed class CompositionNodeTree
             visual.SetContent(content, overlay, node.Position, node.Size);
         }
 
-        // 浮层同步：锚点节点自身照常渲染（它是真实内容的一部分），只额外向呈现器报告锚点与开闭；
-        // 内容在独立弹窗树（内容根其上）承载。根节点本身是弹窗树根时不经此路（无锚 modifier 或即自身树根）。
-        if (popupAnchor is not null && _popupPresenter is not null && !ReferenceEquals(node, _root))
-            _popupPresenter.SyncPopup(popupAnchor);
-
         SyncCompositionRef(node, visual);
 
         var desired = new List<CompositionNodeVisual>(node.Children.Count);
@@ -197,7 +223,7 @@ internal sealed class CompositionNodeTree
         // 嵌套飞行与虚拟窗口同步都会因此露白/错行，故滚动整条切回时钟驱动、偏移即画面。
     }
 
-    /// <summary>把剪枝子树的全部后代补记为已到访（只做存活判定，不做任何视觉同步）。</summary>
+    /// <summary>把剪枝子树的全部后代补记为已到访（只做存活判定与浮层锚收集，不做任何视觉同步）。</summary>
     private void MarkVisitedSubtree(Node node)
     {
         var stack = new List<Node> { node };
@@ -205,6 +231,7 @@ internal sealed class CompositionNodeTree
         {
             var current = stack[^1];
             stack.RemoveAt(stack.Count - 1);
+            CollectAnchor(current);
             foreach (var child in current.Children)
             {
                 if (_visited.Add(child) && ScrollDiagnostics.Enabled)

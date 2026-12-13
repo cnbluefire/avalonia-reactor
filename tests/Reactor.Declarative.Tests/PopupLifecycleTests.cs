@@ -116,6 +116,50 @@ public sealed class PopupLifecycleTests
         throw new InvalidOperationException("未找到 PopupAnchorModifierNode。");
     }
 
+    /// <summary>
+    /// 显示前量测不得只在尺寸为零时跑：内容换尺寸后重开须按新尺寸量测摆放
+    ///（量测失效即重测；只判零尺寸会让第二会话吃上一会话的残留尺寸）。
+    /// </summary>
+    [Fact]
+    public void Reopen_With_New_ContentSize_Remeasures_For_Placement()
+    {
+        var mod = new PopupAnchorModifierNode();
+        mod.State.PlacementMode = FlyoutPlacementMode.Center;
+        var content1 = new ContainerNode(new FixedSize(100, 50));
+        mod.ContentRoot.Add(content1);
+        var anchorNode = new ContainerNode(new FixedSize(50, 20));
+        anchorNode.Modifiers.Add(mod);
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(anchorNode);
+        root.Measure(Constraints.Tight(400, 300), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var fake = new FakePopupPresenter
+        {
+            HostWindowRectProvider = _ => new Rect(0, 0, 400, 300),
+        };
+        fake.SyncPopup(mod);
+        fake.Pump();
+        Assert.True(fake.IsOpenFor(mod));
+        Assert.Equal((400 - 100) / 2, fake.PlacementRectFor(mod)!.Value.X);
+
+        // 关闭并换更大内容（协调器换子时内容根量测失效）后重开：摆放须按新宽居中。
+        mod.ContentRoot.Children.Remove(content1);
+        fake.SyncPopup(mod);
+        fake.Pump();
+        Assert.False(fake.IsOpenFor(mod));
+
+        var content2 = new ContainerNode(new FixedSize(200, 80));
+        mod.ContentRoot.Add(content2);
+        mod.ContentRoot.InvalidateMeasure();
+        fake.SyncPopup(mod);
+        fake.Pump();
+
+        Assert.True(fake.IsOpenFor(mod));
+        Assert.Equal(new Size(200, 80), mod.ContentRoot.Size);
+        Assert.Equal((400 - 200) / 2, fake.PlacementRectFor(mod)!.Value.X);
+    }
+
     private sealed record Probe : Element, IComposableElement, IHasDelegatesElement
     {
 

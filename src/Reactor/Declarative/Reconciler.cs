@@ -77,6 +77,12 @@ internal sealed class Reconciler
     /// <summary>子层同步分发（根与子元素共用）：结构型走声明子层，展开型走展开结果（空则清空）。</summary>
     void SyncChildren(Node node, Element element, Expansion expansion, NodeIdentity identity, INodeMutator mutator)
     {
+        // 包装节点认领给帧必须在每次展开同步都做（不只新建时）：复用路径（同身份槽换类型、
+        // 位置兜底复用）下新帧的 WrapperNode 否则永远为空，脏帧重组整帧跳过、该子树状态冻结
+        //（页面切换后整页控件失活的根因）。认领幂等：同帧同节点重复认领无副作用。
+        if (expansion.Frame is { } frame)
+            _factory.Frames.AdoptWrapper(frame, node);
+
         if (expansion.Kind == ExpansionKind.Structural)
             ReconcileChildren(node, element, identity, mutator);
         else

@@ -79,4 +79,55 @@ public sealed class PopupPresenterTreeTests
         Assert.Contains(anchorMod, presenter.Closed);
         });
     }
+
+    /// <summary>
+    /// 通用同步契约：浮层同步是树更新的确定性阶段，不依赖脏标记传播——
+    /// 干净子树（整树剪枝）时锚点仍须每趟同步（开闭/位置的权威同步点，见 CompositionNodeTree.Update）。
+    /// </summary>
+    [Fact]
+    public void Tree_Syncs_Presenter_Even_When_Tree_Clean()
+    {
+        TestComposition.Run(() => {
+        var presenter = new FakePresenter();
+        var anchorMod = new PopupAnchorModifierNode();
+        anchorMod.ContentRoot.Add(new ContainerNode(new FixedSize(30, 10)));
+        var anchorNode = new ContainerNode(new FixedSize(50, 20));
+        anchorNode.Modifiers.Add(anchorMod);
+        var root = new ContainerNode(new BoxLayout());
+        root.Add(anchorNode);
+        root.Measure(Constraints.Tight(100, 100), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var tree = new CompositionNodeTree(TestComposition.Compositor, null, presenter);
+        tree.SetRoot(root);
+        tree.Update();
+        Assert.Contains(anchorMod, presenter.Synced);
+
+        // 无任何变化再同步一趟：整树剪枝也不得吞掉浮层同步。
+        presenter.Synced.Clear();
+        tree.Update();
+        Assert.Contains(anchorMod, presenter.Synced);
+        });
+    }
+
+    /// <summary>锚点挂在树根上同样同步（根排除是遍历副产物，不是契约）。</summary>
+    [Fact]
+    public void Tree_Syncs_Presenter_For_Root_Anchor()
+    {
+        TestComposition.Run(() => {
+        var presenter = new FakePresenter();
+        var anchorMod = new PopupAnchorModifierNode();
+        anchorMod.ContentRoot.Add(new ContainerNode(new FixedSize(30, 10)));
+        var root = new ContainerNode(new FixedSize(50, 20));
+        root.Modifiers.Add(anchorMod);
+        root.Measure(Constraints.Tight(100, 100), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var tree = new CompositionNodeTree(TestComposition.Compositor, null, presenter);
+        tree.SetRoot(root);
+        tree.Update();
+
+        Assert.Contains(anchorMod, presenter.Synced);
+        });
+    }
 }
