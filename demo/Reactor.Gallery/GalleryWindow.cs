@@ -17,10 +17,10 @@ public sealed class GalleryWindow : Window
         Title = "Avalonia Reactor Gallery";
         Width = 1080;
         Height = 680;
-        Background = new SolidColorBrush(ToAvalonia(UiTheme.Dark().SolidBackgroundFillColorBase));
+        Background = new SolidColorBrush(ToAvalonia(UiTheme.Light().SolidBackgroundFillColorBase));
 
         _host = new ReactorHost(new GalleryComponent(ApplyTheme, value => _host.FrameStatsOverlayEnabled = value));
-        _host.Theme = UiTheme.Dark();
+        _host.Theme = UiTheme.Light();
         Content = _host.View;
 
         Closed += (_, _) => _host.Dispose();

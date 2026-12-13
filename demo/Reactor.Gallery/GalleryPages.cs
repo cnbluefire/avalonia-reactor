@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Reactor.Core;
 using Reactor.Declarative;
 
@@ -21,44 +22,85 @@ public static partial class GalleryPages
         };
 
     static Element Muted(string value) =>
-        Txt(value, 12, ThemeAmbient.Peek.TextFillColorSecondary);
+        new Text
+        {
+            Value = value,
+            Style = TextStyle.Default with
+            {
+                FontSize = 12,
+                Color = ThemeAmbient.Peek.TextFillColorSecondary,
+                Wrapping = TextWrapping.Wrap,
+            },
+        };
 
+    /// <summary>
+    /// 样例卡（对照 microsoft-ui-reactor GalleryControls.SampleCard）：小标题 + 边框卡
+    /// （卡底 CardBackground、样例区 SolidBackground 实底仅上圆角、底部 Source code 折叠头）。
+    /// 描述（description）非空时渲染在标题与卡片之间（单控件页改走页头后多为空）。
+    /// </summary>
     [Composable]
     public static Element Section_Render(
         RenderContext ctx, string? title, string? description, string code, Element content)
     {
         var theme = ThemeAmbient.Peek;
-        var children = new List<Element>();
-        if (!string.IsNullOrEmpty(title))
-            children.Add(Txt(title, 15, bold: true));
 
-        // 样例盒（对照 reactor Gallery）：边框 + 圆角 + 内边距的活样例区。
-        children.Add(new Container
+        var cardChildren = new List<Element>(2);
+        cardChildren.Add(new Container
         {
             Layout = LayoutKind.Box,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             Modifier = Modifier.Empty
-                .Then(new ClipElement(radius: CornerRadius.All(8)))
-                .Then(new BorderElement(theme.CardStrokeColorDefault, 1))
+                .Then(new ClipElement(radius: new CornerRadius(8, 8, 0, 0)))
+                .Then(new BackgroundElement(theme.SolidBackgroundFillColorBase))
                 .Then(new PaddingElement(new Thickness(24, 24, 24, 24))),
             Children = new Element[] { content },
         });
+        cardChildren.Add(new GalleryPages.CodeBlock(code));
+
+        var children = new List<Element>(3);
+        if (!string.IsNullOrEmpty(title))
+            children.Add(Txt(title, 14, bold: true));
         if (!string.IsNullOrEmpty(description))
             children.Add(Muted(description));
-        children.Add(new GalleryPages.CodeBlock(code));
+
+        children.Add(new Container
+        {
+            Layout = LayoutKind.Box,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Modifier = Modifier.Empty
+                .Then(new ClipElement(radius: CornerRadius.All(8)))
+                .Then(new BackgroundElement(theme.CardBackgroundFillColorDefault))
+                .Then(new BorderElement(theme.CardStrokeColorDefault, 1)),
+            Children = new Element[]
+            {
+                new Container
+                {
+                    Layout = LayoutKind.Column,
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    Spacing = 0,
+                    Children = cardChildren,
+                },
+            },
+        });
 
         return new Container
         {
             Layout = LayoutKind.Column,
-            Spacing = 8,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Spacing = 12,
             Children = children,
         };
     }
 
-    /// <summary>源码折叠块（对照 reactor Gallery 的 Source code 区）：标题行 + Copy + 展开行号代码。</summary>
+    /// <summary>
+    /// 源码折叠区（对照参考 Gallery 的 Expander 头 + SourceCodeView）：
+    /// 顶部分隔线、整行可点折叠头（Source code + chevron）、展开时 LayerFill 代码面
+    /// （行号 + 等宽文本 + 右上 Copy），高度封顶 420 内滚。
+    /// </summary>
     [Composable]
     public static Element CodeBlock_Render(RenderContext ctx, string code)
     {
-        var (expanded, setExpanded) = ctx.UseState(true);
+        var (expanded, setExpanded) = ctx.UseState(false);
         var scroll = ctx.UseMemo(() => new ScrollState());
         var theme = ThemeAmbient.Current;
         var lines = code.Split('\n');
@@ -99,19 +141,34 @@ public static partial class GalleryPages
         {
             new Container
             {
+                Layout = LayoutKind.Box,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                Modifier = Modifier.Empty
+                    .Then(new BackgroundElement(theme.DividerStrokeColorDefault))
+                    .Then(new SizeElement(null, 1)),
+            },
+            new Container
+            {
                 Layout = LayoutKind.Row,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
                 VerticalAlignment = VerticalAlignment.Center,
+                Modifier = Modifier.Empty
+                    .Then(new ClickableElement(() => setExpanded(!expanded)))
+                    .Then(new PaddingElement(new Thickness(16, 8, 16, 8))),
                 Children = new Element[]
                 {
-                    Txt("Source code", 13, bold: true),
+                    Txt("Source code", 14),
                     new Container { Layout = LayoutKind.Box, HorizontalAlignment = HorizontalAlignment.Stretch },
-                    ctx.Button(ButtonVariant.Text, () => ctx.TrySetClipboardText(code), true, false, Txt("Copy", 12)),
-                    ctx.IconButton(() => setExpanded(!expanded), true,
-                        children: new Element[]
+                    new Container
+                    {
+                        Layout = LayoutKind.Box,
+                        HorizontalAlignment = HorizontalAlignment.Right,
+                        Children = new Element[]
                         {
-                            new Controls.Icon(expanded ? IconImages.ChevronDown8 : IconImages.ChevronRight8,
-                                8, theme.TextFillColorSecondary, true),
-                        }),
+                            new Controls.Icon(expanded ? IconImages.ChevronDown12 : IconImages.ChevronRight12,
+                                12, theme.TextFillColorSecondary, true),
+                        },
+                    },
                 },
             },
         };
@@ -120,19 +177,44 @@ public static partial class GalleryPages
             children.Add(new Container
             {
                 Layout = LayoutKind.Box,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
                 Modifier = Modifier.Empty
-                    .Then(new ClipElement(radius: CornerRadius.All(4)))
-                    .Then(new BorderElement(theme.CardStrokeColorDefault, 1))
+                    .Then(new ClipElement(radius: CornerRadius.Zero))
+                    .Then(new BackgroundElement(theme.LayerFillColorDefault))
                     .Then(new PaddingElement(new Thickness(12, 8, 12, 8))),
                 Children = new Element[]
                 {
-                    new Scroll
+                    new Container
                     {
-                        State = scroll,
-                        Orientation = ScrollOrientation.Horizontal,
+                        Layout = LayoutKind.Column,
+                        Spacing = 4,
                         Children = new Element[]
                         {
-                            new Container { Layout = LayoutKind.Column, Spacing = 2, Children = rows },
+                            new Container
+                            {
+                                Layout = LayoutKind.Row,
+                                HorizontalAlignment = HorizontalAlignment.Right,
+                                Children = new Element[]
+                                {
+                                    ctx.Button(ButtonVariant.Text, () => ctx.TrySetClipboardText(code), true, false, Txt("Copy", 12)),
+                                },
+                            },
+                            new Container
+                            {
+                                Layout = LayoutKind.Box,
+                                Modifier = Modifier.Empty.Then(new MaxSizeElement(null, 420)),
+                                Children = new Element[]
+                                {
+                                    new Scroll
+                                    {
+                                        State = scroll,
+                                        Children = new Element[]
+                                        {
+                                            new Container { Layout = LayoutKind.Column, Spacing = 2, Children = rows },
+                                        },
+                                    },
+                                },
+                            },
                         },
                     },
                 },
@@ -142,18 +224,25 @@ public static partial class GalleryPages
         return new Container
         {
             Layout = LayoutKind.Column,
-            Spacing = 6,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Spacing = 0,
             Children = children,
         };
     }
 
+    /// <summary>样例行：子项按自然宽左对齐排布（防行剩余宽把按钮等撑满——样例区全幅后尤甚）。</summary>
     static Element DemoRow(params Element[] children) =>
         new Container
         {
             Layout = LayoutKind.Row,
             Spacing = 10,
             VerticalAlignment = VerticalAlignment.Center,
-            Children = children,
+            Children = children.Select(child => (Element)new Container
+            {
+                Layout = LayoutKind.Box,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Children = new Element[] { child },
+            }).ToArray(),
         };
 
 

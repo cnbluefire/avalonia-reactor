@@ -107,17 +107,23 @@ public static partial class GalleryPages
             _ => IconImages.CatBasicInput16,
         }, size);
 
-    /// <summary>分类卡 / 控件行卡共用表面：圆角 + 边框 + 次级填充 + 整卡可点（onClick 为空则不可点）。</summary>
-    static Element GalleryCard(Element content, Action? onClick = null)
+    /// <summary>
+    /// 分类卡 / 控件行卡共用表面（对照 reactor Gallery ControlCardGrid）：
+    /// 圆角 + 边框 + 填充底 + 整卡可点；网格卡走 ControlFill 填充、圆角 4、内边距 12、高 92。
+    /// </summary>
+    static Element GalleryCard(Element content, Action? onClick = null, double radius = 8,
+        Color? background = null, Thickness? padding = null, double? minHeight = null)
     {
         var theme = ThemeAmbient.Current;
         var modifier = Modifier.Empty
-            .Then(new ClipElement(radius: CornerRadius.All(8)))
-            .Then(new BackgroundElement(theme.SubtleFillColorSecondary))
+            .Then(new ClipElement(radius: CornerRadius.All(radius)))
+            .Then(new BackgroundElement(background ?? theme.CardBackgroundFillColorDefault))
             .Then(new BorderElement(theme.CardStrokeColorDefault, 1));
         if (onClick is not null)
             modifier = modifier.Then(new ClickableElement(onClick));
-        modifier = modifier.Then(new PaddingElement(new Thickness(16, 14, 16, 14)));
+        if (minHeight is not null)
+            modifier = modifier.Then(new MinSizeElement(null, minHeight.Value));
+        modifier = modifier.Then(new PaddingElement(padding ?? new Thickness(16, 14, 16, 14)));
 
         return new Container
         {
@@ -127,39 +133,90 @@ public static partial class GalleryPages
         };
     }
 
-    [Composable]
-    public static Element HomePage_Render(RenderContext ctx, Action<string> onCategoryRequested)
+    /// <summary>控件卡（分类页与主页「最近添加」共用）：名称半粗 + 说明小字次级色。无图标位——
+    /// 参考版用每控件 PNG 图标（microsoft-ui-reactor 资产），我们只用 Segoe 字形体系、未逐控件选图，故暂缺图位（见 AGENTS.md）。</summary>
+    static Element ControlCard(GalleryControl control, Action onClick)
     {
-        var cards = new List<Element>(Categories.Length);
+        var theme = ThemeAmbient.Current;
+        return GalleryCard(
+            new Container
+            {
+                Layout = LayoutKind.Column,
+                Spacing = 4,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                Children = new Element[]
+                {
+                    Txt(control.Label, 14, bold: true),
+                    Muted(control.Description),
+                },
+            },
+            onClick,
+            radius: UiTheme.ControlCornerRadius,
+            background: theme.ControlFillColorDefault,
+            padding: Thickness.All(12),
+            minHeight: 92);
+    }
+
+    [Composable]
+    public static Element HomePage_Render(RenderContext ctx, Action<string> onCategoryRequested, Action<string> onControlRequested)
+    {
+        var theme = ThemeAmbient.Current;
+        var categoryCards = new List<Element>(Categories.Length);
         foreach (var category in Categories)
         {
             var captured = category;
             var count = Controls.Count(c => c.CategoryKey == captured.Key);
-            cards.Add(GalleryCard(
+            categoryCards.Add(GalleryCard(
                 new Container
                 {
-                    Layout = LayoutKind.Column,
-                    Spacing = 6,
+                    Layout = LayoutKind.Row,
+                    Spacing = 16,
+                    VerticalAlignment = VerticalAlignment.Center,
                     Children = new Element[]
                     {
-                        CategoryIcon(ctx, captured.Key, 28),
-                        Txt(captured.Label, 16, bold: true),
-                        Muted(captured.English),
-                        Muted($"{count} 个控件"),
+                        new Container
+                        {
+                            Layout = LayoutKind.Box,
+                            VerticalAlignment = VerticalAlignment.Top,
+                            Children = new Element[] { CategoryIcon(ctx, captured.Key, 32) },
+                        },
+                        new Container
+                        {
+                            Layout = LayoutKind.Column,
+                            Spacing = 2,
+                            HorizontalAlignment = HorizontalAlignment.Stretch,
+                            Children = new Element[]
+                            {
+                                Txt(captured.Label, 14, bold: true),
+                                Muted($"{count} 个控件"),
+                            },
+                        },
                     },
                 },
-                () => onCategoryRequested(captured.Key)));
+                () => onCategoryRequested(captured.Key),
+                radius: UiTheme.ControlCornerRadius,
+                background: theme.ControlFillColorDefault,
+                padding: Thickness.All(12),
+                minHeight: 92));
         }
+
+        var recentCards = Controls.Take(8)
+            .Select(control => ControlCard(control, () => onControlRequested(control.Key)))
+            .ToList();
 
         return new Container
         {
             Layout = LayoutKind.Column,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             Spacing = 16,
             Children = new Element[]
             {
                 Txt("Avalonia Reactor Gallery", 28, bold: true),
-                Muted("自建 C# UI 框架的控件展示：点分类卡片进入分类页，再点控件卡片查看活样例与源码。"),
-                ctx.UniformGrid(cards, columns: 3, spacing: 16),
+                Muted("自建 C# UI 框架的控件展示：全部控件用本框架声明组合并绘制（Avalonia 仅作合成后端）。"),
+                Txt("浏览分类", 14, bold: true),
+                ctx.UniformGrid(categoryCards, columns: 3, spacing: 12),
+                Txt("最近添加", 14, bold: true),
+                ctx.UniformGrid(recentCards, columns: 3, spacing: 12),
             },
         };
     }
@@ -168,57 +225,80 @@ public static partial class GalleryPages
     public static Element CategoryPage_Render(RenderContext ctx, string categoryKey, Action<string> onControlRequested)
     {
         var category = Categories.First(c => c.Key == categoryKey);
-        var theme = ThemeAmbient.Current;
-        var children = new List<Element>
-        {
-            Txt(category.Label, 26, bold: true),
-            Muted(category.English),
-        };
-
-        foreach (var control in ControlsOf(categoryKey))
-        {
-            var captured = control;
-            children.Add(GalleryCard(
-                new Container
-                {
-                    Layout = LayoutKind.Row,
-                    Spacing = 12,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Children = new Element[]
-                    {
-                        new Container
-                        {
-                            Layout = LayoutKind.Column,
-                            Spacing = 4,
-                            HorizontalAlignment = HorizontalAlignment.Stretch,
-                            Children = new Element[]
-                            {
-                                Txt(captured.Label, 15, bold: true),
-                                Muted(captured.Description),
-                            },
-                        },
-                        ctx.Icon(IconImages.ChevronRight8, 12, theme.TextFillColorSecondary),
-                    },
-                },
-                () => onControlRequested(captured.Key)));
-        }
+        var controls = ControlsOf(categoryKey);
+        var cards = controls
+            .Select(control => ControlCard(control, () => onControlRequested(control.Key)))
+            .ToList();
 
         return new Container
         {
             Layout = LayoutKind.Column,
-            Spacing = 12,
-            Children = children,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Spacing = 16,
+            Children = new Element[]
+            {
+                new Container
+                {
+                    Layout = LayoutKind.Column,
+                    Spacing = 4,
+                    Children = new Element[]
+                    {
+                        Txt(category.Label, 28, bold: true),
+                        Muted($"本分类共 {controls.Length} 个控件"),
+                    },
+                },
+                ctx.UniformGrid(cards, columns: 3, spacing: 12),
+            },
         };
     }
 
     /// <summary>
-    /// 设置页（§7.5 #22，对照 WinUI Gallery Settings）：深/浅主题（与 TitleBar 主题钮双向同步，同一状态）+
-    /// 帧率统计浮层开关（宿主 ReactorHost.FrameStatsOverlayEnabled）。其余项预留、不加。
+    /// 设置页（§7.5 #22，对照 WinUI Gallery Settings）：卡片组（标题 + 分隔线 + 内容，宽 600 左对齐）。
+    /// 深/浅主题（与 TitleBar 主题钮双向同步，同一状态）+ 帧率统计浮层开关（宿主 FrameStatsOverlayEnabled）。
+    /// 其余项预留、不加；参考版的 Deep links/About/Links 是其应用自有项，不移植。
     /// </summary>
     [Composable]
     public static Element SettingsPage_Render(
         RenderContext ctx, bool dark, Action<bool> onDarkChanged, bool frameStats, Action<bool> onFrameStatsChanged)
     {
+        var theme = ThemeAmbient.Current;
+
+        Element Divider() => new Container
+        {
+            Layout = LayoutKind.Box,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Modifier = Modifier.Empty
+                .Then(new BackgroundElement(theme.DividerStrokeColorDefault))
+                .Then(new SizeElement(null, 1)),
+        };
+
+        Element SettingsCard(string header, Element content) => new Container
+        {
+            Layout = LayoutKind.Box,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Modifier = Modifier.Empty
+                .Then(new MaxSizeElement(600, null))
+                .Then(new ClipElement(radius: CornerRadius.All(8)))
+                .Then(new BackgroundElement(theme.CardBackgroundFillColorDefault))
+                .Then(new BorderElement(theme.CardStrokeColorDefault, 1))
+                .Then(new PaddingElement(Thickness.All(20))),
+            Children = new Element[]
+            {
+                new Container
+                {
+                    Layout = LayoutKind.Column,
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    Spacing = 12,
+                    Children = new Element[]
+                    {
+                        Txt(header, 14, bold: true),
+                        Divider(),
+                        content,
+                    },
+                },
+            },
+        };
+
         Element SettingRow(string title, string description, Element control) =>
             new Container
             {
@@ -245,15 +325,14 @@ public static partial class GalleryPages
         return new Container
         {
             Layout = LayoutKind.Column,
-            Spacing = 16,
+            Spacing = 24,
             Children = new Element[]
             {
-                Txt("设置", 26, bold: true),
-                Muted("Settings"),
-                GalleryCard(
+                Txt("设置", 28, bold: true),
+                SettingsCard("外观",
                     SettingRow("深色模式", "与标题栏主题按钮同步；切换立即应用于全窗口（含样例与浮层）。",
                         ctx.Switch(dark, v => onDarkChanged(v)))),
-                GalleryCard(
+                SettingsCard("诊断",
                     SettingRow("帧率统计浮层", "在窗口左上角显示帧耗时与绘制合并统计（FrameStats overlay）。",
                         ctx.Switch(frameStats, v => onFrameStatsChanged(v)))),
             },

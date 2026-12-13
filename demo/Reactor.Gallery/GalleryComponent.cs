@@ -23,7 +23,7 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool>? 
     public override Element? Render(RenderContext ctx)
     {
         var (route, setRoute) = ctx.UseState(HomeTag);
-        var (dark, setDark) = ctx.UseState(true);
+        var (dark, setDark) = ctx.UseState(false);
         var (frameStats, setFrameStats) = ctx.UseState(false);
         var (paneOpen, setPaneOpen) = ctx.UseState(true);
         var (searchQuery, setSearchQuery) = ctx.UseState("");
@@ -54,7 +54,9 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool>? 
         string selectedTag;
         if (route == HomeTag)
         {
-            content = new GalleryPages.HomePage(key => Navigate(CategoryPrefix + key));
+            content = new GalleryPages.HomePage(
+                key => Navigate(CategoryPrefix + key),
+                key => Navigate(ControlPrefix + key));
             selectedTag = HomeTag;
         }
         else if (route == SettingsRoute)
@@ -158,7 +160,7 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool>? 
                 {
                     Layout = LayoutKind.Column,
                     HorizontalAlignment = HorizontalAlignment.Stretch,
-                    Padding = new Thickness(24, 24, 24, 32),
+                    Padding = new Thickness(36, 24, 36, 36),
                     Children = new Element[] { content },
                 },
             },
@@ -220,6 +222,7 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool>? 
             isBackButtonVisible: false,
             isPaneToggleButtonVisible: false,
             isSettingsVisible: true,
+            settingsItemLabel: "设置",
             isPaneOpen: paneOpen,
             onPaneOpenChanged: value => setPaneOpen(value),
             paneDisplayMode: NavigationViewPaneDisplayMode.Auto);
