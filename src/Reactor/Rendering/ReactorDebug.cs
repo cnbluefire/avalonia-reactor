@@ -324,6 +324,24 @@ public static class ReactorDebug
                     }.ToJsonString();
                 }
 
+                case "bringIntoView":
+                {
+                    var p = request["params"] as JsonObject;
+                    var nodeId = p?["id"]?.GetValue<string>();
+                    var text = p?["text"]?.GetValue<string>();
+                    var typeName = p?["type"]?.GetValue<string>();
+                    var rootId = p?["rootId"]?.GetValue<string>();
+                    var alignment = ParseAlignment(p?["alignment"]?.GetValue<string>());
+                    var horizontalAlignment = ParseAlignment(p?["horizontalAlignment"]?.GetValue<string>(), alignment);
+                    if (string.IsNullOrWhiteSpace(nodeId) && string.IsNullOrWhiteSpace(text) && string.IsNullOrWhiteSpace(typeName))
+                        return ErrorJson(id, "bringIntoView requires one of: id, text, type");
+
+                    var ack = await Dispatcher.UIThread.InvokeAsync(
+                        () => BringIntoView(nodeId, text, typeName, rootId, alignment, horizontalAlignment));
+                    ack["id"] = id;
+                    return ack.ToJsonString();
+                }
+
                 default:
                     return ErrorJson(id, $"unknown method: {method}");
             }
@@ -332,6 +350,149 @@ public static class ReactorDebug
         {
             return ErrorJson(id, ex.Message);
         }
+    }
+
+    private static ScrollAlignment ParseAlignment(string? value, ScrollAlignment fallback = ScrollAlignment.Minimal) =>
+        value?.Trim().ToLowerInvariant() switch
+        {
+            "start" => ScrollAlignment.Start,
+            "center" => ScrollAlignment.Center,
+            "end" => ScrollAlignment.End,
+            "minimal" => ScrollAlignment.Minimal,
+            _ => fallback,
+        };
+
+    /// <summary>
+    /// bringIntoView：在全部已注册根中定位节点（dump id（n.路径）/ 文本精确→包含 / 类型名，前者优先），
+    /// 沿祖先 ScrollNode 链最小滚动带入视口（复用核心 ScrollBehavior.BringIntoViewNode）。
+    /// 应答带解析到的 dump id 与滚动前根空间边界，方便对端截图核对。
+    /// </summary>
+    private static JsonObject BringIntoView(
+        string? nodeId, string? text, string? typeName, string? rootId,
+        ScrollAlignment vertical, ScrollAlignment horizontal)
+    {
+        var entries = Roots.Values
+            .Where(e => e.Root.Root is not null)
+            .OrderBy(e => e.Id.ToString(), StringComparer.Ordinal)
+            .ToList();
+        if (!string.IsNullOrWhiteSpace(rootId))
+        {
+            entries = entries
+                .Where(e => e.Id.ToString("N").StartsWith(rootId, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+
+        Node? target = null;
+        string targetPath = "";
+        DebugRootEntry? targetEntry = null;
+
+        foreach (var entry in entries)
+        {
+            var root = entry.Root.Root!;
+            if (!string.IsNullOrWhiteSpace(nodeId))
+            {
+                target = ResolveByDumpId(root, nodeId);
+                if (target is not null)
+                {
+                    targetPath = nodeId.Trim() == "n" ? "" : nodeId.Trim()[2..];
+                    targetEntry = entry;
+                    break;
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(text))
+            {
+                var found = FindFirst(root, n => n is TextNode t && t.Text == text)
+                    ?? FindFirst(root, n => n is TextNode t && t.Text.Contains(text, StringComparison.Ordinal));
+                if (found is { } hit)
+                {
+                    (target, targetPath) = hit;
+                    targetEntry = entry;
+                    break;
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(typeName))
+            {
+                var found = FindFirst(root, n => n.GetType().Name == typeName);
+                if (found is { } hit)
+                {
+                    (target, targetPath) = hit;
+                    targetEntry = entry;
+                    break;
+                }
+            }
+        }
+
+        if (target is null || targetEntry is null)
+        {
+            return new JsonObject
+            {
+                ["ok"] = false,
+                ["error"] = $"node not found (id={nodeId ?? "-"}, text={text ?? "-"}, type={typeName ?? "-"})",
+            };
+        }
+
+        // Node.Position 即根空间坐标（与 dump bounds 同源），不可逐级累加。
+        var bx = target.Position.X;
+        var by = target.Position.Y;
+
+        var scrolled = ScrollBehavior.BringIntoViewNode(target, null, vertical, horizontal);
+
+        var ack = new JsonObject
+        {
+            ["ok"] = true,
+            ["nodeId"] = targetPath.Length == 0 ? "n" : "n." + targetPath,
+            ["type"] = target.GetType().Name,
+            ["rootId"] = targetEntry.Id.ToString("N")[..8],
+            ["rootKind"] = targetEntry.Root.IsPopupContentRoot ? "popup" : "window",
+            ["placed"] = target.IsPlaced,
+            ["boundsBefore"] = new JsonArray(bx, by, target.Size.Width, target.Size.Height),
+            ["scrolled"] = scrolled,
+            ["alignment"] = vertical.ToString(),
+        };
+        if (target is TextNode textNode)
+            ack["text"] = textNode.Text;
+        return ack;
+    }
+
+    /// <summary>按 dump id（n 或 n.i.j…，子索引路径）解析节点。</summary>
+    private static Node? ResolveByDumpId(Node root, string dumpId)
+    {
+        var id = dumpId.Trim();
+        if (id.Length == 0 || id == "n")
+            return root;
+        if (!id.StartsWith("n.", StringComparison.Ordinal))
+            return null;
+
+        Node current = root;
+        foreach (var segment in id[2..].Split('.'))
+        {
+            if (!int.TryParse(segment, out var index) || index < 0 || index >= current.Children.Count)
+                return null;
+            current = current.Children[index];
+        }
+
+        return current;
+    }
+
+    /// <summary>文档序深度优先找首个命中节点，同时回传其 dump 路径（子索引点分）。</summary>
+    private static (Node Node, string Path)? FindFirst(Node root, Func<Node, bool> predicate)
+    {
+        var stack = new Stack<(Node Node, string Path)>();
+        stack.Push((root, ""));
+        while (stack.Count > 0)
+        {
+            var (node, path) = stack.Pop();
+            if (predicate(node))
+                return (node, path);
+
+            for (var i = node.Children.Count - 1; i >= 0; i--)
+            {
+                var childPath = path.Length == 0 ? i.ToString() : path + "." + i;
+                stack.Push((node.Children[i], childPath));
+            }
+        }
+
+        return null;
     }
 
     private static string ErrorJson(JsonNode? id, string message) =>
@@ -349,7 +510,7 @@ public static class ReactorDebug
             Directory.CreateDirectory(directory);
 
         var temp = path + ".tmp-" + Guid.NewGuid().ToString("N")[..8];
-        File.WriteAllText(temp, content, Encoding.UTF8);
+        File.WriteAllText(temp, content, new UTF8Encoding(false));
         File.Move(temp, path, overwrite: true);
     }
     // —— 三棵树构建器 ——

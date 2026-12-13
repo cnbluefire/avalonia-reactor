@@ -14,6 +14,9 @@ public static class Program
 {
     public static async Task<int> Main()
     {
+        // stdio 必须走 UTF-8（默认控制台代码页会毁掉中文参数/输出）。
+        Console.InputEncoding = Encoding.UTF8;
+        Console.OutputEncoding = Encoding.UTF8;
         var session = new DebugSession();
         string? line;
         while ((line = await Console.In.ReadLineAsync()) is not null)
@@ -115,6 +118,19 @@ public static class Program
                 ["resultPath"] = new JsonObject { ["type"] = "string", ["description"] = "目标 JSON 文件路径（省略时 MCP 分配临时路径）" },
             },
         }),
+        ToolDef("bring_into_view", "把应用内节点沿祖先滚动链滚入视口（定位等价于 UIA ScrollIntoView，但精确且可一次到位）。定位方式三选一：id（dump_node_tree 的 n.路径 id）、text（TextNode 文本，精确→包含）、type（节点类型名）；可选 rootId（窗口根 8 位 id）与 alignment（minimal/start/center/end，默认 minimal）。返回解析到的节点 id/type/滚动前根空间边界与是否实际滚动。", new JsonObject
+        {
+            ["type"] = "object",
+            ["properties"] = new JsonObject
+            {
+                ["id"] = new JsonObject { ["type"] = "string", ["description"] = "节点 dump id，如 n.3.1.0" },
+                ["text"] = new JsonObject { ["type"] = "string", ["description"] = "TextNode 文本（精确匹配优先，找不到再包含匹配）" },
+                ["type"] = new JsonObject { ["type"] = "string", ["description"] = "节点 CLR 类型名，如 TextNode" },
+                ["rootId"] = new JsonObject { ["type"] = "string", ["description"] = "限定窗口根（hello/roots 里的 8 位 id）" },
+                ["alignment"] = new JsonObject { ["type"] = "string", ["description"] = "纵轴对齐：minimal（默认）/start/center/end" },
+                ["horizontalAlignment"] = new JsonObject { ["type"] = "string", ["description"] = "横轴对齐（省略同纵轴）" },
+            },
+        }),
         ToolDef("stop_session", "关闭调试管道与当前会话。", new JsonObject()),
     };
 
@@ -148,6 +164,7 @@ internal sealed class DebugSession
                 "dump_element_tree" => await DumpAsync("dumpElementTree", arguments),
                 "dump_node_tree" => await DumpAsync("dumpNodeTree", arguments),
                 "dump_visual_tree" => await DumpAsync("dumpVisualTree", arguments),
+                "bring_into_view" => await BringIntoViewAsync(arguments),
                 "stop_session" => StopSession(),
                 _ => throw new InvalidOperationException($"unknown tool: {name}"),
             };
@@ -274,12 +291,46 @@ internal sealed class DebugSession
                 Directory.CreateDirectory(dir);
         }
 
+        var response = await SendRequestAsync(method, new JsonObject { ["resultPath"] = resultPath });
+        return new JsonObject
+        {
+            ["path"] = response["path"]!.GetValue<string>(),
+            ["bytes"] = response["bytes"]!.GetValue<int>(),
+            ["roots"] = response["roots"]!.GetValue<int>(),
+        };
+    }
+
+    /// <summary>bring_into_view：把节点沿祖先滚动链滚入视口并回解析结果（小应答直回，不经文件）。</summary>
+    private async Task<JsonObject> BringIntoViewAsync(JsonObject? arguments)
+    {
+        if (_pipe is null || !_connected)
+            throw new InvalidOperationException(
+                $"应用未连接（pipe={_pipeName ?? "<none>"}）。先调用 start_session，再以返回的启动参数启动被调试应用。");
+
+        var parameters = new JsonObject();
+        foreach (var key in new[] { "id", "text", "type", "rootId", "alignment", "horizontalAlignment" })
+        {
+            if (arguments?[key] is { } value)
+                parameters[key] = value.DeepClone();
+        }
+
+        if (parameters.Count == 0)
+            throw new InvalidOperationException("bring_into_view 需要定位参数之一：id / text / type。");
+
+        var response = await SendRequestAsync("bringIntoView", parameters);
+        response.Remove("id");
+        return response;
+    }
+
+    /// <summary>发送一行请求并等待同 id 应答（30 秒超时）；ok!=true 时以应用错误信息抛错。</summary>
+    private async Task<JsonObject> SendRequestAsync(string method, JsonObject parameters)
+    {
         var id = "mcp-" + (++_counter);
         var request = new JsonObject
         {
             ["id"] = id,
             ["method"] = method,
-            ["params"] = new JsonObject { ["resultPath"] = resultPath },
+            ["params"] = parameters,
         };
 
         var pending = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -294,7 +345,7 @@ internal sealed class DebugSession
             var requestBytes = Encoding.UTF8.GetBytes(request.ToJsonString() + "\n");
             lock (_ioLock)
             {
-                _pipe.Write(requestBytes, 0, requestBytes.Length);
+                _pipe!.Write(requestBytes, 0, requestBytes.Length);
                 _pipe.Flush();
             }
         }
@@ -338,12 +389,7 @@ internal sealed class DebugSession
         if (response["ok"]?.GetValue<bool>() != true)
             throw new InvalidOperationException($"应用返回错误: {response["error"]?.GetValue<string>()}");
 
-        return new JsonObject
-        {
-            ["path"] = response["path"]!.GetValue<string>(),
-            ["bytes"] = response["bytes"]!.GetValue<int>(),
-            ["roots"] = response["roots"]!.GetValue<int>(),
-        };
+        return response;
     }
 
     private JsonObject StopSession()
