@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Reactor.Core;
 
 namespace Reactor.Declarative;
@@ -227,6 +228,27 @@ public static partial class Controls
             setExpandedTags(next);
         }
 
+        // 选中子项的祖先组始终展开（WinUI 语义：选中项必可见）：派生集合不回写状态，
+        // 手动收起在下一次渲染仍被覆盖——与 WinUI 从卡片/搜索直达深层项时自动展开父组一致。
+        var effectiveExpanded = new HashSet<string>(expandedTags);
+        if (selectedTag is not null)
+        {
+            void AddSelectedAncestors(IReadOnlyList<NavigationItem> items)
+            {
+                foreach (var item in items)
+                {
+                    if (item.Children is not { Count: > 0 })
+                        continue;
+                    if (item.Children.Any(c => string.Equals(c.EffectiveTag, selectedTag, StringComparison.Ordinal)))
+                        effectiveExpanded.Add(item.EffectiveTag);
+                    else
+                        AddSelectedAncestors(item.Children);
+                }
+            }
+
+            AddSelectedAncestors(menuItems);
+        }
+
         // 可见行扁平表（键盘导航/焦点移动）：组头跳过，展开组的子项计入。
         var flatRows = new List<(NavigationItem Item, string Key, int Depth)>();
         void Flatten(IReadOnlyList<NavigationItem> items, int depth, string prefix)
@@ -239,7 +261,7 @@ public static partial class Controls
 
                 var key = prefix + "/" + item.EffectiveTag;
                 flatRows.Add((item, key, depth));
-                if (item.Children is { Count: > 0 } && expandedTags.Contains(item.EffectiveTag))
+                if (item.Children is { Count: > 0 } && effectiveExpanded.Contains(item.EffectiveTag))
                     Flatten(item.Children, depth + 1, key);
             }
         }
@@ -277,7 +299,7 @@ public static partial class Controls
                 case Key.Right when focusedIndex >= 0:
                 {
                     var (item, _, _) = flatRows[focusedIndex];
-                    if (item.Children is { Count: > 0 } && !expandedTags.Contains(item.EffectiveTag))
+                    if (item.Children is { Count: > 0 } && !effectiveExpanded.Contains(item.EffectiveTag))
                     {
                         ToggleGroup(item.EffectiveTag);
                         return true;
@@ -287,7 +309,7 @@ public static partial class Controls
                 case Key.Left when focusedIndex >= 0:
                 {
                     var (item, _, _) = flatRows[focusedIndex];
-                    if (item.Children is { Count: > 0 } && expandedTags.Contains(item.EffectiveTag))
+                    if (item.Children is { Count: > 0 } && effectiveExpanded.Contains(item.EffectiveTag))
                     {
                         ToggleGroup(item.EffectiveTag);
                         return true;
@@ -310,7 +332,7 @@ public static partial class Controls
         {
             var tag = item.EffectiveTag;
             var hasChildren = item.Children is { Count: > 0 };
-            var isExpandedGroup = hasChildren && expandedTags.Contains(tag);
+            var isExpandedGroup = hasChildren && effectiveExpanded.Contains(tag);
             var selected = string.Equals(tag, selectedTag, StringComparison.Ordinal);
             var itemEnabled = enabled && item.IsEnabled;
             var drawState = slot.DrawFor(key);

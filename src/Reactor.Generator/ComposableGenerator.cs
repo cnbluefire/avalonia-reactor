@@ -360,14 +360,19 @@ public sealed class ComposableGenerator : IIncrementalGenerator
                 sb.AppendLine($"{bodyIndent}    => other is {m.ComponentName} o");
                 sb.AppendLine($"{bodyIndent}    && {comparisons};");
             }
+            else if (m.Params.Length == 1)
+            {
+                // 单参数不能拼 1 元组（(x,) 非法语法），走 EqualityComparer 比较。
+                var p = m.Params[0];
+                sb.AppendLine($"{bodyIndent}bool global::Reactor.Declarative.ITreeMatchableElement.MatchesInTree(global::Reactor.Declarative.Element other)");
+                sb.AppendLine($"{bodyIndent}    => other is {m.ComponentName} o && global::System.Collections.Generic.EqualityComparer<{p.TypeDisplay}>.Default.Equals({p.PropName}, o.{p.PropName});");
+            }
             else
             {
                 var mine = string.Join(", ", m.Params.Select(p => p.PropName));
                 var theirs = string.Join(", ", m.Params.Select(p => "o." + p.PropName));
-                var tuple = m.Params.Length == 1 ? $"{mine}," : mine;
-                var tupleO = m.Params.Length == 1 ? $"{theirs}," : theirs;
                 sb.AppendLine($"{bodyIndent}bool global::Reactor.Declarative.ITreeMatchableElement.MatchesInTree(global::Reactor.Declarative.Element other)");
-                sb.AppendLine($"{bodyIndent}    => other is {m.ComponentName} o && ({tuple}).Equals(({tupleO}));");
+                sb.AppendLine($"{bodyIndent}    => other is {m.ComponentName} o && ({mine}).Equals(({theirs}));");
             }
         }
 
