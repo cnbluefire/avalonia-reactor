@@ -310,6 +310,85 @@ public sealed class Batch2ControlsTests
         Assert.Equal(1, LeafClicks);
     }
 
+    static List<PopupAnchorModifierNode> AllPopupAnchors(Node root)
+    {
+        var result = new List<PopupAnchorModifierNode>();
+        void Walk(Node node)
+        {
+            if (node.Modifiers.Find<PopupAnchorModifierNode>() is { } anchor)
+                result.Add(anchor);
+            foreach (var child in node.Children)
+                Walk(child);
+        }
+
+        Walk(root);
+        return result;
+    }
+
+    /// <summary>hover-switch（§7.3 MenuBar）：菜单打开时悬停兄弟顶栏即切换展开（OnPointerEntered 语义）。</summary>
+    [Fact]
+    public void MenuBar_HoverSwitches_Open_Menu()
+    {
+        LeafClicks = 0;
+        var (engine, scheduler) = Mount(new MenuBarHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var processor = new PointerInputEventProcessor();
+        Click(processor, root, CenterOf(FindText(root, "文件")));
+        scheduler.RunFrame();
+        Layout(root);
+
+        var anchors = AllPopupAnchors(root);
+        Assert.Equal(2, anchors.Count);
+        Assert.Single(anchors[0].ContentRoot!.Children);
+        LayoutPopup(anchors[0].ContentRoot!);
+        FindText(anchors[0].ContentRoot!, "打开");
+
+        // 悬停移动到兄弟顶栏「编辑」：应切换展开（文件关闭、编辑打开）。
+        Send(processor, root, PointerEventType.Move, CenterOf(FindText(root, "编辑")));
+        scheduler.RunFrame();
+        Layout(root);
+
+        Assert.Empty(anchors[0].ContentRoot!.Children);
+        Assert.Single(anchors[1].ContentRoot!.Children);
+        LayoutPopup(anchors[1].ContentRoot!);
+        FindText(anchors[1].ContentRoot!, "复制");
+    }
+
+    /// <summary>顶栏键盘（§7.3 MenuBar）：Down 开菜单、Right 移焦并跟随切换到兄弟菜单。</summary>
+    [Fact]
+    public void MenuBar_Keyboard_DownOpens_RightMovesAndSwitches()
+    {
+        LeafClicks = 0;
+        var (engine, scheduler) = Mount(new MenuBarHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var owner = new FocusOwner(root);
+        Assert.True(owner.MoveFocus(FocusDirection.Next));
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Down, KeyEventType.KeyDown, KeyboardModifiers.None)));
+        scheduler.RunFrame();
+        Layout(root);
+
+        var anchors = AllPopupAnchors(root);
+        Assert.Single(anchors[0].ContentRoot!.Children);
+        LayoutPopup(anchors[0].ContentRoot!);
+        FindText(anchors[0].ContentRoot!, "打开");
+
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Right, KeyEventType.KeyDown, KeyboardModifiers.None)));
+        scheduler.RunFrame();
+        Layout(root);
+
+        Assert.Empty(anchors[0].ContentRoot!.Children);
+        Assert.Single(anchors[1].ContentRoot!.Children);
+        LayoutPopup(anchors[1].ContentRoot!);
+        FindText(anchors[1].ContentRoot!, "复制");
+    }
+
     [Fact]
     public void AutoSuggestBox_Filters_And_Chooses()
     {

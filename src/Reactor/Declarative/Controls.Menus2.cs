@@ -20,6 +20,16 @@ public static partial class Controls
     {
         public Dictionary<int, InteractionState> Interactions { get; } = new();
 
+        /// <summary>当前打开索引镜像（供悬停/键盘委托读最新值，不靠渲染闭包）。</summary>
+        public int OpenIndexNow { get; set; } = -1;
+
+        /// <summary>打开索引写入器镜像（UseState 的 setter，渲染期刷新）。</summary>
+        public Action<int>? SetOpenIndex { get; set; }
+
+        public bool[] HasItems { get; set; } = Array.Empty<bool>();
+        public int Count { get; set; }
+        public bool Enabled { get; set; } = true;
+
         public InteractionState For(int index)
         {
             if (!Interactions.TryGetValue(index, out var interaction))
@@ -64,12 +74,24 @@ public static partial class Controls
         var theme = ThemeAmbient.Current;
         var scrollState = ctx.UseMemo(() => new ScrollState());
 
+        // 镜像最新值供悬停/键盘委托读（闭包捕获的是渲染期值，事件迟到时以槽为准）。
+        slot.OpenIndexNow = openIndex;
+        slot.SetOpenIndex = setOpenIndex;
+        slot.Enabled = enabled;
+        slot.Count = items.Count;
+        slot.HasItems = items.Select(item => item.Items is { Count: > 0 }).ToArray();
+
         var topItems = new List<Element>(items.Count);
         for (var i = 0; i < items.Count; i++)
         {
             var index = i;
             var interaction = slot.For(i);
             var isOpen = openIndex == i;
+            var hasItems = slot.HasItems[i];
+
+            var semantics = new SemanticsConfiguration();
+            semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
+            semantics.Set(SemanticsProperties.Expanded, isOpen);
 
             var header = new Container
             {
@@ -81,17 +103,39 @@ public static partial class Controls
                     {
                         var bounds = scope.SpaceBounds;
                         var state = interaction.Source.CaptureState(theme, enabled);
-                        if (enabled && (isOpen || state.Hovered))
+                        // MenuBarItem 状态色：Pressed/Selected=Tertiary、PointerOver=Secondary（themeresources）。
+                        if (enabled && state.Pressed)
+                            scope.Fill(bounds, CornerRadius.All(4), theme.SubtleFillColorTertiary);
+                        else if (enabled && isOpen)
+                            scope.Fill(bounds, CornerRadius.All(4), theme.SubtleFillColorTertiary);
+                        else if (enabled && state.Hovered)
                             scope.Fill(bounds, CornerRadius.All(4), theme.SubtleFillColorSecondary);
                         if (state.KeyboardFocused)
                             scope.Stroke(bounds.Inflate(Thickness.All(1)), CornerRadius.All(5), theme.FocusStrokeColorOuter, 1);
                     }))
                     .Then(new ClickableElement(() =>
                     {
-                        if (enabled)
+                        if (enabled && hasItems)
                             setOpenIndex(isOpen ? -1 : index);
                     }) { Enabled = enabled, InteractionSource = interaction.Source })
+                    .Then(new PointerHandlerElement((pointerEvent, pass, _) =>
+                    {
+                        // hover-switch（MenuBarItem.cpp OnPointerEntered）：任意菜单打开时悬停兄弟顶栏即展开其菜单；
+                        // 无菜单项悬停是空操作（不关当前菜单，与 ShowMenuFlyout 的 Size==0 早退一致）。
+                        if (!enabled || pass != PointerEventPass.Main || pointerEvent.Type != PointerEventType.Enter)
+                            return;
+                        if (slot.OpenIndexNow >= 0 && slot.OpenIndexNow != index && slot.HasItems[index])
+                            slot.SetOpenIndex?.Invoke(index);
+                    }))
                     .Then(new FocusableElement(existingNode: interaction.Focusable))
+                    .Then(new SemanticsElement(semantics))
+                    .Then(new KeyActivateElement(() =>
+                    {
+                        // Enter/Space 打开（ShowMenuFlyout 语义：只开不关，关由再次点击/外点负责）。
+                        if (enabled && hasItems)
+                            setOpenIndex(index);
+                    }) { Enabled = enabled && hasItems, Holder = interaction.Source })
+                    .Then(new KeyHandlerElement((keyEvent, pass) => OnMenuBarKey(slot, index, keyEvent, pass)))
                     .Then(new MinSizeElement(null, 32))
                     .Then(new PaddingElement(new Thickness(12, 5, 12, 6))),
                 Children = new Element[]
@@ -119,10 +163,59 @@ public static partial class Controls
         return new Container
         {
             Layout = LayoutKind.Row,
-            Spacing = 2,
+            // MenuBarItemMargin=4,4,4,4：相邻项间距 8；悬停穿透标记保证菜单打开期间顶栏仍是命中目标。
+            Spacing = 8,
             VerticalAlignment = VerticalAlignment.Center,
+            Modifier = Modifier.Empty.Then(new HoverPassThroughElement()),
             Children = topItems,
         };
+    }
+
+    /// <summary>顶栏键盘（MenuBarItem::OnMenuBarItemKeyDown）：Down 开菜单、左右移焦（开菜单时跟随切换，无菜单项则关闭）。</summary>
+    private static bool OnMenuBarKey(MenuBarSlot slot, int index, KeyEvent keyEvent, KeyEventPass pass)
+    {
+        if (!slot.Enabled || pass != KeyEventPass.Main || keyEvent.Type != KeyEventType.KeyDown)
+            return false;
+
+        switch (keyEvent.Key)
+        {
+            case Key.Down:
+                if (slot.HasItems[index])
+                {
+                    slot.SetOpenIndex?.Invoke(index);
+                    return true;
+                }
+
+                return false;
+            case Key.Right:
+                return MoveTopFocus(slot, index, +1);
+            case Key.Left:
+                return MoveTopFocus(slot, index, -1);
+            default:
+                return false;
+        }
+    }
+
+    private static bool MoveTopFocus(MenuBarSlot slot, int from, int dir)
+    {
+        if (slot.Count == 0)
+            return false;
+
+        var wasOpen = slot.OpenIndexNow >= 0;
+        var next = from;
+        for (var step = 0; step < slot.Count; step++)
+        {
+            next = (next + dir + slot.Count) % slot.Count;
+            if (next == from)
+                return wasOpen;
+            if (!slot.For(next).Focusable.RequestFocus())
+                continue;
+            if (wasOpen)
+                slot.SetOpenIndex?.Invoke(slot.HasItems[next] ? next : -1);
+            return true;
+        }
+
+        return wasOpen;
     }
 
     static Element[] BuildLeafElements(IReadOnlyList<MenuLeaf> leaves, Action onPicked)

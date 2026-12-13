@@ -1043,6 +1043,29 @@ public sealed class BackgroundElement : ModifierNodeElement<Background>
     public override int GetHashCode() => HashCode.Combine(Color, Radius);
 }
 
+/// <summary>
+/// 悬停穿透标记（无绘制/测量行为）：轻Dismiss 浮层打开期间抑制底层悬停是默认语义，
+/// 但挂了此标记的子树仍接收悬停进入/离开（MenuBar 顶栏在菜单打开时靠它做 hover-switch，
+/// 对应 WinUI 的 pass-through element）。仅作宿主根的准入判据标记。
+/// </summary>
+public sealed class HoverPassThrough : ModifierNode
+{
+}
+
+/// <summary><see cref="HoverPassThrough"/> 的不可变描述符（无状态恒等）。</summary>
+public sealed class HoverPassThroughElement : ModifierNodeElement<HoverPassThrough>
+{
+    protected override HoverPassThrough Create() => new();
+
+    protected override void Update(HoverPassThrough node)
+    {
+    }
+
+    public override bool Equals(object? obj) => obj is HoverPassThroughElement;
+
+    public override int GetHashCode() => typeof(HoverPassThroughElement).GetHashCode();
+}
+
 /// <summary><see cref="DropShadow"/> 的不可变描述符（对应 Compose 的 <c>Modifier.shadow</c> 参数面）。</summary>
 public sealed class DropShadowElement : ModifierNodeElement<DropShadow>
 {

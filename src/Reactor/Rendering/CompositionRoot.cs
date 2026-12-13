@@ -76,7 +76,8 @@ public sealed class CompositionRoot : Control
 
     /// <summary>
     /// 悬停准入（轻Dismiss 浮层打开期间抑制底层悬停，WinUI 语义）：本树即弹窗树时全放行；
-    /// 宿主树内放行命中 PopupNode 子树者（叠层内容），其余抑制。无轻Dismiss 浮层打开时全放行。
+    /// 宿主树内放行命中 PopupNode 子树者（叠层内容）与挂了悬停穿透标记的子树（MenuBar 顶栏），
+    /// 其余抑制。无轻Dismiss 浮层打开时全放行。
     /// </summary>
     private bool IsHoverAllowed(Node target)
     {
@@ -89,6 +90,8 @@ public sealed class CompositionRoot : Control
         for (Node? node = target; node is not null; node = node.Parent)
         {
             if (node is PopupNode)
+                return true;
+            if (node.Modifiers.Find<HoverPassThrough>() is not null)
                 return true;
         }
 
