@@ -222,3 +222,85 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 - [x] Demo 手动矩阵：Tab 首落点与焦点环（键盘亮/鼠标不亮）、对话框内 Tab 陷阱与 Enter 默认按钮、关后焦点回位、级联菜单、ComboBox 开合与键盘导航、右键菜单开闭。2026-12-13 经 computer-use 实机复验全过：首 Tab 落「点我 +1」亮环、再 Tab 到「重置」；坐标点击无环且计数/面板切换正常；对话框 Tab 环落「关闭」、Enter 关框、再 Tab 到「打开第二窗口」证焦点回位；ComboBox 展开选中项居中、方向键+Enter 选到「草莓」、Escape 关且值不变；右键菜单点击点展开、级联子菜单右侧展开、点「计数 +10」回写且整链关闭、外点左键吞键关闭（底层 ComboBox 不被打开）。
 - [ ] NativeAOT/裁剪冒烟：确认生成路径零反射依赖——src 内 Delegate.Method 调用点已 grep 确认为零（委托身份消解后无残留），AOT 发布冒烟待有 AOT 环境时补；Trim 全裁剪模式仅作元数据保留的辅助验证，不冒充 AOT 结论。
 - [x] 文档同步：仓库无 README.md（无此文件可同步）；AGENTS.md 约定核对无过时项；本节勾选状态与 §5 流水按批更新（§6 仅剩 Demo 手动矩阵与 AOT 发布冒烟两项待外部条件）。
+
+## 7. 控件对齐 WinUI 2026 + Gallery 重构（大任务，独立于 §6）
+
+> 来源：2026-12-13 用户实测问题清单 22 项 + 总要求：凡对标 WinUI3 的控件，严格按 WinUI 2026（perf2026）样式、动画与能力复刻；C++ 侧构造的动画/故事板必须定位到参考文件；布局类问题先修基础层通用路径，不逐控件打补丁；每项完成以截图与 microsoft-ui-reactor Gallery 对应控件对照验收并打勾。
+>
+> 三轮自审结论（动手前）：
+> 1. 顺序：先基础层共因（内容不可见类、浮层面板基线、TeachingTip 生命周期、NavView 内容溢出、NumberBox 默认高亮根因），再逐控件样式/动画对齐，最后 Gallery 两层重构与设置页——避免在未修地基上重画外壳；去重项（Pager 收口、NumberBox 唯一、SelectorBar 三样式）在逐控件期顺带收口引用。
+> 2. 范围：每控件只读其 perf2026 模板 + themeresources + 主 cpp 三件（见 7.1 清单），动画构造点在 XAML Storyboard 或 cpp 中按需定位，不全仓通读；无 WinUI 源者（Chip、NavigationBar）明确标注替代参考（Compose Material3 / Fluent bottom-nav），不假装对齐 WinUI。
+> 3. 防返工：内容不可见类先在纯逻辑层复现定位层（量测/排列/绘制/颜色），通用修复后再逐控件；验收标准统一为截图对照 + 状态矩阵（normal/hover/pressed/disabled/selected）+ 键盘焦点 + 逻辑回归测试；Gallery 两层导航依赖 NavigationView 本体先修好（§7.3 首项）再动外壳。
+
+### 7.1 参考清单（WinUI perf2026 / cpp 动画构造点，动手前已核文件存在）
+
+仓库根 `microsoft-ui-xaml/`（下为相对该根的路径；模板优先 `*_perf2026.xaml`，无 perf2026 变体用原版）：
+
+| 控件 | 模板 XAML | ThemeResources | C++ 逻辑/动画入口 |
+|---|---|---|---|
+| NavigationView | `controls/dev/NavigationView/NavigationView.xaml` | 同目录 `NavigationView_themeresources.xaml` | `NavigationView.cpp`（UpdatePaneDisplayMode 等） |
+| SplitButton | `controls/dev/SplitButton/SplitButton.xaml` | `SplitButton_themeresources.xaml` | `SplitButton.cpp` |
+| ComboBox | `controls/dev/ComboBox/`（模板在 themeresources 内） | `ComboBox_themeresources_perf2026.xaml` | `dxaml/xcp/dxaml/idl/winrt/controls/microsoft.ui.xaml.controls.idl:2414`，cpp 于 dxaml 层（修时定位） |
+| TextBox | `controls/dev/CommonStyles/TextBox_themeresources_perf2026.xaml` + `TextControlsCommon_themeresources.xaml` | 同左 | `dxaml/xcp/core/native/text/Controls/TextBox.cpp` |
+| PasswordBox | `CommonStyles/PasswordBox_themeresources_perf2026.xaml` | 同左 | `dxaml/xcp/core/native/text/Controls/PasswordBox.cpp` |
+| NumberBox | `controls/dev/NumberBox/NumberBox_perf2026.xaml`（回退 `NumberBox.xaml`） | `NumberBox_themeresources.xaml` | `NumberBox.cpp` |
+| ListView/ListBox | `CommonStyles/ListViewItem_themeresources_perf2026.xaml`、`ListBox_themeresources_perf2026.xaml` | 同左 | ListView `dxaml/.../controls2.idl:2279`（ListViewBase 于 dxaml 层，修时定位） |
+| Flyout | `CommonStyles/FlyoutPresenter_themeresources.xaml`（菜单面另见 `MenuFlyout_themeresources_perf2026.xaml`） | 同左 + `CornerRadius_themeresources.xaml` | `dxaml/xcp/core/core/elements/Flyout.cpp` |
+| ToolTip | `CommonStyles/ToolTip_themeresources.xaml` | 同左 | ToolTip `controls.idl:2380`（dxaml 层） |
+| ContentDialog | `CommonStyles/ContentDialog_themeresources.xaml` | 同左 | ContentDialog `controls2.idl:1782`（dxaml 层） |
+| TeachingTip | `controls/dev/TeachingTip/TeachingTip.xaml` | 同目录 themeresources | `TeachingTip.cpp`（锚点/关闭行为） |
+| MenuBar | `controls/dev/MenuBar/MenuBar.xaml` | 同目录 themeresources | `MenuBar.cpp` |
+| CommandBar | `CommonStyles/CommandBar_themeresources_perf2026.xaml` | 同左 | `dxaml/xcp/core/core/elements/CommandBar.cpp` |
+| SelectorBar | `controls/dev/SelectorBar/SelectorBar.xaml` | 同目录 themeresources | `SelectorBar.cpp` |
+| TabView | `controls/dev/TabView/TabView.xaml` | 同目录 themeresources | `TabView.cpp`（页签行样式来源） |
+| ScrollBar | `CommonStyles/ScrollBar_themeresources_perf2026.xaml` | 同左 | ScrollBar `controls.idl:2961`（dxaml 层；仅样式参考，样例页删除见 §7.4） |
+| Pager（无 WinUI 直对应） | 翻页动画参考 `CommonStyles/FlipView_themeresources_perf2026.xaml` + `controls/dev/ScrollView/` | 同左 | ScrollView/ScrollPresenter 分页语义（`controls/dev/ScrollView`、`ScrollPresenter`） |
+| NavigationBar（无 WinUI3 源） | dev 目录无此控件、reactor 无此页——按 Fluent bottom-nav 规范自拟（图标+标签+指示器），决策见 §7.3 | — | — |
+| Chip（无 WinUI 源） | WinUI 无 Chip；参考 Compose Material3 Chip（`androidx`，修时定位）+ WinUI 气泡语义 | — | — |
+| Gallery 外壳对照 | `microsoft-ui-reactor/samples/ReactorGallery/GalleryShell.cs`（两层导航+页签路由） | 各页 `ControlPages/<Category>/<Control>Page.cs`（单页三段：说明+活样例+源码折叠块） | — |
+
+主题过渡（ThemeTransition/Storyboard）：多数在模板 XAML 的 VisualState Storyboard 内声明、随模板复刻；C++ 侧构造动画的控件在其主 cpp 中定位构造点（修该控件时在对应子项注明文件+方法）。`perf2026` 变体仅部分控件有（见上表），无变体者用原 themeresources 并注明。
+
+### 7.2 基础层（先行，通用修复）
+
+- [ ] 内容不可见类共因定位（ComboBox / TextField / PasswordBox / ToolTip / MenuBar 内容不可见）：纯逻辑层复现（真实控件 + 真实字体量测）先定位层级（量测/排列/绘制/前景色），通用修复后再逐控件回归；不猜单点原因。
+- [ ] 浮层面板背景基线（Flyout / ContentDialog / ToolTip / MenuBar 面板）：统一面板绘制面（背景+边框+阴影+圆角）走通用容器修饰，对照 FlyoutPresenter/ContentDialog/ToolTip themeresources，不逐控件补背景。
+- [ ] TeachingTip 生命周期（锚点出视口触发关闭 #14 + 未关闭切页清理 #15）：锚点可见性判定走通用 popup 链，切页硬终止级联覆盖 TeachingTip，禁止锚点失效时飞到窗口原点。
+- [ ] NavView 右侧内容溢出（#7）：内容槽量测/排列与卡片裁剪契约核查，通用布局修复。
+- [ ] NumberBox 默认高亮根因（#5）：spin 按钮默认可见性/状态位来源核查（与 §7.3 NumberBox 项同批）。
+
+### 7.3 逐控件对齐（每项：读 perf2026 模板+cpp 动画点 → 复刻 → 截图对照 reactor gallery → 状态矩阵 → 打勾）
+
+- [ ] NavigationView 本体（#1 前半 + #20）：顶部图标尺寸（返回/窗格/搜索/设置 glyph 与 WinUI 一致）、选中胶囊与内容纵向居中、窗格列表滚动、左下角主题项底部空挡消除；页内 NavigationView 示例点菜单后侧栏与按钮消失（分组展开/飞出路径）修复。
+- [ ] SplitButton 样式（#2）
+- [ ] ComboBox（#3）：闭合头与展开面板内容可见，选中居中/键盘回归不退。
+- [ ] TextField（TextBox）+ PasswordBox（#4）：输入内容与占位符可见，光标/选区回归。
+- [ ] NumberBox（#5）+ 收口删除 NumericUpDown 公共面（#10：仅留 NumberBox，Core 节点内部保留供壳层）。
+- [ ] Chip 逻辑重做（#6）
+- [ ] Pager 收口（#8）：仅保留 Pager，删除 FlipView/Carousel（控件 + Gallery 页 + 测试迁移）。
+- [ ] ListView 样式（#9）：选中指示器改胶囊（ListViewItem perf2026 模板 SelectionIndicator）。
+- [ ] Flyout 背景（#11，基础在 §7.2，本项收尾对照）。
+- [ ] ToolTip（#12）：圆角矩形+描边+阴影按 ToolTip_themeresources，内容可见。
+- [ ] ContentDialog 样式（#13）：按 ContentDialog_themeresources（面板/按钮/遮罩）。
+- [ ] TeachingTip 样式对齐（生命周期在 §7.2）。
+- [ ] MenuBar（#16）：菜单内容可见 + 菜单打开时悬停切换顶部项自动展开新菜单（hover-switch）。
+- [ ] CommandBar（#17）：行为按 WinUI 复刻（开合/溢出/动态项）。
+- [ ] NavigationBar（#18）：无 WinUI3 源，按 Fluent bottom-nav 规范重排（决策见 7.1）。
+- [ ] SelectorBar 三样式合一（#19）：单一控件 SelectorBar（WinUI 源），三种视觉样式（SelectorBar 下划线 / Segmented 胶囊 / TabRow 页签行）；删除 SegmentedButton 控件面，TabRow 作为样式而非独立控件。
+
+### 7.4 Gallery 重构（对照 microsoft-ui-reactor ReactorGallery）
+
+- [ ] 两层导航：Home 页（标题+分类卡片网格）+ 一级分类可展开组（NavigationItem.Children）+ 二级具体控件页（每控件单页）。
+- [ ] 每控件页结构：标题/说明/活样例/代码示例（Source code 可折叠块+行号+Copy 按钮，照 GalleryShell/ControlPages 结构）。
+- [ ] 删除 Status 页 ScrollBar 样例页（#21；ScrollBar 控件本体保留为基础设施）。
+- [ ] 各样例页随 §7.3 控件修复同步刷新并截图对照。
+
+### 7.5 设置页（#22）
+
+- [ ] 设置界面（NavigationView footer 设置项，齿轮图标）：浅色/深色切换（与 TitleBar 主题按钮双向同步）、渲染帧数浮层开关（FrameStats overlay）；其余预留不加。
+
+### 7.6 验收与收尾
+
+- [ ] 每控件截图对照（reactor gallery 对应页或 perf2026 模板参数逐项核对）+ 状态矩阵（normal/hover/pressed/disabled/selected）+ 键盘焦点。
+- [ ] 逻辑回归补齐：不可见类、MenuBar hover-switch、TeachingTip 出视口/切页清理、SelectorBar 三样式、Chip 语义、NavView 页内样例对象消失回归。
+- [ ] 全量绿 + Gallery/Demo 实机矩阵不回退（对话框陷阱、ComboBox 键盘、右键菜单、焦点环）。
