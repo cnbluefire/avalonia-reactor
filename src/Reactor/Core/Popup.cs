@@ -311,11 +311,27 @@ public sealed class PopupAnchorModifierNode : ModifierNode
         return (host ?? ContentRoot).Bounds;
     }
 
-    /// <summary>锚矩形是否与摆放界有交集（零面积点锚落在界内算可见）：锚完全出界（滚出视口/
+    /// <summary>锚矩形是否与摆放界有交集（零面积点锚落在界内/贴边算可见）：锚完全出界（滚出视口/
     /// 移出窗界）时浮层失去依附，应关闭本级——两呈现器 SyncPopup 共用此判据。</summary>
     internal static bool AnchorIntersects(Rect anchor, Rect bounds) =>
-        !(anchor.Right <= bounds.Left || anchor.Left >= bounds.Right ||
-          anchor.Bottom <= bounds.Top || anchor.Top >= bounds.Bottom);
+        !(anchor.Right < bounds.Left || anchor.Left > bounds.Right ||
+          anchor.Bottom < bounds.Top || anchor.Top > bounds.Bottom);
+
+    /// <summary>锚是否已完全离开宿主窗界（画布尺寸）：未排列锚（建树期零界）与无画布信息不判出界，
+    /// 避免开窗同步在排列前误关（对话框锚即宿主根、摆放界又可为屏幕工作区，与窗界不是同一矩形）。</summary>
+    internal bool IsAnchorOutsideWindow()
+    {
+        var host = Host;
+        if (host is null || !host.IsPlaced)
+            return false;
+
+        var viewport = host.TreeViewportPeek();
+        if (!double.IsFinite(viewport.Width) || viewport.Width <= 0 ||
+            !double.IsFinite(viewport.Height) || viewport.Height <= 0)
+            return false;
+
+        return !AnchorIntersects(ResolveAnchorBounds(), new Rect(0, 0, viewport.Width, viewport.Height));
+    }
 
     /// <summary>统一摆放计算（转发内容根，状态共享）。</summary>
     internal Rect ComputePlacement(Rect anchor, Rect hostRect, Size contentSize, IReadOnlyList<double>? itemHeights, double scrollOffset = 0, double? frozenItemCenterY = null) =>

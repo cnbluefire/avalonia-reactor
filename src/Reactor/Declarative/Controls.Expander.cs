@@ -82,46 +82,6 @@ public static partial class Controls
     }
 
     [Composable]
-    public static Element FlipView_Render(
-        RenderContext ctx, IReadOnlyList<Element> items, int selectedIndex,
-        Action<int>? onSelectionChanged, double? width = null, double? height = null)
-    {
-        var pagerState = ctx.UseMemo(() => new PagerState());
-        var current = pagerState.SettledPage;
-
-        ctx.UseEffect(() =>
-        {
-            if (current != selectedIndex)
-                onSelectionChanged?.Invoke(current);
-        }, current);
-
-        ctx.UseEffect(() =>
-        {
-            if (pagerState.SettledPage != selectedIndex)
-                pagerState.ScrollToItem(selectedIndex);
-        }, selectedIndex);
-
-        _ = pagerState.Offset;
-        Element pager = new Pager
-        {
-            State = pagerState,
-            PageCount = () => items.Count,
-            PageContent = i => items[i],
-            Orientation = ScrollOrientation.Horizontal,
-            PageSize = PageSize.Fill,
-        };
-        if (width is not null || height is not null)
-            pager = new Container
-            {
-                Layout = LayoutKind.Box,
-                Modifier = Modifier.Empty.Then(new SizeElement(width, height)),
-                Children = new Element[] { pager },
-            };
-
-        return pager;
-    }
-
-    [Composable]
     public static Element PipsPager_Render(
         RenderContext ctx, PagerState state, int pageCount,
         double dotSize = 6, double spacing = 5, bool enabled = true)

@@ -418,9 +418,9 @@ public static partial class GalleryPages
                     DemoRow(
                         ctx.BreadcrumbBar(new[] { "首页", "设置", "显示" }, i => setCrumbHit(i)),
                         Muted(crumbHit >= 0 ? $"点中第 {crumbHit + 1} 项" : "未点击"))),
-                new GalleryPages.Section("SelectorBar / SegmentedButton",
-                    "胶囊单选行（选择条）与连体分段单选（分段按钮）。",
-                    "ctx.SelectorBar(items, sel, cb) / ctx.SegmentedButton(...)",
+                new GalleryPages.Section("SelectorBar（三样式）",
+                    "同一控件三种视觉样式：胶囊（默认）/ 连体段（Segmented）/ 下划线标签行（TabRow，内容区随选中切换）。",
+                    "ctx.SelectorBar(items, sel, cb, style: SelectorBarStyle.TabRow, content: ...)",
                     new Container
                     {
                         Layout = LayoutKind.Column,
@@ -428,23 +428,9 @@ public static partial class GalleryPages
                         Children = new Element[]
                         {
                             ctx.SelectorBar(new[] { "一", "二", "三" }, selectorSel, i => setSelectorSel(i)),
-                            ctx.SegmentedButton(new[] { "段A", "段B", "段C" }, segmentSel, i => setSegmentSel(i)),
-                        },
-                    }),
-                new GalleryPages.Section("TabRow（标签行）",
-                    "选项卡切换：选中项内容区由调用方渲染。",
-                    "ctx.TabRow(ctx.Tab(sel, cb, content: ...), ...)",
-                    new Container
-                    {
-                        Layout = LayoutKind.Column,
-                        Spacing = 8,
-                        Children = new Element[]
-                        {
-                            ctx.TabRow(4,
-                                ctx.Tab(tabSel == 0, () => setTabSel(0), true, Txt("甲")),
-                                ctx.Tab(tabSel == 1, () => setTabSel(1), true, Txt("乙")),
-                                ctx.Tab(tabSel == 2, () => setTabSel(2), true, Txt("丙"))),
-                            Txt(tabContents[tabSel]),
+                            ctx.SelectorBar(new[] { "段A", "段B", "段C" }, segmentSel, i => setSegmentSel(i), style: SelectorBarStyle.Segmented),
+                            ctx.SelectorBar(new[] { "甲", "乙", "丙" }, tabSel, i => setTabSel(i),
+                                style: SelectorBarStyle.TabRow, content: Txt(tabContents[tabSel])),
                         },
                     }),
                 new GalleryPages.Section("TabView",

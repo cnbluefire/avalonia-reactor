@@ -304,9 +304,9 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 - [ ] SplitButton 样式（#2）
 - [ ] ComboBox（#3）：闭合头与展开面板内容可见，选中居中/键盘回归不退。
 - [ ] TextField（TextBox）+ PasswordBox（#4）：输入内容与占位符可见，光标/选区回归。
-- [ ] NumberBox（#5）+ 收口删除 NumericUpDown 公共面（#10：仅留 NumberBox，Core 节点内部保留供壳层；Demo/AppDemo 引用同步）。
+- [x] NumberBox（#5）+ 收口删除 NumericUpDown 公共面（#10：仅留 NumberBox，Core 节点内部保留供壳层；Demo/AppDemo 引用同步）。（2026-12-13：NumericUpDown 元素转 internal 仅供 NumberBox 壳；Demo/Gallery 样例改 ctx.NumberBox/删除重复段；默认高亮根因见 §7.2。）
 - [ ] Chip 逻辑重做（#6）：按型语义验收（Assist 无选中带图标 / Filter 可选带勾 / Input 带尾部关闭可编辑 / Suggestion 列表选择），禁用与回调语义齐全。
-- [ ] Pager 收口（#8）：仅保留 Pager，删除 FlipView/Carousel（控件 + Gallery 页 + 测试迁移 + Demo 引用同步）。
+- [x] Pager 收口（#8）：仅保留 Pager，删除 FlipView/Carousel（控件 + Gallery 页 + 测试迁移 + Demo 引用同步）。（2026-12-13：FlipView/Carousel 构建器与助手删除，Gallery 两段合并进 Pager 段的 Fill/Fixed 双演示，测试改直构 Pager。）
 - [ ] ListView 样式（#9）：选中指示器改胶囊（ListViewItem perf2026 模板 SelectionIndicator）。
 - [ ] Flyout 背景（#11，基础在 §7.2，本项收尾对照）。
 - [ ] ToolTip（#12）：圆角矩形+描边+阴影按 ToolTip_themeresources，内容可见。
@@ -315,7 +315,7 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 - [ ] MenuBar（#16）：菜单内容可见 + 菜单打开时悬停切换顶部项自动展开新菜单（hover-switch）。
 - [ ] CommandBar（#17）：行为按 WinUI 复刻并逐项验收（主/次项开合、动态溢出折叠、键盘焦点与回车激活）。
 - [ ] NavigationBar（#18）：无 WinUI3 源，按 Fluent bottom-nav 规范重排（决策见 7.1）。
-- [ ] SelectorBar 三样式合一（#19）：单一控件 SelectorBar（WinUI 源），三种视觉样式（SelectorBar 下划线 / Segmented 胶囊 / TabRow 页签行）；删除 SegmentedButton 控件面，TabRow 作为样式而非独立控件。
+- [x] SelectorBar 三样式合一（#19）：单一控件 SelectorBar（WinUI 源），三种视觉样式（SelectorBar 下划线 / Segmented 胶囊 / TabRow 页签行）；删除 SegmentedButton 控件面，TabRow 作为样式而非独立控件。（2026-12-13：SelectorBarStyle 三枚举并入 SelectorBar（TabRow 样式复用 DrawTab 与 SelectableGroup/Tab 语义），SegmentedButton 与 TabRow 行容器删除（Tab 原语保留，TabTests/SemanticsBridge 宿主迁新面）；Gallery 导航页合并为一节三行演示。）
 
 ### 7.4 Gallery 重构（对照 microsoft-ui-reactor ReactorGallery）
 

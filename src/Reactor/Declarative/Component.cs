@@ -325,13 +325,6 @@ public sealed class RenderContext
     public Element Tab(bool selected, Action? onClick, bool enabled = true, params Element[] content) =>
         new Controls.Tab(selected, onClick, enabled, content);
 
-    /// <summary>标签行（对应 Compose Material3 <c>TabRow</c>）。</summary>
-    public Element TabRow(params Element[] children) => TabRow(0, children);
-
-    /// <summary>标签行（对应 Compose Material3 <c>TabRow</c>）。</summary>
-    public Element TabRow(double spacing, params Element[] children) =>
-        new Controls.TabRow(spacing, children);
-
     /// <summary>下拉菜单项（对应 WinUI <c>MenuFlyoutItem</c>，右键菜单与 MenuBar 下拉共用）。
     /// <paramref name="submenuItems"/> 非空时本项带级联子菜单（悬停延时展开、点击切换），箭头自动出现。</summary>
     public Element DropdownMenuItem(
@@ -525,13 +518,6 @@ public sealed class RenderContext
     public Element SuggestionChip(string label, Action? onClick = null, bool enabled = true) =>
         new Controls.SuggestionChip(label, onClick, enabled);
 
-    /// <summary>轮播（分页 + 指示点；对照 Compose Carousel）。</summary>
-    public Element Carousel(
-        IReadOnlyList<Element> items, int selectedIndex, Action<int>? onSelectionChanged,
-        double? itemWidth = null, double itemSpacing = 0, double? width = null, double? height = null,
-        bool showIndicator = true, bool enabled = true) =>
-        new Controls.Carousel(items, selectedIndex, onSelectionChanged, itemWidth, itemSpacing, width, height, showIndicator, enabled);
-
     /// <summary>均匀网格（等分行列；对应 WinUI <c>UniformGrid</c>）。</summary>
     public Element UniformGrid(
         IReadOnlyList<Element> children, int columns = 0, int rows = 0, double spacing = 0,
@@ -621,13 +607,9 @@ public sealed class RenderContext
     public Element BreadcrumbBar(IReadOnlyList<string> items, Action<int>? onItemClick = null, bool enabled = true) =>
         new Controls.BreadcrumbBar(items, onItemClick, enabled);
 
-    /// <summary>选择条（胶囊单选行；对应 WinUI <c>SelectorBar</c>）。</summary>
-    public Element SelectorBar(IReadOnlyList<string> items, int selectedIndex, Action<int>? onSelectionChanged, bool enabled = true) =>
-        new Controls.SelectorBar(items, selectedIndex, onSelectionChanged, enabled);
-
-    /// <summary>分段按钮（连体单选段；对应 Compose <c>SegmentedButton</c>）。</summary>
-    public Element SegmentedButton(IReadOnlyList<string> items, int selectedIndex, Action<int>? onSelectionChanged, bool enabled = true) =>
-        new Controls.SegmentedButton(items, selectedIndex, onSelectionChanged, enabled);
+    /// <summary>选择条（对应 WinUI <c>SelectorBar</c>；Segmented/TabRow 为同控件的样式变体，旧 SegmentedButton/TabRow 控件面已并入）。</summary>
+    public Element SelectorBar(IReadOnlyList<string> items, int selectedIndex, Action<int>? onSelectionChanged, bool enabled = true, SelectorBarStyle style = SelectorBarStyle.SelectorBar, Element? content = null) =>
+        new Controls.SelectorBar(items, selectedIndex, onSelectionChanged, enabled, style, content);
 
     /// <summary>底部导航栏（对应 Compose <c>NavigationBar</c>）。</summary>
     public Element NavigationBar(IReadOnlyList<string> labels, IReadOnlyList<Element?>? icons, int selectedIndex, Action<int>? onSelectedChange, bool enabled = true) =>
@@ -640,10 +622,6 @@ public sealed class RenderContext
     /// <summary>展开器（标题行 + 可展开内容；对应 WinUI <c>Expander</c>）。</summary>
     public Element Expander(string header, Element content, bool expanded, Action<bool>? onExpandedChanged, bool enabled = true) =>
         new Controls.Expander(header, content, expanded, onExpandedChanged, enabled);
-
-    /// <summary>翻页视图（对应 WinUI <c>FlipView</c>，基 Pager）。</summary>
-    public Element FlipView(IReadOnlyList<Element> items, int selectedIndex, Action<int>? onSelectionChanged, double? width = null, double? height = null) =>
-        new Controls.FlipView(items, selectedIndex, onSelectionChanged, width, height);
 
     /// <summary>页指示点（对应 WinUI <c>PipsPager</c>，基 PagerState）。</summary>
     public Element PipsPager(PagerState state, int pageCount, double dotSize = 6, double spacing = 5, bool enabled = true) =>

@@ -165,8 +165,8 @@ public sealed class FakePopupPresenter : IPopupPresenter
         var anchor = node.ResolveAnchorBounds();
         var hostRect = ComputeHostRect(node, state);
 
-        // 锚完全离开摆放界（与真实实现同口径）：关闭本级，不再按残留几何摆放。
-        if (!PopupAnchorModifierNode.AnchorIntersects(anchor, hostRect))
+        // 锚完全离开宿主窗界（与真实实现同口径）：关闭本级，不再按残留几何摆放。
+        if (node.IsAnchorOutsideWindow())
         {
             if (state.IsOpen || state.OpenQueued)
                 node.ContentRoot.RequestDismiss();

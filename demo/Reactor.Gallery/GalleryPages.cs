@@ -230,14 +230,13 @@ public static partial class GalleryPages
     [Composable]
     public static Element CollectionsPage_Render(RenderContext ctx)
     {
-        var (flipSel, setFlipSel) = ctx.UseState(0);
         var (gridSel, setGridSel) = ctx.UseState(0);
-        var (carouselSel, setCarouselSel) = ctx.UseState(0);
         var (listSel, setListSel) = ctx.UseState(0);
         var (treeHit, setTreeHit) = ctx.UseState("未选择");
         var lazyState = ctx.UseMemo(() => new LazyListState());
         var gridState = ctx.UseMemo(() => new LazyGridState());
         var pagerState = ctx.UseMemo(() => new PagerState());
+        var fixedPagerState = ctx.UseMemo(() => new PagerState());
 
         return new Container
         {
@@ -302,8 +301,8 @@ public static partial class GalleryPages
                         },
                     }),
                 new GalleryPages.Section("Pager + PipsPager",
-                    "分页吸附滚动，指示点点击跳页。",
-                    "new Pager { State = pagerState, PageCount = ..., PageContent = ... }",
+                    "分页吸附滚动（Fill 页填满 / Fixed 固定页宽多浏览），指示点点击跳页；翻页与轮播统一走 Pager。",
+                    "new Pager { State = pagerState, PageCount = ..., PageContent = ..., PageSize = PageSize.Fixed(180) }",
                     new Container
                     {
                         Layout = LayoutKind.Column,
@@ -331,6 +330,28 @@ public static partial class GalleryPages
                                 },
                             },
                             ctx.PipsPager(pagerState, pageCount: 3),
+                            new Container
+                            {
+                                Layout = LayoutKind.Box,
+                                Modifier = Modifier.Empty.Then(new SizeElement(420, 130)).Then(new ClipElement(radius: CornerRadius.All(8))),
+                                Children = new Element[]
+                                {
+                                    new Pager
+                                    {
+                                        State = fixedPagerState,
+                                        PageCount = () => 4,
+                                        PageContent = i => new Container
+                                        {
+                                            Layout = LayoutKind.Box,
+                                            HorizontalAlignment = HorizontalAlignment.Center,
+                                            VerticalAlignment = VerticalAlignment.Center,
+                                            Children = new Element[] { Txt($"页 {i + 1}", 18, bold: true) },
+                                        },
+                                        PageSize = PageSize.Fixed(180),
+                                    },
+                                },
+                            },
+                            ctx.PipsPager(fixedPagerState, pageCount: 4),
                         },
                     }),
                 new GalleryPages.Section("GridView",
@@ -344,29 +365,6 @@ public static partial class GalleryPages
                             Txt("格七"), Txt("格八"), Txt("格九"),
                         }, gridSel, i => setGridSel(i), columns: 3).Size(320, 240),
                         Muted($"选中：{gridSel}"))),
-                new GalleryPages.Section("Carousel（轮播）",
-                    "分页轮播 + 指示点（点点跳转）；固定页宽走多浏览露出。",
-                    "ctx.Carousel(items, sel, i => ..., itemWidth: 180)",
-                    DemoRow(
-                        ctx.Carousel(new Element[]
-                        {
-                            Txt("轮播一", 18, bold: true),
-                            Txt("轮播二", 18, bold: true),
-                            Txt("轮播三", 18, bold: true),
-                            Txt("轮播四", 18, bold: true),
-                        }, carouselSel, i => setCarouselSel(i), itemWidth: 180, width: 420, height: 130),
-                        Muted($"当前：{carouselSel + 1}"))),
-                new GalleryPages.Section("FlipView",
-                    "Pager 包装的内容翻页（受控选中页回写）。",
-                    "ctx.FlipView(pages, selected, i => ...)",
-                    DemoRow(
-                        ctx.FlipView(new Element[]
-                        {
-                            Txt("第一页", 18, bold: true),
-                            Txt("第二页", 18, bold: true),
-                            Txt("第三页", 18, bold: true),
-                        }, flipSel, i => setFlipSel(i), width: 320, height: 110),
-                        Muted($"当前页：{flipSel + 1}"))),
                 new GalleryPages.Section("ListView / ListBox",
                     "虚拟化列表 + 选中行同步与方向键选择（ListView 带行强调条，ListBox 为纯底选中）。",
                     "ctx.ListView(items, sel, i => ...)",
@@ -413,7 +411,7 @@ public static partial class GalleryPages
         var (timeOpen, setTimeOpen) = ctx.UseState(false);
         var (pickedTime, setPickedTime) = ctx.UseState(new TimeOnly(10, 30));
         var (calSelected, setCalSelected) = ctx.UseState<DateOnly?>(DateOnly.FromDateTime(DateTime.Today));
-        var (num, setNum) = ctx.UseState(40f);
+
 
         return new Container
         {
@@ -457,17 +455,7 @@ public static partial class GalleryPages
                     "月历视图元素面：选中日回写，打开行为由宿主（Popup 锚点）承担。",
                     "ctx.CalendarView(selected, d => ...)",
                     DemoRow(ctx.CalendarView(calSelected, d => setCalSelected(d)))),
-                new GalleryPages.Section("NumericUpDown（NumberBox 形）",
-                    "数值步进：文本可编辑提交、双箭头步进、方向键调整，值钳到 [Min, Max]。",
-                    "new NumericUpDown { Value = ..., OnValueChange = ..., Step = 5 }",
-                    DemoRow(new NumericUpDown
-                    {
-                        Value = num,
-                        OnValueChange = v => setNum(v),
-                        Min = 0,
-                        Max = 100,
-                        Step = 5,
-                    }, Muted($"值：{num:0}"))),
+
             },
         };
     }

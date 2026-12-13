@@ -92,15 +92,28 @@ public sealed class TabTests
             new TabRowHost(), new FixedTextShaper(), scheduler: new ManualRecomposerScheduler());
         using var _ = engine;
         engine.Mount();
-        var row = Assert.IsType<ContainerNode>(engine.Root!.Children[0].Children[0]);
+        var row = FindSelectableGroup(engine.Root!);
 
         row.Measure(Constraints.Loose(500, 100), new MeasureContext());
 
-        // 每标签宽 = 内容 40 + 左右内边距 32 = 72；总宽 72*2 + 间距 4。
-        Assert.Equal(148, row.Size.Width);
+        // TabRow 样式间距 0：总宽 = 两标签量测宽之和（内边距 16×2 + 文本宽）。
+        var expected = row.Children.Sum(c => c.MeasuredSize.Width);
+        Assert.Equal(expected, row.Size.Width);
+        Assert.True(row.Modifiers.Find<Semantics>()!.SelectableGroup);
+    }
 
-        var semantics = row.Modifiers.Find<Semantics>()!;
-        Assert.True(semantics.SelectableGroup);
+    static ContainerNode FindSelectableGroup(Node node)
+    {
+        if (node.Modifiers.Find<Semantics>()?.SelectableGroup == true)
+            return Assert.IsType<ContainerNode>(node);
+
+        foreach (var child in node.Children)
+        {
+            try { return FindSelectableGroup(child); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException("未找到 SelectableGroup 行容器。");
     }
 
     static (ComponentEngine Engine, ContainerNode Node) MakeTab(bool selected, Action? onClick, bool enabled = true)
@@ -161,9 +174,7 @@ public sealed class TabTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            ctx.TabRow(4,
-                ctx.Tab(true, null, content: new Container { Modifier = new SizeElement(40, 10) }),
-                ctx.Tab(false, null, content: new Container { Modifier = new SizeElement(40, 10) }));
+            ctx.SelectorBar(new[] { "甲", "乙" }, 0, _ => { }, style: SelectorBarStyle.TabRow);
     }
 
     static List<DrawOp> DrawOps(Node node)

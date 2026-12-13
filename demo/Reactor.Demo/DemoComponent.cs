@@ -740,15 +740,9 @@ public sealed record DemoComponent(
                             Spacing = 10,
                             Children = new Element[]
                             {
-                                new NumericUpDown
-                                {
-                                    Value = numericVal,
-                                    OnValueChange = v => setNumericVal(v),
-                                    Min = 0f,
-                                    Max = 100f,
-                                    Step = 1f,
-                                    Style = TextStyle.Default with { FontSize = 13, Color = Foreground },
-                                },
+                                ctx.NumberBox(numericVal, v => setNumericVal(v),
+                                    min: 0f, max: 100f, step: 1f,
+                                    style: TextStyle.Default with { FontSize = 13, Color = Foreground }),
                                 Text($"数值 {numericVal:0}", 13, Foreground),
                             },
                         },
@@ -774,10 +768,8 @@ public sealed record DemoComponent(
                             },
                         },
                         Text("标签页（点选或聚焦后 Space/方向键切换焦点）：", 12, Dim),
-                        ctx.TabRow(
-                            ctx.Tab(tabSel == 0, () => setTabSel(0), content: Text("甲页", 13, Foreground)),
-                            ctx.Tab(tabSel == 1, () => setTabSel(1), content: Text("乙页", 13, Foreground)),
-                            ctx.Tab(tabSel == 2, () => setTabSel(2), content: Text("丙页", 13, Foreground))),
+                        ctx.SelectorBar(new[] { "甲页", "乙页", "丙页" }, tabSel, i => setTabSel(i),
+                            style: SelectorBarStyle.TabRow),
                         Text($"面板内容：{new[] { "甲", "乙", "丙" }[tabSel]} 页正文", 13, Dim),
                         Text("按钮三变体（悬停/按下变色，禁用不响应；聚焦后 Space 触发）：", 12, Dim),
                         new Container

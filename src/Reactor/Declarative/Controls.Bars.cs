@@ -3,6 +3,14 @@ using Reactor.Core;
 
 namespace Reactor.Declarative;
 
+/// <summary>选择条视觉样式（三合一）：SelectorBar 胶囊 / Segmented 连体段 / TabRow 下划线标签行。</summary>
+public enum SelectorBarStyle
+{
+    SelectorBar,
+    Segmented,
+    TabRow,
+}
+
 /// <summary>导航条族（函数组件）：面包屑、选择条、分段按钮、底部导航栏。</summary>
 public static partial class Controls
 {
@@ -59,23 +67,34 @@ public static partial class Controls
     {
         public int SelectedIndex { get; set; } = -1;
         public bool Enabled { get; set; } = true;
+        public Dictionary<int, InteractionState> Interactions { get; } = new();
+
+        public InteractionState For(int index)
+        {
+            if (!Interactions.TryGetValue(index, out var interaction))
+            {
+                var source = new InteractionSource();
+                interaction = new InteractionState(source, new Focusable { InteractionSource = source });
+                Interactions[index] = interaction;
+            }
+
+            return interaction;
+        }
     }
 
     [Composable]
     public static Element SelectorBar_Render(
         RenderContext ctx, IReadOnlyList<string> items, int selectedIndex,
-        Action<int>? onSelectionChanged, bool enabled = true)
+        Action<int>? onSelectionChanged, bool enabled = true,
+        SelectorBarStyle style = SelectorBarStyle.SelectorBar, Element? content = null)
     {
         var theme = ThemeAmbient.Current;
         var slot = ctx.UseMemo(() => new SelectorSlot());
         slot.SelectedIndex = selectedIndex;
         slot.Enabled = enabled;
 
-        var children = new System.Collections.Generic.List<Element>(items.Count);
-        for (var i = 0; i < items.Count; i++)
+        Element SelectorItem(int index, bool selected)
         {
-            var index = i;
-            var selected = i == selectedIndex;
             var draw = new Action<DrawScope>(scope =>
             {
                 var bounds = scope.SpaceBounds;
@@ -85,7 +104,7 @@ public static partial class Controls
                 scope.Stroke(bounds, radius, theme.DividerStrokeColorDefault, 1);
             });
 
-            children.Add(new Container
+            return new Container
             {
                 Layout = LayoutKind.Box,
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -103,7 +122,7 @@ public static partial class Controls
                 {
                     new Text
                     {
-                        Value = items[i],
+                        Value = items[index],
                         Style = LocalTextStyle.Current with
                         {
                             Weight = selected ? FontWeight.SemiBold : FontWeight.Normal,
@@ -111,38 +130,16 @@ public static partial class Controls
                         },
                     },
                 },
-            });
+            };
         }
 
-        return new Container
+        Element SegmentedItem(int index, bool selected)
         {
-            Layout = LayoutKind.Row,
-            Spacing = 4,
-            VerticalAlignment = VerticalAlignment.Center,
-            Children = children,
-        };
-    }
-
-    [Composable]
-    public static Element SegmentedButton_Render(
-        RenderContext ctx, IReadOnlyList<string> items, int selectedIndex,
-        Action<int>? onSelectionChanged, bool enabled = true)
-    {
-        var theme = ThemeAmbient.Current;
-        var slot = ctx.UseMemo(() => new SelectorSlot());
-        slot.SelectedIndex = selectedIndex;
-        slot.Enabled = enabled;
-
-        var children = new System.Collections.Generic.List<Element>(items.Count);
-        for (var i = 0; i < items.Count; i++)
-        {
-            var index = i;
-            var selected = i == selectedIndex;
             var radius = new CornerRadius(
-                i == 0 ? 4 : 0,
-                i == items.Count - 1 ? 4 : 0,
-                i == items.Count - 1 ? 4 : 0,
-                i == 0 ? 4 : 0);
+                index == 0 ? 4 : 0,
+                index == items.Count - 1 ? 4 : 0,
+                index == items.Count - 1 ? 4 : 0,
+                index == 0 ? 4 : 0);
             var draw = new Action<DrawScope>(scope =>
             {
                 var bounds = scope.SpaceBounds;
@@ -151,7 +148,7 @@ public static partial class Controls
                 scope.Stroke(bounds, radius, theme.CardStrokeColorDefault, 1);
             });
 
-            children.Add(new Container
+            return new Container
             {
                 Layout = LayoutKind.Box,
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -169,23 +166,104 @@ public static partial class Controls
                 {
                     new Text
                     {
-                        Value = items[i],
+                        Value = items[index],
                         Style = LocalTextStyle.Current with
                         {
                             Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
                         },
                     },
                 },
+            };
+        }
+
+        Element TabRowItem(int index, bool selected)
+        {
+            var interaction = slot.For(index);
+            var semantics = new SemanticsConfiguration();
+            semantics.Set(SemanticsProperties.Role, SemanticsRole.Tab);
+            semantics.Set(SemanticsProperties.Selected, selected);
+            return new Container
+            {
+                Layout = LayoutKind.Box,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Modifier = Modifier.Empty
+                    .CustomDraw(interaction, scope => DrawTab(scope, selected, enabled, interaction.Source))
+                    .Then(new ClickableElement(() =>
+                    {
+                        if (enabled)
+                            onSelectionChanged?.Invoke(index);
+                    }) { Enabled = enabled, InteractionSource = interaction.Source })
+                    .Then(new FocusableElement(existingNode: interaction.Focusable))
+                    .Then(new SemanticsElement(semantics))
+                    .Then(new KeyActivateElement(() =>
+                    {
+                        if (enabled)
+                            onSelectionChanged?.Invoke(index);
+                    }) { Enabled = enabled, Holder = interaction })
+                    .Then(new MinSizeElement(null, 32))
+                    .Then(new PaddingElement(new Thickness(16, 12, 16, 12))),
+                Children = new Element[]
+                {
+                    new Text
+                    {
+                        Value = items[index],
+                        Style = LocalTextStyle.Current with
+                        {
+                            Color = enabled
+                                ? (selected ? theme.TextFillColorPrimary : theme.TextFillColorSecondary)
+                                : theme.TextFillColorDisabled,
+                        },
+                    },
+                },
+            };
+        }
+
+        var children = new System.Collections.Generic.List<Element>(items.Count);
+        for (var i = 0; i < items.Count; i++)
+        {
+            var selected = i == selectedIndex;
+            children.Add(style switch
+            {
+                SelectorBarStyle.Segmented => SegmentedItem(i, selected),
+                SelectorBarStyle.TabRow => TabRowItem(i, selected),
+                _ => SelectorItem(i, selected),
             });
         }
 
-        return new Container
+        Element bar;
+        if (style == SelectorBarStyle.TabRow)
         {
-            Layout = LayoutKind.Row,
-            Spacing = 0,
-            VerticalAlignment = VerticalAlignment.Center,
-            Children = children,
-        };
+            var semantics = new SemanticsConfiguration();
+            semantics.Set(SemanticsProperties.SelectableGroup, true);
+            bar = new Container
+            {
+                Layout = LayoutKind.Row,
+                Spacing = 0,
+                VerticalAlignment = VerticalAlignment.Center,
+                Modifier = new SemanticsElement(semantics),
+                Children = children,
+            };
+        }
+        else
+        {
+            bar = new Container
+            {
+                Layout = LayoutKind.Row,
+                Spacing = style == SelectorBarStyle.Segmented ? 0 : 4,
+                VerticalAlignment = VerticalAlignment.Center,
+                Children = children,
+            };
+        }
+
+        return content is null
+            ? bar
+            : new Container
+            {
+                Layout = LayoutKind.Column,
+                Spacing = 8,
+                Children = new Element[] { bar, content },
+            };
     }
 
     [Composable]

@@ -1112,9 +1112,7 @@ public sealed class SemanticsBridgeTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            ctx.TabRow(
-                ctx.Tab(true, onClick, content: new Container { Modifier = new SizeElement(60, 20) }),
-                ctx.Tab(false, onClick, content: new Container { Modifier = new SizeElement(60, 20) }));
+            ctx.SelectorBar(new[] { "甲", "乙" }, 0, _ => onClick(), style: SelectorBarStyle.TabRow);
     }
 
     private sealed record ButtonHost(Action onClick) : Element, IComposableElement, IHasDelegatesElement

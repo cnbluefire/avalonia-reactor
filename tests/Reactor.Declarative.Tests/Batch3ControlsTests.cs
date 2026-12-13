@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Reactor.Declarative.Tests;
 
-/// <summary>第三批简单控件回归：NumberBox/CalendarDatePicker/GridView/SplitView/Chip 家族/Carousel/UniformGrid/TitleBar/ColorPicker。</summary>
+/// <summary>第三批简单控件回归：NumberBox/CalendarDatePicker/GridView/SplitView/Chip 家族/UniformGrid/TitleBar/ColorPicker。</summary>
 public sealed class Batch3ControlsTests
 {
     static (ComponentEngine Engine, ManualRecomposerScheduler Scheduler) Mount(Element root)
@@ -387,36 +387,6 @@ public sealed class Batch3ControlsTests
             ctx.InputChip("标签",
                 onClick: () => ChipClicks++,
                 onClose: () => ChipCloses++);
-    }
-
-    // —— Carousel ——
-
-    [Fact]
-    public void Carousel_Renders_Pager_And_First_Page()
-    {
-        var (engine, _) = Mount(new CarouselHost());
-        using var _engine = engine;
-        var root = engine.Root!;
-        Layout(root);
-
-        Assert.NotNull(Find<PagerNode>(root));
-        Assert.NotNull(FindText(root, "页0"));
-    }
-
-    private sealed record CarouselHost : Element, IComposableElement, IHasDelegatesElement
-    {
-        public override Element? Render(RenderContext ctx)
-        {
-            var (selected, setSelected) = ctx.UseState(0);
-            return ctx.Carousel(
-                new Element[]
-                {
-                    new Text { Value = "页0" },
-                    new Text { Value = "页1" },
-                    new Text { Value = "页2" },
-                },
-                selected, setSelected, width: 300, height: 120);
-        }
     }
 
     // —— UniformGrid ——

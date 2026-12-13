@@ -240,8 +240,9 @@ public sealed record VectorImageElement : Element
 /// <summary>
 /// 数值步进框元素（对应 WinUI <c>NumberBox</c>）：文本可直接编辑，
 /// 右侧双箭头与 ↑/↓ 步进，Value 受控并钳到 [Min, Max]。
+/// 仅供 <see cref="Controls.NumberBox"/> 壳内部使用，不再作为公开控件面暴露（§7 去重：只保留 NumberBox）。
 /// </summary>
-public sealed record NumericUpDown : Element
+internal sealed record NumericUpDown : Element
 {
 
     /// <summary>当前值（受控）。</summary>

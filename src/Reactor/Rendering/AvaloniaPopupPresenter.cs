@@ -137,8 +137,8 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         popup.PlacementTarget = placementTarget;
         popup.Placement = PlacementMode.AnchorAndGravity;
         var anchor = node.ResolveAnchorBounds();
-        // 锚完全离开摆放界（滚出视口/移出窗界）：关闭本级（声明层翻转关态），不再按残留几何摆放。
-        if (!PopupAnchorModifierNode.AnchorIntersects(anchor, hostRect))
+        // 锚完全离开宿主窗界（滚出视口/移出窗界）：关闭本级（声明层翻转关态），不再按残留几何摆放。
+        if (node.IsAnchorOutsideWindow())
         {
             if (popup.IsOpen || state.OpenQueued)
                 node.ContentRoot.RequestDismiss();

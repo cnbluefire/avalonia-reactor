@@ -124,10 +124,12 @@ public sealed class PopupOverlayPresenterTests
             control.PopupPresenterOverride = presenter;
             control.SetRoot(root);
 
+            // 窗与屏幕同尺寸：手工 Place 的坐标即屏幕坐标（锚移至 (0,1060) 贴屏幕下沿触发翻面，
+            // 与窗界出界关闭守卫（锚在窗内恒可见）口径一致。
             var window = new Window
             {
-                Width = 400,
-                Height = 300,
+                Width = 1920,
+                Height = 1080,
                 Background = new global::Avalonia.Media.SolidColorBrush(
                     global::Avalonia.Media.Color.FromRgb(0, 0, 0)),
                 Content = control,

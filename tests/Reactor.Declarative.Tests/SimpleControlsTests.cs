@@ -360,7 +360,7 @@ public sealed class SimpleControlsTests
     }
 
     [Fact]
-    public void NavigationBar_Selects_And_FlipView_Shows_Page()
+    public void NavigationBar_Selects_And_Pager_Shows_Page()
     {
         Selected = -1;
         var (engine, scheduler) = Mount(new NavigationHost());
@@ -500,7 +500,7 @@ public sealed class SimpleControlsTests
                 {
                     ctx.BreadcrumbBar(new[] { "甲", "乙", "丙" }, i => Selected = i),
                     ctx.SelectorBar(new[] { "一", "二", "三" }, 0, i => Selected = i),
-                    ctx.SegmentedButton(new[] { "段A", "段B" }, 0, i => Selected = i),
+                    ctx.SelectorBar(new[] { "段A", "段B" }, 0, i => Selected = i, style: SelectorBarStyle.Segmented),
                 },
             };
     }
@@ -565,11 +565,21 @@ public sealed class SimpleControlsTests
                         Selected = i;
                         setSelected(i);
                     }),
-                    ctx.FlipView(new Element[]
+                    new Container
                     {
-                        new Text { Value = "页一" },
-                        new Text { Value = "页二" },
-                    }, selectedIndex: 0, onSelectionChanged: _ => { }, width: 160, height: 60),
+                        Layout = LayoutKind.Box,
+                        Modifier = Modifier.Empty.Then(new SizeElement(160, 60)),
+                        Children = new Element[]
+                        {
+                            new Pager
+                            {
+                                State = pagerState,
+                                PageCount = () => 2,
+                                PageContent = i => new Text { Value = i == 0 ? "页一" : "页二" },
+                                PageSize = PageSize.Fill,
+                            },
+                        },
+                    },
                 },
             };
         }

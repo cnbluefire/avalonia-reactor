@@ -86,18 +86,4 @@ public static partial class Controls
             scope.Stroke(bounds, radius, theme.FocusStrokeColorInner, 1);
         }
     }
-
-    [Composable]
-    public static Element TabRow_Render(RenderContext ctx, double spacing, IReadOnlyList<Element> children)
-    {
-        var semantics = new SemanticsConfiguration();
-        semantics.Set(SemanticsProperties.SelectableGroup, true);
-        return new Container
-        {
-            Layout = LayoutKind.Row,
-            Spacing = spacing,
-            Modifier = new SemanticsElement(semantics),
-            Children = children,
-        };
-    }
 }
