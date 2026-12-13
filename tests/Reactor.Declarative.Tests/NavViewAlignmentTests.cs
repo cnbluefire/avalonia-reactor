@@ -83,8 +83,8 @@ public sealed class NavViewAlignmentTests
         scheduler.RunFrame();
         Layout(root);
 
-        // 左下角主题项（页脚）：行底应贴窗格底部（仅容忍窗格内边距 4）。
-        var footer = Assert.IsType<TextNode>(FindText(root, "浅色主题"));
+        // 左下角主题项（页脚）：行底应贴窗格底部（仅容忍窗格内边距 4）。默认浅色时文案为「深色主题」，两态任一即可。
+        var footer = Assert.IsType<TextNode>(FindText(root, "深色主题") ?? FindText(root, "浅色主题"));
         var row = AncestorWithHeight(footer, 36);
         var bottom = row.Position.Y + row.ArrangedSize.Height;
         Assert.True(bottom >= 750 - 8, $"页脚项底边 {bottom:F0} 距窗底过远（空挡），行 Rect={row.Bounds}");

@@ -13,14 +13,14 @@
 | `GalleryCatalog.cs` | 目录数据（分类/控件表）+ 主页/分类页/设置页组件 + 单控件页分发（`ControlPageFor`） |
 | `GalleryControlPages.cs` | 单控件页（Basic Input / Collections / Date and Time 三类） |
 | `GalleryControlPages2.cs` | 单控件页（Dialogs / Layout / Menus / Navigation / Status 五类） |
-| `GalleryPages.cs` | 共用件：`Section`（样例节）、`CodeBlock`（折叠源码+行号+Copy）、`Txt`/`Muted` 文本助手、`DemoRow`/`LazyRow` |
+| `GalleryPages.cs` | 共用件：`Section`（样例卡，SampleCard 形态）、`CodeBlock`（折叠源码+行号+Copy)、`Txt`/`Muted` 文本助手、`DemoRow`/`LazyRow` |
 
 ## 两级路由（§7.4，WinUI Gallery 式）
 
 路由状态是单个字符串，三种形态 + 设置页：
 
-- `home`：主页（分类卡片网格，UniformGrid 3 列）
-- `cat:<分类键>`：分类页（控件行卡列表）
+- `home`：主页（Hero 标题 + 浏览分类卡片网格 + 最近添加卡片网格；UniformGrid 3 列）
+- `cat:<分类键>`：分类页（标题 + 本分类计数副标题 + 控件卡片网格，UniformGrid 3 列）
 - `ctrl:<控件键>`：单控件页
 - `settings`：设置页（NavigationView 内置设置项，见下）
 
@@ -53,7 +53,7 @@ public sealed record GalleryControl(string Key, string CategoryKey, string Label
 
 ## 单控件页写法
 
-每页一个 `[Composable]` 方法，只持有本页样例需要的状态钩子，返回值是原生的 `Section`：
+每页一个 `[Composable]` 方法，只持有本页样例需要的状态钩子；返回值是页头（28px 标题 + 说明）+ 一个 `Section` 样例卡：
 
 ```csharp
 [Composable]
@@ -61,32 +61,52 @@ public static Element ButtonControlPage_Render(RenderContext ctx)
 {
     var (clicks, setClicks) = ctx.UseState(0);
 
-    return new GalleryPages.Section("Button",
-        "强调 / 标准 / 微妙三变体……",
-        "ctx.Button(ButtonVariant.Filled, onClick, true, false, Text(\"保存\"))",
-        DemoRow(ctx.Button(...)));
+    return new Container
+    {
+        Layout = LayoutKind.Column,
+        HorizontalAlignment = HorizontalAlignment.Stretch,
+        Spacing = 16,
+        Children = new Element[]
+        {
+            new Container
+            {
+                Layout = LayoutKind.Column,
+                Spacing = 4,
+                Children = new Element[]
+                {
+                    Txt("Button", 28, bold: true),
+                    Muted("强调 / 标准 / 微妙三变体……"),
+                },
+            },
+            new GalleryPages.Section(null, null,
+                "ctx.Button(ButtonVariant.Filled, onClick, true, false, Text(\"保存\"))",
+                DemoRow(ctx.Button(...))),
+        },
+    };
 }
 ```
 
-- `Section(title, description, code, content)`：标题行 + 活样例盒（边框/圆角/内边距）+ 说明 + 可折叠源码块——即单控件页本体，不再另加页面大标题。
+- `Section(title, description, code, content)` 的现行渲染（对照参考 GalleryControls.SampleCard）：可选小标题 + 边框卡（卡底 CardBackground、样例区 SolidBackground 实底仅上圆角、底部 Source code 折叠头）。单控件页的标题/说明已上移页头，故传入的 title/description 为 null。
 - 50 个现有单控件页是自原 8 张分类长页逐节抽取的（脚本按节边界 + 引用钩子子集切分，样例全文未改）；原共享计数（如 Button 页的 clicks）拆分后每页独立、归零属正常。
 - **不要恢复 Status 页 ScrollBar 样例**（#21 已删；ScrollBar 控件本体是滚动条基础设施，保留）。
 
 ## 图标
 
 - 只用 Segoe Fluent 图标字形（`IconImages.*16`，定义在框架 `Core/Drawing.cs`），不手绘、不拿系统字体凑字形。
-- 分类图标已有全套（`CatBasicInput16` 等）、主页用 `NavHome16`、设置用框架内置齿轮。新字形按既有流程自 `SegoeIcons.ttf` 抽取轮廓加进 `IconGlyphs`/`IconImages`，不要在本目录另行造图。
+- 分类图标已有全套（`CatBasicInput16` 等，码位与参考导航字形一致：E73A/E80A/EC92/E15F/E8A1/E74E/E700/E8F2，Home=E80F）、设置用框架内置齿轮（标签经 `settingsItemLabel` 传「设置」）。新字形按既有流程自 `SegoeIcons.ttf` 抽取轮廓加进 `IconGlyphs`/`IconImages`，不要在本目录另行造图。
+- NavigationView 展开 chevron 用细字形 E76C/E70D（`ChevronRight12`/`ChevronDown12`，12px）：禁用 ScrollBar 的 EDDA 粗箭头（`ChevronRight8`）于导航菜单场景。Menu 子菜单箭头、TreeView 展开箭头同理。
+- 已知差异（对参考计划）：参考每控件卡用专有 PNG 图标、源码块带语法高亮，我们无逐控件选图（控件卡为纯文本卡、主页卡用分类图标字形）且源码为单色等宽文本；结构/尺寸/动效已按参考源码对齐（卡 300×92 语义、高 92、内边距 12、圆角 4）。
 
 ## 设置页（§7.5）
 
 - 由 NavigationView 内置设置项进入（`isSettingsVisible: true`，保留 Tag `Controls.NavigationViewSettingsTag` = `__settings`），脚部主题项在其下。
-- 深色模式开关与 TitleBar 主题钮**共用同一 `dark` 状态**（双向同步，单一事实源在 `GalleryComponent`）。
+- 深色模式开关与 TitleBar 主题钮**共用同一 `dark` 状态**（双向同步，单一事实源在 `GalleryComponent`）。设置卡为参考形态：卡宽上限 600 左对齐、标题 + 分隔线 + 内容行（框架侧注意：父列设 Stretch 时子项排列满宽、MaxSize 只压测量——设置根列勿设 Stretch，卡内列才设）。
 - 帧率浮层开关经 `GalleryComponent` 的 `onFrameStatsToggle` 回调直连宿主 `ReactorHost.FrameStatsOverlayEnabled`（`GalleryWindow` 接线）。
 - 其余设置项预留、不要加。
 
 ## 主题
 
-- 初始深色。`dark` 状态在 `GalleryComponent`，经 `onThemeToggle` → `GalleryWindow.ApplyTheme` 同步宿主 `UiTheme` 与 Avalonia 窗底色。
+- 初始浅色（对照参考 Gallery 默认浅色）。`dark` 状态在 `GalleryComponent`，经 `onThemeToggle` → `GalleryWindow.ApplyTheme` 同步宿主 `UiTheme` 与 Avalonia 窗底色。
 - 文本助手 `Txt` 的默认色取 `ThemeAmbient.Peek`（不订阅重组，靠根帧主题切换时整体重解析）。
 
 ## 构建 / 运行 / 测试
@@ -107,4 +127,6 @@ public static Element ButtonControlPage_Render(RenderContext ctx)
 ## 已知怪癖（别误判为 bug）
 
 - 页面 ScrollNode 的排布矩形可比根客户区高出标题栏 48px（内容区在TitleBar 下方起算），`bring_into_view` 的 Minimal 可能据排布矩形判定"已可见"而实际在视觉下缘；需要强制到位时用 `alignment: "start"`。
+- Grid（UniformGrid）Star 格内文本换行依赖框架两趟测量（格约束复量，2026-12-14 已修）；Icon 作 Row 直接子项会被剩余宽拉伸，长相不对先查 dump 的 ArrangedSize 再怀疑字形。
+- 列 Stretch 是容器级策略（ColumnLayout.HorizontalAlignment 决定全部子项排列宽）：子项自身 HorizontalAlignment 只在对偶场景（Row 主轴/非 Stretch 列）生效；要「左对齐定宽块」用子项 Left + 父列非 Stretch，或定宽槽 + Offset。
 - `Node.Position` 是根空间坐标（与 dump bounds 同源），不要逐级累加祖先 Position。
