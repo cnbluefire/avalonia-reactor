@@ -174,6 +174,10 @@ public sealed class TextMeasurer
     {
         ArgumentNullException.ThrowIfNull(text);
 
+        // 未指定字段统一回落（继承已在上层合并完毕；此处只兜底框架默认，
+        // FontFamily 保持 null 交塑形层 $Default 平台默认字体）。回落先于缓存键。
+        style = style.ResolveFallbacks();
+
         if (double.IsNaN(maxWidth) || maxWidth < 0)
             maxWidth = 0;
 

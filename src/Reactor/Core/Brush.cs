@@ -157,8 +157,10 @@ public sealed record LinearGradientBrush : Brush
     /// <summary>色标（0..1，非递减）；为空时颜色均匀分布。</summary>
     public IReadOnlyList<double>? Stops { get; }
 
+    /// <summary>渐变起点（相对绘制区原点的像素偏移；NaN 取原点、±∞ 取边）。</summary>
     public Point Start { get; }
 
+    /// <summary>渐变终点（像素偏移口径同 <see cref="Start"/>；满幅横向渐变端点横坐标应为绘制区宽，非 1）。</summary>
     public Point End { get; }
 
     public TileMode TileMode { get; }

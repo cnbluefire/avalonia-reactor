@@ -20,7 +20,7 @@ public static partial class Controls
             children.Add(new Text
             {
                 Value = "✓",
-                Style = TextStyle.Default with
+                Style = LocalTextStyle.Current with
                     { Color = theme.TextOnAccentFillColorPrimary },
             });
         }
@@ -28,7 +28,7 @@ public static partial class Controls
         children.Add(new Text
         {
             Value = label,
-            Style = TextStyle.Default with
+            Style = LocalTextStyle.Current with
             {
                 Color = !enabled ? theme.TextFillColorDisabled
                     : selected ? theme.TextOnAccentFillColorPrimary
@@ -55,7 +55,7 @@ public static partial class Controls
                     new Text
                     {
                         Value = "✕",
-                        Style = TextStyle.Default with
+                        Style = LocalTextStyle.Current with
                         {
                             FontSize = 10,
                             Color = enabled ? theme.TextFillColorSecondary : theme.TextFillColorDisabled,

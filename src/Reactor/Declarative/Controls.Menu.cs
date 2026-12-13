@@ -122,7 +122,7 @@ public static partial class Controls
                         new Text
                         {
                             Value = shortcutText,
-                            Style = TextStyle.Default with { FontSize = 12, Color = theme.TextFillColorSecondary },
+                            Style = LocalTextStyle.Current with { FontSize = 12, Color = theme.TextFillColorSecondary },
                         },
                     },
                 });
@@ -140,7 +140,7 @@ public static partial class Controls
                         new Text
                         {
                             Value = "›",
-                            Style = TextStyle.Default with { FontSize = 14, Color = theme.TextFillColorSecondary },
+                            Style = LocalTextStyle.Current with { FontSize = 14, Color = theme.TextFillColorSecondary },
                         },
                     },
                 });

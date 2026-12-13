@@ -205,7 +205,7 @@ public static partial class Controls
         var expandedStyle = mode == NavDisplayMode.Expanded || isPaneOpen;
         var settingsItem = isSettingsVisible
             ? new NavigationItem("Settings", Tag: NavigationViewSettingsTag,
-                Icon: new Text { Value = "⚙", Style = TextStyle.Default with { Color = theme.TextFillColorPrimary } })
+                Icon: new Text { Value = "⚙", Style = LocalTextStyle.Current with { Color = theme.TextFillColorPrimary } })
             : null;
 
         void Select(NavigationItem item)
@@ -303,7 +303,7 @@ public static partial class Controls
             item.Icon ?? new Text
             {
                 Value = item.Label.Length > 0 ? item.Label[..1] : "?",
-                Style = TextStyle.Default with { Color = theme.TextFillColorPrimary },
+                Style = LocalTextStyle.Current with { Color = theme.TextFillColorPrimary },
             };
 
         Element BuildItem(NavigationItem item, string key, int depth, bool inFlyout)
@@ -373,7 +373,7 @@ public static partial class Controls
                 rowChildren.Add(new Text
                 {
                     Value = item.Label,
-                    Style = TextStyle.Default with
+                    Style = LocalTextStyle.Current with
                     {
                         Color = itemEnabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
                     },
@@ -389,7 +389,7 @@ public static partial class Controls
                     rowChildren.Add(new Text
                     {
                         Value = isExpandedGroup ? "⌄" : "›",
-                        Style = TextStyle.Default with
+                        Style = LocalTextStyle.Current with
                         {
                             FontSize = 12,
                             Color = theme.TextFillColorSecondary,
@@ -521,7 +521,7 @@ public static partial class Controls
                             new Text
                             {
                                 Value = item.Label,
-                                Style = TextStyle.Default with { Color = theme.TextFillColorSecondary },
+                                Style = LocalTextStyle.Current with { Color = theme.TextFillColorSecondary },
                             },
                         },
                     },
@@ -570,7 +570,7 @@ public static partial class Controls
                     new Text
                     {
                         Value = "☰",
-                        Style = TextStyle.Default with
+                        Style = LocalTextStyle.Current with
                         {
                             FontSize = 16,
                             Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
@@ -602,7 +602,7 @@ public static partial class Controls
                     new Text
                     {
                         Value = "←",
-                        Style = TextStyle.Default with
+                        Style = LocalTextStyle.Current with
                         {
                             FontSize = 16,
                             Color = enabled && isBackEnabled
@@ -643,7 +643,7 @@ public static partial class Controls
                         new Text
                         {
                             Value = paneTitle,
-                            Style = TextStyle.Default with
+                            Style = LocalTextStyle.Current with
                             {
                                 Weight = FontWeight.SemiBold,
                                 Color = theme.TextFillColorPrimary,
@@ -702,7 +702,7 @@ public static partial class Controls
                         new Text
                         {
                             Value = "🔍",
-                            Style = TextStyle.Default with { Color = theme.TextFillColorPrimary },
+                            Style = LocalTextStyle.Current with { Color = theme.TextFillColorPrimary },
                         },
                     },
                 });
@@ -821,7 +821,7 @@ public static partial class Controls
                             new Text
                             {
                                 Value = paneTitle,
-                                Style = TextStyle.Default with
+                                Style = LocalTextStyle.Current with
                                 {
                                     Weight = FontWeight.SemiBold,
                                     Color = theme.TextFillColorPrimary,

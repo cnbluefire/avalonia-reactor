@@ -49,7 +49,7 @@ public static partial class Controls
                 new Text
                 {
                     Value = tab.Header,
-                    Style = TextStyle.Default with
+                    Style = LocalTextStyle.Current with
                     {
                         Color = enabled
                             ? (selected ? theme.TextFillColorPrimary : theme.TextFillColorSecondary)
@@ -76,7 +76,7 @@ public static partial class Controls
                         new Text
                         {
                             Value = "✕",
-                            Style = TextStyle.Default with { FontSize = 10, Color = theme.TextFillColorSecondary },
+                            Style = LocalTextStyle.Current with { FontSize = 10, Color = theme.TextFillColorSecondary },
                         },
                     },
                 });
@@ -144,7 +144,7 @@ public static partial class Controls
                     new Text
                     {
                         Value = "+",
-                        Style = TextStyle.Default with { Color = theme.TextFillColorSecondary },
+                        Style = LocalTextStyle.Current with { Color = theme.TextFillColorSecondary },
                     },
                 },
             });

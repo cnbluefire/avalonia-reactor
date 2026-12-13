@@ -80,7 +80,7 @@ public static partial class Controls
                     new Text
                     {
                         Value = InfoBarSlot.SeverityGlyph(severity),
-                        Style = TextStyle.Default with { FontSize = 12, Color = theme.TextOnAccentFillColorPrimary },
+                        Style = LocalTextStyle.Current with { FontSize = 12, Color = theme.TextOnAccentFillColorPrimary },
                     },
                 },
             },
@@ -91,7 +91,7 @@ public static partial class Controls
             new Text
             {
                 Value = title,
-                Style = TextStyle.Default with { Weight = FontWeight.SemiBold, Color = theme.TextFillColorPrimary },
+                Style = LocalTextStyle.Current with { Weight = FontWeight.SemiBold, Color = theme.TextFillColorPrimary },
             },
         };
         if (!string.IsNullOrEmpty(message))
@@ -99,7 +99,7 @@ public static partial class Controls
             texts.Add(new Text
             {
                 Value = message,
-                Style = TextStyle.Default with { Color = theme.TextFillColorSecondary },
+                Style = LocalTextStyle.Current with { Color = theme.TextFillColorSecondary },
             });
         }
 
@@ -115,7 +115,7 @@ public static partial class Controls
                     new Text
                     {
                         Value = actionText,
-                        Style = TextStyle.Default with { Color = theme.AccentTextFillColorPrimary },
+                        Style = LocalTextStyle.Current with { Color = theme.AccentTextFillColorPrimary },
                     },
                 }));
         }
@@ -142,7 +142,7 @@ public static partial class Controls
                     new Text
                     {
                         Value = "✕",
-                        Style = TextStyle.Default with { Color = theme.TextFillColorSecondary },
+                        Style = LocalTextStyle.Current with { Color = theme.TextFillColorSecondary },
                     },
                 },
             });

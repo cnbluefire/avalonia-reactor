@@ -135,6 +135,17 @@ public sealed record Container : Element, IPropagateMinConstraints
     public IReadOnlyList<Element> Children { get; init; } = Array.Empty<Element>();
 }
 
+/// <summary>环境文本样式作用域（对应 Compose 的 <c>LocalTextStyle</c> 提供者）：
+/// Style 为部分样式，子树同步期间压栈与外层合并，子孙文本逐字段继承（更近者胜）。
+/// 构建器面为 Controls.TextStyleProvider。</summary>
+public sealed record TextStyleScope : Element
+{
+    /// <summary>要压栈的部分样式（未指定字段透传外层/回落）。</summary>
+    public required TextStyle Style { get; init; }
+
+    public IReadOnlyList<Element> Children { get; init; } = Array.Empty<Element>();
+}
+
 /// <summary>文本元素：只描述文本和样式，不包含整形结果。
 /// 值属性名 Value：与类型同名 Text 的属性无法声明（CS0542）；Compose 的对应参数为 text。</summary>
 public sealed record Text : Element
@@ -142,7 +153,8 @@ public sealed record Text : Element
 
     public string Value { get; init; } = string.Empty;
 
-    public TextStyle Style { get; init; } = TextStyle.Default;
+    /// <summary>文本样式（未指定字段继承环境样式，最终回落见 TextStyle.ResolveFallbacks）。</summary>
+    public TextStyle Style { get; init; }
 
     public double MaxWidth { get; init; } = double.PositiveInfinity;
 }
@@ -161,8 +173,8 @@ public sealed record TextInput : Element
     /// <summary>文本变化回调（通常据此更新持有状态并回写 Value）。</summary>
     public required Action<string> OnValueChange { get; init; }
 
-    /// <summary>文本样式。</summary>
-    public TextStyle Style { get; init; } = TextStyle.Default;
+    /// <summary>文本样式（未指定字段继承环境样式，最终回落见 TextStyle.ResolveFallbacks）。</summary>
+    public TextStyle Style { get; init; }
 
     /// <summary>是否可编辑（默认是）。</summary>
     public bool Enabled { get; init; } = true;
@@ -253,8 +265,8 @@ public sealed record NumericUpDown : Element
     /// <summary>期望宽度（默认 160）。</summary>
     public double Width { get; init; } = 160;
 
-    /// <summary>文本样式（默认 <see cref="TextStyle.Default"/>）。</summary>
-    public TextStyle Style { get; init; } = TextStyle.Default;
+    /// <summary>文本样式（未指定字段继承环境样式，最终回落见 TextStyle.ResolveFallbacks）。</summary>
+    public TextStyle Style { get; init; }
 
     /// <summary>步进按钮放置模式（默认 Compact；Inline/Hidden 见 <see cref="NumberBoxSpinButtonPlacementMode"/>）。</summary>
     public NumberBoxSpinButtonPlacementMode SpinButtonPlacementMode { get; init; } =
@@ -281,8 +293,8 @@ public sealed record CalendarGrid : Element
     /// <summary>是否可操作（默认是）。</summary>
     public bool Enabled { get; init; } = true;
 
-    /// <summary>文本样式（默认 <see cref="TextStyle.Default"/>）。</summary>
-    public TextStyle Style { get; init; } = TextStyle.Default;
+    /// <summary>文本样式（未指定字段继承环境样式，最终回落见 TextStyle.ResolveFallbacks）。</summary>
+    public TextStyle Style { get; init; }
 }
 
 
@@ -305,8 +317,8 @@ public sealed record TimePickerPanel : Element
     /// <summary>是否可操作（默认是）。</summary>
     public bool Enabled { get; init; } = true;
 
-    /// <summary>文本样式（默认 <see cref="TextStyle.Default"/>）。</summary>
-    public TextStyle Style { get; init; } = TextStyle.Default;
+    /// <summary>文本样式（未指定字段继承环境样式，最终回落见 TextStyle.ResolveFallbacks）。</summary>
+    public TextStyle Style { get; init; }
 }
 
 /// <summary>

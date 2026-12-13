@@ -119,7 +119,7 @@ public static partial class Controls
             : maxVisibleItems > 0
                 ? maxVisibleItems * 36.0
                 : 504.0;
-        var effectiveStyle = style.Equals(default(TextStyle)) ? TextStyle.Default : style;
+        var effectiveStyle = style.MergeOver(LocalTextStyle.Current);
         var valid = selectedIndex >= 0 && selectedIndex < options.Count;
 
         int centerIndex;

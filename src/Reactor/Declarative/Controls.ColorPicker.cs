@@ -181,6 +181,7 @@ public static partial class Controls
             var (h, s, v) = EffectiveHsv();
             var radius = CornerRadius.All(4);
 
+            // Core 渐变端点为相对绘制区原点的像素偏移（非分数，见 DrawReplay.RelativePointResolve）。
             scope.Fill(bounds, radius, new LinearGradientBrush(
                 new[]
                 {
@@ -190,10 +191,10 @@ public static partial class Controls
                     ColorPickerHsv.ToRgb(h, 0.75, 1, 255),
                     ColorPickerHsv.ToRgb(h, 1, 1, 255),
                 },
-                stops: null, new Point(0, 0), new Point(1, 0)));
+                stops: null, new Point(0, 0), new Point(bounds.Width, 0)));
             scope.Fill(bounds, radius, new LinearGradientBrush(
                 new[] { new Color(0, 0, 0, 0), new Color(255, 0, 0, 0) },
-                stops: null, new Point(0, 0), new Point(0, 1)));
+                stops: null, new Point(0, 0), new Point(0, bounds.Height)));
 
             var thumb = new Rect(
                 bounds.X + s * bounds.Width - 7.5,
@@ -221,7 +222,7 @@ public static partial class Controls
                     ColorPickerHsv.ToRgb(300, 1, 1, 255),
                     ColorPickerHsv.ToRgb(360, 1, 1, 255),
                 },
-                stops: null, new Point(0, 0), new Point(1, 0)));
+                stops: null, new Point(0, 0), new Point(bounds.Width, 0)));
 
             var x = bounds.X + (h / 360) * bounds.Width;
             var thumb = new Rect(x - 6, bounds.Y - 2, 12, bounds.Height + 4);
@@ -317,7 +318,7 @@ public static partial class Controls
                             new Text
                             {
                                 Value = label,
-                                Style = TextStyle.Default with { Color = theme.TextFillColorSecondary },
+                                Style = LocalTextStyle.Current with { Color = theme.TextFillColorSecondary },
                             },
                         },
                     },
@@ -339,7 +340,7 @@ public static partial class Controls
                 new Text
                 {
                     Value = "Hex",
-                    Style = TextStyle.Default with { Color = theme.TextFillColorSecondary },
+                    Style = LocalTextStyle.Current with { Color = theme.TextFillColorSecondary },
                 },
                 ctx.TextField(hexText, text =>
                 {

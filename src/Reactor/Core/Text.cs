@@ -8,6 +8,9 @@ public enum TextAlignment
     Center,
     Right,
     Justify,
+
+    /// <summary>未指定（继承/回落用；default(TextStyle) 的对齐为 Left 而非此值，见 MergeOver 注释）。</summary>
+    Unspecified,
 }
 
 public enum TextWrapping
@@ -15,10 +18,15 @@ public enum TextWrapping
     NoWrap,
     Wrap,
     WrapWithOverflow,
+
+    /// <summary>未指定（继承/回落用）。</summary>
+    Unspecified,
 }
 
 public enum FontWeight
 {
+    /// <summary>未指定（值 0，与 default(TextStyle) 的零初始化一致）。</summary>
+    Unspecified = 0,
     Normal = 400,
     SemiBold = 600,
     Bold = 700,
@@ -29,13 +37,20 @@ public enum FontStyle
     Normal,
     Italic,
     Oblique,
+
+    /// <summary>未指定（继承/回落用，须显式以该值声明；零初始化为 Normal）。</summary>
+    Unspecified,
 }
 
 /// <summary>
 /// 文本样式。Core 只描述样式，不做整形、断行、字体回退。
+/// 字段可「未指定」以支持继承（祖先/环境样式逐字段覆盖）：FontFamily 为 null、FontSize/LineHeight/
+/// LetterSpacing/BaselineShift 为 0、Weight 为 Unspecified、Color 的 A 为 0（同 Compose Color.Unspecified）、
+/// Brush 为 null。Alignment/Wrapping/Style 的零值即其默认成员（Left/NoWrap/Normal），须显式赋
+/// Unspecified 才参与继承——与量测器既有注释的同款限制。
 /// </summary>
 public readonly record struct TextStyle(
-    string FontFamily,
+    string? FontFamily,
     double FontSize,
     FontWeight Weight = FontWeight.Normal,
     FontStyle Style = FontStyle.Normal,
@@ -49,7 +64,40 @@ public readonly record struct TextStyle(
 {
     public static TextStyle Default => new("Segoe UI", 14, Color: Color.Hex(0xFFFFFFFF));
 
+    /// <summary>全字段未指定（default 值形式；Weight 零值即 Unspecified）。</summary>
+    public static TextStyle Unspecified => default;
+
     public TextStyle WithColor(Color color) => this with { Color = color };
+
+    /// <summary>字段级合并：本样式已指定字段胜出，未指定字段取 under 的值（Compose TextStyle.merge 语义）。</summary>
+    public TextStyle MergeOver(TextStyle under) => new(
+        FontFamily ?? under.FontFamily,
+        FontSize > 0 ? FontSize : under.FontSize,
+        Weight != FontWeight.Unspecified ? Weight : under.Weight,
+        Style != FontStyle.Unspecified ? Style : under.Style,
+        Color.A != 0 ? Color : under.Color,
+        Alignment != TextAlignment.Unspecified ? Alignment : under.Alignment,
+        Wrapping != TextWrapping.Unspecified ? Wrapping : under.Wrapping,
+        LineHeight > 0 ? LineHeight : under.LineHeight,
+        LetterSpacing != 0 ? LetterSpacing : under.LetterSpacing,
+        BaselineShift != 0 ? BaselineShift : under.BaselineShift,
+        Brush ?? under.Brush);
+
+    /// <summary>最终回落解析（量测入口统一调用）：仍未指定的字段取框架默认——
+    /// 字号 14、字重/样式 Normal、对齐 Left、换行 NoWrap、颜色主题主文字色；
+    /// FontFamily 保持 null，交由塑形层委托平台默认字体（Avalonia $Default）。</summary>
+    public TextStyle ResolveFallbacks() => new(
+        FontFamily,
+        FontSize > 0 ? FontSize : 14,
+        Weight != FontWeight.Unspecified ? Weight : FontWeight.Normal,
+        Style != FontStyle.Unspecified ? Style : FontStyle.Normal,
+        Color.A != 0 || Brush is not null ? Color : ThemeAmbient.Current.TextFillColorPrimary,
+        Alignment != TextAlignment.Unspecified ? Alignment : TextAlignment.Left,
+        Wrapping != TextWrapping.Unspecified ? Wrapping : TextWrapping.NoWrap,
+        LineHeight,
+        LetterSpacing,
+        BaselineShift,
+        Brush);
 
     /// <summary>实际生效的画刷：显式 <see cref="Brush"/> 优先，否则由 <see cref="Color"/> 转的纯色。</summary>
     public Brush EffectiveBrush => Brush ?? global::Reactor.Core.Brush.Solid(Color);

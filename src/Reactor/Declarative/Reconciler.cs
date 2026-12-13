@@ -174,6 +174,20 @@ internal sealed class Reconciler
 
     private void ReconcileChildren(Node parent, Element element, NodeIdentity parentIdentity, INodeMutator mutator)
     {
+        // 环境文本样式作用域：压栈窗覆盖整段子层同步（含浮层内容双目标同步），
+        // 期间构建器读取的 LocalTextStyle 与工厂合并的样式都是合并后的环境值。
+        if (element is TextStyleScope textStyleScope)
+        {
+            using var _ = LocalTextStyle.Push(textStyleScope.Style);
+            ReconcileChildrenCore(parent, element, parentIdentity, mutator);
+            return;
+        }
+
+        ReconcileChildrenCore(parent, element, parentIdentity, mutator);
+    }
+
+    private void ReconcileChildrenCore(Node parent, Element element, NodeIdentity parentIdentity, INodeMutator mutator)
+    {
         // 虚拟列表的子层由窗口物化器在测量期同步（内容节点是列表节点自持的），不归元素树协调，
         // 否则协调器会把内部内容节点当作过期子节点删掉。
         var selfHeldChildren = element is LazyList or LazyGrid or LazyStaggeredGrid or Pager
@@ -441,6 +455,7 @@ internal sealed class Reconciler
     {
         Container container => container.Children,
         Scroll scroll => scroll.Children,
+        TextStyleScope scope => scope.Children,
         _ => Array.Empty<Element>(),
     };
 

@@ -572,11 +572,13 @@ public class AvaloniaTextShaper
             baselineAlignment: baselineAlignment);
     }
 
-    private static Typeface CreateTypeface(string family, CoreFontWeight weight, CoreFontStyle style) =>
+    private static Typeface CreateTypeface(string? family, CoreFontWeight weight, CoreFontStyle style) =>
         new(
-            new FontFamily(family),
+            // 未指定族名委托平台默认字体：Avalonia $Default 哨兵解析为 FontManager.DefaultFontFamily
+            // （Skia 实现取 SKTypeface.Default.FamilyName，按系统语言选 UI 字体；字形回退同走平台托管）。
+            new FontFamily(string.IsNullOrEmpty(family) ? FontFamily.DefaultFontFamilyName : family),
             Map(style),
-            (AvaloniaFontWeight)(int)weight);
+            (AvaloniaFontWeight)(int)(weight == CoreFontWeight.Unspecified ? CoreFontWeight.Normal : weight));
 
     private static double NormalizeWidth(double maxWidth) =>
         !double.IsInfinity(maxWidth) && maxWidth > 0 ? maxWidth : double.PositiveInfinity;

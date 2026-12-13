@@ -38,7 +38,7 @@ public static partial class Controls
                     new Text
                     {
                         Value = options[i],
-                        Style = TextStyle.Default with
+                        Style = LocalTextStyle.Current with
                         {
                             Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
                         },
@@ -67,7 +67,7 @@ public static partial class Controls
                 new Text
                 {
                     Value = header,
-                    Style = TextStyle.Default with { Color = theme.TextFillColorPrimary },
+                    Style = LocalTextStyle.Current with { Color = theme.TextFillColorPrimary },
                 },
                 group,
             },

@@ -207,6 +207,15 @@ public static partial class GalleryPages
                     DemoRow(
                         ctx.ColorPicker(pickerColor, c => setPickerColor(c)),
                         Muted($"当前：{pickerColor}"))),
+                new GalleryPages.Section("LocalTextStyle（环境样式）",
+                    "作用域内未指定字段逐级继承（Consolas 20)，自身指定胜出。",
+                    "ctx.TextStyleProvider(new TextStyle(\"Consolas\", 20), children)",
+                    ctx.TextStyleProvider(new TextStyle("Consolas", 20), new Element[]
+                    {
+                        DemoRow(
+                            ctx.Button(ButtonVariant.Filled, () => { }, true, false, Txt("继承字体按钮")),
+                            Txt("本行亦为继承字体字号")),
+                    })),
             },
         };
     }

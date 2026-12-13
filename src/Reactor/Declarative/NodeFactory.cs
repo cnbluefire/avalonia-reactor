@@ -33,13 +33,16 @@ internal sealed class NodeFactory
     /// <summary>函数组件帧注册表（协调器展开时取帧、引擎按脏帧做子树重渲染时用）。</summary>
     internal FrameRegistry Frames => _frames;
 
+    /// <summary>元素样式与当前环境样式（LocalTextStyle）字段级合并：元素已指定字段胜出，其余继承环境。</summary>
+    static TextStyle Inherited(TextStyle style) => style.MergeOver(LocalTextStyle.Current);
+
     public Node Create(Element element)
     {
         Node node = element switch
         {
-            Text text => new TextNode(_textShaper, text.Value, text.Style, text.MaxWidth),
+            Text text => new TextNode(_textShaper, text.Value, Inherited(text.Style), text.MaxWidth),
             TextInput field => new TextInputNode(
-                _textShaper, field.Value, field.OnValueChange, field.Style, field.Enabled, field.SingleLine, field.Password, field.OnDone,
+                _textShaper, field.Value, field.OnValueChange, Inherited(field.Style), field.Enabled, field.SingleLine, field.Password, field.OnDone,
                 interactionSource: field.InteractionSource),
             Image image => new ImageNode(image.Value, image.ContentDescription)
             {
@@ -52,9 +55,9 @@ internal sealed class NodeFactory
                 TintColor = vector.TintColor,
                 DesiredSize = vector.DesiredSize,
             },
-            NumericUpDown numeric => new NumericUpDownNode(_textShaper, numeric.Value, numeric.OnValueChange, numeric.Min, numeric.Max, numeric.Step, numeric.Enabled, numeric.Width, numeric.Style, numeric.SpinButtonPlacementMode),
-            TimePickerPanel panel => new TimePickerPanelNode(_textShaper, panel.Value, panel.OnValueChange, panel.MinuteStep, panel.Enabled, panel.Style),
-            CalendarGrid calendar => new CalendarGridNode(_textShaper, calendar.SelectedDate, calendar.Today ?? DateOnly.FromDateTime(DateTime.Today), calendar.OnDateSelected, calendar.Enabled, calendar.Style),
+            NumericUpDown numeric => new NumericUpDownNode(_textShaper, numeric.Value, numeric.OnValueChange, numeric.Min, numeric.Max, numeric.Step, numeric.Enabled, numeric.Width, Inherited(numeric.Style), numeric.SpinButtonPlacementMode),
+            TimePickerPanel panel => new TimePickerPanelNode(_textShaper, panel.Value, panel.OnValueChange, panel.MinuteStep, panel.Enabled, Inherited(panel.Style)),
+            CalendarGrid calendar => new CalendarGridNode(_textShaper, calendar.SelectedDate, calendar.Today ?? DateOnly.FromDateTime(DateTime.Today), calendar.OnDateSelected, calendar.Enabled, Inherited(calendar.Style)),
             Scroll scroll => new ScrollNode(scroll.State, scroll.Orientation, _frameClock, scroll.OverscrollEffect, scroll.NestedScrollConnection)
             {
                 FillCrossAxis = scroll.FillCrossAxis,
@@ -106,6 +109,11 @@ internal sealed class NodeFactory
                 pager.OverscrollEffect,
                 pager.NestedScrollConnection),
             PopupContainer popup => CreatePopupSugar(popup),
+            TextStyleScope => new ContainerNode(new BoxLayout
+            {
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Stretch,
+            }),
             Container container => new ContainerNode(CreateLayout(container)),
             _ => throw new NotSupportedException($"Unsupported element type: {element.GetType().Name}"),
         };
@@ -235,8 +243,12 @@ internal sealed class NodeFactory
         {
             case Text text when node is TextNode textNode:
                 textNode.Text = text.Value;
-                textNode.Style = text.Style;
+                textNode.Style = Inherited(text.Style);
                 textNode.MaxWidth = text.MaxWidth;
+                break;
+
+            case TextStyleScope when node is ContainerNode:
+                // 作用域节点无自身属性：样式在协调器子层同步期间压栈，子层每趟重新同步即刷新。
                 break;
 
             case Container container when node is ContainerNode containerNode:
@@ -254,7 +266,7 @@ internal sealed class NodeFactory
             case TextInput field when node is TextInputNode fieldNode:
                 fieldNode.Value = field.Value;
                 fieldNode.InteractionSource = field.InteractionSource;
-                fieldNode.Style = field.Style;
+                fieldNode.Style = Inherited(field.Style);
                 fieldNode.Enabled = field.Enabled;
                 fieldNode.SingleLine = field.SingleLine;
                 fieldNode.Password = field.Password;
@@ -284,7 +296,7 @@ internal sealed class NodeFactory
                 numericNode.OnValueChange = numeric.OnValueChange;
                 numericNode.Enabled = numeric.Enabled;
                 numericNode.DesiredWidth = numeric.Width;
-                numericNode.Style = numeric.Style;
+                numericNode.Style = Inherited(numeric.Style);
                 numericNode.SpinButtonPlacementMode = numeric.SpinButtonPlacementMode;
                 numericNode.Value = numeric.Value;
                 break;
@@ -294,7 +306,7 @@ internal sealed class NodeFactory
                 calendarNode.Today = calendar.Today ?? DateOnly.FromDateTime(DateTime.Today);
                 calendarNode.OnDateSelected = calendar.OnDateSelected;
                 calendarNode.Enabled = calendar.Enabled;
-                calendarNode.Style = calendar.Style;
+                calendarNode.Style = Inherited(calendar.Style);
                 calendarNode.InvalidateMeasure();
                 break;
 
@@ -302,7 +314,7 @@ internal sealed class NodeFactory
                 panelNode.MinuteStep = panel.MinuteStep;
                 panelNode.OnValueChange = panel.OnValueChange;
                 panelNode.Enabled = panel.Enabled;
-                panelNode.Style = panel.Style;
+                panelNode.Style = Inherited(panel.Style);
                 panelNode.Value = panel.Value;
                 break;
 

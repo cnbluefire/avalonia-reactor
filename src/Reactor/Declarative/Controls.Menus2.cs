@@ -99,7 +99,7 @@ public static partial class Controls
                     new Text
                     {
                         Value = items[i].Header,
-                        Style = TextStyle.Default with
+                        Style = LocalTextStyle.Current with
                         {
                             Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
                         },
@@ -165,12 +165,12 @@ public static partial class Controls
                     captured.Icon ?? new Text
                     {
                         Value = captured.Label.Length > 0 ? captured.Label[..1] : "?",
-                        Style = TextStyle.Default with { Color = theme.TextFillColorPrimary },
+                        Style = LocalTextStyle.Current with { Color = theme.TextFillColorPrimary },
                     },
                     new Text
                     {
                         Value = captured.Label,
-                        Style = TextStyle.Default with
+                        Style = LocalTextStyle.Current with
                         {
                             FontSize = 12,
                             Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
@@ -201,7 +201,7 @@ public static partial class Controls
                     new Text
                     {
                         Value = "⋯",
-                        Style = TextStyle.Default with { FontSize = 18, Color = theme.TextFillColorPrimary },
+                        Style = LocalTextStyle.Current with { FontSize = 18, Color = theme.TextFillColorPrimary },
                     },
                 },
             };

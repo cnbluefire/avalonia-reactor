@@ -23,7 +23,7 @@ public static partial class Controls
         slot.Enabled = enabled;
 
         var theme = ThemeAmbient.Current;
-        var effectiveStyle = style.Equals(default(TextStyle)) ? TextStyle.Default : style;
+        var effectiveStyle = style.MergeOver(LocalTextStyle.Current);
 
         var input = new TextInput
         {

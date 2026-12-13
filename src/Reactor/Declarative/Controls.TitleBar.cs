@@ -58,7 +58,7 @@ public static partial class Controls
                     new Text
                     {
                         Value = glyph,
-                        Style = TextStyle.Default with
+                        Style = LocalTextStyle.Current with
                         {
                             FontSize = 11,
                             Color = theme.TextFillColorPrimary,
@@ -106,7 +106,7 @@ public static partial class Controls
                     new Text
                     {
                         Value = "☰",
-                        Style = TextStyle.Default with
+                        Style = LocalTextStyle.Current with
                         {
                             Color = enabled && isPaneToggleEnabled
                                 ? theme.TextFillColorPrimary
@@ -136,7 +136,7 @@ public static partial class Controls
                     new Text
                     {
                         Value = "←",
-                        Style = TextStyle.Default with
+                        Style = LocalTextStyle.Current with
                         {
                             FontSize = 16,
                             Color = enabled && isBackEnabled
@@ -159,7 +159,7 @@ public static partial class Controls
                 textChildren.Add(new Text
                 {
                     Value = title,
-                    Style = TextStyle.Default with
+                    Style = LocalTextStyle.Current with
                     {
                         Weight = FontWeight.SemiBold,
                         Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
@@ -172,7 +172,7 @@ public static partial class Controls
                 textChildren.Add(new Text
                 {
                     Value = subtitle,
-                    Style = TextStyle.Default with
+                    Style = LocalTextStyle.Current with
                     {
                         FontSize = 12,
                         Color = enabled ? theme.TextFillColorSecondary : theme.TextFillColorDisabled,

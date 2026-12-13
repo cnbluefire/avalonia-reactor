@@ -70,7 +70,7 @@ public static partial class Controls
             panelChildren.Add(new Text
             {
                 Value = title,
-                Style = TextStyle.Default with { FontSize = 20, Weight = FontWeight.SemiBold, Color = theme.TextFillColorPrimary },
+                Style = LocalTextStyle.Current with { FontSize = 20, Weight = FontWeight.SemiBold, Color = theme.TextFillColorPrimary },
             });
 
         panelChildren.Add(new Scroll
@@ -145,7 +145,7 @@ public static partial class Controls
     }
 
     static Element TxtElement(string value, Color color) =>
-        new Text { Value = value, Style = TextStyle.Default with { Color = color } };
+        new Text { Value = value, Style = LocalTextStyle.Current with { Color = color } };
 
     [Composable]
     public static Element TeachingTip_Render(
@@ -162,7 +162,7 @@ public static partial class Controls
             cardChildren.Add(new Text
             {
                 Value = title,
-                Style = TextStyle.Default with { FontSize = 16, Weight = FontWeight.SemiBold, Color = theme.TextFillColorPrimary },
+                Style = LocalTextStyle.Current with { FontSize = 16, Weight = FontWeight.SemiBold, Color = theme.TextFillColorPrimary },
             });
         }
 
@@ -171,7 +171,7 @@ public static partial class Controls
             cardChildren.Add(new Text
             {
                 Value = subtitle,
-                Style = TextStyle.Default with { Color = theme.TextFillColorSecondary },
+                Style = LocalTextStyle.Current with { Color = theme.TextFillColorSecondary },
             });
         }
 

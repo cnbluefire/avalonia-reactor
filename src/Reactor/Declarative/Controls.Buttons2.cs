@@ -84,7 +84,7 @@ public static partial class Controls
         };
 
         var theme = ThemeAmbient.Current;
-        var effectiveStyle = style.Equals(default(TextStyle)) ? TextStyle.Default : style;
+        var effectiveStyle = style.MergeOver(LocalTextStyle.Current);
         var semantics = new SemanticsConfiguration();
         semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
 

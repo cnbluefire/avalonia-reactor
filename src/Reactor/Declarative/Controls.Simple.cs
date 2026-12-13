@@ -212,7 +212,7 @@ public static partial class Controls
                 new Text
                 {
                     Value = content,
-                    Style = TextStyle.Default with { FontSize = 11, Color = textColor },
+                    Style = LocalTextStyle.Current with { FontSize = 11, Color = textColor },
                 },
             },
         };
@@ -243,7 +243,7 @@ public static partial class Controls
                 new Text
                 {
                     Value = label,
-                    Style = TextStyle.Default with { FontSize = size * 0.42, Color = theme.TextOnAccentFillColorPrimary },
+                    Style = LocalTextStyle.Current with { FontSize = size * 0.42, Color = theme.TextOnAccentFillColorPrimary },
                 },
             },
         };

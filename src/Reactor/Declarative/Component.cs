@@ -549,6 +549,10 @@ public sealed class RenderContext
             onBackRequested, isPaneToggleButtonVisible, isPaneToggleEnabled, onPaneToggleRequested,
             showCaptionButtons, onMinimize, onMaximize, onClose, height, enabled);
 
+    /// <summary>环境文本样式作用域（子树文本逐字段继承；对应 Compose LocalTextStyle 提供者）。</summary>
+    public Element TextStyleProvider(TextStyle style, IReadOnlyList<Element> children) =>
+        new Controls.TextStyleProvider(style, children);
+
     /// <summary>颜色选择器（光谱 + 色相 + 预览 + 通道字段；对应 WinUI <c>ColorPicker</c>，不编辑 Alpha）。</summary>
     public Element ColorPicker(Color value, Action<Color>? onValueChange, bool enabled = true, bool showChannelFields = true) =>
         new Controls.ColorPicker(value, onValueChange, enabled, showChannelFields);

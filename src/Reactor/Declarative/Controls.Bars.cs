@@ -21,7 +21,7 @@ public static partial class Controls
                 children.Add(new Text
                 {
                     Value = "›",
-                    Style = TextStyle.Default with { Color = theme.TextFillColorTertiary },
+                    Style = LocalTextStyle.Current with { Color = theme.TextFillColorTertiary },
                 });
             }
 
@@ -40,7 +40,7 @@ public static partial class Controls
                     new Text
                     {
                         Value = items[i],
-                        Style = TextStyle.Default with
+                        Style = LocalTextStyle.Current with
                         {
                             Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
                         },
@@ -107,7 +107,7 @@ public static partial class Controls
                     new Text
                     {
                         Value = items[i],
-                        Style = TextStyle.Default with
+                        Style = LocalTextStyle.Current with
                         {
                             Weight = selected ? FontWeight.SemiBold : FontWeight.Normal,
                             Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
@@ -173,7 +173,7 @@ public static partial class Controls
                     new Text
                     {
                         Value = items[i],
-                        Style = TextStyle.Default with
+                        Style = LocalTextStyle.Current with
                         {
                             Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
                         },
@@ -207,7 +207,7 @@ public static partial class Controls
                 : new Text
                 {
                     Value = labels[i].Length > 0 ? labels[i][..1] : "?",
-                    Style = TextStyle.Default with { Color = theme.TextFillColorPrimary },
+                    Style = LocalTextStyle.Current with { Color = theme.TextFillColorPrimary },
                 };
 
             destinations.Add(new Container
@@ -245,7 +245,7 @@ public static partial class Controls
                     new Text
                     {
                         Value = labels[i],
-                        Style = TextStyle.Default with
+                        Style = LocalTextStyle.Current with
                         {
                             FontSize = 12,
                             Color = enabled

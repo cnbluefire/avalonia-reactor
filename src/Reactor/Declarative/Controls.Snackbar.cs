@@ -74,7 +74,7 @@ public static partial class Controls
             new Text
             {
                 Value = message,
-                Style = TextStyle.Default with { Color = theme.TextFillColorPrimary },
+                Style = LocalTextStyle.Current with { Color = theme.TextFillColorPrimary },
             },
             new Container { Layout = LayoutKind.Box, HorizontalAlignment = HorizontalAlignment.Stretch },
         };
@@ -97,7 +97,7 @@ public static partial class Controls
                     new Text
                     {
                         Value = actionText,
-                        Style = TextStyle.Default with { Color = theme.AccentTextFillColorPrimary },
+                        Style = LocalTextStyle.Current with { Color = theme.AccentTextFillColorPrimary },
                     },
                 }));
         }
@@ -121,7 +121,7 @@ public static partial class Controls
                     new Text
                     {
                         Value = "✕",
-                        Style = TextStyle.Default with { Color = theme.TextFillColorSecondary },
+                        Style = LocalTextStyle.Current with { Color = theme.TextFillColorSecondary },
                     },
                 },
             });

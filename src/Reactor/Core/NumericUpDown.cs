@@ -82,7 +82,7 @@ internal sealed class NumericUpDownNode : Node
         _spinButtonPlacementMode = spinButtonPlacementMode;
         OnValueChange = onValueChange;
         DesiredWidth = width > 0 ? width : 160;
-        Style = style.Equals(default(TextStyle)) ? TextStyle.Default : style;
+        Style = style;
         _value = Clamp(value);
         _editText = FormatValue(_value);
 
@@ -234,13 +234,12 @@ internal sealed class NumericUpDownNode : Node
         get => _style;
         set
         {
-            // 调用方常以 default(TextStyle) 传参（构建器默认参）：与构造期同口径解析为 Default，
-            // 否则空族名样式直写字段会在塑形时以 FontFamily 空名崩溃（元素路径的 Update 臂即如此）。
-            var resolved = value.Equals(default(TextStyle)) ? TextStyle.Default : value;
-            if (_style == resolved)
+            // 样式原样透传（含未指定字段）：最终回落在量测器统一解析（字号/颜色/平台默认字体），
+            // 不在此映射为 Default 全量值——否则继承链（如 LocalTextStyle 的 FontFamily）会被截断。
+            if (_style == value)
                 return;
-            _style = resolved;
-            _field?.Style = resolved;
+            _style = value;
+            _field?.Style = value;
             InvalidateMeasure();
         }
     }

@@ -54,7 +54,7 @@ public static partial class Controls
                 new Text
                 {
                     Value = header,
-                    Style = TextStyle.Default with
+                    Style = LocalTextStyle.Current with
                     {
                         Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
                     },

@@ -74,6 +74,20 @@ public sealed partial class ContentDialogHostTests
         });
     }
 
+    /// <summary>未指定 FontFamily 委托平台默认字体（Avalonia $Default → SKTypeface.Default，按系统语言选 UI 字体）。</summary>
+    [Fact]
+    public void Shaper_Null_Family_Uses_Platform_Default_Font()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var shaper = new AvaloniaTextShaper();
+            var style = new TextStyle(null, 14, Color: Color.Hex(0xFFFFFFFF));
+            var layout = shaper.Create("继承测试", style, 200);
+            Assert.True(layout.Size.Width > 0);
+            Assert.True(layout.Size.Height > 0);
+        });
+    }
+
     /// <summary>Gallery 结构复现：对话框行在页面 Scroll 内、按钮与 ContentDialog 为兄弟、锚内容为空文本。</summary>
     [Fact]
     public void ContentDialog_Opens_In_Window_Inside_Scroll()
