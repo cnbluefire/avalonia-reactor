@@ -52,7 +52,7 @@ internal sealed class NodeFactory
                 TintColor = vector.TintColor,
                 DesiredSize = vector.DesiredSize,
             },
-            NumericUpDown numeric => new NumericUpDownNode(_textShaper, numeric.Value, numeric.OnValueChange, numeric.Min, numeric.Max, numeric.Step, numeric.Enabled, numeric.Width, numeric.Style),
+            NumericUpDown numeric => new NumericUpDownNode(_textShaper, numeric.Value, numeric.OnValueChange, numeric.Min, numeric.Max, numeric.Step, numeric.Enabled, numeric.Width, numeric.Style, numeric.SpinButtonPlacementMode),
             TimePickerPanel panel => new TimePickerPanelNode(_textShaper, panel.Value, panel.OnValueChange, panel.MinuteStep, panel.Enabled, panel.Style),
             CalendarGrid calendar => new CalendarGridNode(_textShaper, calendar.SelectedDate, calendar.Today ?? DateOnly.FromDateTime(DateTime.Today), calendar.OnDateSelected, calendar.Enabled, calendar.Style),
             Scroll scroll => new ScrollNode(scroll.State, scroll.Orientation, _frameClock, scroll.OverscrollEffect, scroll.NestedScrollConnection)
@@ -285,6 +285,7 @@ internal sealed class NodeFactory
                 numericNode.Enabled = numeric.Enabled;
                 numericNode.DesiredWidth = numeric.Width;
                 numericNode.Style = numeric.Style;
+                numericNode.SpinButtonPlacementMode = numeric.SpinButtonPlacementMode;
                 numericNode.Value = numeric.Value;
                 break;
 

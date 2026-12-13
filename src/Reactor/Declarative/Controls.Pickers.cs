@@ -75,6 +75,47 @@ public static partial class Controls
         return AttachSelectionPopup(header, scrollState, expanded, items, onDismissRequest, onClosed);
     }
 
+    /// <summary>日历日期选择器（函数组件，对应 WinUI <c>CalendarDatePicker</c>）：选择头 + 月历浮层面板；
+    /// 选中默认收起（WinUI 语义，closeOnSelect 可关）。与 DatePicker 的差别只在头占位与选中收起。</summary>
+    [Composable]
+    public static Element CalendarDatePicker_Render(
+        RenderContext ctx, DateOnly? date, bool expanded,
+        Action onToggleExpand, Action<DateOnly> onDateSelected,
+        Action? onDismissRequest = null, Action? onClosed = null,
+        DateOnly? today = null, string placeholder = "", double width = 200,
+        bool enabled = true, bool closeOnSelect = true, TextStyle style = default)
+    {
+        var interaction = ctx.UseInteraction();
+        var slot = ctx.UseMemo(() => new SelectionHeaderSlot(interaction));
+        slot.Enabled = enabled;
+        slot.Expanded = expanded;
+        slot.OnToggle = onToggleExpand;
+
+        var headerText = date is { } selected
+            ? selected.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+            : placeholder;
+
+        var header = SelectionHeader(slot, headerText, expanded, enabled, width, style, FocusSelectedCell);
+        var items = new Element[]
+        {
+            new CalendarGrid
+            {
+                SelectedDate = date,
+                Today = today,
+                OnDateSelected = picked =>
+                {
+                    onDateSelected(picked);
+                    if (closeOnSelect && expanded)
+                        onToggleExpand();
+                },
+                Enabled = enabled,
+                Style = style,
+            },
+        };
+        var scrollState = ctx.UseMemo(() => new ScrollState());
+        return AttachSelectionPopup(header, scrollState, expanded, items, onDismissRequest, onClosed);
+    }
+
     /// <summary>选择头合成（与 ComboBox 只读头同形）：文本+箭头行 + 点击/聚焦/键盘/语义件 +
     /// 开焦桥接（排在浮层修饰器之前）。头样式按 WinUI 选择头口径（SolidBackground 按钮样底、
     /// 聚焦下边框 Accent、箭头字形居中距右 16）。</summary>

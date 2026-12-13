@@ -3,9 +3,23 @@ using System.Globalization;
 
 namespace Reactor.Core;
 
+/// <summary>数值框步进按钮放置模式（对应 WinUI <c>NumberBoxSpinButtonPlacementMode</c>）。</summary>
+public enum NumberBoxSpinButtonPlacementMode
+{
+    /// <summary>内嵌：双钮竖排于文本框内右侧（WinUI Inline：悬停/聚焦时浮现，模板 SpinButtonsPopup）。</summary>
+    Inline,
+
+    /// <summary>紧凑：双钮并排于文本框右侧外（WinUI Compact：两 32px 钮并排常驻）。</summary>
+    Compact,
+
+    /// <summary>隐藏：无步进钮（仅键盘/编辑步进）。</summary>
+    Hidden,
+}
+
 /// <summary>
 /// 数值步进框节点（对应 WinUI 的 <c>NumberBox</c>；Compose 无同名组件，取其受控值模型）：
-/// 选择头形态为「内嵌文本框 + 右侧并排双箭头按钮（WinUI NumberBox Compact 模式：两 32px 按钮并排、字形 E70E/E70D）」。<see cref="Value"/> 受控、钳到 [Min, Max]；
+/// 选择头形态为「内嵌文本框 + 右侧双箭头按钮（WinUI NumberBox 三模式：Compact 两 32px 钮并排常驻、
+/// Inline 竖排序时浮现、Hidden 无钮；字形 E70E/E70D）」。<see cref="Value"/> 受控、钳到 [Min, Max]；
 /// 文本可直接编辑（编辑中不钳值，Enter/↑↓/箭头/SetProgress 时解析提交，非法文本回退当前值）；
 /// ↑/↓ 小步（<see cref="Step"/>）、PageUp/PageDown 大步（10×Step）、Home/End 到端点；
 /// 语义 Role=Slider + ProgressBarRangeInfo + SetProgress（UIA RangeValue），
@@ -14,10 +28,9 @@ namespace Reactor.Core;
 internal sealed class NumericUpDownNode : Node
 {
     private const double PaddingX = 12;
-    // Compact 步进按钮区：上钮(32) + 间隔(4) + 下钮(32) + 外边距各 4 = 76（模板 Margin/MinWidth）。
+    // Compact 步进按钮区：上钮(32) + 间隔(4) + 下钮(32) + 外边距各 4 = 76（模板 Margin/MinWidth，见 SpinAreaWidth）。
     private const double SpinButtonSize = 32;
     private const double SpinButtonMargin = 4;
-    private const double SpinAreaWidth = 4 + 32 + 4 + 32 + 4;
 
     private readonly TextInputNode _field;
     private readonly Semantics _semantics = new();
@@ -27,6 +40,9 @@ internal sealed class NumericUpDownNode : Node
     private float _max = 100f;
     private float _step = 1f;
     private bool _enabled = true;
+    private NumberBoxSpinButtonPlacementMode _spinButtonPlacementMode =
+        NumberBoxSpinButtonPlacementMode.Compact;
+    private bool _inlineHot;
 
     private string _editText = "";
 
@@ -48,7 +64,9 @@ internal sealed class NumericUpDownNode : Node
         float step = 1f,
         bool enabled = true,
         double width = 160,
-        TextStyle style = default)
+        TextStyle style = default,
+        NumberBoxSpinButtonPlacementMode spinButtonPlacementMode =
+            NumberBoxSpinButtonPlacementMode.Compact)
         : base(NodeKind.Custom)
     {
         ArgumentNullException.ThrowIfNull(shaper);
@@ -61,6 +79,7 @@ internal sealed class NumericUpDownNode : Node
         _max = max;
         _step = step;
         _enabled = enabled;
+        _spinButtonPlacementMode = spinButtonPlacementMode;
         OnValueChange = onValueChange;
         DesiredWidth = width > 0 ? width : 160;
         Style = style.Equals(default(TextStyle)) ? TextStyle.Default : style;
@@ -147,6 +166,38 @@ internal sealed class NumericUpDownNode : Node
             _step = value;
         }
     }
+
+    /// <summary>步进按钮放置模式（Compact 并排常驻 / Inline 内嵌竖排序时浮现 / Hidden 无钮）。</summary>
+    public NumberBoxSpinButtonPlacementMode SpinButtonPlacementMode
+    {
+        get => _spinButtonPlacementMode;
+        set
+        {
+            if (_spinButtonPlacementMode == value)
+                return;
+
+            _spinButtonPlacementMode = value;
+            _hoverButton = -1;
+            _pressedButton = -1;
+            _inlineHot = false;
+            InvalidateMeasure();
+        }
+    }
+
+    /// <summary>步进钮占用宽度（Compact 76 / Inline 32 / Hidden 0）。</summary>
+    double SpinAreaWidth => _spinButtonPlacementMode switch
+    {
+        NumberBoxSpinButtonPlacementMode.Inline => 32,
+        NumberBoxSpinButtonPlacementMode.Hidden => 0,
+        _ => SpinAreaWidthCompact,
+    };
+
+    const double SpinAreaWidthCompact = 76;
+
+    /// <summary>Inline 双钮竖排是否浮现（字段聚焦 / 指针热区 hover / 按下中；模板 SpinButtonsPopup 口径）。</summary>
+    bool InlineVisible =>
+        _spinButtonPlacementMode == NumberBoxSpinButtonPlacementMode.Inline &&
+        (_field.IsFocused || _inlineHot || _pressedButton >= 0);
 
     /// <summary>值变化回调（参数为期望的新值；调用方据此更新 <see cref="Value"/>）。</summary>
     public Action<float>? OnValueChange { get; set; }
@@ -282,28 +333,53 @@ internal sealed class NumericUpDownNode : Node
         return ok && float.IsFinite(value);
     }
 
-    /// <summary>双箭头区左界（相对本节点空间左边缘；区宽 SpinAreaWidth=76）。</summary>
+    /// <summary>双箭头区左界（相对本节点空间左边缘；区宽随模式：Compact 76 / Inline 32 / Hidden 0）。</summary>
     double ButtonsLeft(double spaceWidth, double spaceLeft) =>
         spaceLeft + spaceWidth - SpinAreaWidth;
 
-    /// <summary>上钮矩形（Compact 并排：距右 4+32+4）。</summary>
-    static Rect UpButtonRect(Rect bounds) =>
-        new(bounds.Right - SpinAreaWidth + SpinButtonMargin, bounds.Y + SpinButtonMargin,
-            SpinButtonSize, Math.Max(0, bounds.Height - SpinButtonMargin * 2));
-
-    /// <summary>下钮矩形（Compact 并排：贴右外边距 4）。</summary>
-    static Rect DownButtonRect(Rect bounds) =>
-        new(bounds.Right - SpinButtonMargin - SpinButtonSize, bounds.Y + SpinButtonMargin,
-            SpinButtonSize, Math.Max(0, bounds.Height - SpinButtonMargin * 2));
-
-    /// <summary>按坐标判定按钮：-1 无、0 上钮、1 下钮（钮外边距与间隙不命中）。</summary>
-    static int ButtonAt(Point pos, Size size, double buttonsLeft)
+    /// <summary>上钮矩形（Compact 并排：距右 4+32+4；Inline 内嵌竖排上半：右端 32 宽、上边距 1、钮间隙 4）。</summary>
+    Rect UpButtonRect(Rect bounds) => _spinButtonPlacementMode switch
     {
-        _ = buttonsLeft;
+        NumberBoxSpinButtonPlacementMode.Inline => new(
+            bounds.Right - 32, bounds.Y + 1, 32,
+            Math.Max(0, (bounds.Height - 2 - 4) / 2)),
+        NumberBoxSpinButtonPlacementMode.Hidden => new(bounds.Right, bounds.Y, 0, 0),
+        _ => new(bounds.Right - SpinAreaWidthCompact + SpinButtonMargin, bounds.Y + SpinButtonMargin,
+            SpinButtonSize, Math.Max(0, bounds.Height - SpinButtonMargin * 2)),
+    };
+
+    /// <summary>下钮矩形（Compact 并排贴右；Inline 竖排下半）。</summary>
+    Rect DownButtonRect(Rect bounds) => _spinButtonPlacementMode switch
+    {
+        NumberBoxSpinButtonPlacementMode.Inline => new(
+            bounds.Right - 32,
+            bounds.Y + 1 + Math.Max(0, (bounds.Height - 2 - 4) / 2) + 4,
+            32,
+            Math.Max(0, (bounds.Height - 2 - 4) / 2)),
+        NumberBoxSpinButtonPlacementMode.Hidden => new(bounds.Right, bounds.Y, 0, 0),
+        _ => new(bounds.Right - SpinButtonMargin - SpinButtonSize, bounds.Y + SpinButtonMargin,
+            SpinButtonSize, Math.Max(0, bounds.Height - SpinButtonMargin * 2)),
+    };
+
+    /// <summary>纯几何按钮判定（不看 Inline 可见性，热区判定用）：-1 无、0 上钮、1 下钮。</summary>
+    int ButtonAtRaw(Point pos, Size size)
+    {
         var bounds = new Rect(0, 0, size.Width, size.Height);
         if (UpButtonRect(bounds).Contains(pos))
             return 0;
         return DownButtonRect(bounds).Contains(pos) ? 1 : -1;
+    }
+
+    /// <summary>按坐标判定按钮：-1 无、0 上钮、1 下钮（钮外边距与间隙不命中；Inline 未浮现/Hidden 恒无）。</summary>
+    int ButtonAt(Point pos, Size size, double buttonsLeft)
+    {
+        _ = buttonsLeft;
+        if (_spinButtonPlacementMode == NumberBoxSpinButtonPlacementMode.Hidden)
+            return -1;
+        if (_spinButtonPlacementMode == NumberBoxSpinButtonPlacementMode.Inline && !InlineVisible)
+            return -1;
+
+        return ButtonAtRaw(pos, size);
     }
 
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
@@ -350,8 +426,12 @@ internal sealed class NumericUpDownNode : Node
                 theme.AccentFillColorDefault);
         }
 
-        DrawButton(scope, theme, UpButtonRect(bounds), 0);
-        DrawButton(scope, theme, DownButtonRect(bounds), 1);
+        if (_spinButtonPlacementMode == NumberBoxSpinButtonPlacementMode.Compact ||
+            InlineVisible)
+        {
+            DrawButton(scope, theme, UpButtonRect(bounds), 0);
+            DrawButton(scope, theme, DownButtonRect(bounds), 1);
+        }
     }
 
     void DrawButton(DrawScope scope, UiTheme theme, Rect rect, int index)
@@ -395,6 +475,18 @@ internal sealed class NumericUpDownNode : Node
             return;
 
         var change = pointerEvent.Changes[0];
+        // Inline 热区先行：指针进入竖排钮几何区即浮现（模板 hover 浮现口径），再走可见性门控判定。
+        if (_spinButtonPlacementMode == NumberBoxSpinButtonPlacementMode.Inline &&
+            pointerEvent.Type is PointerEventType.Enter or PointerEventType.Move)
+        {
+            var hot = ButtonAtRaw(change.Position, size) >= 0;
+            if (hot != _inlineHot)
+            {
+                _inlineHot = hot;
+                InvalidateDraw();
+            }
+        }
+
         var buttonsLeft = ButtonsLeft(size.Width, 0);
         var button = ButtonAt(change.Position, size, buttonsLeft);
 
@@ -408,7 +500,9 @@ internal sealed class NumericUpDownNode : Node
                 break;
 
             case PointerEventType.Exit:
+                _inlineHot = false;
                 SetHoverButton(-1);
+                InvalidateDraw();
                 break;
 
             case PointerEventType.Press:

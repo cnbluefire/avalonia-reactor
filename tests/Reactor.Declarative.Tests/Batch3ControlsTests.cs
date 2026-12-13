@@ -1,0 +1,557 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Reactor.Core;
+using Xunit;
+
+namespace Reactor.Declarative.Tests;
+
+/// <summary>第三批简单控件回归：NumberBox/CalendarDatePicker/GridView/SplitView/Chip 家族/Carousel/UniformGrid/TitleBar/ColorPicker。</summary>
+public sealed class Batch3ControlsTests
+{
+    static (ComponentEngine Engine, ManualRecomposerScheduler Scheduler) Mount(Element root)
+    {
+        var scheduler = new ManualRecomposerScheduler();
+        var engine = new ComponentEngine(root, new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+        return (engine, scheduler);
+    }
+
+    static void Layout(Node root)
+    {
+        root.Measure(Constraints.Loose(600, 600), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+    }
+
+    static Point CenterOf(Node node) =>
+        new(node.Position.X + node.ArrangedSize.Width / 2, node.Position.Y + node.ArrangedSize.Height / 2);
+
+    static void Send(PointerInputEventProcessor processor, Node root, PointerEventType type, Point position)
+    {
+        processor.Process(root, new PointerEvent(
+            type,
+            new[]
+            {
+                new PointerInputChange(
+                    1, position, position,
+                    pressed: type == PointerEventType.Press,
+                    previousPressed: type == PointerEventType.Release),
+            }));
+    }
+
+    static void Click(PointerInputEventProcessor processor, Node root, Point position)
+    {
+        Send(processor, root, PointerEventType.Press, position);
+        Send(processor, root, PointerEventType.Release, position);
+    }
+
+    static T Find<T>(Node root) where T : Node
+    {
+        if (root is T typed)
+            return typed;
+
+        foreach (var child in root.Children)
+        {
+            try { return Find<T>(child); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException($"未找到 {typeof(T).Name}。");
+    }
+
+    static TextNode FindText(Node root, string value)
+    {
+        if (root is TextNode text && text.Text == value)
+            return text;
+
+        foreach (var child in root.Children)
+        {
+            try { return FindText(child, value); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException($"未找到文本 {value}。");
+    }
+
+    static PopupAnchorModifierNode FindPopupAnchor(Node root)
+    {
+        if (root.Modifiers.Find<PopupAnchorModifierNode>() is { } anchor)
+            return anchor;
+
+        foreach (var child in root.Children)
+        {
+            try { return FindPopupAnchor(child); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException("未找到 PopupAnchorModifierNode。");
+    }
+
+    static void LayoutPopup(Node contentRoot)
+    {
+        contentRoot.Measure(Constraints.Loose(600, 600), new MeasureContext());
+        contentRoot.Place(Point.Zero, new PlacementContext());
+    }
+
+    static float LastNumber;
+    static int GridSelected = -1;
+    static bool FilterSelected;
+    static int ChipClicks;
+    static int ChipCloses;
+    static DateOnly? CalendarPicked;
+    static int TitleBarCloses;
+    static Color PickerColor;
+
+    // —— NumberBox ——
+
+    [Fact]
+    public void NumberBox_StepButton_Steps_Value()
+    {
+        LastNumber = 10;
+        var (engine, scheduler) = Mount(new NumberBoxHost(NumberBoxSpinButtonPlacementMode.Compact));
+        using var _engine = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var node = Find<NumericUpDownNode>(root);
+        Assert.Equal(NumberBoxSpinButtonPlacementMode.Compact, node.SpinButtonPlacementMode);
+        Assert.NotNull(FindText(root, "数量"));
+
+        // Compact 上钮中心：距右 4+32+4，上钮自距右 40 起宽 32。
+        var upCenter = new Point(
+            node.Position.X + node.ArrangedSize.Width - 72 + 16,
+            node.Position.Y + node.ArrangedSize.Height / 2);
+        var processor = new PointerInputEventProcessor();
+        Click(processor, root, upCenter);
+        scheduler.RunFrame();
+
+        Assert.Equal(11, LastNumber);
+    }
+
+    [Fact]
+    public void NumberBox_Inline_Step_After_Hover()
+    {
+        LastNumber = 10;
+        var (engine, scheduler) = Mount(new NumberBoxHost(NumberBoxSpinButtonPlacementMode.Inline));
+        using var _engine = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var node = Find<NumericUpDownNode>(root);
+        Assert.Equal(NumberBoxSpinButtonPlacementMode.Inline, node.SpinButtonPlacementMode);
+
+        // Inline 上钮竖排上半（右端 32 宽）：先 Move 热区浮现，再按压步进。
+        var upCenter = new Point(
+            node.Position.X + node.ArrangedSize.Width - 16,
+            node.Position.Y + node.ArrangedSize.Height / 4);
+        var processor = new PointerInputEventProcessor();
+        Send(processor, root, PointerEventType.Move, upCenter);
+        Click(processor, root, upCenter);
+        scheduler.RunFrame();
+
+        Assert.Equal(11, LastNumber);
+    }
+
+    [Fact]
+    public void NumberBox_Hidden_Has_No_Spin_Area()
+    {
+        LastNumber = 10;
+        var (engine, scheduler) = Mount(new NumberBoxHost(NumberBoxSpinButtonPlacementMode.Hidden));
+        using var _engine = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var node = Find<NumericUpDownNode>(root);
+        Assert.Equal(NumberBoxSpinButtonPlacementMode.Hidden, node.SpinButtonPlacementMode);
+
+        // 右侧原 Compact 上钮位置点击不应步进。
+        var processor = new PointerInputEventProcessor();
+        var upCenter = new Point(
+            node.Position.X + node.ArrangedSize.Width - 56,
+            node.Position.Y + node.ArrangedSize.Height / 2);
+        Click(processor, root, upCenter);
+        scheduler.RunFrame();
+        Assert.Equal(10, LastNumber);
+    }
+
+    private sealed record NumberBoxHost(NumberBoxSpinButtonPlacementMode Mode) : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            var (value, setValue) = ctx.UseState(10f);
+            LastNumber = value;
+            return ctx.NumberBox(value, v =>
+            {
+                LastNumber = v;
+                setValue(v);
+            }, header: "数量", spinButtonPlacementMode: Mode, width: 180);
+        }
+    }
+
+    // —— CalendarDatePicker ——
+
+    [Fact]
+    public void CalendarDatePicker_Select_Closes_And_Reports()
+    {
+        CalendarPicked = null;
+        var (engine, scheduler) = Mount(new CalendarDatePickerHost());
+        using var _engine = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var processor = new PointerInputEventProcessor();
+        Click(processor, root, CenterOf(FindText(root, "2026-01-01")));
+        scheduler.RunFrame();
+        Layout(root);
+
+        var anchor = FindPopupAnchor(root);
+        Assert.Single(anchor.ContentRoot.Children);
+        LayoutPopup(anchor.ContentRoot);
+
+        var grid = Find<CalendarGridNode>(anchor.ContentRoot);
+        var cell = grid.Children.Cast<CalendarGridNode.CalendarDayCellNode>()
+            .Single(c => c.Date == new DateOnly(2026, 1, 15));
+        Click(processor, anchor.ContentRoot, CenterOf(cell));
+        scheduler.RunFrame();
+
+        Assert.Equal(new DateOnly(2026, 1, 15), CalendarPicked);
+        Assert.Empty(anchor.ContentRoot.Children);
+    }
+
+    private sealed record CalendarDatePickerHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            var (expanded, setExpanded) = ctx.UseState(false);
+            var (date, setDate) = ctx.UseState<DateOnly?>(new DateOnly(2026, 1, 1));
+            return ctx.CalendarDatePicker(
+                date, expanded,
+                () => setExpanded(!expanded),
+                picked =>
+                {
+                    CalendarPicked = picked;
+                    setDate(picked);
+                },
+                today: new DateOnly(2026, 1, 15));
+        }
+    }
+
+    // —— GridView ——
+
+    [Fact]
+    public void GridView_Click_Selects_Item()
+    {
+        GridSelected = -1;
+        var (engine, scheduler) = Mount(new GridViewHost());
+        using var _engine = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        Assert.NotNull(Find<LazyGridNode>(root));
+        var processor = new PointerInputEventProcessor();
+        Click(processor, root, CenterOf(FindText(root, "项4")));
+        scheduler.RunFrame();
+
+        Assert.Equal(4, GridSelected);
+    }
+
+    private sealed record GridViewHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            var (selected, setSelected) = ctx.UseState(0);
+            var items = new Element[9];
+            for (var i = 0; i < 9; i++)
+                items[i] = new Text { Value = $"项{i}" };
+            return new Container
+            {
+                Layout = LayoutKind.Box,
+                Modifier = Modifier.Empty.Then(new SizeElement(300, 240)),
+                Children = new Element[]
+                {
+                    ctx.GridView(items, selected, index =>
+                    {
+                        GridSelected = index;
+                        setSelected(index);
+                    }, columns: 3),
+                },
+            };
+        }
+    }
+
+    // —— SplitView ——
+
+    [Theory]
+    [InlineData(SplitViewDisplayMode.Inline, true, 320)]
+    [InlineData(SplitViewDisplayMode.CompactInline, false, 48)]
+    [InlineData(SplitViewDisplayMode.Overlay, true, 320)]
+    [InlineData(SplitViewDisplayMode.CompactOverlay, false, 48)]
+    public void SplitView_Pane_Widths_Per_Mode(SplitViewDisplayMode mode, bool open, double expectedWidth)
+    {
+        var (engine, _) = Mount(new SplitViewHost(mode, open));
+        using var _engine = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var paneLabel = FindText(root, "PANE");
+        Assert.Equal(expectedWidth, paneLabel.Parent!.ArrangedSize.Width);
+
+        if (mode is SplitViewDisplayMode.Overlay && open)
+        {
+            // 覆盖模式窗格不推挤内容：内容标签与根左对齐。
+            Assert.Equal(0, FindText(root, "CONTENT").Position.X);
+        }
+    }
+
+    [Fact]
+    public void SplitView_Inline_Closed_Has_No_Pane()
+    {
+        var (engine, _) = Mount(new SplitViewHost(SplitViewDisplayMode.Inline, false));
+        using var _engine = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        Assert.Throws<InvalidOperationException>(() => FindText(root, "PANE"));
+        Assert.NotNull(FindText(root, "CONTENT"));
+    }
+
+    private sealed record SplitViewHost(SplitViewDisplayMode Mode, bool Open) : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx) =>
+            new Container
+            {
+                Layout = LayoutKind.Box,
+                Modifier = Modifier.Empty.Then(new SizeElement(600, 300)),
+                Children = new Element[]
+                {
+                    ctx.SplitView(
+                        new Text { Value = "PANE" },
+                        new Text { Value = "CONTENT" },
+                        Open, displayMode: Mode),
+                },
+            };
+    }
+
+    // —— Chips ——
+
+    [Fact]
+    public void FilterChip_Click_Toggles()
+    {
+        FilterSelected = false;
+        var (engine, scheduler) = Mount(new FilterChipHost());
+        using var _engine = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var processor = new PointerInputEventProcessor();
+        Click(processor, root, CenterOf(FindText(root, "筛选")));
+        scheduler.RunFrame();
+
+        Assert.True(FilterSelected);
+    }
+
+    [Fact]
+    public void InputChip_Close_Click_Does_Not_Invoke_Body_Click()
+    {
+        ChipClicks = 0;
+        ChipCloses = 0;
+        var (engine, scheduler) = Mount(new InputChipHost());
+        using var _engine = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var processor = new PointerInputEventProcessor();
+        Click(processor, root, CenterOf(FindText(root, "✕")));
+        scheduler.RunFrame();
+
+        Assert.Equal(1, ChipCloses);
+        Assert.Equal(0, ChipClicks);
+    }
+
+    private sealed record FilterChipHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            var (selected, setSelected) = ctx.UseState(false);
+            return ctx.FilterChip("筛选", selected, value =>
+            {
+                FilterSelected = value;
+                setSelected(value);
+            });
+        }
+    }
+
+    private sealed record InputChipHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx) =>
+            ctx.InputChip("标签",
+                onClick: () => ChipClicks++,
+                onClose: () => ChipCloses++);
+    }
+
+    // —— Carousel ——
+
+    [Fact]
+    public void Carousel_Renders_Pager_And_First_Page()
+    {
+        var (engine, _) = Mount(new CarouselHost());
+        using var _engine = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        Assert.NotNull(Find<PagerNode>(root));
+        Assert.NotNull(FindText(root, "页0"));
+    }
+
+    private sealed record CarouselHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            var (selected, setSelected) = ctx.UseState(0);
+            return ctx.Carousel(
+                new Element[]
+                {
+                    new Text { Value = "页0" },
+                    new Text { Value = "页1" },
+                    new Text { Value = "页2" },
+                },
+                selected, setSelected, width: 300, height: 120);
+        }
+    }
+
+    // —— UniformGrid ——
+
+    [Fact]
+    public void UniformGrid_Arranges_In_Rows()
+    {
+        var (engine, _) = Mount(new UniformGridHost());
+        using var _engine = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var first = FindText(root, "格0");
+        var second = FindText(root, "格1");
+        var third = FindText(root, "格2");
+        Assert.True(second.Position.X > first.Position.X);
+        Assert.True(third.Position.Y > first.Position.Y);
+        Assert.Equal(first.Position.Y, second.Position.Y);
+    }
+
+    private sealed record UniformGridHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx) =>
+            ctx.UniformGrid(
+                new Element[]
+                {
+                    new Text { Value = "格0" },
+                    new Text { Value = "格1" },
+                    new Text { Value = "格2" },
+                    new Text { Value = "格3" },
+                },
+                columns: 2, width: 200, height: 100);
+    }
+
+    // —— TitleBar ——
+
+    [Fact]
+    public void TitleBar_Close_Button_Invokes()
+    {
+        TitleBarCloses = 0;
+        var (engine, scheduler) = Mount(new TitleBarHost());
+        using var _engine = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        Assert.NotNull(FindText(root, "我的应用"));
+        Assert.NotNull(FindText(root, "副标题"));
+
+        var processor = new PointerInputEventProcessor();
+        Click(processor, root, CenterOf(FindText(root, "✕")));
+        scheduler.RunFrame();
+
+        Assert.Equal(1, TitleBarCloses);
+    }
+
+    private sealed record TitleBarHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx) =>
+            ctx.TitleBar(
+                "我的应用", "副标题",
+                showCaptionButtons: true,
+                onClose: () => TitleBarCloses++);
+    }
+
+    // —— ColorPicker ——
+
+    [Fact]
+    public void ColorPicker_Hsv_Roundtrip()
+    {
+        var cases = new[]
+        {
+            Color.FromRgb(255, 0, 0),
+            Color.FromRgb(0, 255, 0),
+            Color.FromRgb(0, 0, 255),
+            Color.FromRgb(128, 64, 32),
+            Color.FromRgb(0, 0, 0),
+            Color.FromRgb(255, 255, 255),
+        };
+        foreach (var color in cases)
+        {
+            var (h, s, v) = ColorPickerHsv.FromRgb(color);
+            var back = ColorPickerHsv.ToRgb(h, s, v, 255);
+            Assert.Equal(color.R, back.R);
+            Assert.Equal(color.G, back.G);
+            Assert.Equal(color.B, back.B);
+        }
+    }
+
+    [Fact]
+    public void ColorPicker_Spectrum_Press_Changes_Color()
+    {
+        PickerColor = Color.FromRgb(255, 0, 0);
+        var (engine, scheduler) = Mount(new ColorPickerHost());
+        using var _engine = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var spectrum = FindByArrangedSize(root, 256, 160);
+        var processor = new PointerInputEventProcessor();
+        Click(processor, root, new Point(
+            spectrum.Position.X + 200,
+            spectrum.Position.Y + 40));
+        scheduler.RunFrame();
+
+        // 红基底 hue=0、高饱和中高明度：R 高、G≈B 低。
+        Assert.True(PickerColor.R > 150, $"R={PickerColor.R}");
+        Assert.True(Math.Abs(PickerColor.G - PickerColor.B) <= 2, $"G={PickerColor.G} B={PickerColor.B}");
+        Assert.True(PickerColor.G < 120, $"G={PickerColor.G}");
+    }
+
+    static Node FindByArrangedSize(Node root, double width, double height)
+    {
+        if (root.ArrangedSize.Width.Equals(width) && root.ArrangedSize.Height.Equals(height))
+            return root;
+
+        foreach (var child in root.Children)
+        {
+            try { return FindByArrangedSize(child, width, height); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException($"未找到尺寸 {width}x{height} 的节点。");
+    }
+
+    private sealed record ColorPickerHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            var (color, setColor) = ctx.UseState(Color.FromRgb(255, 0, 0));
+            PickerColor = color;
+            return ctx.ColorPicker(color, next =>
+            {
+                PickerColor = next;
+                setColor(next);
+            });
+        }
+    }
+}

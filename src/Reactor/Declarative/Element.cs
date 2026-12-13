@@ -255,6 +255,10 @@ public sealed record NumericUpDown : Element
 
     /// <summary>文本样式（默认 <see cref="TextStyle.Default"/>）。</summary>
     public TextStyle Style { get; init; } = TextStyle.Default;
+
+    /// <summary>步进按钮放置模式（默认 Compact；Inline/Hidden 见 <see cref="NumberBoxSpinButtonPlacementMode"/>）。</summary>
+    public NumberBoxSpinButtonPlacementMode SpinButtonPlacementMode { get; init; } =
+        NumberBoxSpinButtonPlacementMode.Compact;
 }
 
 

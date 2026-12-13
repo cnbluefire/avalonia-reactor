@@ -454,6 +454,85 @@ public sealed class RenderContext
         new Controls.TimePicker(value, expanded, onToggleExpand, onValueChange,
             onDismissRequest, onClosed, minuteStep, width, enabled, style);
 
+    /// <summary>数值框（对应 WinUI <c>NumberBox</c>；三模式步进钮）。</summary>
+    public Element NumberBox(
+        float value, Action<float>? onValueChange, float min = 0f, float max = 100f, float step = 1f,
+        string? header = null,
+        NumberBoxSpinButtonPlacementMode spinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact,
+        bool enabled = true, double width = 160, TextStyle style = default) =>
+        new Controls.NumberBox(value, onValueChange, min, max, step, header, spinButtonPlacementMode, enabled, width, style);
+
+    /// <summary>日历日期选择器（对应 WinUI <c>CalendarDatePicker</c>；展开态调用方持有，选中默认收起）。</summary>
+    public Element CalendarDatePicker(
+        DateOnly? date, bool expanded, Action onToggleExpand, Action<DateOnly> onDateSelected,
+        Action? onDismissRequest = null, Action? onClosed = null, DateOnly? today = null,
+        string placeholder = "", double width = 200, bool enabled = true, bool closeOnSelect = true,
+        TextStyle style = default) =>
+        new Controls.CalendarDatePicker(date, expanded, onToggleExpand, onDateSelected,
+            onDismissRequest, onClosed, today, placeholder, width, enabled, closeOnSelect, style);
+
+    /// <summary>网格项（对应 WinUI <c>GridViewItem</c>；选中强调底 + 边框）。</summary>
+    public Element GridViewItem(
+        bool selected, bool enabled = true, Action? onClick = null,
+        IReadOnlyList<Element>? children = null) =>
+        new Controls.GridViewItem(selected, enabled, onClick, children);
+
+    /// <summary>网格视图（虚拟化网格 + 选中同步 + 方向键；对应 WinUI <c>GridView</c>）。</summary>
+    public Element GridView(
+        IReadOnlyList<Element> items, int selectedIndex, Action<int>? onSelectionChanged,
+        int columns = 3, double spacing = 8, double crossSpacing = 8, bool enabled = true,
+        ScrollOrientation orientation = ScrollOrientation.Vertical) =>
+        new Controls.GridView(items, selectedIndex, onSelectionChanged, columns, spacing, crossSpacing, enabled, orientation);
+
+    /// <summary>拆分视图（窗格 + 内容；对应 WinUI <c>SplitView</c>）。</summary>
+    public Element SplitView(
+        Element paneContent, Element content, bool isPaneOpen,
+        double paneLength = 320, double compactPaneLength = 48,
+        SplitViewDisplayMode displayMode = SplitViewDisplayMode.Inline, bool enabled = true) =>
+        new Controls.SplitView(paneContent, content, isPaneOpen, paneLength, compactPaneLength, displayMode, enabled);
+
+    /// <summary>辅助芯片（图标 + 标签；对照 Compose AssistChip）。</summary>
+    public Element AssistChip(string label, Action? onClick = null, Element? leadingIcon = null, bool enabled = true) =>
+        new Controls.AssistChip(label, onClick, leadingIcon, enabled);
+
+    /// <summary>筛选芯片（点击切换选中；对照 Compose FilterChip）。</summary>
+    public Element FilterChip(string label, bool selected, Action<bool>? onSelected = null, Element? leadingIcon = null, bool enabled = true) =>
+        new Controls.FilterChip(label, selected, onSelected, leadingIcon, enabled);
+
+    /// <summary>输入芯片（前置元素 + 标签 + 关闭钮；对照 Compose InputChip）。</summary>
+    public Element InputChip(string label, Action? onClick = null, Action? onClose = null, Element? leadingElement = null, bool enabled = true) =>
+        new Controls.InputChip(label, onClick, onClose, leadingElement, enabled);
+
+    /// <summary>建议芯片（纯标签；对照 Compose SuggestionChip）。</summary>
+    public Element SuggestionChip(string label, Action? onClick = null, bool enabled = true) =>
+        new Controls.SuggestionChip(label, onClick, enabled);
+
+    /// <summary>轮播（分页 + 指示点；对照 Compose Carousel）。</summary>
+    public Element Carousel(
+        IReadOnlyList<Element> items, int selectedIndex, Action<int>? onSelectionChanged,
+        double? itemWidth = null, double itemSpacing = 0, double? width = null, double? height = null,
+        bool showIndicator = true, bool enabled = true) =>
+        new Controls.Carousel(items, selectedIndex, onSelectionChanged, itemWidth, itemSpacing, width, height, showIndicator, enabled);
+
+    /// <summary>均匀网格（等分行列；对应 WinUI <c>UniformGrid</c>）。</summary>
+    public Element UniformGrid(
+        IReadOnlyList<Element> children, int columns = 0, int rows = 0, double spacing = 0,
+        double? width = null, double? height = null) =>
+        new Controls.UniformGrid(children, columns, rows, spacing, width, height);
+
+    /// <summary>标题栏（标题/副标题/头内容/标题栏按钮回调；对应 WinUI <c>TitleBar</c>）。</summary>
+    public Element TitleBar(
+        string? title = null, string? subtitle = null, Element? icon = null, Element? headerContent = null,
+        bool isBackButtonVisible = false, bool isBackEnabled = true, Action? onBackRequested = null,
+        bool showCaptionButtons = false, Action? onMinimize = null, Action? onMaximize = null,
+        Action? onClose = null, double height = 48, bool enabled = true) =>
+        new Controls.TitleBar(title, subtitle, icon, headerContent, isBackButtonVisible, isBackEnabled,
+            onBackRequested, showCaptionButtons, onMinimize, onMaximize, onClose, height, enabled);
+
+    /// <summary>颜色选择器（光谱 + 色相 + 预览 + 通道字段；对应 WinUI <c>ColorPicker</c>，不编辑 Alpha）。</summary>
+    public Element ColorPicker(Color value, Action<Color>? onValueChange, bool enabled = true, bool showChannelFields = true) =>
+        new Controls.ColorPicker(value, onValueChange, enabled, showChannelFields);
+
     /// <summary>超链接按钮（强调色文本 + 悬停下划线；对应 WinUI <c>HyperlinkButton</c>）。</summary>
     public Element HyperlinkButton(Action? onClick, bool enabled = true, params Element[] children) =>
         new Controls.HyperlinkButton(onClick, enabled, children);
