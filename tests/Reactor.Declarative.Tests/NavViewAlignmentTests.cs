@@ -57,8 +57,8 @@ public sealed class NavViewAlignmentTests
         scheduler.RunFrame();
         Layout(root);
 
-        // 选中项（基础输入）：文本行中心与项行（MinHeight 36）中心一致。
-        var label = Assert.IsType<TextNode>(FindText(root, "基础输入"));
+        // 选中项（两级路由初始页为 Home，主页项选中）：文本行中心与项行（MinHeight 36）中心一致。
+        var label = Assert.IsType<TextNode>(FindText(root, "主页"));
         var row = AncestorWithHeight(label, 36);
         Assert.True(Math.Abs(CenterY(label) - CenterY(row)) <= 1.5,
             $"标签中心 Y={CenterY(label):F1}，行中心 Y={CenterY(row):F1}（行 Rect={row.Bounds}）");

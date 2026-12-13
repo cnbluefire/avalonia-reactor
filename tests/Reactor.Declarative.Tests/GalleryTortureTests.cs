@@ -347,9 +347,55 @@ public sealed class GalleryTortureTests
             Assert.True(node.ArrangedSize.Width > 0, $"{stage}: '{label}' 宽度为零");
         }
 
+        /// <summary>两级导航：点分类（导航项或主页卡）进分类页，再点控件（导航子项或分类卡）进单控件页。</summary>
+        public void GoCategory(string categoryLabel, string stage) => ClickText(categoryLabel, stage);
+
+        /// <summary>在全部同名文本中取最靠右者（内容区卡片标题在窗格标签之右；
+        /// 窗格行可能被推离窗格视口、离屏点按落空，卡片恒在内容区首屏）。</summary>
+        public TextNode? FindTextPreferContent(string value)
+        {
+            TextNode? best = null;
+            void Walk(Node node)
+            {
+                if (node is TextNode text && text.Text == value && text.IsPlaced &&
+                    (best is null || text.Position.X > best.Position.X))
+                    best = text;
+
+                foreach (var child in node.Children)
+                    Walk(child);
+            }
+
+            Walk(_root);
+            return best;
+        }
+
+        public void ClickTextPreferContent(string label, string stage)
+        {
+            var node = Assert.IsType<TextNode>(FindTextPreferContent(label));
+            var point = CenterOf(node);
+            Send(PointerEventType.Move, point);
+            Send(PointerEventType.Press, point);
+            Send(PointerEventType.Release, point);
+            Settle(stage);
+        }
+
+        public void GoControl(string categoryLabel, string controlLabel, string stage)
+        {
+            // 经主页卡片进分类（窗格展开多个子项后后续分类行可能被推离窗格视口，
+            // 离屏坐标点按会落到别行上；主页卡片恒在内容区首屏）。
+            ClickText("主页", stage + "-home");
+            ClickTextPreferContent(categoryLabel, stage + "-cat");
+            ClickTextPreferContent(controlLabel, stage + "-ctrl");
+        }
+
+        /// <summary>Button 单控件页断言（两级重构后原 Basics 三件套各居一页；计数回页重挂归零）。</summary>
         public void AssertBasics(string stage)
         {
             AssertTextPlaced("点我 +1 (0)", stage);
+        }
+
+        public void AssertTogglePage(string stage)
+        {
             var toggle = Assert.IsType<TextNode>(FindText("已关"));
             Assert.True(toggle.IsPlaced, $"{stage}: ToggleButton 未排列");
             Assert.True(toggle.Parent!.ArrangedSize.Width < 400,
@@ -364,12 +410,14 @@ public sealed class GalleryTortureTests
         using var shell = new Shell();
         shell.Audit("mount");
 
-        // 悬停先行一趟布局（旧页 Collections 尚未进入时为 Basics），再松手切入 Collections：
+        // 悬停先行一趟布局（主页上为导航项），再松手切入 Collections 分类页；
         // 帧序「布局在前、重组在后」是生产 Render 优先级竞争的真实形态。
         shell.HoverText("集合");
         shell.LayoutOnly("hover-layout");
         shell.ClickTextCoalesced("集合");
-        shell.Settle("into-collections");
+        shell.Settle("into-collections-cat");
+        shell.Audit("collections-cat");
+        shell.ClickText("LazyList（虚拟列表）", "into-lazylist");
         shell.Audit("collections");
         Assert.NotNull(shell.FindText("虚拟行 1"));
 
@@ -379,7 +427,9 @@ public sealed class GalleryTortureTests
         shell.LayoutOnly("hover-layout-collections");
         shell.Audit("collections-after-hover-layout");
         shell.ClickTextCoalesced("基础输入");
-        shell.Settle("back-to-basics");
+        shell.Settle("back-to-basics-cat");
+        shell.Audit("basics-cat-returned");
+        shell.ClickText("Button", "back-to-button");
         shell.Audit("basics-returned");
         shell.AssertBasics("basics-returned");
     }
@@ -390,18 +440,22 @@ public sealed class GalleryTortureTests
         using var shell = new Shell();
         for (var i = 0; i < 3; i++)
         {
-            shell.ClickText("集合", $"alt{i}-collections");
+            shell.GoControl("集合", "LazyList（虚拟列表）", $"alt{i}-collections");
             shell.Audit($"alt{i}-collections");
             AssertTextOnCollections();
 
-            shell.ClickText("基础输入", $"alt{i}-basics");
+            shell.GoControl("基础输入", "Button", $"alt{i}-basics");
             shell.Audit($"alt{i}-basics");
             shell.AssertBasics($"alt{i}-basics");
 
-            shell.ClickText("布局与媒体", $"alt{i}-layout");
+            shell.ClickText("ToggleButton / RepeatButton", $"alt{i}-toggle");
+            shell.Audit($"alt{i}-toggle");
+            shell.AssertTogglePage($"alt{i}-toggle");
+
+            shell.GoControl("布局与媒体", "Card", $"alt{i}-layout");
             shell.Audit($"alt{i}-layout");
 
-            shell.ClickText("基础输入", $"alt{i}-basics2");
+            shell.GoControl("基础输入", "Button", $"alt{i}-basics2");
             shell.Audit($"alt{i}-basics2");
             shell.AssertBasics($"alt{i}-basics2");
         }
@@ -413,11 +467,12 @@ public sealed class GalleryTortureTests
     public void Focused_Page_Control_Then_Switches_Audit_Clean()
     {
         using var shell = new Shell();
-        // 先点页内按钮建立焦点，再来回切页——焦点所有者指向已销毁子树时的审计。
+        // 先进 Button 页并点页内按钮建立焦点，再来回切页——焦点所有者指向已销毁子树时的审计。
+        shell.GoControl("基础输入", "Button", "focus-enter");
         shell.ClickText("点我 +1 (0)", "focus-click");
-        shell.ClickText("集合", "focus-to-collections");
+        shell.GoControl("集合", "LazyList（虚拟列表）", "focus-to-collections");
         shell.Audit("focus-collections");
-        shell.ClickText("基础输入", "focus-back");
+        shell.GoControl("基础输入", "Button", "focus-back");
         shell.Audit("focus-back");
         shell.AssertBasics("focus-back");
 
@@ -430,7 +485,7 @@ public sealed class GalleryTortureTests
     public void Wheel_Scroll_Then_Switches_Audit_Clean()
     {
         using var shell = new Shell();
-        shell.ClickText("集合", "wheel-collections");
+        shell.GoControl("集合", "LazyList（虚拟列表）", "wheel-collections");
         shell.Audit("wheel-collections");
 
         // 内容区滚轮多下（折磨内嵌切片随偏移逐轮重算）。
@@ -439,10 +494,10 @@ public sealed class GalleryTortureTests
             shell.Wheel(point, new Point(0, -3), $"wheel-{i}");
 
         shell.Audit("wheel-scrolled");
-        shell.ClickText("基础输入", "wheel-back");
+        shell.GoControl("基础输入", "Button", "wheel-back");
         shell.Audit("wheel-back");
         shell.AssertBasics("wheel-back");
-        shell.ClickText("集合", "wheel-return");
+        shell.GoControl("集合", "LazyList（虚拟列表）", "wheel-return");
         shell.Audit("wheel-return");
     }
 
@@ -450,7 +505,7 @@ public sealed class GalleryTortureTests
     public void Resize_And_Theme_Between_Switches_Audit_Clean()
     {
         using var shell = new Shell();
-        shell.ClickText("集合", "resize-collections");
+        shell.GoControl("集合", "LazyList（虚拟列表）", "resize-collections");
         shell.Resize(1024, 700, "resize-small");
         shell.Audit("resize-small");
         shell.Resize(1100, 750, "resize-back");
@@ -460,7 +515,7 @@ public sealed class GalleryTortureTests
         var themeLabel = shell.FindText("浅色主题") is not null ? "浅色主题" : "深色主题";
         shell.ClickText(themeLabel, "theme-flip");
         shell.Audit("theme-flipped");
-        shell.ClickText("基础输入", "theme-back");
+        shell.GoControl("基础输入", "Button", "theme-back");
         shell.Audit("theme-back");
         shell.AssertBasics("theme-back");
     }
@@ -469,14 +524,18 @@ public sealed class GalleryTortureTests
     public void Back_Button_And_Repeated_Same_Item_Audit_Clean()
     {
         using var shell = new Shell();
-        shell.ClickText("集合", "back-to-collections");
+        shell.GoCategory("集合", "back-to-collections");
 
         // 重复点当前选中项（无页面变化的 invoke）不应破坏停稳与审计。
         shell.ClickText("集合", "back-same-again");
         shell.Audit("back-same-again");
 
+        // 返回：分类页回主页；再进 Button 页断言完好。
         shell.ClickBackButton("back-click");
         shell.Audit("back-click");
-        shell.AssertBasics("back-click");
+        shell.AssertTextPlaced("Avalonia Reactor Gallery", "back-home");
+        shell.GoControl("基础输入", "Button", "back-to-button");
+        shell.Audit("back-to-button");
+        shell.AssertBasics("back-to-button");
     }
 }

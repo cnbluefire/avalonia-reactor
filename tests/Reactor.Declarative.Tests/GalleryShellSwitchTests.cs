@@ -48,36 +48,54 @@ public sealed class GalleryShellSwitchTests
         Layout(root);
 
         var processor = new PointerInputEventProcessor();
-        void Send(PointerEventType type, Point point)
-        {
-            processor.Process(root, new PointerEvent(
-                type,
-                new[]
-                {
-                    new PointerInputChange(
-                        1, point, point,
-                        pressed: type == PointerEventType.Press,
-                        previousPressed: type == PointerEventType.Release),
-                }));
-            scheduler.RunFrame();
-        }
 
         void RealMouseClick(string label)
         {
             var node = Assert.IsType<TextNode>(FindText(root, label));
             var point = CenterOf(node);
-            Send(PointerEventType.Move, point);
-            Send(PointerEventType.Press, point);
-            Send(PointerEventType.Release, point);
-            Layout(root);
+            // 合并时序（与压测 Shell 同构）：事件一口气发出，帧间隙不跑调度；
+            // 随后排空重组+布局至静止（两级导航的路由切换需多轮重组）。
+            void SendRaw(PointerEventType type)
+            {
+                processor.Process(root, new PointerEvent(
+                    type,
+                    new[]
+                    {
+                        new PointerInputChange(
+                            1, point, point,
+                            pressed: type == PointerEventType.Press,
+                            previousPressed: type == PointerEventType.Release),
+                    }));
+            }
+
+            SendRaw(PointerEventType.Move);
+            SendRaw(PointerEventType.Press);
+            SendRaw(PointerEventType.Release);
+            for (var i = 0; i < 12; i++)
+            {
+                scheduler.RunFrame();
+                Layout(root);
+                if (!scheduler.HasPending)
+                    break;
+            }
         }
 
-        void AssertBasics(string stage)
+        // 两级路由（§7.4）：初始 Home；分类页点卡（或导航子项）进单控件页。
+        void GoControl(string categoryLabel, string controlLabel)
+        {
+            RealMouseClick(categoryLabel);
+            RealMouseClick(controlLabel);
+        }
+
+        void AssertButton(string stage)
         {
             var click = Assert.IsType<TextNode>(FindText(root, "点我 +1 (0)"));
             Assert.True(click.IsPlaced, $"{stage}: 点我按钮未排列");
             Assert.True(click.ArrangedSize.Width > 0, $"{stage}: 点我按钮宽度为零");
+        }
 
+        void AssertToggle(string stage)
+        {
             var toggle = Assert.IsType<TextNode>(FindText(root, "已关"));
             Assert.True(toggle.IsPlaced, $"{stage}: ToggleButton 未排列");
             Assert.True(toggle.Parent!.ArrangedSize.Width < 400,
@@ -88,23 +106,27 @@ public sealed class GalleryShellSwitchTests
             Assert.True(repeat.Position.X < 1100, $"{stage}: RepeatButton 位置越界 x={repeat.Position.X}");
         }
 
-        AssertBasics("初始");
+        GoControl("基础输入", "Button");
+        AssertButton("初始");
 
         // 先点页内按钮（聚焦页内控件），再来回切页——与实机操作序列一致。
         RealMouseClick("点我 +1 (0)");
 
-        RealMouseClick("布局与媒体");
+        GoControl("基础输入", "ToggleButton / RepeatButton");
+        AssertToggle("进入 Toggle 页");
+
+        GoControl("布局与媒体", "Card");
         Assert.NotNull(FindText(root, "Elevated"));
-        RealMouseClick("基础输入");
-        AssertBasics("Layout 返回后");
+        GoControl("基础输入", "Button");
+        AssertButton("Layout 返回后");
 
-        RealMouseClick("集合");
+        GoControl("集合", "LazyList（虚拟列表）");
         Assert.NotNull(FindText(root, "虚拟行 1"));
-        RealMouseClick("基础输入");
-        AssertBasics("Collections 返回后");
+        GoControl("基础输入", "Button");
+        AssertButton("Collections 返回后");
 
-        RealMouseClick("布局与媒体");
-        RealMouseClick("基础输入");
-        AssertBasics("二次 Layout 返回后");
+        GoControl("布局与媒体", "Card");
+        GoControl("基础输入", "Button");
+        AssertButton("二次 Layout 返回后");
     }
 }
