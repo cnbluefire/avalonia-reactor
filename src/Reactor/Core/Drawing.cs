@@ -223,6 +223,9 @@ public static class IconImages
     /// <summary>U+E80F Home（16px）。</summary>
     public static VectorImage NavHome16 { get; } = FromGlyph("NavHome", IconGlyphs.NavHome16, 16);
 
+    /// <summary>U+F78D Show password 眼睛（PasswordBox 显示切换字形，16px）。</summary>
+    public static VectorImage Eye16 { get; } = FromGlyph("Eye", IconGlyphs.Eye16, 16);
+
     /// <summary>U+E73A Basic Input 类别（16px）。</summary>
     public static VectorImage CatBasicInput16 { get; } = FromGlyph("CatBasicInput", IconGlyphs.CatBasicInput16, 16);
 
@@ -258,6 +261,7 @@ public static class IconImages
 
     /// <summary>U+EDDA ChevronRight（右箭头，8px）。</summary>
     public static VectorImage ChevronRight8 { get; } = FromGlyph("ChevronRight", IconGlyphs.ChevronRight8, 8);
+
 }
 
 /// <summary>
@@ -1489,6 +1493,72 @@ public static class IconGlyphs
 /// 字形轮廓抠取（见 <see cref="IconGlyphs"/>），16px 画幅居中坐标经根组平移入 16x16 viewport。
 /// 路径自带黑填充占位：元素级 TintColor 覆盖之（未给 Tint 时节点回落到此黑，调用方应传主题色）。
 /// </summary>
+    // —— 以下字形轮廓自 SegoeIcons.ttf 抠取（16px 画幅，字形边界居中，y 朝下），禁止手绘近似。 ——
+    /// <summary>U+F78D（Segoe Fluent Icons 抠取轮廓，16px）。</summary>
+    public static PathNode[] Eye16 { get; } =
+    {
+        new PathNode.MoveTo(-8, 0.664), new PathNode.QuadTo(-8, 0.578, -7.977, 0.492),
+        new PathNode.QuadTo(-7.742, -0.391, -7.309, -1.168),
+        new PathNode.QuadTo(-6.875, -1.945, -6.285, -2.594),
+        new PathNode.QuadTo(-5.695, -3.242, -4.98, -3.75),
+        new PathNode.QuadTo(-4.266, -4.258, -3.457, -4.613),
+        new PathNode.QuadTo(-2.648, -4.969, -1.773, -5.152),
+        new PathNode.QuadTo(-0.898, -5.336, 0, -5.336),
+        new PathNode.QuadTo(0.891, -5.336, 1.762, -5.152),
+        new PathNode.QuadTo(2.633, -4.969, 3.441, -4.617),
+        new PathNode.QuadTo(4.25, -4.266, 4.973, -3.754),
+        new PathNode.QuadTo(5.695, -3.242, 6.285, -2.598),
+        new PathNode.QuadTo(6.875, -1.953, 7.309, -1.18),
+        new PathNode.QuadTo(7.742, -0.406, 7.977, 0.477), new PathNode.QuadTo(8, 0.562, 8, 0.656),
+        new PathNode.QuadTo(8, 0.938, 7.809, 1.129), new PathNode.QuadTo(7.617, 1.32, 7.336, 1.32),
+        new PathNode.QuadTo(7.102, 1.32, 6.934, 1.188), new PathNode.QuadTo(6.766, 1.055, 6.688, 0.836),
+        new PathNode.QuadTo(6.617, 0.617, 6.551, 0.43), new PathNode.QuadTo(6.484, 0.242, 6.414, 0.059),
+        new PathNode.QuadTo(6.344, -0.125, 6.258, -0.305),
+        new PathNode.QuadTo(6.172, -0.484, 6.047, -0.688),
+        new PathNode.QuadTo(5.586, -1.461, 4.934, -2.074),
+        new PathNode.QuadTo(4.281, -2.688, 3.5, -3.113),
+        new PathNode.QuadTo(2.719, -3.539, 1.848, -3.77), new PathNode.QuadTo(0.977, -4, 0.086, -4),
+        new PathNode.LineTo(-0.086, -4), new PathNode.QuadTo(-0.977, -4, -1.848, -3.77),
+        new PathNode.QuadTo(-2.719, -3.539, -3.5, -3.109),
+        new PathNode.QuadTo(-4.281, -2.68, -4.938, -2.066),
+        new PathNode.QuadTo(-5.594, -1.453, -6.047, -0.68),
+        new PathNode.QuadTo(-6.172, -0.477, -6.258, -0.293),
+        new PathNode.QuadTo(-6.344, -0.109, -6.414, 0.07),
+        new PathNode.QuadTo(-6.484, 0.25, -6.551, 0.438),
+        new PathNode.QuadTo(-6.617, 0.625, -6.688, 0.844),
+        new PathNode.QuadTo(-6.766, 1.062, -6.93, 1.199),
+        new PathNode.QuadTo(-7.094, 1.336, -7.336, 1.336),
+        new PathNode.QuadTo(-7.469, 1.336, -7.59, 1.281),
+        new PathNode.QuadTo(-7.711, 1.227, -7.801, 1.137),
+        new PathNode.QuadTo(-7.891, 1.047, -7.945, 0.926), new PathNode.QuadTo(-8, 0.805, -8, 0.664),
+        PathNode.Close.Instance, new PathNode.MoveTo(-4, 1.336), new PathNode.LineTo(-4, 1.258),
+        new PathNode.QuadTo(-4, 0.445, -3.676, -0.27),
+        new PathNode.QuadTo(-3.352, -0.984, -2.801, -1.516),
+        new PathNode.QuadTo(-2.25, -2.047, -1.527, -2.355),
+        new PathNode.QuadTo(-0.805, -2.664, 0, -2.664),
+        new PathNode.QuadTo(0.828, -2.664, 1.559, -2.352),
+        new PathNode.QuadTo(2.289, -2.039, 2.832, -1.496),
+        new PathNode.QuadTo(3.375, -0.953, 3.688, -0.223), new PathNode.QuadTo(4, 0.508, 4, 1.336),
+        new PathNode.QuadTo(4, 2.164, 3.688, 2.895), new PathNode.QuadTo(3.375, 3.625, 2.832, 4.168),
+        new PathNode.QuadTo(2.289, 4.711, 1.559, 5.023), new PathNode.QuadTo(0.828, 5.336, 0, 5.336),
+        new PathNode.QuadTo(-0.828, 5.336, -1.559, 5.023),
+        new PathNode.QuadTo(-2.289, 4.711, -2.832, 4.168),
+        new PathNode.QuadTo(-3.375, 3.625, -3.688, 2.895), new PathNode.QuadTo(-4, 2.164, -4, 1.336),
+        PathNode.Close.Instance, new PathNode.MoveTo(2.664, 1.336), new PathNode.LineTo(2.664, 1.281),
+        new PathNode.QuadTo(2.664, 0.742, 2.449, 0.266),
+        new PathNode.QuadTo(2.234, -0.211, 1.867, -0.566),
+        new PathNode.QuadTo(1.5, -0.922, 1.016, -1.129), new PathNode.QuadTo(0.531, -1.336, 0, -1.336),
+        new PathNode.QuadTo(-0.555, -1.336, -1.039, -1.125),
+        new PathNode.QuadTo(-1.523, -0.914, -1.883, -0.551),
+        new PathNode.QuadTo(-2.242, -0.188, -2.453, 0.301),
+        new PathNode.QuadTo(-2.664, 0.789, -2.664, 1.336),
+        new PathNode.QuadTo(-2.664, 1.891, -2.453, 2.375),
+        new PathNode.QuadTo(-2.242, 2.859, -1.883, 3.219),
+        new PathNode.QuadTo(-1.523, 3.578, -1.039, 3.789), new PathNode.QuadTo(-0.555, 4, 0, 4),
+        new PathNode.QuadTo(0.547, 4, 1.035, 3.789), new PathNode.QuadTo(1.523, 3.578, 1.883, 3.219),
+        new PathNode.QuadTo(2.242, 2.859, 2.453, 2.375),
+        new PathNode.QuadTo(2.664, 1.891, 2.664, 1.336), PathNode.Close.Instance,
+    };
 }
 
 /// <summary><see cref="DrawScope"/> 进入 layout modifier 内容空间前的保存点。</summary>

@@ -33,7 +33,10 @@ public sealed class TextFieldShellTests
 
         var theme = ThemeAmbient.Peek;
         var before = DrawOps(root);
+        // 模板状态底（§7.3）：未聚焦为 ControlFillColorDefault，InputActive 仅聚焦态。
         Assert.Contains(before.OfType<FillRoundedRectOp>(), op =>
+            op.Fill is SolidColor color && color.Color == theme.ControlFillColorDefault);
+        Assert.DoesNotContain(before.OfType<FillRoundedRectOp>(), op =>
             op.Fill is SolidColor color && color.Color == theme.ControlFillColorInputActive);
         Assert.Contains(before.OfType<StrokeRoundedRectOp>(), op =>
             op.Stroke is SolidColor color && color.Color == theme.ControlStrokeColorDefault);
@@ -45,7 +48,67 @@ public sealed class TextFieldShellTests
 
         var after = DrawOps(root);
         Assert.Contains(after.OfType<FillRoundedRectOp>(), op =>
+            op.Fill is SolidColor color && color.Color == theme.ControlFillColorInputActive);
+        Assert.Contains(after.OfType<FillRoundedRectOp>(), op =>
             op.Fill is SolidColor color && color.Color == theme.AccentFillColorDefault && op.Rect.Height == 2);
+    }
+
+    /// <summary>PasswordBox 回归（§7.3）：眼钮切换掩码（模板 RevealButton），文本值不变；再点复原。</summary>
+    [Fact]
+    public void PasswordReveal_Toggles_Mask()
+    {
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(new PasswordHost(), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+        var root = engine.Root!;
+        Layout(root);
+
+        var field = Find<TextInputNode>(root);
+        Assert.True(field.Password);
+
+        // 眼钮在字段右侧 32 宽区（壳右内边距 6）：点其中心。
+        var processor = new PointerInputEventProcessor();
+        var eyePoint = new Point(root.ArrangedSize.Width - 22, root.ArrangedSize.Height / 2);
+        Click(processor, root, eyePoint);
+        scheduler.RunFrame();
+        Layout(root);
+        Assert.False(Find<TextInputNode>(root).Password);
+        Assert.Equal("secret", Find<TextInputNode>(root).Value);
+
+        Click(processor, root, eyePoint);
+        scheduler.RunFrame();
+        Layout(root);
+        Assert.True(Find<TextInputNode>(root).Password);
+    }
+
+    static void Layout(Node root)
+    {
+        root.Measure(Constraints.Loose(400, 200), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+    }
+
+    static void Click(PointerInputEventProcessor processor, Node root, Point position)
+    {
+        processor.Process(root, new PointerEvent(
+            PointerEventType.Press,
+            new[] { new PointerInputChange(1, position, position, pressed: true, previousPressed: false) }));
+        processor.Process(root, new PointerEvent(
+            PointerEventType.Release,
+            new[] { new PointerInputChange(1, position, position, pressed: false, previousPressed: true) }));
+    }
+
+    static T Find<T>(Node root) where T : Node
+    {
+        if (root is T typed)
+            return typed;
+
+        foreach (var child in root.Children)
+        {
+            try { return Find<T>(child); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException($"未找到 {typeof(T).Name}。");
     }
 
     static ComponentEngine Mount(TextFieldHost host)
@@ -68,6 +131,15 @@ public sealed class TextFieldShellTests
         {
             var (value, _) = ctx.UseState(initial);
             return ctx.TextField(value, _ => { }, placeholder: placeholder);
+        }
+    }
+
+    private sealed record PasswordHost() : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            var (value, _) = ctx.UseState("secret");
+            return ctx.PasswordBox(value, _ => { });
         }
     }
 }

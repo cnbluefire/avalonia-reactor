@@ -25,6 +25,17 @@ public static partial class Controls
         var theme = ThemeAmbient.Current;
         var effectiveStyle = style.MergeOver(LocalTextStyle.Current);
 
+        // PasswordBox 显示切换（模板 RevealButton）：有文本时帧内眼钮切换掩码，清空即复位。
+        var revealInteraction = ctx.UseInteraction();
+        var (revealed, setRevealed) = ctx.UseState(false);
+        ctx.UseEffect(() =>
+        {
+            if (value.Length == 0 && revealed)
+                setRevealed(false);
+        }, value.Length == 0);
+        var showReveal = password && value.Length > 0;
+        var masked = password && !revealed;
+
         var input = new TextInput
         {
             Value = value,
@@ -32,18 +43,72 @@ public static partial class Controls
             Style = effectiveStyle,
             Enabled = enabled,
             SingleLine = singleLine,
-            Password = password,
+            Password = masked,
             OnDone = onDone,
             InteractionSource = interaction.Source,
         };
 
+        Element content = input;
+        if (showReveal)
+        {
+            // 帧内切换钮：32 宽、无边框（模板 Margin 0,4,4,4 的眼钮改由行拉伸给出高度，字形 U+F78D 16px）。
+            var revealSemantics = new SemanticsConfiguration();
+            revealSemantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
+            var revealButton = new Container
+            {
+                Layout = LayoutKind.Box,
+                VerticalAlignment = VerticalAlignment.Stretch,
+                Modifier = Modifier.Empty
+                    .CustomDraw(revealInteraction.Source, scope =>
+                    {
+                        var b = scope.SpaceBounds;
+                        var st = revealInteraction.Source.CaptureState(ThemeAmbient.Current, enabled);
+                        if (enabled && (st.Hovered || st.Pressed))
+                        {
+                            scope.Fill(
+                                new Rect(b.X + 2, b.Y + 4, Math.Max(0, b.Width - 6), Math.Max(0, b.Height - 8)),
+                                CornerRadius.All(UiTheme.ControlCornerRadius),
+                                st.Pressed ? ThemeAmbient.Current.SubtleFillColorTertiary : ThemeAmbient.Current.SubtleFillColorSecondary);
+                        }
+
+                        scope.FillGlyph(
+                            IconGlyphs.Eye16,
+                            new Point(b.X + b.Width / 2, b.Y + b.Height / 2),
+                            !enabled ? ThemeAmbient.Current.TextFillColorDisabled
+                                : revealed ? ThemeAmbient.Current.AccentFillColorDefault
+                                : ThemeAmbient.Current.TextFillColorSecondary,
+                            1);
+                    })
+                    .Then(new ClickableElement(() =>
+                    {
+                        if (enabled)
+                            setRevealed(!revealed);
+                    }) { Enabled = enabled, InteractionSource = revealInteraction.Source })
+                    .Then(new SemanticsElement(revealSemantics))
+                    .Then(new SizeElement(32, null)),
+            };
+            var inputSlot = new Container
+            {
+                Layout = LayoutKind.Box,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Stretch,
+                Children = new Element[] { input },
+            };
+            content = new Container
+            {
+                Layout = LayoutKind.Row,
+                VerticalAlignment = VerticalAlignment.Stretch,
+                Children = new Element[] { inputSlot, revealButton },
+            };
+        }
+
         Element[] children = value.Length == 0 && placeholder is not null
             ? new Element[]
             {
-                input,
-                new Text { Value = placeholder, Style = effectiveStyle.WithColor(theme.TextFillColorTertiary) },
+                content,
+                new Text { Value = placeholder, Style = effectiveStyle.WithColor(theme.TextFillColorSecondary) },
             }
-            : new Element[] { input };
+            : new Element[] { content };
 
         return new Container
         {
@@ -75,15 +140,13 @@ public static partial class Controls
             var bounds = scope.SpaceBounds;
             var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
             var state = Interaction.Source.CaptureState(theme, Enabled);
-            scope.Fill(
-                bounds,
-                radius,
-                Enabled ? theme.ControlFillColorInputActive : theme.ControlFillColorDisabled);
-            scope.Stroke(
-                bounds,
-                radius,
-                Enabled ? theme.ControlStrokeColorDefault : theme.ControlFillColorDisabled,
-                1);
+            // TextControl 状态底（perf2026）：常态 Default / 悬停 Secondary / 聚焦 InputActive / 禁用 Disabled。
+            var fill = !Enabled ? theme.ControlFillColorDisabled
+                : state.Focused ? theme.ControlFillColorInputActive
+                : state.Hovered ? theme.ControlFillColorSecondary
+                : theme.ControlFillColorDefault;
+            scope.Fill(bounds, radius, fill);
+            scope.Stroke(bounds, radius, theme.ControlStrokeColorDefault, 1);
             if (state.Focused && Enabled)
             {
                 // 聚焦下边框加粗为 Accent（TextControlBorderThemeThicknessFocused 底边 2px 的近似）。

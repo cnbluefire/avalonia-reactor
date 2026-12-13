@@ -149,15 +149,15 @@ internal sealed class ComboBoxEditableShellNode : DrawModifierNode
         var theme = ThemeAmbient.Current;
         var bounds = scope.SpaceBounds;
         var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
+        // 内嵌 TextBox 模板同 TextControl 状态底：聚焦 InputActive、常态 Default、禁用 Disabled（悬停态无源不可得，常态近似）。
+        var focused = field is not null && field.IsFocused;
         scope.Fill(
             bounds,
             radius,
-            Enabled ? theme.ControlFillColorInputActive : theme.ControlFillColorDisabled);
-        scope.Stroke(
-            bounds,
-            radius,
-            Enabled ? theme.ControlStrokeColorDefault : theme.ControlFillColorDisabled,
-            1);
+            !Enabled ? theme.ControlFillColorDisabled
+                : focused ? theme.ControlFillColorInputActive
+                : theme.ControlFillColorDefault);
+        scope.Stroke(bounds, radius, theme.ControlStrokeColorDefault, 1);
 
         next(scope);
 
