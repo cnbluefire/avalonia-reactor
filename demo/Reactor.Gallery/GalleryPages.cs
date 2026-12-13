@@ -194,6 +194,8 @@ public static partial class GalleryPages
     public static Element CollectionsPage_Render(RenderContext ctx)
     {
         var (flipSel, setFlipSel) = ctx.UseState(0);
+        var (listSel, setListSel) = ctx.UseState(0);
+        var (treeHit, setTreeHit) = ctx.UseState("未选择");
         var lazyState = ctx.UseMemo(() => new LazyListState());
         var gridState = ctx.UseMemo(() => new LazyGridState());
         var pagerState = ctx.UseMemo(() => new PagerState());
@@ -285,6 +287,38 @@ public static partial class GalleryPages
                             Txt("第三页", 18, bold: true),
                         }, flipSel, i => setFlipSel(i), width: 320, height: 110),
                         Muted($"当前页：{flipSel + 1}"))),
+                new GalleryPages.Section("ListView / ListBox",
+                    "虚拟化列表 + 选中行同步与方向键选择（ListView 带行强调条，ListBox 为纯底选中）。",
+                    "ctx.ListView(items, sel, i => ...)",
+                    DemoRow(
+                        ctx.ListView(new Element[]
+                        {
+                            Txt("行甲"),
+                            Txt("行乙"),
+                            Txt("行丙"),
+                            Txt("行丁"),
+                        }, listSel, i => setListSel(i)).Size(220, 160),
+                        ctx.ListBox(new Element[]
+                        {
+                            Txt("盒甲"),
+                            Txt("盒乙"),
+                            Txt("盒丙"),
+                        }, listSel, i => setListSel(i)).Size(220, 160),
+                        Muted($"选中：{listSel}"))),
+                new GalleryPages.Section("TreeView",
+                    "展开/收起子节点与节点选择。",
+                    "ctx.TreeView(items, item => ...)",
+                    DemoRow(
+                        ctx.TreeView(new[]
+                        {
+                            new Controls.TreeItem("根节点", new[]
+                            {
+                                new Controls.TreeItem("子项一"),
+                                new Controls.TreeItem("子项二"),
+                            }),
+                            new Controls.TreeItem("另一根"),
+                        }, item => setTreeHit(item.Header)),
+                        Muted($"选中节点：{treeHit}"))),
             },
         };
     }
@@ -326,14 +360,10 @@ public static partial class GalleryPages
                         },
                         onDismissRequest: () => setTimeOpen(false),
                         minuteStep: 15)),
-                new GalleryPages.Section("CalendarView（CalendarGrid 元素）",
-                    "月历网格直接使用：选中日回写，展开行为由宿主（Popup 锚点）承担。",
-                    "new CalendarGrid { SelectedDate = ..., OnDateSelected = ... }",
-                    DemoRow(new CalendarGrid
-                    {
-                        SelectedDate = calSelected,
-                        OnDateSelected = d => setCalSelected(d),
-                    })),
+                new GalleryPages.Section("CalendarView",
+                    "月历视图元素面：选中日回写，打开行为由宿主（Popup 锚点）承担。",
+                    "ctx.CalendarView(selected, d => ...)",
+                    DemoRow(ctx.CalendarView(calSelected, d => setCalSelected(d)))),
                 new GalleryPages.Section("NumericUpDown（NumberBox 形）",
                     "数值步进：文本可编辑提交、双箭头步进、方向键调整，值钳到 [Min, Max]。",
                     "new NumericUpDown { Value = ..., OnValueChange = ..., Step = 5 }",

@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using Avalonia;
 
@@ -12,6 +13,14 @@ public static class Program
     {
         if (args.Contains("--health"))
             return ReactorHealth.Run("Reactor.Gallery");
+
+        if (Environment.GetEnvironmentVariable("REACTOR_SCROLL_DIAG") == "1")
+        {
+            var path = Path.Combine(
+                Path.GetTempPath(), "opencode", "scroll-diag.log");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            Reactor.Core.ScrollDiagnostics.Enable(path);
+        }
 
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }

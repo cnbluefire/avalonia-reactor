@@ -12,6 +12,9 @@ public static partial class GalleryPages
     public static Element DialogsPage_Render(RenderContext ctx)
     {
         var (popupOpen, setPopupOpen) = ctx.UseState(false);
+        var (dialogOpen, setDialogOpen) = ctx.UseState(false);
+        var (dialogResult, setDialogResult) = ctx.UseState("未操作");
+        var (tipOpen, setTipOpen) = ctx.UseState(false);
 
         return new Container
         {
@@ -68,10 +71,31 @@ public static partial class GalleryPages
                             },
                         },
                     }),
-                new GalleryPages.Section("ContentDialog / TeachingTip",
-                    "第二批：ContentDialog（模态对话框）与 TeachingTip 将在下一批补齐。",
-                    "// 规划中",
-                    Muted("规划中：模态对话框（默认按钮/焦点陷阱）与教学提示浮层。")),
+                new GalleryPages.Section("ContentDialog",
+                    "模态对话框：居中、焦点陷阱、主按钮为默认按钮（Enter 触发）、Esc 关闭。",
+                    "ctx.ContentDialog(isOpen, title, content, primaryText: \"确定\", ...)",
+                    DemoRow(
+                        ctx.Button(ButtonVariant.Filled, () => setDialogOpen(true), true, false, Txt("打开对话框")),
+                        Muted($"结果：{dialogResult}"),
+                        ctx.ContentDialog(
+                            isOpen: dialogOpen,
+                            title: "确认操作",
+                            content: Txt("内容区文本：是否继续此操作？"),
+                            primaryText: "确定",
+                            onPrimaryClick: () => setDialogResult("已确认"),
+                            secondaryText: "取消",
+                            onSecondaryClick: () => setDialogResult("已取消"),
+                            closeText: "关闭",
+                            onCloseRequest: () => setDialogOpen(false),
+                            anchorContent: Txt("")))),
+                new GalleryPages.Section("TeachingTip",
+                    "锚点教学卡片：标题/副标题/内容/操作钮，关闭钮请求收起。",
+                    "ctx.TeachingTip(anchor, title, subtitle, content, isOpen, ...)",
+                    ctx.TeachingTip(
+                        ctx.Button(ButtonVariant.Outlined, () => setTipOpen(!tipOpen), true, false, Txt("锚点按钮")),
+                        "教学提示", "副标题说明", Txt("这里是提示内容。"),
+                        isOpen: tipOpen, onCloseRequest: () => setTipOpen(false),
+                        actionText: "知道了", onActionClick: () => setTipOpen(false))),
             },
         };
     }
@@ -291,10 +315,39 @@ public static partial class GalleryPages
                             },
                         }, true, null, Txt("打开菜单")),
                         Muted($"选择：{menuChoice}"))),
-                new GalleryPages.Section("MenuBar / CommandBar",
-                    "第二批：菜单栏与命令栏将在下一批补齐。",
-                    "// 规划中",
-                    Muted("规划中：菜单栏（顶层项下拉）与命令栏（主命令 + 溢出菜单）。")),
+                new GalleryPages.Section("MenuBar",
+                    "顶栏菜单：点顶层项展开下拉，选叶子回写并关闭。",
+                    "ctx.MenuBar(new[] { new MenuBarItem(\"文件\", new[] { new MenuLeaf(\"打开\", ...) }) })",
+                    DemoRow(
+                        ctx.MenuBar(new[]
+                        {
+                            new MenuBarItem("文件", new[]
+                            {
+                                new MenuLeaf("打开", () => setMenuChoice("打开")),
+                                new MenuLeaf("退出", () => setMenuChoice("退出")),
+                            }),
+                            new MenuBarItem("编辑", new[]
+                            {
+                                new MenuLeaf("复制", () => setMenuChoice("复制")),
+                                new MenuLeaf("粘贴", () => setMenuChoice("粘贴")),
+                            }),
+                        }),
+                        Muted($"菜单选择：{menuChoice}"))),
+                new GalleryPages.Section("CommandBar",
+                    "命令栏：主命令（图标+标签）与次命令溢出菜单。",
+                    "ctx.CommandBar(primary, secondary)",
+                    ctx.CommandBar(
+                        new[]
+                        {
+                            new CommandItem("新建", Txt("＋", 16), () => setMenuChoice("新建")),
+                            new CommandItem("打开", Txt("○", 16), () => setMenuChoice("打开")),
+                            new CommandItem("保存", Txt("●", 16), () => setMenuChoice("保存")),
+                        },
+                        new[]
+                        {
+                            new CommandItem("另存为", OnClick: () => setMenuChoice("另存为")),
+                            new CommandItem("打印", OnClick: () => setMenuChoice("打印")),
+                        })),
             },
         };
     }
@@ -304,6 +357,7 @@ public static partial class GalleryPages
     {
         var (tabSel, setTabSel) = ctx.UseState(0);
         var (navSel, setNavSel) = ctx.UseState(0);
+        var (paneOpen, setPaneOpen) = ctx.UseState(true);
         var (crumbHit, setCrumbHit) = ctx.UseState(-1);
         var (selectorSel, setSelectorSel) = ctx.UseState(0);
         var (segmentSel, setSegmentSel) = ctx.UseState(1);
@@ -357,10 +411,38 @@ public static partial class GalleryPages
                             Txt(tabContents[tabSel]),
                         },
                     }),
-                new GalleryPages.Section("NavigationView / TabView",
-                    "第二批：导航视图（窗格+内容）与可关闭标签页将在下一批补齐。",
-                    "// 规划中",
-                    Muted("规划中：NavigationView、TabView、Pivot、TitleBar。")),
+                new GalleryPages.Section("TabView",
+                    "可关闭标签页 + 新增按钮，内容随选中切换。",
+                    "ctx.TabView(tabs, sel, cb, onAddTab: ..., onCloseTab: ...)",
+                    new Container
+                    {
+                        Layout = LayoutKind.Column,
+                        Spacing = 8,
+                        Children = new Element[]
+                        {
+                            ctx.TabView(new[]
+                            {
+                                new TabData("文档一", Txt("文档一内容")),
+                                new TabData("文档二", Txt("文档二内容")),
+                                new TabData("固定页", Txt("固定页内容"), Closable: false),
+                            }, tabSel, i => setTabSel(i),
+                                onAddTab: () => setCrumbHit(-99),
+                                onCloseTab: _ => setCrumbHit(-98)),
+                            Muted(crumbHit == -99 ? "已点新增" : crumbHit == -98 ? "已点关闭" : "标签操作记录中"),
+                        },
+                    }),
+                new GalleryPages.Section("NavigationView",
+                    "导航窗格（展开/紧凑）+ 顶栏标题 + 内容切换，底部窗格项可放页脚。",
+                    "ctx.NavigationView(items, sel, cb, isPaneOpen: open, ...)",
+                    ctx.NavigationView(new[]
+                    {
+                        new NavigationItem("主页", Content: Txt("主页内容")),
+                        new NavigationItem("设置", Content: Txt("设置内容")),
+                        new NavigationItem("关于", Content: Txt("关于内容")),
+                    }, navSel, i => setNavSel(i),
+                        footerContent: Muted("v1.0"),
+                        isPaneOpen: paneOpen, onPaneOpenChanged: v => setPaneOpen(v),
+                        isBackEnabled: true, onBackRequested: () => setNavSel(0))),
             },
         };
     }
@@ -369,6 +451,7 @@ public static partial class GalleryPages
     public static Element StatusPage_Render(RenderContext ctx)
     {
         var (infoOpen, setInfoOpen) = ctx.UseState(0);
+        var (snackOpen, setSnackOpen) = ctx.UseState(false);
         var (scrollState, _) = ctx.UseState(new ScrollState());
         var scrollTexts = new List<Element>();
         for (var i = 1; i <= 10; i++)
@@ -426,6 +509,22 @@ public static partial class GalleryPages
                                 isOpen: (infoOpen & 8) == 0,
                                 onCloseRequest: () => setInfoOpen(infoOpen | 8)),
                             ctx.Button(ButtonVariant.Outlined, () => setInfoOpen(0), true, false, Txt("重新显示全部")),
+                        },
+                    }),
+                new GalleryPages.Section("Snackbar",
+                    "轻提示条：4 秒自动关闭，操作钮触发后收起。",
+                    "ctx.Snackbar(\"已保存\", isOpen, onDismissRequest: ...)",
+                    new Container
+                    {
+                        Layout = LayoutKind.Column,
+                        Spacing = 8,
+                        Children = new Element[]
+                        {
+                            ctx.Button(ButtonVariant.Outlined, () => setSnackOpen(true), true, false, Txt("显示 Snackbar")),
+                            ctx.Snackbar("已保存到云端", snackOpen,
+                                onDismissRequest: () => setSnackOpen(false),
+                                actionText: "撤销",
+                                onActionClick: () => setSnackOpen(false)),
                         },
                     }),
                 new GalleryPages.Section("Scrollbar",
