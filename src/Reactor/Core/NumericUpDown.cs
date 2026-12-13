@@ -47,7 +47,7 @@ internal sealed class NumericUpDownNode : Node
     private string _editText = "";
 
 
-    private int _hoverButton; // -1 无、0 上、1 下
+    private int _hoverButton = -1; // -1 无、0 上、1 下（默认值即上钮会让默认态误画悬停底）
     private int _pressedButton = -1;
 
     // 双箭头拦截跟踪状态（原 SpinnerPointerNode 字段，逻辑搬回宿主、经通用指针处理器转发）。

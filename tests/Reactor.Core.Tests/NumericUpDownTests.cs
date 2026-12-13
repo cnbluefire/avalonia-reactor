@@ -149,6 +149,21 @@ public sealed class NumericUpDownTests
         node.Place(Point.Zero, new PlacementContext());
     }
 
+    /// <summary>回归（§7.2 #5）：新建节点默认态不得画悬停底（_hoverButton 默认 0 会让上钮常亮）。</summary>
+    [Fact]
+    public void Fresh_Node_Draws_No_Hover_Fill()
+    {
+        var node = new NumericUpDownNode(new FixedTextShaper(), 5f, _ => { });
+        Layout(node, 160, 32);
+
+        var list = new DrawList();
+        node.DrawSelf(list, new DrawContext());
+
+        var hoverFill = ThemeAmbient.Current.SubtleFillColorSecondary;
+        Assert.DoesNotContain(list.Ops.OfType<FillRoundedRectOp>(),
+            op => op.Fill is SolidColor solid && solid.Color == hoverFill);
+    }
+
     static void Send(PointerInputEventProcessor processor, Node root, PointerEventType type, Point position) =>
         processor.Process(root, new PointerEvent(
             type,

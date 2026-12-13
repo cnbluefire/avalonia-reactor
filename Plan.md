@@ -296,7 +296,7 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 - [ ] 浮层面板背景基线（Flyout / ContentDialog / ToolTip / MenuBar 面板）：统一面板绘制面（背景+边框+阴影+圆角）走通用容器修饰，对照 FlyoutPresenter/ContentDialog/ToolTip themeresources，不逐控件补背景。
 - [x] TeachingTip 生命周期（锚点出视口触发关闭 #14 + 未关闭切页清理 #15）：锚点可见性判定走通用 popup 链（锚点矩形与工作区无交集时 placement 失败 → 通用关闭请求信号，禁止飞到窗口原点），切页硬终止级联覆盖 TeachingTip。（2026-12-13：两呈现器 SyncPopup 共用 AnchorIntersects 判据出界即 RequestDismiss；TeachingTipLifecycleTests 双场景绿。）
 - [x] NavView 右侧内容溢出（#7）：先验证 RowLayout 剩余宽修复后是否已不复现（复现才立项），残留则按内容槽量测/排列与卡片裁剪契约通用修复。（2026-12-13 验证：内容槽宽已正确（UIA scroll viewer 760=窗宽−窗格宽），截图内容不出卡片界，不复现关闭。）
-- [ ] NumberBox 默认高亮根因（#5）：spin 按钮默认可见性/状态位来源核查（与 §7.3 NumberBox 项同批）。
+- [x] NumberBox 默认高亮根因（#5）：spin 按钮默认可见性/状态位来源核查（与 §7.3 NumberBox 项同批）。（2026-12-13：`_hoverButton` 未初始化默认 0=上钮，默认态即画悬停底；改默认 -1 无悬停，NumericUpDownTests.Fresh_Node_Draws_No_Hover_Fill 锁定。样式本体对齐在 §7.3 NumberBox 项。）
 
 ### 7.3 逐控件对齐（每项：读 perf2026 模板+cpp 动画点 → 复刻 → 截图对照 reactor gallery → 状态矩阵 → 打勾）
 
