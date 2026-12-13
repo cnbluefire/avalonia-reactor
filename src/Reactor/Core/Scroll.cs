@@ -1436,10 +1436,22 @@ internal sealed class ScrollNode : Node, IScrollViewport
             // 展示偏移 = 逻辑位 + 越界量（越界动画值独立，变化只失效摆放）。
             Behavior.LastPlacedOffset = State.Offset;
             var offset = State.Offset + Behavior.OverscrollDisplay;
+            // FillCrossAxis 横轴按视口槽宽排列内容（否则内容列只按期望宽，拉伸对齐无槽可伸、
+            // 空白区不进命中路径，与量测期视口取全宽的注释口径一致）。
             if (Orientation == ScrollOrientation.Vertical)
-                s.Arrange(placeable, 0, -offset, placeable.MeasuredSize);
+            {
+                var w = FillCrossAxis && double.IsFinite(s.ParentWidth)
+                    ? s.ParentWidth
+                    : placeable.MeasuredSize.Width;
+                s.Arrange(placeable, 0, -offset, new Size(w, placeable.MeasuredSize.Height));
+            }
             else
-                s.Arrange(placeable, -offset, 0, placeable.MeasuredSize);
+            {
+                var h = FillCrossAxis && double.IsFinite(s.ParentHeight)
+                    ? s.ParentHeight
+                    : placeable.MeasuredSize.Height;
+                s.Arrange(placeable, -offset, 0, new Size(placeable.MeasuredSize.Width, h));
+            }
         });
     }
 

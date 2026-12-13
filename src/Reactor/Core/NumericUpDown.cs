@@ -234,10 +234,13 @@ internal sealed class NumericUpDownNode : Node
         get => _style;
         set
         {
-            if (_style == value)
+            // 调用方常以 default(TextStyle) 传参（构建器默认参）：与构造期同口径解析为 Default，
+            // 否则空族名样式直写字段会在塑形时以 FontFamily 空名崩溃（元素路径的 Update 臂即如此）。
+            var resolved = value.Equals(default(TextStyle)) ? TextStyle.Default : value;
+            if (_style == resolved)
                 return;
-            _style = value;
-            _field?.Style = value;
+            _style = resolved;
+            _field?.Style = resolved;
             InvalidateMeasure();
         }
     }

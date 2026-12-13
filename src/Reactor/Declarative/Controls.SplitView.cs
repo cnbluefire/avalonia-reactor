@@ -43,13 +43,24 @@ public static partial class Controls
                     PopupShadow.ShadowsFor(theme.Variant == ThemeVariant.Dark)));
             }
 
+            // 内层本体承担尺寸/阴影，外层单子左对齐包裹：根 Box 的 Stretch 只拉宽包裹层，
+            // 本体按期望宽排列（覆盖形态下阴影矩形随窗格宽收口）。
             return new Container
             {
                 Layout = LayoutKind.Box,
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Stretch,
-                Modifier = modifier,
-                Children = new Element[] { paneContent },
+                Children = new Element[]
+                {
+                    new Container
+                    {
+                        Layout = LayoutKind.Box,
+                        HorizontalAlignment = HorizontalAlignment.Left,
+                        VerticalAlignment = VerticalAlignment.Stretch,
+                        Modifier = modifier,
+                        Children = new Element[] { paneContent },
+                    },
+                },
             };
         }
 

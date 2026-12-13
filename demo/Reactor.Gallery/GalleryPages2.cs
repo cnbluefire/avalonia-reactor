@@ -136,6 +136,7 @@ public static partial class GalleryPages
     public static Element LayoutPage_Render(RenderContext ctx)
     {
         var (expanded, setExpanded) = ctx.UseState(false);
+        var (splitOpen, setSplitOpen) = ctx.UseState(true);
         var scrollState = ctx.UseMemo(() => new ScrollState());
 
         var scrollTexts = new List<Element>();
@@ -160,6 +161,40 @@ public static partial class GalleryPages
                     "标题行点按展开/收起内容区。",
                     "ctx.Expander(header, content, expanded, v => ...)",
                     ctx.Expander("展开器标题", Txt("展开后的内容区"), expanded, v => setExpanded(v))),
+                new GalleryPages.Section("UniformGrid",
+                    "等分行列的均匀格子（列数可定，行自动均分）。",
+                    "ctx.UniformGrid(cells, columns: 3, spacing: 6)",
+                    ctx.UniformGrid(new Element[]
+                    {
+                        Txt("一"), Txt("二"), Txt("三"), Txt("四"), Txt("五"), Txt("六"),
+                    }, columns: 3, spacing: 6, width: 420, height: 120)),
+                new GalleryPages.Section("SplitView",
+                    "窗格 + 内容拆分：紧凑内嵌（关时 48 推挤、开时全宽）；窗格内钮切换开合。",
+                    "ctx.SplitView(pane, content, isPaneOpen, displayMode: ...)",
+                    ctx.SplitView(
+                        new Container
+                        {
+                            Layout = LayoutKind.Column,
+                            Spacing = 8,
+                            Padding = new Thickness(16, 16, 16, 16),
+                            Children = new Element[]
+                            {
+                                Txt("窗格内容", bold: true),
+                                ctx.Button(ButtonVariant.Outlined, () => setSplitOpen(!splitOpen), true, false,
+                                    Txt(splitOpen ? "收起窗格" : "展开窗格")),
+                            },
+                        },
+                        Txt("内容区（窗格开合时宽度变化）"),
+                        splitOpen,
+                        paneLength: 200, compactPaneLength: 64,
+                        displayMode: SplitViewDisplayMode.CompactInline).Size(560, 170)),
+                new GalleryPages.Section("TitleBar",
+                    "标题栏：窗格切换/返回钮 + 图标标题副标题 + 头内容 + 标题栏按钮（回调面）。",
+                    "ctx.TitleBar(title, subtitle, ...)",
+                    ctx.TitleBar("示例应用", "副标题说明",
+                        isBackButtonVisible: true,
+                        isPaneToggleButtonVisible: true,
+                        showCaptionButtons: true).Size(560, 48)),
                 new GalleryPages.Section("Divider",
                     "水平/垂直分割线（主题分隔色）。",
                     "ctx.Divider()",
@@ -358,6 +393,7 @@ public static partial class GalleryPages
         var (tabSel, setTabSel) = ctx.UseState(0);
         var (navSel, setNavSel) = ctx.UseState(0);
         var (paneOpen, setPaneOpen) = ctx.UseState(true);
+        var (navViewTag, setNavViewTag) = ctx.UseState<string?>("home");
         var (crumbHit, setCrumbHit) = ctx.UseState(-1);
         var (selectorSel, setSelectorSel) = ctx.UseState(0);
         var (segmentSel, setSegmentSel) = ctx.UseState(1);
@@ -432,17 +468,30 @@ public static partial class GalleryPages
                         },
                     }),
                 new GalleryPages.Section("NavigationView",
-                    "导航窗格（展开/紧凑）+ 顶栏标题 + 内容切换，底部窗格项可放页脚。",
-                    "ctx.NavigationView(items, sel, cb, isPaneOpen: open, ...)",
+                    "导航窗格（展开/紧凑/极简按宽自动）+ 内容切换，窗格脚可放版本与脚项。",
+                    "ctx.NavigationView(items, content, selectedTag: tag, ...)",
                     ctx.NavigationView(new[]
                     {
-                        new NavigationItem("主页", Content: Txt("主页内容")),
-                        new NavigationItem("设置", Content: Txt("设置内容")),
-                        new NavigationItem("关于", Content: Txt("关于内容")),
-                    }, navSel, i => setNavSel(i),
-                        footerContent: Muted("v1.0"),
-                        isPaneOpen: paneOpen, onPaneOpenChanged: v => setPaneOpen(v),
-                        isBackEnabled: true, onBackRequested: () => setNavSel(0))),
+                        new NavigationItem("主页", Tag: "home"),
+                        new NavigationItem("设置", Tag: "settings"),
+                        new NavigationItem("关于", Tag: "about"),
+                    },
+                    navViewTag switch
+                    {
+                        "settings" => Txt("设置内容"),
+                        "about" => Txt("关于内容"),
+                        _ => Txt("主页内容"),
+                    },
+                    selectedTag: navViewTag,
+                    onSelectionChanged: tag =>
+                    {
+                        if (tag is not null)
+                            setNavViewTag(tag);
+                    },
+                    paneFooter: Muted("v1.0"),
+                    paneDisplayMode: NavigationViewPaneDisplayMode.Left,
+                    isPaneOpen: paneOpen, onPaneOpenChanged: v => setPaneOpen(v),
+                    isBackButtonVisible: true, onBackRequested: () => setNavViewTag("home"))),
             },
         };
     }

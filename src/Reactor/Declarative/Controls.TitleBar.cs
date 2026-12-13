@@ -12,11 +12,13 @@ public static partial class Controls
         RenderContext ctx, string? title = null, string? subtitle = null,
         Element? icon = null, Element? headerContent = null,
         bool isBackButtonVisible = false, bool isBackEnabled = true, Action? onBackRequested = null,
+        bool isPaneToggleButtonVisible = false, bool isPaneToggleEnabled = true, Action? onPaneToggleRequested = null,
         bool showCaptionButtons = false, Action? onMinimize = null, Action? onMaximize = null,
         Action? onClose = null, double height = 48, bool enabled = true)
     {
         var theme = ThemeAmbient.Current;
-        // 三个标题栏按钮的交互态无条件登记（钩子纪律），未显示时闲置。
+        // 标题栏按钮的交互态无条件登记（钩子纪律），未显示时闲置。
+        var paneToggleInteraction = ctx.UseInteraction();
         var minInteraction = ctx.UseInteraction();
         var maxInteraction = ctx.UseInteraction();
         var closeInteraction = ctx.UseInteraction();
@@ -67,6 +69,53 @@ public static partial class Controls
         }
 
         var children = new List<Element>();
+
+        if (isPaneToggleButtonVisible)
+        {
+            children.Add(new Container
+            {
+                Layout = LayoutKind.Box,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Modifier = Modifier.Empty
+                    .Then(new CustomDrawElement(null, scope =>
+                    {
+                        var bounds = scope.SpaceBounds;
+                        var state = paneToggleInteraction.Source.CaptureState(theme, enabled && isPaneToggleEnabled);
+                        if (enabled && isPaneToggleEnabled && state.Pressed)
+                            scope.Fill(bounds, CornerRadius.All(UiTheme.ControlCornerRadius), theme.SubtleFillColorTertiary);
+                        else if (enabled && isPaneToggleEnabled && state.Hovered)
+                            scope.Fill(bounds, CornerRadius.All(UiTheme.ControlCornerRadius), theme.SubtleFillColorSecondary);
+                        if (state.KeyboardFocused)
+                            scope.Stroke(bounds, CornerRadius.All(UiTheme.ControlCornerRadius), theme.FocusStrokeColorOuter, 1);
+                    }))
+                    .Then(new ClickableElement(() =>
+                    {
+                        if (enabled && isPaneToggleEnabled)
+                            onPaneToggleRequested?.Invoke();
+                    }) { Enabled = enabled && isPaneToggleEnabled, InteractionSource = paneToggleInteraction.Source })
+                    .Then(new FocusableElement(existingNode: paneToggleInteraction.Focusable))
+                    .Then(new KeyActivateElement(() =>
+                    {
+                        if (enabled && isPaneToggleEnabled)
+                            onPaneToggleRequested?.Invoke();
+                    }) { Enabled = enabled && isPaneToggleEnabled })
+                    .Then(new SizeElement(40, 36)),
+                Children = new Element[]
+                {
+                    new Text
+                    {
+                        Value = "☰",
+                        Style = TextStyle.Default with
+                        {
+                            Color = enabled && isPaneToggleEnabled
+                                ? theme.TextFillColorPrimary
+                                : theme.TextFillColorDisabled,
+                        },
+                    },
+                },
+            });
+        }
 
         if (isBackButtonVisible)
         {

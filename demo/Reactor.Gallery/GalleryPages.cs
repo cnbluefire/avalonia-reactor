@@ -83,6 +83,10 @@ public static partial class GalleryPages
         var (passVal, setPassVal) = ctx.UseState("");
         var (ratingVal, setRatingVal) = ctx.UseState(3f);
         var (menuChoice, setMenuChoice) = ctx.UseState("未选择");
+        var (numberVal, setNumberVal) = ctx.UseState(42f);
+        var (chipSel, setChipSel) = ctx.UseState(false);
+        var (inputChipText, setInputChipText) = ctx.UseState("标记已选");
+        var (pickerColor, setPickerColor) = ctx.UseState(Color.FromRgb(0x2E, 0x7D, 0x32));
 
         return new Container
         {
@@ -179,6 +183,30 @@ public static partial class GalleryPages
                                 .Size(320, 34),
                         },
                     }),
+                new GalleryPages.Section("NumberBox",
+                    "数值框：步进钮三模式（紧凑并排常驻 / 内嵌竖排序时浮现），文本可编辑提交。",
+                    "ctx.NumberBox(value, v => ..., spinButtonPlacementMode: ...)",
+                    DemoRow(
+                        ctx.NumberBox(numberVal, v => setNumberVal(v), header: "紧凑 Compact", width: 180),
+                        ctx.NumberBox(numberVal, v => setNumberVal(v),
+                            spinButtonPlacementMode: NumberBoxSpinButtonPlacementMode.Inline, width: 150),
+                        Muted($"值：{numberVal:0}"))),
+                new GalleryPages.Section("Chip（芯片家族）",
+                    "筛选芯片切换选中（对勾 + 强调底）；输入芯片带关闭钮，关闭后换恢复钮。",
+                    "ctx.FilterChip(label, sel, v => ...) / ctx.InputChip(...)",
+                    DemoRow(
+                        ctx.FilterChip("筛选", chipSel, v => setChipSel(v)),
+                        ctx.AssistChip("辅助", () => setChipSel(false)),
+                        ctx.SuggestionChip("建议", () => setChipSel(true)),
+                        inputChipText == "标记已选"
+                            ? ctx.InputChip(inputChipText, onClose: () => setInputChipText("已移除"))
+                            : ctx.AssistChip("恢复标签", () => setInputChipText("标记已选")))),
+                new GalleryPages.Section("ColorPicker",
+                    "光谱拖动选饱和/明度 + 色相条 + 通道字段（Hex/R/G/B）同步回写。",
+                    "ctx.ColorPicker(color, c => ...)",
+                    DemoRow(
+                        ctx.ColorPicker(pickerColor, c => setPickerColor(c)),
+                        Muted($"当前：{pickerColor}"))),
             },
         };
     }
@@ -194,6 +222,8 @@ public static partial class GalleryPages
     public static Element CollectionsPage_Render(RenderContext ctx)
     {
         var (flipSel, setFlipSel) = ctx.UseState(0);
+        var (gridSel, setGridSel) = ctx.UseState(0);
+        var (carouselSel, setCarouselSel) = ctx.UseState(0);
         var (listSel, setListSel) = ctx.UseState(0);
         var (treeHit, setTreeHit) = ctx.UseState("未选择");
         var lazyState = ctx.UseMemo(() => new LazyListState());
@@ -276,6 +306,29 @@ public static partial class GalleryPages
                             ctx.PipsPager(pagerState, pageCount: 3),
                         },
                     }),
+                new GalleryPages.Section("GridView",
+                    "虚拟网格 + 选中同步与方向键导航（行列按 columns 走）。",
+                    "ctx.GridView(items, sel, i => ..., columns: 3)",
+                    DemoRow(
+                        ctx.GridView(new Element[]
+                        {
+                            Txt("格一"), Txt("格二"), Txt("格三"),
+                            Txt("格四"), Txt("格五"), Txt("格六"),
+                            Txt("格七"), Txt("格八"), Txt("格九"),
+                        }, gridSel, i => setGridSel(i), columns: 3).Size(320, 240),
+                        Muted($"选中：{gridSel}"))),
+                new GalleryPages.Section("Carousel（轮播）",
+                    "分页轮播 + 指示点（点点跳转）；固定页宽走多浏览露出。",
+                    "ctx.Carousel(items, sel, i => ..., itemWidth: 180)",
+                    DemoRow(
+                        ctx.Carousel(new Element[]
+                        {
+                            Txt("轮播一", 18, bold: true),
+                            Txt("轮播二", 18, bold: true),
+                            Txt("轮播三", 18, bold: true),
+                            Txt("轮播四", 18, bold: true),
+                        }, carouselSel, i => setCarouselSel(i), itemWidth: 180, width: 420, height: 130),
+                        Muted($"当前：{carouselSel + 1}"))),
                 new GalleryPages.Section("FlipView",
                     "Pager 包装的内容翻页（受控选中页回写）。",
                     "ctx.FlipView(pages, selected, i => ...)",
@@ -328,6 +381,8 @@ public static partial class GalleryPages
     {
         var (dateOpen, setDateOpen) = ctx.UseState(false);
         var (pickedDate, setPickedDate) = ctx.UseState<DateOnly?>(DateOnly.FromDateTime(DateTime.Today));
+        var (calOpen, setCalOpen) = ctx.UseState(false);
+        var (calPicked, setCalPicked) = ctx.UseState<DateOnly?>(null);
         var (timeOpen, setTimeOpen) = ctx.UseState(false);
         var (pickedTime, setPickedTime) = ctx.UseState(new TimeOnly(10, 30));
         var (calSelected, setCalSelected) = ctx.UseState<DateOnly?>(DateOnly.FromDateTime(DateTime.Today));
@@ -349,6 +404,17 @@ public static partial class GalleryPages
                             setDateOpen(false);
                         },
                         onDismissRequest: () => setDateOpen(false),
+                        placeholder: "选择日期")),
+                new GalleryPages.Section("CalendarDatePicker",
+                    "日历日期选择：选中即回写并收起浮层。",
+                    "ctx.CalendarDatePicker(date, open, toggle, onDateSelected, ...)",
+                    ctx.CalendarDatePicker(calPicked, calOpen, () => setCalOpen(!calOpen),
+                        date =>
+                        {
+                            setCalPicked(date);
+                            setCalOpen(false);
+                        },
+                        onDismissRequest: () => setCalOpen(false),
                         placeholder: "选择日期")),
                 new GalleryPages.Section("TimePicker",
                     "点选择头展开时分步进面板，步进即回写；展开后方向键按列步进、Space 确认。",

@@ -541,6 +541,274 @@ public sealed class Batch3ControlsTests
         throw new InvalidOperationException($"未找到尺寸 {width}x{height} 的节点。");
     }
 
+    // —— NavigationView（WinUI 左窗格家族） ——
+
+    static string? NavInvoked;
+    static string? NavSelected;
+    static bool NavPaneOpen;
+    static readonly List<bool> NavPaneValues = new();
+
+    static void LayoutWidth(Node root, double width)
+    {
+        root.Measure(Constraints.Loose(width, 600), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+    }
+
+    static double AncestorWidth(Node node, double width)
+    {
+        for (Node? current = node; current is not null; current = current.Parent)
+        {
+            if (current.ArrangedSize.Width.Equals(width))
+                return width;
+        }
+
+        return -1;
+    }
+
+    static Focusable? FindFocusableUp(Node node)
+    {
+        for (Node? current = node; current is not null; current = current.Parent)
+        {
+            if (current.Modifiers.Find<Focusable>() is { } focusable)
+                return focusable;
+        }
+
+        return null;
+    }
+
+    [Fact]
+    public void NavigationView_Auto_Expanded_At_Wide()
+    {
+        NavPaneValues.Clear();
+        var (engine, scheduler) = Mount(new NavAutoHost());
+        using var _engine = engine;
+        var root = engine.Root!;
+        LayoutWidth(root, 1200);
+        scheduler.RunFrame();
+        scheduler.RunFrame();
+        LayoutWidth(root, 1200);
+
+        var label = FindText(root, "Alpha");
+        Assert.Equal(320, AncestorWidth(label, 320));
+    }
+
+    [Fact]
+    public void NavigationView_Auto_Compact_At_Mid_Closes_Pane_Initially()
+    {
+        NavPaneValues.Clear();
+        var (engine, scheduler) = Mount(new NavAutoHost());
+        using var _engine = engine;
+        var root = engine.Root!;
+        LayoutWidth(root, 800);
+        scheduler.RunFrame();
+        LayoutWidth(root, 800);
+
+        Assert.Contains(false, NavPaneValues);
+        Assert.Throws<InvalidOperationException>(() => FindText(root, "Alpha"));
+        // 紧凑列图标回退首字母可见，窗格宽 48。
+        var icon = FindText(root, "A");
+        Assert.Equal(48, AncestorWidth(icon, 48));
+    }
+
+    [Fact]
+    public void NavigationView_Auto_Minimal_At_Narrow_Toggle_Opens_Overlay()
+    {
+        NavPaneValues.Clear();
+        NavPaneOpen = false;
+        var (engine, scheduler) = Mount(new NavAutoHost());
+        using var _engine = engine;
+        var root = engine.Root!;
+        LayoutWidth(root, 500);
+        scheduler.RunFrame();
+        scheduler.RunFrame();
+        LayoutWidth(root, 500);
+
+        Assert.Throws<InvalidOperationException>(() => FindText(root, "Alpha"));
+
+        var processor = new PointerInputEventProcessor();
+        Click(processor, root, CenterOf(FindText(root, "☰")));
+        scheduler.RunFrame();
+        LayoutWidth(root, 500);
+
+        Assert.True(NavPaneOpen);
+        Assert.NotNull(FindText(root, "Alpha"));
+    }
+
+    [Fact]
+    public void NavigationView_Group_Expands_And_Selects()
+    {
+        NavInvoked = null;
+        NavSelected = null;
+        var (engine, scheduler) = Mount(new NavGroupHost());
+        using var _engine = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        Assert.Throws<InvalidOperationException>(() => FindText(root, "子项一"));
+
+        var processor = new PointerInputEventProcessor();
+        Click(processor, root, CenterOf(FindText(root, "分组")));
+        scheduler.RunFrame();
+        Layout(root);
+
+        Assert.Equal("group", NavSelected);
+        Assert.NotNull(FindText(root, "子项一"));
+
+        Click(processor, root, CenterOf(FindText(root, "子项一")));
+        scheduler.RunFrame();
+
+        Assert.Equal("child1", NavSelected);
+        Assert.Equal("child1", NavInvoked);
+    }
+
+    [Fact]
+    public void NavigationView_Settings_Item_Invokes_Sentinel_Tag()
+    {
+        NavInvoked = null;
+        var (engine, scheduler) = Mount(new NavSettingsHost());
+        using var _engine = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var processor = new PointerInputEventProcessor();
+        Click(processor, root, CenterOf(FindText(root, "Settings")));
+        scheduler.RunFrame();
+
+        Assert.Equal(Controls.NavigationViewSettingsTag, NavInvoked);
+    }
+
+    [Fact]
+    public void NavigationView_ArrowKeys_Move_Focus()
+    {
+        var (engine, scheduler) = Mount(new NavAutoHost());
+        using var _engine = engine;
+        var root = engine.Root!;
+        var owner = new FocusOwner(root);
+        LayoutWidth(root, 1200);
+        scheduler.RunFrame();
+        scheduler.RunFrame();
+        LayoutWidth(root, 1200);
+
+        var first = FindFocusableUp(FindText(root, "Alpha"));
+        var second = FindFocusableUp(FindText(root, "Beta"));
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+        Assert.True(first!.RequestFocus());
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Down, KeyEventType.KeyDown, KeyboardModifiers.None)));
+        _ = scheduler;
+        Assert.True(second!.IsFocused);
+    }
+
+    [Fact]
+    public void NavigationView_Row_Stretches_To_Pane_And_Indicator_Is_3x16()
+    {
+        var (engine, scheduler) = Mount(new NavGroupHost());
+        using var _engine = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var processor = new PointerInputEventProcessor();
+        Click(processor, root, CenterOf(FindText(root, "分组")));
+        scheduler.RunFrame();
+        Layout(root);
+
+        // 行外框（label 祖先第 2 层）拉伸到窗格宽 320。
+        var rowBox = FindText(root, "分组").Parent!.Parent!;
+        var chain = new List<string>();
+        for (Node? n = FindText(root, "分组"); n is not null; n = n.Parent)
+            chain.Add($"{n.GetType().Name} {n.ArrangedSize.Width}x{n.ArrangedSize.Height}");
+        Assert.True(rowBox.ArrangedSize.Width.Equals(320), "chain: " + string.Join(" | ", chain));
+
+        // 指示条节点存在且为 3x16（不被父 Box 拉宽）。
+        var found = false;
+        void Walk(Node n)
+        {
+            if (n.ArrangedSize.Width.Equals(3) && n.ArrangedSize.Height.Equals(16))
+                found = true;
+            foreach (var c in n.Children)
+                Walk(c);
+        }
+        Walk(root);
+        Assert.True(found);
+    }
+
+    private sealed record NavAutoHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            var (selected, setSelected) = ctx.UseState<string?>("alpha");
+            var (paneOpen, setPaneOpen) = ctx.UseState(true);
+            NavPaneOpen = paneOpen;
+            return new Container
+            {
+                Layout = LayoutKind.Box,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Stretch,
+                Children = new Element[]
+                {
+                    ctx.NavigationView(
+                        new[]
+                        {
+                            new NavigationItem("Alpha", Tag: "alpha"),
+                            new NavigationItem("Beta", Tag: "beta"),
+                        },
+                        new Text { Value = "内容" },
+                        selectedTag: selected,
+                        onSelectionChanged: tag => { NavSelected = tag; if (tag is not null) setSelected(tag); },
+                        onItemInvoked: tag => NavInvoked = tag,
+                        isPaneOpen: paneOpen,
+                        onPaneOpenChanged: value =>
+                        {
+                            NavPaneValues.Add(value);
+                            NavPaneOpen = value;
+                            setPaneOpen(value);
+                        }),
+                },
+            };
+        }
+    }
+
+    private sealed record NavGroupHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            var (selected, setSelected) = ctx.UseState<string?>(null);
+            return ctx.NavigationView(
+                new[]
+                {
+                    new NavigationItem("分组", Tag: "group")
+                    {
+                        Children = new[]
+                        {
+                            new NavigationItem("子项一", Tag: "child1"),
+                            new NavigationItem("子项二", Tag: "child2"),
+                        },
+                    },
+                },
+                new Text { Value = "内容" },
+                selectedTag: selected,
+                onSelectionChanged: tag => { NavSelected = tag; if (tag is not null) setSelected(tag); },
+                onItemInvoked: tag => NavInvoked = tag,
+                paneDisplayMode: NavigationViewPaneDisplayMode.Left);
+        }
+    }
+
+    private sealed record NavSettingsHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            var (selected, setSelected) = ctx.UseState<string?>(null);
+            return ctx.NavigationView(
+                new[] { new NavigationItem("主页", Tag: "home") },
+                new Text { Value = "内容" },
+                selectedTag: selected,
+                onSelectionChanged: tag => { if (tag is not null) setSelected(tag); },
+                onItemInvoked: tag => NavInvoked = tag,
+                isSettingsVisible: true,
+                paneDisplayMode: NavigationViewPaneDisplayMode.Left);
+        }
+    }
+
     private sealed record ColorPickerHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx)

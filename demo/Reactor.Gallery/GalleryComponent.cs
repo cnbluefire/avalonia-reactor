@@ -6,8 +6,9 @@ using Reactor.Declarative;
 namespace Reactor.Gallery;
 
 /// <summary>
-/// Gallery 外壳（参照 microsoft-ui-reactor 的 ReactorGallery 分类页组织）：
-/// 左侧分类导航 + 右侧内容区按页切换；主题订阅在根帧，亮/暗由窗口层同步宿主主题。
+/// Gallery 外壳（镜像 microsoft-ui-reactor 的 ReactorGallery 外壳结构）：
+/// 顶部 TitleBar（窗格切换/返回/标题/主题钮）+ 下方 NavigationView（分类项受控选择，Auto 响应窗宽），
+/// 内容页各自持有滚动。主题订阅在根帧，亮/暗由窗口层同步宿主主题。
 /// </summary>
 public sealed record GalleryComponent(Action<bool> onThemeToggle) : Element, IComposableElement, IHasDelegatesElement
 {
@@ -23,88 +24,25 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle) : Element, ICo
         ("Status", "Status and Info", "状态与信息"),
     };
 
+    const string ThemeTag = "__theme";
+
     public override Element? Render(RenderContext ctx)
     {
         var (page, setPage) = ctx.UseState("Basics");
+        var (prevPage, setPrevPage) = ctx.UseState<string?>(null);
         var (dark, setDark) = ctx.UseState(true);
+        var (paneOpen, setPaneOpen) = ctx.UseState(true);
         var theme = ThemeAmbient.Current;
         var scrollState = ctx.UseMemo(() => new ScrollState(), page);
 
-        var navChildren = new List<Element>
+        void Navigate(string tag)
         {
-            new Text
+            if (tag != page)
             {
-                Value = "Avalonia Reactor",
-                Style = TextStyle.Default with { FontSize = 15, Weight = FontWeight.SemiBold, Color = theme.TextFillColorPrimary },
-            },
-            new Text
-            {
-                Value = "Gallery",
-                Style = TextStyle.Default with { FontSize = 12, Color = theme.TextFillColorSecondary },
-            },
-        };
-
-        string? lastCategory = null;
-        foreach (var (key, category, label) in Pages)
-        {
-            if (category != lastCategory)
-            {
-                lastCategory = category;
-                navChildren.Add(new Text
-                {
-                    Value = category.ToUpperInvariant(),
-                    Style = TextStyle.Default with { FontSize = 10, Color = theme.TextFillColorTertiary },
-                });
+                setPrevPage(page);
+                setPage(tag);
             }
-
-            var selected = page == key;
-            navChildren.Add(new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                Modifier = Modifier.Empty
-                    .Then(new BackgroundElement(selected ? theme.SubtleFillColorSecondary : theme.SubtleFillColorTransparent))
-                    .Then(new ClickableElement(() => setPage(key)))
-                    .Then(new PaddingElement(new Thickness(10, 6, 10, 7))),
-                Children = new Element[]
-                {
-                    new Text
-                    {
-                        Value = label,
-                        Style = TextStyle.Default with
-                        {
-                            Weight = selected ? FontWeight.SemiBold : FontWeight.Normal,
-                            Color = theme.TextFillColorPrimary,
-                        },
-                    },
-                },
-            });
         }
-
-        navChildren.Add(new Container { Layout = LayoutKind.Box, HorizontalAlignment = HorizontalAlignment.Stretch });
-        navChildren.Add(ctx.ToggleButton(dark, value =>
-        {
-            setDark(value);
-            onThemeToggle(value);
-        }, children: new Element[]
-        {
-            new Text
-            {
-                Value = "深色主题",
-                Style = TextStyle.Default with { Color = theme.TextFillColorPrimary },
-            },
-        }));
-
-        var nav = new Container
-        {
-            Layout = LayoutKind.Column,
-            Spacing = 4,
-            Modifier = Modifier.Empty
-                .Then(new SizeElement(210, null))
-                .Then(new BackgroundElement(theme.CardBackgroundFillColorDefault))
-                .Then(new PaddingElement(new Thickness(10, 14, 10, 14))),
-            Children = navChildren,
-        };
 
         Element content = page switch
         {
@@ -118,39 +56,104 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle) : Element, ICo
             _ => new GalleryPages.BasicsPage(),
         };
 
-        return new Container
+        var menuItems = new List<NavigationItem>();
+        string? lastCategory = null;
+        foreach (var (key, category, label) in Pages)
         {
-            Layout = LayoutKind.Row,
-            VerticalAlignment = VerticalAlignment.Stretch,
-            Modifier = Modifier.Empty
-                .Then(new BackgroundElement(theme.SolidBackgroundFillColorBase)),
-            Children = new Element[]
+            if (category != lastCategory)
             {
-                nav,
-                new Container
+                lastCategory = category;
+                menuItems.Add(new NavigationItem(category) { IsHeader = true });
+            }
+
+            menuItems.Add(new NavigationItem(label, Tag: key));
+        }
+
+        var titleBar = ctx.TitleBar(
+            "Avalonia Reactor Gallery",
+            headerContent: new Container
+            {
+                Layout = LayoutKind.Box,
+                Modifier = Modifier.Empty.Then(new SizeElement(132, null)),
+                Children = new Element[]
                 {
-                    Layout = LayoutKind.Box,
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    VerticalAlignment = VerticalAlignment.Stretch,
-                    Children = new Element[]
+                    ctx.ToggleButton(dark, value =>
                     {
-                        new Scroll
+                        setDark(value);
+                        onThemeToggle(value);
+                    }, children: new Element[]
+                    {
+                        new Text
                         {
-                            State = scrollState,
-                            Children = new Element[]
-                            {
-                                new Container
-                                {
-                                    Layout = LayoutKind.Column,
-                                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                                    Padding = new Thickness(24, 24, 24, 32),
-                                    Children = new Element[] { content },
-                                },
-                            },
+                            Value = "深色主题",
+                            Style = TextStyle.Default with { Color = theme.TextFillColorPrimary },
                         },
-                    },
+                    }),
                 },
             },
+            isBackButtonVisible: true,
+            isBackEnabled: prevPage is not null,
+            onBackRequested: () =>
+            {
+                if (prevPage is { } back)
+                {
+                    setPrevPage(null);
+                    setPage(back);
+                }
+            },
+            isPaneToggleButtonVisible: true,
+            onPaneToggleRequested: () => setPaneOpen(!paneOpen));
+
+        var pageScroll = new Scroll
+        {
+            State = scrollState,
+            Children = new Element[]
+            {
+                new Container
+                {
+                    Layout = LayoutKind.Column,
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    Padding = new Thickness(24, 24, 24, 32),
+                    Children = new Element[] { content },
+                },
+            },
+        };
+
+        var navigationView = ctx.NavigationView(
+            menuItems,
+            pageScroll,
+            selectedTag: page,
+            onItemInvoked: tag =>
+            {
+                if (tag == ThemeTag)
+                {
+                    var next = !dark;
+                    setDark(next);
+                    onThemeToggle(next);
+                }
+                else if (tag is not null)
+                {
+                    Navigate(tag);
+                }
+            },
+            footerMenuItems: new[]
+            {
+                new NavigationItem(dark ? "浅色主题" : "深色主题", Tag: ThemeTag),
+            },
+            isBackButtonVisible: false,
+            isPaneToggleButtonVisible: false,
+            isPaneOpen: paneOpen,
+            onPaneOpenChanged: value => setPaneOpen(value),
+            paneDisplayMode: NavigationViewPaneDisplayMode.Auto);
+
+        return new Container
+        {
+            Layout = LayoutKind.Column,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Modifier = Modifier.Empty
+                .Then(new BackgroundElement(theme.SolidBackgroundFillColorBase)),
+            Children = new Element[] { titleBar, navigationView },
         };
     }
 }

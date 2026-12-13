@@ -90,6 +90,7 @@ public sealed class Batch2ControlsTests
 
     static int Clicks;
     static int Selected = -1;
+    static string? SelectedTag;
     static int LeafClicks;
     static string? Chosen;
     static bool Closed;
@@ -335,6 +336,7 @@ public sealed class Batch2ControlsTests
     public void NavigationView_Selects_And_Toggles_Pane()
     {
         Selected = -1;
+        SelectedTag = null;
         var (engine, scheduler) = Mount(new NavigationHost());
         using var _ = engine;
         var root = engine.Root!;
@@ -345,13 +347,15 @@ public sealed class Batch2ControlsTests
         Click(processor, root, CenterOf(FindText(root, "第二")));
         scheduler.RunFrame();
         Layout(root);
-        Assert.Equal(1, Selected);
+        Assert.Equal("b", SelectedTag);
         FindText(root, "第二页内容");
 
         Click(processor, root, CenterOf(FindText(root, "☰")));
         scheduler.RunFrame();
         Layout(root);
         Assert.False(NavigationHost.PaneValues[^1]);
+        // Expanded 关窗格后窗格项整体离树。
+        Assert.Throws<InvalidOperationException>(() => FindText(root, "第二"));
     }
 
     private sealed record ContentDialogHost : Element, IComposableElement, IHasDelegatesElement
@@ -503,21 +507,28 @@ public sealed class Batch2ControlsTests
         public static readonly List<bool> PaneValues = new();
         public override Element? Render(RenderContext ctx)
         {
-            var (sel, setSel) = ctx.UseState(0);
+            var (sel, setSel) = ctx.UseState("a");
             var (paneOpen, setPaneOpen) = ctx.UseState(true);
-            return ctx.NavigationView(new[]
+            var items = new[]
             {
-                new NavigationItem("第一", Content: new Text { Value = "第一页内容" }),
-                new NavigationItem("第二", Content: new Text { Value = "第二页内容" }),
-            }, sel, i =>
-            {
-                Selected = i;
-                setSel(i);
-            }, isPaneOpen: paneOpen, onPaneOpenChanged: v =>
-            {
-                PaneValues.Add(v);
-                setPaneOpen(v);
-            });
+                new NavigationItem("第一", Tag: "a", Content: new Text { Value = "第一页内容" }),
+                new NavigationItem("第二", Tag: "b", Content: new Text { Value = "第二页内容" }),
+            };
+            Element content = sel == "b" ? items[1].Content! : items[0].Content!;
+            return ctx.NavigationView(items, content,
+                selectedTag: sel,
+                onSelectionChanged: tag =>
+                {
+                    SelectedTag = tag;
+                    if (tag is not null)
+                        setSel(tag);
+                },
+                isPaneOpen: paneOpen, onPaneOpenChanged: v =>
+                {
+                    PaneValues.Add(v);
+                    setPaneOpen(v);
+                },
+                paneDisplayMode: NavigationViewPaneDisplayMode.Left);
         }
     }
 }

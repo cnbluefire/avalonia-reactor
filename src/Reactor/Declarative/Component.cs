@@ -423,9 +423,27 @@ public sealed class RenderContext
     public Element Snackbar(string message, bool isOpen, Action? onDismissRequest = null, string? actionText = null, Action? onActionClick = null, int durationMillis = 4000, bool enabled = true) =>
         new Controls.Snackbar(message, isOpen, onDismissRequest, actionText, onActionClick, durationMillis, enabled);
 
-    /// <summary>导航视图（窗格 + 内容切换；对应 WinUI <c>NavigationView</c> 简化形）。</summary>
-    public Element NavigationView(IReadOnlyList<NavigationItem> items, int selectedIndex, Action<int>? onSelectionChanged, Element? headerContent = null, Element? footerContent = null, bool isPaneOpen = true, Action<bool>? onPaneOpenChanged = null, bool isBackEnabled = false, Action? onBackRequested = null, bool enabled = true) =>
-        new Controls.NavigationView(items, selectedIndex, onSelectionChanged, headerContent, footerContent, isPaneOpen, onPaneOpenChanged, isBackEnabled, onBackRequested, enabled);
+    /// <summary>导航视图（窗格 + 内容；对应 WinUI <c>NavigationView</c> 左窗格家族，SelectedTag 受控）。</summary>
+    public Element NavigationView(
+        IReadOnlyList<NavigationItem> menuItems, Element? content,
+        string? selectedTag = null, Action<string?>? onSelectionChanged = null,
+        Action<string?>? onItemInvoked = null,
+        IReadOnlyList<NavigationItem>? footerMenuItems = null,
+        Element? header = null, Element? paneHeader = null, Element? paneFooter = null,
+        Element? paneCustomContent = null, Element? autoSuggestBox = null,
+        string? paneTitle = null,
+        bool isBackButtonVisible = false, bool isBackEnabled = true, Action? onBackRequested = null,
+        bool isPaneToggleButtonVisible = true,
+        bool isPaneOpen = true, Action<bool>? onPaneOpenChanged = null,
+        NavigationViewPaneDisplayMode paneDisplayMode = NavigationViewPaneDisplayMode.Auto,
+        double openPaneLength = 320, double compactPaneLength = 48,
+        double expandedModeThresholdWidth = 1008, double compactModeThresholdWidth = 641,
+        bool isSettingsVisible = false, bool enabled = true) =>
+        new Controls.NavigationView(menuItems, content, selectedTag, onSelectionChanged, onItemInvoked,
+            footerMenuItems, header, paneHeader, paneFooter, paneCustomContent, autoSuggestBox,
+            paneTitle, isBackButtonVisible, isBackEnabled, onBackRequested, isPaneToggleButtonVisible,
+            isPaneOpen, onPaneOpenChanged, paneDisplayMode, openPaneLength, compactPaneLength,
+            expandedModeThresholdWidth, compactModeThresholdWidth, isSettingsVisible, enabled);
 
     /// <summary>日历视图元素面（对应 WinUI <c>CalendarView</c>；打开行为由宿主 Popup 承担）。</summary>
     public Element CalendarView(DateOnly? selectedDate, Action<DateOnly>? onDateSelected = null, DateOnly? today = null, bool enabled = true, TextStyle style = default) =>
@@ -524,10 +542,12 @@ public sealed class RenderContext
     public Element TitleBar(
         string? title = null, string? subtitle = null, Element? icon = null, Element? headerContent = null,
         bool isBackButtonVisible = false, bool isBackEnabled = true, Action? onBackRequested = null,
+        bool isPaneToggleButtonVisible = false, bool isPaneToggleEnabled = true, Action? onPaneToggleRequested = null,
         bool showCaptionButtons = false, Action? onMinimize = null, Action? onMaximize = null,
         Action? onClose = null, double height = 48, bool enabled = true) =>
         new Controls.TitleBar(title, subtitle, icon, headerContent, isBackButtonVisible, isBackEnabled,
-            onBackRequested, showCaptionButtons, onMinimize, onMaximize, onClose, height, enabled);
+            onBackRequested, isPaneToggleButtonVisible, isPaneToggleEnabled, onPaneToggleRequested,
+            showCaptionButtons, onMinimize, onMaximize, onClose, height, enabled);
 
     /// <summary>颜色选择器（光谱 + 色相 + 预览 + 通道字段；对应 WinUI <c>ColorPicker</c>，不编辑 Alpha）。</summary>
     public Element ColorPicker(Color value, Action<Color>? onValueChange, bool enabled = true, bool showChannelFields = true) =>
