@@ -165,6 +165,14 @@ public sealed class FakePopupPresenter : IPopupPresenter
         var anchor = node.ResolveAnchorBounds();
         var hostRect = ComputeHostRect(node, state);
 
+        // 锚完全离开摆放界（与真实实现同口径）：关闭本级，不再按残留几何摆放。
+        if (!PopupAnchorModifierNode.AnchorIntersects(anchor, hostRect))
+        {
+            if (state.IsOpen || state.OpenQueued)
+                node.ContentRoot.RequestDismiss();
+            return;
+        }
+
         // 显示前测量（与真实实现同口径：界尺寸作可用空间，摆放永远吃真实尺寸；量测失效即重测，不只判零尺寸）。
         if (!node.ContentRoot.IsMeasureValid)
         {

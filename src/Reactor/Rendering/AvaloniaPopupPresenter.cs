@@ -137,6 +137,14 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         popup.PlacementTarget = placementTarget;
         popup.Placement = PlacementMode.AnchorAndGravity;
         var anchor = node.ResolveAnchorBounds();
+        // 锚完全离开摆放界（滚出视口/移出窗界）：关闭本级（声明层翻转关态），不再按残留几何摆放。
+        if (!PopupAnchorModifierNode.AnchorIntersects(anchor, hostRect))
+        {
+            if (popup.IsOpen || state.OpenQueued)
+                node.ContentRoot.RequestDismiss();
+            return;
+        }
+
         // 显示前测量：内容根量测失效时先同步量测一遍（界尺寸作可用空间），摆放永远吃真实尺寸，
         // 不再编造估算（首帧窗口尺寸亦由量测结果经 SizeToContent 得出）。失效条件（含内容换尺寸）
         // 而非零尺寸条件——已排列尺寸会跨失效保留，只判零会让重开会话吃上一会话的残留尺寸。

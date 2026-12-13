@@ -311,6 +311,12 @@ public sealed class PopupAnchorModifierNode : ModifierNode
         return (host ?? ContentRoot).Bounds;
     }
 
+    /// <summary>锚矩形是否与摆放界有交集（零面积点锚落在界内算可见）：锚完全出界（滚出视口/
+    /// 移出窗界）时浮层失去依附，应关闭本级——两呈现器 SyncPopup 共用此判据。</summary>
+    internal static bool AnchorIntersects(Rect anchor, Rect bounds) =>
+        !(anchor.Right <= bounds.Left || anchor.Left >= bounds.Right ||
+          anchor.Bottom <= bounds.Top || anchor.Top >= bounds.Bottom);
+
     /// <summary>统一摆放计算（转发内容根，状态共享）。</summary>
     internal Rect ComputePlacement(Rect anchor, Rect hostRect, Size contentSize, IReadOnlyList<double>? itemHeights, double scrollOffset = 0, double? frozenItemCenterY = null) =>
         ContentRoot.ComputePlacement(anchor, hostRect, contentSize, itemHeights, scrollOffset, frozenItemCenterY);
