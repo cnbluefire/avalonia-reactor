@@ -545,6 +545,26 @@ public static partial class Controls
         }
     }
 
+    /// <summary>通用浮层面板面（FlyoutPresenter/ToolTip/ContentDialog 共用基线）：
+    /// Medium 阴影 + 圆角裁剪 + 底色 + 描边 + 可选 Min/Max 宽高 + 内边距，
+    /// Acrylic 底以 SolidBackgroundFillColorBase 等值（既定等价口径）。</summary>
+    internal static Modifier PanelSurface(
+        UiTheme theme, double radius, Thickness padding,
+        double? minWidth = null, double? maxWidth = null, Color? background = null)
+    {
+        var corner = CornerRadius.All(radius);
+        var modifier = Modifier.Empty
+            .Then(new DropShadowElement(corner, PopupShadow.ShadowsFor(theme.Variant == ThemeVariant.Dark)))
+            .Then(new ClipElement(radius: corner))
+            .Then(new BackgroundElement(background ?? theme.SolidBackgroundFillColorBase))
+            .Then(new BorderElement(theme.CardStrokeColorDefault, 1));
+        if (minWidth is not null)
+            modifier = modifier.Then(new MinSizeElement(minWidth, null));
+        if (maxWidth is not null)
+            modifier = modifier.Then(new MaxSizeElement(maxWidth, null));
+        return modifier.Then(new PaddingElement(padding));
+    }
+
     [Composable]
     public static Element Flyout_Render(
         RenderContext ctx, Element anchor, Element content,
@@ -556,18 +576,34 @@ public static partial class Controls
         slot.OpenState = open;
         slot.SetOpen = setOpen;
         slot.Enabled = enabled;
+        var theme = ThemeAmbient.Current;
+
+        // FlyoutPresenter 面：内容不再裸传（无底色时浮层面板透明不可见）。
+        var presenter = new Container
+        {
+            Layout = LayoutKind.Box,
+            Modifier = PanelSurface(theme, 8, new Thickness(16, 15, 16, 17)),
+            Children = new Element[] { content },
+        };
+        var decorated = new Container
+        {
+            Layout = LayoutKind.Box,
+            Padding = PopupShadow.Insets,
+            Children = new Element[] { presenter },
+        };
 
         var anchored = anchor with
         {
             Modifier = anchor.Modifier.Then(new PopupAnchorElement
             {
-                Content = content,
+                Content = decorated,
                 IsOpen = open,
                 IsLightDismissEnabled = true,
                 OnDismissRequest = () => setOpen(false),
                 PlacementMode = placementMode,
                 OffsetX = offsetX,
                 OffsetY = offsetY,
+                DecorationInsets = PopupShadow.Insets,
             }),
         };
 
@@ -637,15 +673,23 @@ public static partial class Controls
                 Content = new Container
                 {
                     Layout = LayoutKind.Box,
-                    Modifier = new ClipElement(radius: CornerRadius.All(UiTheme.ControlCornerRadius))
-                        .Then(new BackgroundElement(theme.SolidBackgroundFillColorTertiary))
-                        .Then(new BorderElement(theme.CardStrokeColorDefault, 1))
-                        .Then(new PaddingElement(new Thickness(8, 4, 8, 4))),
-                    Children = new Element[] { new Text { Value = text } },
+                    Padding = PopupShadow.Insets,
+                    Children = new Element[]
+                    {
+                        new Container
+                        {
+                            Layout = LayoutKind.Box,
+                            // ToolTip themeresources：Padding (9,6,9,8)、MaxWidth 320、ControlCornerRadius。
+                            Modifier = PanelSurface(
+                                theme, UiTheme.ControlCornerRadius, new Thickness(9, 6, 9, 8), maxWidth: 320),
+                            Children = new Element[] { new Text { Value = text } },
+                        },
+                    },
                 },
                 IsOpen = visible,
                 IsLightDismissEnabled = false,
                 PlacementMode = placementMode,
+                DecorationInsets = PopupShadow.Insets,
             }),
         };
 

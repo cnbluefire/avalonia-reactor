@@ -106,14 +106,8 @@ public static partial class Controls
         {
             Layout = LayoutKind.Column,
             Spacing = 14,
-            Modifier = Modifier.Empty
-                .Then(new DropShadowElement(CornerRadius.All(8), PopupShadow.ShadowsFor(theme.Variant == ThemeVariant.Dark)))
-                .Then(new ClipElement(radius: CornerRadius.All(8)))
-                .Then(new BackgroundElement(theme.SolidBackgroundFillColorBase))
-                .Then(new BorderElement(theme.CardStrokeColorDefault, 1))
-                .Then(new KeyHandlerElement(slot.OnKey))
-                .Then(new MinSizeElement(320, null))
-                .Then(new PaddingElement(new Thickness(24, 20, 24, 20))),
+            Modifier = PanelSurface(theme, 8, new Thickness(24, 20, 24, 20), minWidth: 320)
+                .Then(new KeyHandlerElement(slot.OnKey)),
             Children = panelChildren,
         };
 
@@ -215,13 +209,7 @@ public static partial class Controls
         {
             Layout = LayoutKind.Column,
             Spacing = 6,
-            Modifier = Modifier.Empty
-                .Then(new DropShadowElement(CornerRadius.All(8), PopupShadow.ShadowsFor(theme.Variant == ThemeVariant.Dark)))
-                .Then(new ClipElement(radius: CornerRadius.All(8)))
-                .Then(new BackgroundElement(theme.SolidBackgroundFillColorBase))
-                .Then(new BorderElement(theme.CardStrokeColorDefault, 1))
-                .Then(new MinSizeElement(280, null))
-                .Then(new PaddingElement(new Thickness(16, 14, 16, 14))),
+            Modifier = PanelSurface(theme, 8, new Thickness(16, 14, 16, 14), minWidth: 280),
             Children = cardChildren,
         };
 

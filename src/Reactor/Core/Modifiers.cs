@@ -869,6 +869,77 @@ public sealed class MinSizeElement : ModifierNodeElement<MinSizeModifierNode>
 }
 
 /// <summary>
+/// 最大尺寸 modifier（MaxSize 对应面）：把内容约束的最大尺寸压到指定值（不低于父最小约束），
+/// 内容超出时自身尺寸截到上限。与 <see cref="MinSizeModifierNode"/> 对偶。
+/// </summary>
+public sealed class MaxSizeModifierNode : LayoutModifierNode
+{
+    public MaxSizeModifierNode(double? maxWidth, double? maxHeight)
+    {
+        MaxWidth = maxWidth;
+        MaxHeight = maxHeight;
+    }
+
+    public double? MaxWidth { get; set; }
+
+    public double? MaxHeight { get; set; }
+
+    static double LoweredMax(double? max, double currentMax) =>
+        max is null ? currentMax : Math.Min(currentMax, max.Value);
+
+    public override MeasureResult Measure(
+        MeasureScope scope,
+        Measurable content,
+        Constraints constraints)
+    {
+        var contentConstraints = new Constraints(
+            constraints.MinWidth,
+            Math.Max(LoweredMax(MaxWidth, constraints.MaxWidth), constraints.MinWidth),
+            constraints.MinHeight,
+            Math.Max(LoweredMax(MaxHeight, constraints.MaxHeight), constraints.MinHeight));
+
+        var placeable = content.Measure(contentConstraints);
+        var size = constraints.Constrain(new Size(
+            Math.Min(placeable.Width, contentConstraints.MaxWidth),
+            Math.Min(placeable.Height, contentConstraints.MaxHeight)));
+
+        return scope.Layout(size.Width, size.Height, s =>
+        {
+            s.Arrange(placeable, 0, 0, new Size(s.ParentWidth, s.ParentHeight));
+        });
+    }
+}
+
+/// <summary><see cref="MaxSizeModifierNode"/> 的不可变描述符。</summary>
+public sealed class MaxSizeElement : ModifierNodeElement<MaxSizeModifierNode>
+{
+    public MaxSizeElement(double? maxWidth, double? maxHeight)
+    {
+        MaxWidth = maxWidth;
+        MaxHeight = maxHeight;
+    }
+
+    public double? MaxWidth { get; }
+
+    public double? MaxHeight { get; }
+
+    protected override MaxSizeModifierNode Create() => new(MaxWidth, MaxHeight);
+
+    protected override void Update(MaxSizeModifierNode node)
+    {
+        node.MaxWidth = MaxWidth;
+        node.MaxHeight = MaxHeight;
+    }
+
+    public override bool Equals(object? obj) =>
+        obj is MaxSizeElement other &&
+        other.MaxWidth.Equals(MaxWidth) &&
+        other.MaxHeight.Equals(MaxHeight);
+
+    public override int GetHashCode() => HashCode.Combine(MaxWidth, MaxHeight);
+}
+
+/// <summary>
 /// 尽量填满父约束的 modifier。对应 Compose 的 <c>Modifier.fillMaxSize</c>：
 /// 用最大尺寸的紧约束测量内容，自身也取这个尺寸；无穷大时退回最小尺寸。
 /// </summary>
