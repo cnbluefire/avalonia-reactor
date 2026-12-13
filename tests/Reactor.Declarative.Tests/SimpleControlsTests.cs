@@ -338,6 +338,35 @@ public sealed class SimpleControlsTests
         Assert.Equal(1, Selected);
     }
 
+    /// <summary>选择条键盘（§7.3 SelectorBar/perf2026）：默认样式与 Segmented 项可聚焦、Enter 选中（TabRow 同模式早已有）。</summary>
+    [Fact]
+    public void SelectorBar_Keyboard_Enter_Selects()
+    {
+        Selected = -1;
+        var (engine, scheduler) = Mount(new BreadcrumbHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var owner = new FocusOwner(root);
+        // 聚焦序：默认样式 一→二→三→Segmented 段A→段B（面包屑项不可聚焦）。
+        Assert.True(owner.MoveFocus(FocusDirection.Next));
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Enter, KeyEventType.KeyDown)));
+        scheduler.RunFrame();
+        Assert.Equal(0, Selected);
+
+        Assert.True(owner.MoveFocus(FocusDirection.Next));
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Enter, KeyEventType.KeyDown)));
+        scheduler.RunFrame();
+        Assert.Equal(1, Selected);
+
+        Assert.True(owner.MoveFocus(FocusDirection.Next));
+        Assert.True(owner.MoveFocus(FocusDirection.Next));
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Enter, KeyEventType.KeyDown)));
+        scheduler.RunFrame();
+        Assert.Equal(0, Selected);
+    }
+
     [Fact]
     public void Rating_Click_And_Keyboard()
     {

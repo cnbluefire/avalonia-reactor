@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using Reactor.Core;
 
 namespace Reactor.Declarative;
@@ -69,6 +70,21 @@ public static partial class Controls
         public bool Enabled { get; set; } = true;
         public Dictionary<int, InteractionState> Interactions { get; } = new();
 
+        /// <summary>perf2026 选中指示 pill 的进度动画（每项一份；选中翻转时在渲染期启停，与模板 Storyboard 同步）。</summary>
+        private readonly Dictionary<int, Animatable<float, AnimationVector1D>> _pillAnims = new();
+        public HashSet<int> PillWasSelected { get; } = new();
+
+        public Animatable<float, AnimationVector1D> PillAnimFor(int index, MonotonicFrameClock? clock)
+        {
+            if (!_pillAnims.TryGetValue(index, out var anim))
+            {
+                anim = new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float, clock);
+                _pillAnims[index] = anim;
+            }
+
+            return anim;
+        }
+
         public InteractionState For(int index)
         {
             if (!Interactions.TryGetValue(index, out var interaction))
@@ -93,16 +109,27 @@ public static partial class Controls
         slot.SelectedIndex = selectedIndex;
         slot.Enabled = enabled;
 
+        // perf2026 DefaultSelectorBarItemStyle：背景/边框全透明，选中仅底部 pill
+        // （4×3→ScaleX 4=16px 宽、Opacity 0→1，167ms Spline(0,0,0,1)）；前景：常态/选中 Primary、
+        // Hover Secondary、Pressed Tertiary（文本色在元素层定型，悬停/按下不随态变——与框架内其它控件一致，
+        // 仅 pill 与焦点环随态）；内边距 12,10,12,7 + pill 行 3 = 底 10；焦点环内缩 2（FocusVisualMargin=-2）。
         Element SelectorItem(int index, bool selected)
         {
-            var draw = new Action<DrawScope>(scope =>
+            var interaction = slot.For(index);
+            var pillAnim = slot.PillAnimFor(index, ctx.FrameClock);
+            if (selected && slot.PillWasSelected.Add(index))
             {
-                var bounds = scope.SpaceBounds;
-                var radius = CornerRadius.All(bounds.Height / 2);
-                if (selected)
-                    scope.Fill(bounds, radius, theme.SubtleFillColorSecondary);
-                scope.Stroke(bounds, radius, theme.DividerStrokeColorDefault, 1);
-            });
+                pillAnim.SnapTo(0f);
+                _ = RunSelectorPill(pillAnim);
+            }
+            else if (!selected && slot.PillWasSelected.Remove(index))
+            {
+                pillAnim.Stop();
+            }
+
+            var semantics = new SemanticsConfiguration();
+            semantics.Set(SemanticsProperties.Role, SemanticsRole.Tab);
+            semantics.Set(SemanticsProperties.Selected, selected);
 
             return new Container
             {
@@ -110,14 +137,20 @@ public static partial class Controls
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 Modifier = Modifier.Empty
-                    .Then(new CustomDrawElement(slot, draw))
+                    .CustomDraw(interaction, scope => DrawSelectorItem(scope, selected, enabled, interaction.Source, pillAnim))
                     .Then(new ClickableElement(() =>
                     {
                         if (enabled)
                             onSelectionChanged?.Invoke(index);
-                    }) { Enabled = enabled })
-                    .Then(new MinSizeElement(null, 32))
-                    .Then(new PaddingElement(new Thickness(12, 5, 12, 6))),
+                    }) { Enabled = enabled, InteractionSource = interaction.Source })
+                    .Then(new FocusableElement(existingNode: interaction.Focusable))
+                    .Then(new SemanticsElement(semantics))
+                    .Then(new KeyActivateElement(() =>
+                    {
+                        if (enabled)
+                            onSelectionChanged?.Invoke(index);
+                    }) { Enabled = enabled, Holder = interaction })
+                    .Then(new PaddingElement(new Thickness(12, 10, 12, 10))),
                 Children = new Element[]
                 {
                     new Text
@@ -125,7 +158,6 @@ public static partial class Controls
                         Value = items[index],
                         Style = LocalTextStyle.Current with
                         {
-                            Weight = selected ? FontWeight.SemiBold : FontWeight.Normal,
                             Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
                         },
                     },
@@ -135,18 +167,15 @@ public static partial class Controls
 
         Element SegmentedItem(int index, bool selected)
         {
+            var interaction = slot.For(index);
             var radius = new CornerRadius(
                 index == 0 ? 4 : 0,
                 index == items.Count - 1 ? 4 : 0,
                 index == items.Count - 1 ? 4 : 0,
                 index == 0 ? 4 : 0);
-            var draw = new Action<DrawScope>(scope =>
-            {
-                var bounds = scope.SpaceBounds;
-                if (selected)
-                    scope.Fill(bounds, radius, theme.ControlFillColorSecondary);
-                scope.Stroke(bounds, radius, theme.CardStrokeColorDefault, 1);
-            });
+            var semantics = new SemanticsConfiguration();
+            semantics.Set(SemanticsProperties.Role, SemanticsRole.Tab);
+            semantics.Set(SemanticsProperties.Selected, selected);
 
             return new Container
             {
@@ -154,12 +183,37 @@ public static partial class Controls
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 Modifier = Modifier.Empty
-                    .Then(new CustomDrawElement(slot, draw))
+                    .CustomDraw(interaction, scope =>
+                    {
+                        var bounds = scope.SpaceBounds;
+                        var state = interaction.Source.CaptureState(theme, enabled);
+                        if (selected)
+                            scope.Fill(bounds, radius, theme.ControlFillColorSecondary);
+                        else if (enabled && state.Pressed)
+                            scope.Fill(bounds, radius, theme.SubtleFillColorTertiary);
+                        else if (enabled && state.Hovered)
+                            scope.Fill(bounds, radius, theme.SubtleFillColorSecondary);
+                        scope.Stroke(bounds, radius, theme.CardStrokeColorDefault, 1);
+                        if (state.KeyboardFocused)
+                        {
+                            var ringRadius = new CornerRadius(
+                                radius.TopLeft + 1, radius.TopRight + 1, radius.BottomRight + 1, radius.BottomLeft + 1);
+                            scope.Stroke(bounds.Inflate(Thickness.All(1)), ringRadius, theme.FocusStrokeColorOuter, 1);
+                            scope.Stroke(bounds, radius, theme.FocusStrokeColorInner, 1);
+                        }
+                    })
                     .Then(new ClickableElement(() =>
                     {
                         if (enabled)
                             onSelectionChanged?.Invoke(index);
-                    }) { Enabled = enabled })
+                    }) { Enabled = enabled, InteractionSource = interaction.Source })
+                    .Then(new FocusableElement(existingNode: interaction.Focusable))
+                    .Then(new SemanticsElement(semantics))
+                    .Then(new KeyActivateElement(() =>
+                    {
+                        if (enabled)
+                            onSelectionChanged?.Invoke(index);
+                    }) { Enabled = enabled, Holder = interaction })
                     .Then(new MinSizeElement(null, 36))
                     .Then(new PaddingElement(new Thickness(12, 6, 12, 7))),
                 Children = new Element[]
@@ -247,11 +301,19 @@ public static partial class Controls
         }
         else
         {
+            var groupSemantics = new SemanticsConfiguration();
+            groupSemantics.Set(SemanticsProperties.SelectableGroup, true);
+            Modifier barModifier = new SemanticsElement(groupSemantics);
+            // perf2026：ItemsView Padding=SelectorBarPadding(0,4)，StackLayout 项间距 0。
+            if (style == SelectorBarStyle.SelectorBar)
+                barModifier = barModifier.Then(new PaddingElement(new Thickness(0, 4, 0, 4)));
+
             bar = new Container
             {
                 Layout = LayoutKind.Row,
-                Spacing = style == SelectorBarStyle.Segmented ? 0 : 4,
+                Spacing = 0,
                 VerticalAlignment = VerticalAlignment.Center,
+                Modifier = barModifier,
                 Children = children,
             };
         }
@@ -264,6 +326,52 @@ public static partial class Controls
                 Spacing = 8,
                 Children = new Element[] { bar, content },
             };
+    }
+
+    /// <summary>perf2026 pill Storyboard：167ms（ComboBoxItemScaleAnimationDuration）、Spline(0,0,0,1)。</summary>
+    private static readonly TweenSpec<float> SelectorPillSpec = new(167, easing: EasingFunctions.WinUiFastOutSlowIn);
+
+    private static async Task RunSelectorPill(Animatable<float, AnimationVector1D> anim)
+    {
+        try
+        {
+            await anim.AnimateTo(1f, SelectorPillSpec);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    /// <summary>
+    /// 默认样式项绘制：仅选中 pill（底边居中 4→16 宽 ×3 高，Accent 默认/禁用色，透明度随进度）
+    /// 与内缩 2 的键盘焦点环；背景/边框按模板恒透明。
+    /// </summary>
+    private static void DrawSelectorItem(
+        DrawScope scope, bool selected, bool enabled, InteractionSource source,
+        Animatable<float, AnimationVector1D> pillAnim)
+    {
+        var theme = ThemeAmbient.Current;
+        var state = source.CaptureState(theme, enabled);
+        var bounds = scope.SpaceBounds;
+
+        if (selected)
+        {
+            var progress = Math.Clamp(pillAnim.Value, 0f, 1f);
+            if (progress > 0f)
+            {
+                var width = 4 + 12 * progress;
+                var rect = new Rect(bounds.X + (bounds.Width - width) / 2, bounds.Bottom - 3, width, 3);
+                var fill = (enabled ? theme.AccentFillColorDefault : theme.AccentFillColorDisabled)
+                    .WithAlpha((byte)(255 * progress));
+                scope.Fill(rect, CornerRadius.All(1), fill);
+            }
+        }
+
+        if (state.KeyboardFocused)
+        {
+            var ringRadius = Math.Max(0, UiTheme.ControlCornerRadius - 2);
+            scope.Stroke(bounds.Inflate(Thickness.All(-2)), CornerRadius.All(ringRadius), theme.FocusStrokeColorOuter, 1);
+        }
     }
 
     private sealed class NavigationBarSlot
