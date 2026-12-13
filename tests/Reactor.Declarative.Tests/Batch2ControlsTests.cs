@@ -196,6 +196,26 @@ public sealed class Batch2ControlsTests
         Assert.Equal(1, Selected);
     }
 
+    /// <summary>§7.3 模板回归：ListView 选中指示器为 3×16 胶囊（非旧实现全高强调条），ListBox（plain）无指示器。</summary>
+    [Fact]
+    public void ListView_Selected_Draws_Capsule_Pill()
+    {
+        Selected = -1;
+        var (engine, _) = Mount(new ListHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var list = new DrawList();
+        root.Draw(list, new DrawContext());
+        var theme = ThemeAmbient.Current;
+        var fills = list.Ops.OfType<FillRoundedRectOp>().ToList();
+        Assert.Single(fills, op => op.Fill is SolidColor c && c.Color == theme.AccentFillColorDefault
+            && op.Rect.Width == 3 && op.Rect.Height == 16);
+        Assert.DoesNotContain(fills, op => op.Fill is SolidColor c && c.Color == theme.AccentFillColorDefault
+            && op.Rect.Height > 20);
+    }
+
     [Fact]
     public void TreeView_Expand_And_Select()
     {

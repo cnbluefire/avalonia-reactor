@@ -21,22 +21,47 @@ public static partial class Controls
             var bounds = scope.SpaceBounds;
             var state = Interaction.Source.CaptureState(theme, Enabled);
 
-            if (Selected)
+            // 模板（ListViewItem perf2026）：底内缩 5,2、圆角 4；状态色 Selected/SelectedPressed=SubtleSecondary、
+            // SelectedPointerOver=Tertiary、PointerOver=Secondary、Pressed=Tertiary。选中指示器为左侧胶囊
+            // （3×16、圆角 1.5、强调色居中），按下时纵向缩至 0.625（Presenter 的 167ms 动画瞬时近似，同 ComboBoxItem）。
+            var fillBounds = new Rect(
+                bounds.X + 5,
+                bounds.Y + 2,
+                Math.Max(0, bounds.Width - 10),
+                Math.Max(0, bounds.Height - 4));
+
+            Color? background = null;
+            if (Enabled)
             {
-                scope.Fill(bounds, CornerRadius.Zero,
-                    Plain ? theme.AccentFillColorSecondary : theme.SubtleFillColorSecondary);
-                if (!Plain)
-                    scope.Fill(new Rect(bounds.X, bounds.Y, 3, bounds.Height), CornerRadius.Zero, theme.AccentFillColorDefault);
+                if (Selected)
+                    background = state.Pressed ? theme.SubtleFillColorSecondary
+                        : state.Hovered ? theme.SubtleFillColorTertiary
+                        : theme.SubtleFillColorSecondary;
+                else if (state.Pressed)
+                    background = theme.SubtleFillColorTertiary;
+                else if (state.Hovered)
+                    background = theme.SubtleFillColorSecondary;
             }
-            else if (Enabled && state.Hovered)
+
+            if (background is { } color)
+                scope.Fill(fillBounds, CornerRadius.All(4), color);
+
+            if (!Plain && Selected)
             {
-                scope.Fill(bounds, CornerRadius.Zero, theme.SubtleFillColorTertiary);
+                var pillHeight = state.Pressed ? 16 * 0.625 : 16;
+                var pill = new Rect(
+                    fillBounds.X,
+                    fillBounds.Y + (fillBounds.Height - pillHeight) / 2,
+                    3,
+                    pillHeight);
+                scope.Fill(pill, CornerRadius.All(1.5),
+                    Enabled ? theme.AccentFillColorDefault : theme.AccentFillColorDisabled);
             }
 
             if (state.KeyboardFocused)
             {
-                scope.Stroke(bounds.Inflate(Thickness.All(1)), CornerRadius.All(UiTheme.ControlCornerRadius + 1), theme.FocusStrokeColorOuter, 1);
-                scope.Stroke(bounds, CornerRadius.Zero, theme.FocusStrokeColorInner, 1);
+                scope.Stroke(fillBounds.Inflate(Thickness.All(1)), CornerRadius.All(5), theme.FocusStrokeColorOuter, 1);
+                scope.Stroke(fillBounds, CornerRadius.All(4), theme.FocusStrokeColorInner, 1);
             }
         }
     }
@@ -57,6 +82,10 @@ public static partial class Controls
                 onClick?.Invoke();
         };
 
+        var semantics = new SemanticsConfiguration();
+        semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
+        semantics.Set(SemanticsProperties.Selected, selected);
+
         return new Container
         {
             Layout = LayoutKind.Box,
@@ -66,6 +95,7 @@ public static partial class Controls
                 .Then(new CustomDrawElement(slot, slot.Draw))
                 .Then(new ClickableElement(slot.Activate!) { Enabled = enabled, InteractionSource = interaction.Source })
                 .Then(new FocusableElement(existingNode: interaction.Focusable))
+                .Then(new SemanticsElement(semantics))
                 .Then(new KeyActivateElement(slot.Activate!) { Enabled = enabled, Holder = slot })
                 .Then(new MinSizeElement(null, 40))
                 .Then(new PaddingElement(new Thickness(12, 8, 12, 9))),
