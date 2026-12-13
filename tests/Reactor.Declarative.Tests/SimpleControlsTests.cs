@@ -402,6 +402,28 @@ public sealed class SimpleControlsTests
         FindText(root, "页一");
     }
 
+    /// <summary>键盘选中（§7.3 NavigationBar）：Tab 聚焦后 Enter 选中当前项，Tab 移焦再 Enter 切换。</summary>
+    [Fact]
+    public void NavigationBar_Keyboard_Enter_Selects()
+    {
+        Selected = -1;
+        var (engine, scheduler) = Mount(new NavigationHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var owner = new FocusOwner(root);
+        Assert.True(owner.MoveFocus(FocusDirection.Next));
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Enter, KeyEventType.KeyDown)));
+        scheduler.RunFrame();
+        Assert.Equal(0, Selected);
+
+        Assert.True(owner.MoveFocus(FocusDirection.Next));
+        Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Enter, KeyEventType.KeyDown)));
+        scheduler.RunFrame();
+        Assert.Equal(1, Selected);
+    }
+
     static int Clicks;
     static int Selected = -1;
     static bool Closed;

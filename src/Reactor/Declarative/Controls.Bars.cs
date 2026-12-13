@@ -266,24 +266,57 @@ public static partial class Controls
             };
     }
 
+    private sealed class NavigationBarSlot
+    {
+        public Dictionary<int, InteractionState> Interactions { get; } = new();
+
+        public InteractionState For(int index)
+        {
+            if (!Interactions.TryGetValue(index, out var interaction))
+            {
+                var source = new InteractionSource();
+                interaction = new InteractionState(source, new Focusable { InteractionSource = source });
+                Interactions[index] = interaction;
+            }
+
+            return interaction;
+        }
+    }
+
+    /// <summary>
+    /// 底部导航栏（对照 Fluent bottom-nav 规范：图标+标签+选中指示胶囊；无 WinUI 源）。
+    /// 选中指示为图标后 56×32 胶囊（Accent 次级色）；未选中悬停/按下给胶囊 subtle 状态层；
+    /// 每项可聚焦（键盘环 + Enter/Space 选中），语义 Tab+Selected、条容器 SelectableGroup。
+    /// 指示胶囊滑动动画与 SelectorBar 胶囊移动一并留待后续（见 Plan §7.3）。
+    /// </summary>
     [Composable]
     public static Element NavigationBar_Render(
         RenderContext ctx, IReadOnlyList<string> labels, IReadOnlyList<Element?>? icons,
         int selectedIndex, Action<int>? onSelectedChange, bool enabled = true)
     {
         var theme = ThemeAmbient.Current;
+        var slot = ctx.UseMemo(() => new NavigationBarSlot());
 
         var destinations = new System.Collections.Generic.List<Element>(labels.Count);
         for (var i = 0; i < labels.Count; i++)
         {
             var index = i;
             var selected = i == selectedIndex;
+            var interaction = slot.For(i);
+
+            var textColor = !enabled
+                ? theme.TextFillColorDisabled
+                : selected ? theme.TextFillColorPrimary : theme.TextFillColorSecondary;
             var icon = icons is not null && i < icons.Count ? icons[i]
                 : new Text
                 {
                     Value = labels[i].Length > 0 ? labels[i][..1] : "?",
-                    Style = LocalTextStyle.Current with { Color = theme.TextFillColorPrimary },
+                    Style = LocalTextStyle.Current with { Color = textColor },
                 };
+
+            var semantics = new SemanticsConfiguration();
+            semantics.Set(SemanticsProperties.Role, SemanticsRole.Tab);
+            semantics.Set(SemanticsProperties.Selected, selected);
 
             destinations.Add(new Container
             {
@@ -292,11 +325,27 @@ public static partial class Controls
                 VerticalAlignment = VerticalAlignment.Center,
                 Spacing = 2,
                 Modifier = Modifier.Empty
+                    .CustomDraw(interaction, scope =>
+                    {
+                        var state = interaction.Source.CaptureState(theme, enabled);
+                        if (state.KeyboardFocused)
+                        {
+                            var bounds = scope.SpaceBounds;
+                            scope.Stroke(bounds.Inflate(Thickness.All(1)), CornerRadius.All(6), theme.FocusStrokeColorOuter, 1);
+                        }
+                    })
                     .Then(new ClickableElement(() =>
                     {
                         if (enabled)
                             onSelectedChange?.Invoke(index);
-                    }) { Enabled = enabled })
+                    }) { Enabled = enabled, InteractionSource = interaction.Source })
+                    .Then(new FocusableElement(existingNode: interaction.Focusable))
+                    .Then(new SemanticsElement(semantics))
+                    .Then(new KeyActivateElement(() =>
+                    {
+                        if (enabled)
+                            onSelectedChange?.Invoke(index);
+                    }) { Enabled = enabled, Holder = interaction })
                     .Then(new PaddingElement(new Thickness(4, 4, 4, 4))),
                 Children = new Element[]
                 {
@@ -306,14 +355,20 @@ public static partial class Controls
                         HorizontalAlignment = HorizontalAlignment.Center,
                         VerticalAlignment = VerticalAlignment.Center,
                         Modifier = Modifier.Empty
-                            .Then(new CustomDrawElement(null, scope =>
+                            .CustomDraw(interaction, scope =>
                             {
+                                if (!enabled)
+                                    return;
+                                var state = interaction.Source.CaptureState(theme, enabled);
+                                var bounds = scope.SpaceBounds;
+                                var pillRadius = CornerRadius.All(bounds.Height / 2);
                                 if (selected)
-                                {
-                                    var bounds = scope.SpaceBounds;
-                                    scope.Fill(bounds, CornerRadius.All(bounds.Height / 2), theme.AccentFillColorSecondary);
-                                }
-                            }))
+                                    scope.Fill(bounds, pillRadius, theme.AccentFillColorSecondary);
+                                else if (state.Pressed)
+                                    scope.Fill(bounds, pillRadius, theme.SubtleFillColorTertiary);
+                                else if (state.Hovered)
+                                    scope.Fill(bounds, pillRadius, theme.SubtleFillColorSecondary);
+                            })
                             .Then(new SizeElement(56, 32)),
                         Children = new Element[] { icon! },
                     },
@@ -323,14 +378,15 @@ public static partial class Controls
                         Style = LocalTextStyle.Current with
                         {
                             FontSize = 12,
-                            Color = enabled
-                                ? (selected ? theme.TextFillColorPrimary : theme.TextFillColorSecondary)
-                                : theme.TextFillColorDisabled,
+                            Color = textColor,
                         },
                     },
                 },
             });
         }
+
+        var groupSemantics = new SemanticsConfiguration();
+        groupSemantics.Set(SemanticsProperties.SelectableGroup, true);
 
         return new Container
         {
@@ -355,6 +411,7 @@ public static partial class Controls
                     Layout = LayoutKind.Row,
                     HorizontalAlignment = HorizontalAlignment.Stretch,
                     VerticalAlignment = VerticalAlignment.Center,
+                    Modifier = new SemanticsElement(groupSemantics),
                     Children = destinations,
                 },
             },
