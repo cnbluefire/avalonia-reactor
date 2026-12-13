@@ -109,7 +109,7 @@ public sealed class PopupOverlayPresenterTests
             mod.State.EntranceSlide = true;
             var visualProps = new VisualProperties
             {
-                TranslationYTransition = PopupShadow.EntranceSlideSpec,
+                TranslationYTransition = PopupAnimations.EntranceSlideSpec,
             };
             var decorated = new ContainerNode(new FixedSize(80, 40));
             decorated.Modifiers.Add(visualProps);

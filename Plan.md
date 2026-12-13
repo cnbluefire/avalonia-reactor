@@ -293,7 +293,7 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 ### 7.2 基础层（先行，通用修复）
 
 - [ ] 内容不可见类共因定位（ComboBox / TextField / PasswordBox / ToolTip / MenuBar 内容不可见，含 Status 页 ScrollBar 样例不显示同类线索）：纯逻辑层复现（真实控件 + 真实字体量测）先定位层级（量测/排列/绘制/前景色——首查 LocalTextStyle 未指定颜色在绘制端的回落是否完整），通用修复后再逐控件回归；不猜单点原因。（2026-12-13 进展：根因确认为绘制端未回落——框架内部文本样式全未指定时 EffectiveBrush/TextColorFor 直用 A=0 透明色，已统一回落主题主文本色；逻辑审计 TextVisibilityTests 转绿，实机 ComboBox 头/面板项、TextField 值、PasswordBox 占位、ColorPicker 字段均可见。ToolTip/MenuBar 剩余可见性随面板基线项收尾，本项暂不打勾。）
-- [ ] 浮层面板背景基线（Flyout / ContentDialog / ToolTip / MenuBar 面板）：统一面板绘制面（背景+边框+阴影+圆角）走通用容器修饰，对照 FlyoutPresenter/ContentDialog/ToolTip themeresources，不逐控件补背景。
+- [ ] 浮层面板背景基线（Flyout / ContentDialog / ToolTip / MenuBar 面板）：统一面板绘制面（背景+边框+阴影+圆角）走通用容器修饰，对照 FlyoutPresenter/ContentDialog/ToolTip themeresources，不逐控件补背景。（2026-12-13 进展：PanelSurface 落地且四者在 §7.3 收尾；阴影已拆独立子视觉（outset 规格抽离、画布按规格外溢外扩、挖洞保留环、继承面板变换，不占布局、不受面板画布裁切，CompositionPixelTests.Outset_Shadow_Holes_Out_Panel_Rect 锁定半透明面板内部不透阴影）。MenuBar 面板在 §7.3 MenuBar 项，本项随其收尾打勾。）
 - [x] TeachingTip 生命周期（锚点出视口触发关闭 #14 + 未关闭切页清理 #15）：锚点可见性判定走通用 popup 链（锚点矩形与工作区无交集时 placement 失败 → 通用关闭请求信号，禁止飞到窗口原点），切页硬终止级联覆盖 TeachingTip。（2026-12-13：两呈现器 SyncPopup 共用 AnchorIntersects 判据出界即 RequestDismiss；TeachingTipLifecycleTests 双场景绿。）
 - [x] NavView 右侧内容溢出（#7）：先验证 RowLayout 剩余宽修复后是否已不复现（复现才立项），残留则按内容槽量测/排列与卡片裁剪契约通用修复。（2026-12-13 验证：内容槽宽已正确（UIA scroll viewer 760=窗宽−窗格宽），截图内容不出卡片界，不复现关闭。）
 - [x] NumberBox 默认高亮根因（#5）：spin 按钮默认可见性/状态位来源核查（与 §7.3 NumberBox 项同批）。（2026-12-13：`_hoverButton` 未初始化默认 0=上钮，默认态即画悬停底；改默认 -1 无悬停，NumericUpDownTests.Fresh_Node_Draws_No_Hover_Fill 锁定。样式本体对齐在 §7.3 NumberBox 项。）
@@ -308,10 +308,10 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 - [x] Chip 逻辑重做（#6）：按型语义验收（Assist 无选中带图标 / Filter 可选带勾 / Input 带尾部关闭可编辑 / Suggestion 列表选择），禁用与回调语义齐全。（2026-12-13：四型分工重写——Filter 选中勾替换前导图标（旧实现两者叠加）、勾/关闭由文本符号 ✓/✕ 改 Segoe 抠取字形（U+E73E/U+E8BB 入 IconGlyphs/IconImages）、Input 关闭钮补独立交互源+Button 语义（悬停圆底）且点击不触发主体（嵌套 Clickable 靠消费隔离回归锁定）、全型补 Selected 语义与键盘焦点环、绘制改状态机（选中强调底三态/未选描边+悬停按下 Subtle 底，圆角 8 对齐 Material3），内边距按前导/关闭有无分档；InputChip 补 selected 参数。Batch3ControlsTests 3 绿（含勾字形化与 Selected 语义新断言），Gallery 实机点击截图验证。）
 - [x] Pager 收口（#8）：仅保留 Pager，删除 FlipView/Carousel（控件 + Gallery 页 + 测试迁移 + Demo 引用同步）。（2026-12-13：FlipView/Carousel 构建器与助手删除，Gallery 两段合并进 Pager 段的 Fill/Fixed 双演示，测试改直构 Pager。）
 - [x] ListView 样式（#9）：选中指示器改胶囊（ListViewItem perf2026 模板 SelectionIndicator）。（2026-12-13：选中左侧全高强调条改胶囊指示器——3×16、圆角 1.5、AccentFillColorDefault 居中、按下纵向缩 0.625（Presenter 动画瞬时近似）；状态底按 perf2026 令牌（Selected/SelectedPressed=SubtleSecondary、SelectedPointerOver=Tertiary、PointerOver=Secondary、Pressed=Tertiary），底内缩 5,2 + 圆角 4（ListViewItemCornerRadius）；ListBox（plain）同步状态底但无指示器；ListItem 补 Button+Selected 语义（此前无语义）。Batch2ControlsTests.ListView_Selected_Draws_Capsule_Pill 锁定 3×16 且无全高条，Gallery 实机截图验证。）
-- [ ] Flyout 背景（#11，基础在 §7.2，本项收尾对照）。
-- [ ] ToolTip（#12）：圆角矩形+描边+阴影按 ToolTip_themeresources，内容可见。
-- [ ] ContentDialog 样式（#13）：按 ContentDialog_themeresources（面板/按钮/遮罩）。
-- [ ] TeachingTip 样式对齐（生命周期在 §7.2）。
+- [x] Flyout 背景（#11，基础在 §7.2，本项收尾对照）。（2026-12-13：FlyoutPresenter 面对齐（底 Acrylic→SolidBackgroundFillColorBase、边 1px、圆角 8、内边距 16,15,16,17）并补 167ms 进/出淡入淡出；Gallery 实机截图面板与阴影正常。阴影已拆独立子视觉（见下条模式说明），不再与面板同画布。）
+- [x] ToolTip（#12）：圆角矩形+描边+阴影按 ToolTip_themeresources，内容可见。（2026-12-13：模板无阴影，PanelSurface 加可选阴影开关、ToolTip 关闭（此前误带 Medium 阴影）；装饰边距手填为 0（无阴影无尾巴，不再沿用 Medium 边距）；补 FadeIn/FadeOutThemeAnimation 167ms 进出场；内边距 9,6,9,8、MaxWidth 320、圆角 ControlCornerRadius 与模板一致。）
+- [x] ContentDialog 样式（#13）：按 ContentDialog_themeresources（面板/按钮/遮罩）。（2026-12-13：内边距改模板 24 全幅、MinWidth 320/MaxWidth 548/MinHeight 184、MaxHeight 默认 756、底 SolidBackgroundFillColorBase 与模板一致；进场 Fade+Scale(1.05) 250ms、退场 Fade+Scale(1.05) 167ms（模板 Storyboard）；模态遮罩落地——真呈现器在焦点陷阱浮层打开时先于弹窗窗在宿主窗上盖 SmokeFillColorDefault 无装饰顶置窗（不可命中、跟随宿主移动/缩放、宿主关闭时收起，叠层回退模式不盖）。按钮等宽拉伸留 §7.6 扫（框架按钮无 Stretch 入口，记为已知差异）。Gallery 实机截图对话框居中+背景压暗正常。）
+- [x] TeachingTip 样式对齐（生命周期在 §7.2）。（2026-12-13：尺寸改模板 MinWidth 320/MaxWidth 336、内容边距 12、圆角 8；补朝锚侧三角尾巴（TailPolygon 20×10、斜边描边）与尾侧装饰余量；摆放改自定义策略主轴居中于锚（模板行为）并钳进界；167ms 进/出淡入淡出。Batch2ControlsTests.TeachingTip_Draws_Tail_Polygon 锁定尾巴几何，Gallery 实机卡片在锚点下展开正常。PopupShadow 拆分：配方与外溢归 ThemeShadow（Core/ThemeShadow.cs），入场滑动规格归 PopupAnimations（Core/Popup.cs），PopupShadow 类删除——阴影归阴影域、Popup 动画归 Popup 域；装饰边距仍由各内容 builder 按自家结构手填（Popup 不扫描、不假设阴影位置），ToolTip 手填 0。）
 - [ ] MenuBar（#16）：菜单内容可见 + 菜单打开时悬停切换顶部项自动展开新菜单（hover-switch）。
 - [ ] CommandBar（#17）：行为按 WinUI 复刻并逐项验收（主/次项开合、动态溢出折叠、键盘焦点与回车激活）。
 - [ ] NavigationBar（#18）：无 WinUI3 源，按 Fluent bottom-nav 规范重排（决策见 7.1）。

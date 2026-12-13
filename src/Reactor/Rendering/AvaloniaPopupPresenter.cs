@@ -105,7 +105,110 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         }
     }
 
+    // 模态遮罩（ContentDialog 模板 SmokeFill）：焦点陷阱浮层打开时在宿主窗上盖一层 SmokeFillColorDefault。
+    // 独立窗模式下用一扇无装饰顶置窗承载（先于弹窗窗显示，保证弹窗在罩上）；叠层回退模式不另盖
+    //（内容与宿主同窗，遮罩留待叠层内绘制）。宿主移动/缩放经跟随订阅同步遮罩界，宿主关闭时随之关闭。
+    private global::Avalonia.Controls.Window? _smokeWindow;
+
+    bool ShouldShowSmoke(PopupAnchorModifierNode? opening = null)
+    {
+        foreach (var (node, state) in _states)
+        {
+            if (node.State.FocusTrapping && !state.OverlayFallback && (state.Popup.IsOpen || state.OpenQueued))
+                return true;
+        }
+
+        return opening is not null
+            && opening.State.FocusTrapping
+            && !(_states.TryGetValue(opening, out var openingState) && openingState.OverlayFallback);
+    }
+
+    void RefreshSmoke(PopupAnchorModifierNode? opening = null)
+    {
+        try
+        {
+            if (!ShouldShowSmoke(opening))
+            {
+                CloseSmoke();
+                return;
+            }
+
+            if (TopLevel.GetTopLevel(_hostRoot) is not global::Avalonia.Controls.Window host)
+            {
+                CloseSmoke();
+                return;
+            }
+
+            if (_smokeWindow is null)
+            {
+                _smokeWindow = new global::Avalonia.Controls.Window
+                {
+                    WindowDecorations = global::Avalonia.Controls.WindowDecorations.None,
+                    CanResize = false,
+                    ShowInTaskbar = false,
+                    ShowActivated = false,
+                    Topmost = true,
+                    IsHitTestVisible = false,
+                };
+                SyncSmokeBounds(host);
+                _smokeWindow.Show();
+            }
+            else
+            {
+                SyncSmokeBounds(host);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.ExternalException)
+        {
+            CloseSmoke();
+        }
+    }
+
+    void SyncSmokeBounds(global::Avalonia.Controls.Window? host = null)
+    {
+        if (_smokeWindow is null)
+            return;
+
+        host ??= TopLevel.GetTopLevel(_hostRoot) as global::Avalonia.Controls.Window;
+        if (host is null)
+            return;
+
+        var smoke = ThemeAmbient.Current.SmokeFillColorDefault;
+        _smokeWindow.Background = new global::Avalonia.Media.SolidColorBrush(
+            global::Avalonia.Media.Color.FromArgb(smoke.A, smoke.R, smoke.G, smoke.B));
+        _smokeWindow.Position = host.Position;
+        _smokeWindow.Width = host.ClientSize.Width;
+        _smokeWindow.Height = host.ClientSize.Height;
+    }
+
+    void CloseSmoke()
+    {
+        if (_smokeWindow is not { } window)
+            return;
+
+        _smokeWindow = null;
+        try
+        {
+            window.Close();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.ExternalException)
+        {
+        }
+    }
+
     public void SyncPopup(PopupAnchorModifierNode node)
+    {
+        try
+        {
+            SyncPopupCore(node);
+        }
+        finally
+        {
+            RefreshSmoke();
+        }
+    }
+
+    private void SyncPopupCore(PopupAnchorModifierNode node)
     {
         // 硬终止会话只收口不再开（双通道关闭之二）：声明层真实重开同步会清零硬终止位。
         if (node.State.HardClosed)
@@ -260,6 +363,8 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
                     return;
                 }
 
+                // 模态遮罩必须先于弹窗窗出现（z 序在罩下会被罩盖住）。
+                RefreshSmoke(node);
                 _syncing = true;
                 try
                 {
@@ -281,6 +386,9 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
                 {
                     _syncing = false;
                 }
+
+                // 回退叠层时收回遮罩（ShouldShowSmoke 经 OverlayFallback 判否）。
+                RefreshSmoke();
 
                 if (Diag.Popup.Enabled)
                 {
@@ -434,6 +542,7 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         if (returnRoot is not null)
             FocusRoot(returnRoot);
         CloseDescendantAnchors(node);
+        RefreshSmoke();
     }
 
     /// <summary>
@@ -543,6 +652,7 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         // 内容根实例保持弹窗树根角色不动（下次打开复用同一状态直接重开窗，无需重assert）。
         // 后代锚点级联硬终止：父窗已关，其内容树内的子浮层状态随之失效（见 TerminateSession）。
         CloseDescendantAnchors(node);
+        RefreshSmoke();
     }
 
     private PopupState GetOrCreate(PopupAnchorModifierNode node)
@@ -778,12 +888,14 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
             return;
 
         if (top is WindowBase windowBase)
-            windowBase.PositionChanged += (_, _) => QueueAllSyncs();
+            windowBase.PositionChanged += (_, _) => { QueueAllSyncs(); SyncSmokeBounds(); };
         // 宿主窗失活（切换到其它应用/窗口）：打开中的轻Dismiss 浮层请求关闭（镜像 Avalonia 自身信号，
         // 平台轻Dismiss 已关、关闭统一走声明层翻转 + 退场保留）。top 为 WindowBase 时可用公共事件。
         if (top is WindowBase hostWindow)
             hostWindow.Deactivated += (_, _) => RequestDismissFromOutside();
-        _hostRoot.SizeChanged += (_, _) => QueueAllSyncs();
+        if (top is global::Avalonia.Controls.Window hostWin)
+            hostWin.Closed += (_, _) => CloseSmoke();
+        _hostRoot.SizeChanged += (_, _) => { QueueAllSyncs(); SyncSmokeBounds(); };
         if (top.Screens is { } screens)
             screens.Changed += (_, _) => QueueAllSyncs();
         _followSubscribed = true;

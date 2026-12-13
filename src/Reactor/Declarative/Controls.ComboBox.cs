@@ -179,7 +179,7 @@ public static partial class Controls
             PlacementMode = FlyoutPlacementMode.Top,
             CenterItemIndex = centerIndex,
             MaxPopupHeight = maxHeight,
-            DecorationInsets = PopupShadow.Insets,
+            DecorationInsets = ThemeShadow.MediumExtent,
             MatchAnchorWidth = true,
             IsLightDismissEnabled = true,
             OnDismissRequest = slot.Close,
@@ -233,7 +233,7 @@ public static partial class Controls
             ? new CustomDrawElement(slot.ShadowFade, slot.ShadowFade.SyncAlpha)
             : Modifier.Empty;
         panelModifier = panelModifier.Then(new DropShadowElement(
-            CornerRadius.All(8), PopupShadow.ShadowsFor(theme.Variant == ThemeVariant.Dark)));
+            CornerRadius.All(8), ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark)));
         panelModifier = panelModifier
             .Then(new ClipElement(radius: CornerRadius.All(8)))
             // 模板 ComboBoxDropDownBackground = AcrylicInAppFillColorDefault，按面板基线口径取 SolidBackgroundFillColorBase。
@@ -275,10 +275,10 @@ public static partial class Controls
         {
             Layout = LayoutKind.Box,
             PropagateMinConstraints = true,
-            Padding = PopupShadow.Insets,
+            Padding = ThemeShadow.MediumExtent,
             Modifier = slot.SplitState is not null
                 ? new CustomDrawElement(slot.SplitState, slot.SplitState.SyncClip)
-                    .Then(new ClipElement(radius: CornerRadius.All(8 + PopupShadow.Insets.Left)))
+                    .Then(new ClipElement(radius: CornerRadius.All(8 + ThemeShadow.MediumExtent.Left)))
                     .Then(new TransitionElement(Transition.Exit(Transition.Fade), ComboBoxExitFadeSpec))
                 : Modifier.Empty,
             Children = new Element[] { panelBody },

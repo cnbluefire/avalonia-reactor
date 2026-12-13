@@ -26,6 +26,10 @@ namespace Reactor.Rendering.Avalonia;
 /// 主视觉的内容永远在子视觉之下。此时会额外创建一个覆盖视觉，排在本节点所有子视觉之后，
 /// 专门承载“子节点之上”的内容。没有这类内容时不会创建它。
 ///
+/// 例外（阴影独立子视觉）：outset 盒阴影不与面板同画布——它拆到主视觉下的第一个子视觉，
+/// 画布按规格外溢外扩、原点平移补偿，继承主视觉的变换/透明度但不受本层画布界与自身 Clip 裁切，
+/// 布局上零占用（尺寸只由节点排列后尺寸 + 外溢导出，不进量测）。inset 阴影仍留主列表。
+///
 /// 它不是 Control，也没有自己的 Avalonia 布局/命中；控制和协调器都在它上面。
 /// </summary>
 public sealed class CompositionNodeVisual
@@ -44,6 +48,11 @@ public sealed class CompositionNodeVisual
     private NodeContentHandler? _overlayHandler;
     private CompositionCustomVisual? _overlayVisual;
     private bool _hasOverlayContent;
+
+    private NodeContentHandler? _shadowHandler;
+    private CompositionCustomVisual? _shadowVisual;
+    private bool _hasShadowContent;
+    private Thickness _shadowExtent;
 
     private readonly List<CompositionContainerVisual> _clipVisuals = new();
     private readonly List<CompositionClipCache> _clipCaches = new();
@@ -178,6 +187,18 @@ public sealed class CompositionNodeVisual
             _contentVisual.Visible = _hasContent;
         }
 
+        if (_shadowVisual is not null)
+        {
+            // 阴影子视觉：尺寸 = 节点尺寸 + 四边外溢，偏移 (-L,-T)：几何完全由排列后尺寸导出，不进布局。
+            // 作为主视觉的子层继承其变换/透明度（面板的缩放/淡入淡出阴影同步），但不进 clip 容器、不受画布界裁切。
+            _shadowVisual.Size = new AvaloniaVector(
+                _node.Size.Width + _shadowExtent.Horizontal,
+                _node.Size.Height + _shadowExtent.Vertical);
+            _shadowVisual.Offset = new AvaloniaVector3D(-_shadowExtent.Left, -_shadowExtent.Top, 0);
+            _shadowVisual.ClipToBounds = false;
+            _shadowVisual.Visible = _hasShadowContent;
+        }
+
         if (_overlayVisual is not null)
         {
             // 覆盖视觉和主视觉同坐标、同尺寸，并作为子视觉继承主视觉的
@@ -235,6 +256,28 @@ public sealed class CompositionNodeVisual
         CorePoint origin,
         CoreSize size)
     {
+        // 阴影拆分：outset 规格抽到独立阴影子视觉（外扩画布、快照原点反向平移），主/overlay 列表只留其余（含 inset 阴影）。
+        var shadowList = new DrawList();
+        var outsetSpecs = new List<BoxShadowSpec>();
+        content = ExtractOutsetShadows(content, shadowList, outsetSpecs);
+        overlay = ExtractOutsetShadows(overlay, shadowList, outsetSpecs);
+        _shadowExtent = ThemeShadow.ExtentOf(outsetSpecs);
+        _hasShadowContent = shadowList.Count > 0;
+        if (_hasShadowContent)
+        {
+            EnsureShadowVisual();
+            var shadowOrigin = new CorePoint(origin.X - _shadowExtent.Left, origin.Y - _shadowExtent.Top);
+            var shadowSize = new CoreSize(
+                size.Width + _shadowExtent.Horizontal,
+                size.Height + _shadowExtent.Vertical);
+            _shadowHandler!.SetSnapshot(new NodeDrawSnapshot(shadowList, shadowOrigin, shadowSize));
+            _shadowVisual!.SendHandlerMessage(NodeContentHandler.InvalidateMessage);
+            _shadowVisual.Visible = true;
+        }
+        else if (_shadowVisual is not null)
+        {
+            _shadowVisual.Visible = false;
+        }
         if (_hasClips)
         {
             // 根视觉在 clip 模式下是纯容器，不能再保留旧内容。
@@ -290,6 +333,9 @@ public sealed class CompositionNodeVisual
         if (_hasClips)
         {
             var rootChildren = new List<CompositionVisual>(_clipVisuals.Count + 2);
+            // 阴影子视觉恒为最底层且不进 clip 容器（阴影不由面板 Clip 裁切；祖先 clip 容器的结构性裁切仍作用于它）。
+            if (_shadowVisual is not null && _hasShadowContent)
+                rootChildren.Add(_shadowVisual);
             if (_contentVisual is not null && _hasContent)
                 rootChildren.Add(_contentVisual);
             if (_clipVisuals.Count > 0)
@@ -309,7 +355,9 @@ public sealed class CompositionNodeVisual
         }
         else
         {
-            var rootChildren = new List<CompositionVisual>(childVisuals.Count + 1);
+            var rootChildren = new List<CompositionVisual>(childVisuals.Count + 2);
+            if (_shadowVisual is not null && _hasShadowContent)
+                rootChildren.Add(_shadowVisual);
             rootChildren.AddRange(childVisuals);
             if (_overlayVisual is not null && _hasOverlayContent)
                 rootChildren.Add(_overlayVisual);
@@ -435,5 +483,80 @@ public sealed class CompositionNodeVisual
         _overlayVisual.ClipToBounds = false;
         _overlayVisual.Opacity = 1;
         _overlayVisual.Visible = true;
+    }
+
+    private void EnsureShadowVisual()
+    {
+        if (_shadowVisual is not null)
+            return;
+
+        _shadowHandler = new NodeContentHandler();
+        _shadowVisual = _compositor.CreateCustomVisual(_shadowHandler);
+        _shadowVisual.Size = Visual.Size;
+        _shadowVisual.Offset = default;
+        _shadowVisual.ClipToBounds = false;
+        _shadowVisual.Opacity = 1;
+        _shadowVisual.Visible = false;
+    }
+
+    /// <summary>
+    /// 把列表中的 outset 阴影规格抽到 <paramref name="shadowList"/>（op 矩形保持根坐标，快照原点平移补偿），
+    /// 返回剔除 outset 后的列表（inset 规格留原 op）；无 outset 时原样返回。
+    /// </summary>
+    private static DrawList ExtractOutsetShadows(
+        DrawList source, DrawList shadowList, List<BoxShadowSpec> outsetSpecs)
+    {
+        var anyOutset = false;
+        for (var i = 0; i < source.Ops.Count && !anyOutset; i++)
+        {
+            if (source.Ops[i] is ShadowRoundedRectOp shadow)
+            {
+                foreach (var spec in shadow.Shadows)
+                {
+                    if (!spec.IsInset)
+                    {
+                        anyOutset = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (!anyOutset)
+            return source;
+
+        var filtered = new DrawList();
+        for (var i = 0; i < source.Ops.Count; i++)
+        {
+            var op = source.Ops[i];
+            if (op is not ShadowRoundedRectOp shadow)
+            {
+                filtered.Add(op);
+                continue;
+            }
+
+            List<BoxShadowSpec>? outset = null;
+            List<BoxShadowSpec>? inset = null;
+            foreach (var spec in shadow.Shadows)
+            {
+                if (spec.IsInset)
+                    (inset ??= new List<BoxShadowSpec>()).Add(spec);
+                else
+                    (outset ??= new List<BoxShadowSpec>()).Add(spec);
+            }
+
+            if (outset is not null)
+            {
+                shadowList.Add(new ShadowRoundedRectOp(shadow.Rect, shadow.Radius, outset));
+                outsetSpecs.AddRange(outset);
+            }
+
+            if (inset is not null)
+                filtered.Add(new ShadowRoundedRectOp(shadow.Rect, shadow.Radius, inset));
+            else if (outset is null)
+                filtered.Add(op);
+        }
+
+        return filtered;
     }
 }

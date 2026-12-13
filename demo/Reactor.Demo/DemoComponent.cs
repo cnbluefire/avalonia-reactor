@@ -799,14 +799,14 @@ public sealed record DemoComponent(
                                     Content = new Container
                                     {
                                         Layout = LayoutKind.Box,
-                                        Padding = PopupShadow.Insets,
+                                        Padding = ThemeShadow.MediumExtent,
                                         Children = new Element[]
                                         {
                                             new Container
                                             {
                                                 Layout = LayoutKind.Box,
                                                 Modifier = new DropShadowElement(CornerRadius.All(8),
-                                                        PopupShadow.ShadowsFor(ThemeAmbient.Peek.Variant == ThemeVariant.Dark))
+                                                        ThemeShadow.Medium(ThemeAmbient.Peek.Variant == ThemeVariant.Dark))
                                                     .Then(new ClipElement(radius: CornerRadius.All(8)))
                                                     .Then(new BackgroundElement(ThemeAmbient.Peek.SolidBackgroundFillColorQuarternary))
                                                     .Then(new BorderElement(ThemeAmbient.Peek.CardStrokeColorDefault, 1)),
@@ -837,7 +837,7 @@ public sealed record DemoComponent(
                                     },
                                     IsOpen = menuOpen,
                                     PlacementMode = FlyoutPlacementMode.Top,
-                                    DecorationInsets = PopupShadow.Insets,
+                                    DecorationInsets = ThemeShadow.MediumExtent,
                                     OnDismissRequest = () => setMenuOpen(false),
                                 }),
                             Children = new Element[]

@@ -411,7 +411,7 @@ public sealed class ContextMenuTests
         var submenuDecorated = cascadeAnchor.ContentRoot.Children[0];
         var submenuPanel = submenuDecorated.Children[0];
         Assert.True(
-            submenuDecorated.Size.Width >= firstPanel.Size.Width - 8 + PopupShadow.Insets.Left + PopupShadow.Insets.Right - 1,
+            submenuDecorated.Size.Width >= firstPanel.Size.Width - 8 + ThemeShadow.MediumExtent.Left + ThemeShadow.MediumExtent.Right - 1,
             $"submenu decorated arranged width {submenuDecorated.Size.Width} < first panel inner {firstPanel.Size.Width - 8} + insets");
         var leafRow = submenuPanel.Children[0].Children[0];
         Assert.True(

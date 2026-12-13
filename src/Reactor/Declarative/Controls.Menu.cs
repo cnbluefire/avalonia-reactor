@@ -168,7 +168,7 @@ public static partial class Controls
             Layout = LayoutKind.Column,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             Padding = new Thickness(0, 2, 0, 2),
-            Modifier = new DropShadowElement(CornerRadius.All(8), PopupShadow.ShadowsFor(theme.Variant == ThemeVariant.Dark))
+            Modifier = new DropShadowElement(CornerRadius.All(8), ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark))
                 .Then(new ClipElement(radius: CornerRadius.All(8)))
                 .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary))
                 .Then(new BorderElement(theme.CardStrokeColorDefault, 1)),
@@ -177,10 +177,10 @@ public static partial class Controls
         var decorated = new Container
         {
             Layout = LayoutKind.Box,
-            Padding = PopupShadow.Insets,
+            Padding = ThemeShadow.MediumExtent,
             Modifier = new VisualPropertiesElement(
-                    translationXTransition: PopupShadow.EntranceSlideSpec,
-                    translationYTransition: PopupShadow.EntranceSlideSpec)
+                    translationXTransition: PopupAnimations.EntranceSlideSpec,
+                    translationYTransition: PopupAnimations.EntranceSlideSpec)
                 .Then(new PointerHandlerElement(slot.PanelHandler)),
             Children = new Element[] { panel },
         };
@@ -195,7 +195,7 @@ public static partial class Controls
                 OffsetX = -4,
                 IsLightDismissEnabled = false,
                 OnDismissRequest = () => setSubmenuOpen(false),
-                DecorationInsets = PopupShadow.Insets,
+                DecorationInsets = ThemeShadow.MediumExtent,
                 EntranceSlide = true,
                 MatchAnchorWidth = true,
             }),
@@ -466,7 +466,7 @@ public static partial class Controls
             Layout = LayoutKind.Column,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             Padding = new Thickness(0, 2, 0, 2),
-            Modifier = new DropShadowElement(CornerRadius.All(8), PopupShadow.ShadowsFor(theme.Variant == ThemeVariant.Dark))
+            Modifier = new DropShadowElement(CornerRadius.All(8), ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark))
                 .Then(new ClipElement(radius: CornerRadius.All(8)))
                 .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary))
                 .Then(new BorderElement(theme.CardStrokeColorDefault, 1)),
@@ -475,11 +475,11 @@ public static partial class Controls
         var decorated = new Container
         {
             Layout = LayoutKind.Box,
-            Padding = PopupShadow.Insets,
+            Padding = ThemeShadow.MediumExtent,
             Modifier = new VisualPropertiesElement(
                 translationX: 0, translationY: 0,
-                translationXTransition: PopupShadow.EntranceSlideSpec,
-                translationYTransition: PopupShadow.EntranceSlideSpec),
+                translationXTransition: PopupAnimations.EntranceSlideSpec,
+                translationYTransition: PopupAnimations.EntranceSlideSpec),
             Children = new Element[] { panel },
         };
 
@@ -493,7 +493,7 @@ public static partial class Controls
                 OnDismissRequest = () => setOpen(false),
                 PlacementMode = placementMode,
                 AnchorPoint = point,
-                DecorationInsets = PopupShadow.Insets,
+                DecorationInsets = ThemeShadow.MediumExtent,
                 EntranceSlide = true,
             }),
         };
@@ -550,20 +550,27 @@ public static partial class Controls
     /// Acrylic 底以 SolidBackgroundFillColorBase 等值（既定等价口径）。</summary>
     internal static Modifier PanelSurface(
         UiTheme theme, double radius, Thickness padding,
-        double? minWidth = null, double? maxWidth = null, Color? background = null)
+        double? minWidth = null, double? maxWidth = null, Color? background = null,
+        bool shadow = true, double? minHeight = null)
     {
         var corner = CornerRadius.All(radius);
-        var modifier = Modifier.Empty
-            .Then(new DropShadowElement(corner, PopupShadow.ShadowsFor(theme.Variant == ThemeVariant.Dark)))
+        var modifier = Modifier.Empty;
+        if (shadow)
+            modifier = modifier.Then(new DropShadowElement(corner, ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark)));
+        modifier = modifier
             .Then(new ClipElement(radius: corner))
             .Then(new BackgroundElement(background ?? theme.SolidBackgroundFillColorBase))
             .Then(new BorderElement(theme.CardStrokeColorDefault, 1));
-        if (minWidth is not null)
-            modifier = modifier.Then(new MinSizeElement(minWidth, null));
+        if (minWidth is not null || minHeight is not null)
+            modifier = modifier.Then(new MinSizeElement(minWidth, minHeight));
         if (maxWidth is not null)
             modifier = modifier.Then(new MaxSizeElement(maxWidth, null));
         return modifier.Then(new PaddingElement(padding));
     }
+
+    // 模板通用时长：ControlFastAnimationDuration(167ms) 淡入淡出 / ControlNormalAnimationDuration(250ms)（Common_themeresources_any）。
+    private static readonly TweenSpec<float> PopupFadeFastSpec = new(167);
+    private static readonly TweenSpec<float> PopupFadeNormalSpec = new(250);
 
     [Composable]
     public static Element Flyout_Render(
@@ -578,17 +585,19 @@ public static partial class Controls
         slot.Enabled = enabled;
         var theme = ThemeAmbient.Current;
 
-        // FlyoutPresenter 面：内容不再裸传（无底色时浮层面板透明不可见）。
+        // FlyoutPresenter 面：内容不再裸传（无底色时浮层面板透明不可见）。入场/退场淡入淡出 167ms（Flyout.cpp 的 PopupThemeAnimation 口径）。
         var presenter = new Container
         {
             Layout = LayoutKind.Box,
-            Modifier = PanelSurface(theme, 8, new Thickness(16, 15, 16, 17)),
+            Modifier = PanelSurface(theme, 8, new Thickness(16, 15, 16, 17))
+                .Then(new TransitionElement(
+                    Transition.Enter(Transition.Fade) | Transition.Exit(Transition.Fade), PopupFadeFastSpec)),
             Children = new Element[] { content },
         };
         var decorated = new Container
         {
             Layout = LayoutKind.Box,
-            Padding = PopupShadow.Insets,
+            Padding = ThemeShadow.MediumExtent,
             Children = new Element[] { presenter },
         };
 
@@ -603,7 +612,7 @@ public static partial class Controls
                 PlacementMode = placementMode,
                 OffsetX = offsetX,
                 OffsetY = offsetY,
-                DecorationInsets = PopupShadow.Insets,
+                DecorationInsets = ThemeShadow.MediumExtent,
             }),
         };
 
@@ -670,18 +679,21 @@ public static partial class Controls
         {
             Modifier = content.Modifier.Then(new PopupAnchorElement
             {
+                // ToolTip 无阴影无尾巴：装饰边距由内容手填为 0（窗口即面板），不沿用 Medium 边距。
                 Content = new Container
                 {
                     Layout = LayoutKind.Box,
-                    Padding = PopupShadow.Insets,
                     Children = new Element[]
                     {
                         new Container
                         {
                             Layout = LayoutKind.Box,
-                            // ToolTip themeresources：Padding (9,6,9,8)、MaxWidth 320、ControlCornerRadius。
+                            // ToolTip themeresources：Padding (9,6,9,8)、MaxWidth 320、ControlCornerRadius、无阴影（模板只有 Acrylic 底+描边），
+                            // 进出场 FadeIn/FadeOutThemeAnimation（167ms）。
                             Modifier = PanelSurface(
-                                theme, UiTheme.ControlCornerRadius, new Thickness(9, 6, 9, 8), maxWidth: 320),
+                                    theme, UiTheme.ControlCornerRadius, new Thickness(9, 6, 9, 8), maxWidth: 320, shadow: false)
+                                .Then(new TransitionElement(
+                                    Transition.Enter(Transition.Fade) | Transition.Exit(Transition.Fade), PopupFadeFastSpec)),
                             Children = new Element[] { new Text { Value = text } },
                         },
                     },
@@ -689,7 +701,6 @@ public static partial class Controls
                 IsOpen = visible,
                 IsLightDismissEnabled = false,
                 PlacementMode = placementMode,
-                DecorationInsets = PopupShadow.Insets,
             }),
         };
 

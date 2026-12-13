@@ -261,7 +261,7 @@ public sealed class DropdownTests
             var panel = new Container
             {
                 Layout = LayoutKind.Box,
-                Padding = PopupShadow.Insets,
+                Padding = ThemeShadow.MediumExtent,
                 Children = new Element[]
                 {
                     new Container
@@ -301,7 +301,7 @@ public sealed class DropdownTests
                         Content = panel,
                         IsOpen = open,
                         PlacementMode = FlyoutPlacementMode.Top,
-                        DecorationInsets = PopupShadow.Insets,
+                        DecorationInsets = ThemeShadow.MediumExtent,
                         OnDismissRequest = () => setOpen(false),
                     })
                     .Then(new SizeElement(100, 32)),

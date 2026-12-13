@@ -189,7 +189,7 @@ public static partial class Controls
 
         Modifier panelModifier = Modifier.Empty;
         panelModifier = panelModifier.Then(new DropShadowElement(
-            CornerRadius.All(8), PopupShadow.ShadowsFor(theme.Variant == ThemeVariant.Dark)));
+            CornerRadius.All(8), ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark)));
         panelModifier = panelModifier
             .Then(new ClipElement(radius: CornerRadius.All(8)))
             .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary))
@@ -221,7 +221,7 @@ public static partial class Controls
         var decorated = new Container
         {
             Layout = LayoutKind.Box,
-            Padding = PopupShadow.Insets,
+            Padding = ThemeShadow.MediumExtent,
             Modifier = Modifier.Empty,
             Children = new Element[] { panelBody },
         };
@@ -237,7 +237,7 @@ public static partial class Controls
                 OnClosed = onClosed,
                 PlacementMode = FlyoutPlacementMode.Top,
                 CenterItemIndex = -1,
-                DecorationInsets = PopupShadow.Insets,
+                DecorationInsets = ThemeShadow.MediumExtent,
             }),
         };
     }

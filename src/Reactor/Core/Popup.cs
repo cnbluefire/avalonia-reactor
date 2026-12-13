@@ -37,6 +37,17 @@ public enum FlyoutPlacementMode
     Center,
 }
 
+/// <summary>浮层公共动画规格（与具体内容无关的 PopupThemeTransition 口径）。</summary>
+public static class PopupAnimations
+{
+    /// <summary>
+    /// 入场滑动过渡规格（WinUI PopupThemeTransition：250ms + ControlFastOutSlowInKeySpline）。
+    /// 共享同一实例（描述符相等按引用，保逐趟复用同一动画）。
+    /// </summary>
+    public static readonly TweenSpec<float> EntranceSlideSpec =
+        new(250, 0, EasingFunctions.WinUiFastOutSlowIn);
+}
+
 /// <summary>
 /// 浮层呈现接缝：把浮层内容根放到独立顶层呈现（桌面平台为单独弹窗窗，
 /// 单窗口平台回退为窗口内叠层），由渲染层实现，Core 只通过此接口同步开闭。

@@ -40,7 +40,7 @@ public static partial class Controls
             {
                 modifier = modifier.Then(new DropShadowElement(
                     CornerRadius.Zero,
-                    PopupShadow.ShadowsFor(theme.Variant == ThemeVariant.Dark)));
+                    ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark)));
             }
 
             // 内层本体承担尺寸/阴影，外层单子左对齐包裹：根 Box 的 Stretch 只拉宽包裹层，

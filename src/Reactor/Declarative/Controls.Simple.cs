@@ -50,7 +50,7 @@ public static partial class Controls
         {
             var theme = ThemeAmbient.Current;
             modifier = modifier.Then(new DropShadowElement(
-                CornerRadius.All(8), PopupShadow.ShadowsFor(theme.Variant == ThemeVariant.Dark)));
+                CornerRadius.All(8), ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark)));
         }
 
         modifier = modifier

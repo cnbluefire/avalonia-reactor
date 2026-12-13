@@ -177,6 +177,53 @@ public sealed class Batch2ControlsTests
         Assert.Empty(anchor.ContentRoot.Children);
     }
 
+    /// <summary>§7.3 TeachingTip 模板回归：卡片朝锚侧绘 20×10 三角尾巴（TailPolygon），且尾巴在内容量测界内（装饰边距加高）。</summary>
+    [Fact]
+    public void TeachingTip_Draws_Tail_Polygon()
+    {
+        var (engine, scheduler) = Mount(new TeachingTipHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var processor = new PointerInputEventProcessor();
+        Click(processor, root, CenterOf(FindText(root, "锚点")));
+        scheduler.RunFrame();
+        Layout(root);
+
+        var anchor = FindPopupAnchor(root);
+        var contentRoot = anchor.ContentRoot!;
+        LayoutPopup(contentRoot);
+
+        var list = new DrawList();
+        contentRoot.Draw(list, new DrawContext());
+        static (double W, double H) BBox(FillPathOp op)
+        {
+            double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
+            foreach (var node in op.PathData)
+            {
+                var (x, y) = node switch
+                {
+                    PathNode.MoveTo m => (m.X, m.Y),
+                    PathNode.LineTo l => (l.X, l.Y),
+                    _ => (double.NaN, double.NaN),
+                };
+                if (double.IsNaN(x))
+                    continue;
+                minX = Math.Min(minX, x); maxX = Math.Max(maxX, x);
+                minY = Math.Min(minY, y); maxY = Math.Max(maxY, y);
+            }
+
+            return (maxX - minX, maxY - minY);
+        }
+
+        Assert.Contains(list.Ops.OfType<FillPathOp>(), op =>
+        {
+            var (w, h) = BBox(op);
+            return Math.Abs(w - 20) < 0.01 && Math.Abs(h - 10) < 0.01;
+        });
+    }
+
     [Fact]
     public void ListView_And_ListBox_Select_Row()
     {

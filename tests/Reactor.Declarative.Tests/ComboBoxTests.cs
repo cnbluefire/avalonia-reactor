@@ -31,7 +31,7 @@ public sealed class ComboBoxTests
         var contentRoot = popup.ContentRoot!;
         Assert.Single(contentRoot.Children);
         // 阴影空间归内容：最外层 Padding。
-        Assert.Equal(PopupShadow.Insets, (contentRoot.Children[0].MeasurePolicy as Padding)?.Insets);
+        Assert.Equal(ThemeShadow.MediumExtent, (contentRoot.Children[0].MeasurePolicy as Padding)?.Insets);
         LayoutPopup(contentRoot);
         var panel = contentRoot.Children[0];
         // 内容结构：装饰 Padding 层（本层，SplitOpen 裁剪窗挂这里）→ 阴影层 → 面板本体。
@@ -48,8 +48,8 @@ public sealed class ComboBoxTests
             PopupNode.ItemHeightsOf(panel), 0, PopupNode.FrozenCenterYFor(lazyExpand, 1));
         Assert.Equal(58, rect.Y);
         var items = lazyExpand.MaterializedItems;
-        // 弹窗树内：装饰上边距 2 + 上内边距 4 + 首项 36 = 第二项顶 42。
-        Assert.Equal(42, items[1].Position.Y);
+        // 弹窗树内：装饰上边距（ThemeShadow.MediumExtent.Top）+ 上内边距 4 + 首项 36 = 第二项顶。
+        Assert.Equal(ThemeShadow.MediumExtent.Top + 40, items[1].Position.Y, 3);
     }
 
     /// <summary>
@@ -86,7 +86,8 @@ public sealed class ComboBoxTests
 
         fake.Pump();
         Assert.True(fake.IsOpenFor(popup));
-        Assert.Equal(56, fake.PlacementRectFor(popup)!.Value.Y);
+        // 摆放矩形为面板口径：面板顶 58 回退装饰上边距（ThemeShadow.MediumExtent.Top）。
+        Assert.Equal(58 - ThemeShadow.MediumExtent.Top, fake.PlacementRectFor(popup)!.Value.Y, 3);
 
         // 外点：只翻声明态，SplitClose 离场保留期间真实关闭须等退场播完。
         Assert.True(fake.RequestDismissFromOutside());
@@ -236,9 +237,9 @@ public sealed class ComboBoxTests
         LayoutPopup(contentRoot);
 
         var panel = contentRoot.Children[0];
-        // 可见 4 项 × 项高 36；面板宽对齐选择头（200），不按内容缩；量测尺寸含装饰边距空间（10+10 / 2+18）。
-        Assert.Equal(164, panel.MeasuredSize.Height);
-        Assert.Equal(220, panel.MeasuredSize.Width);
+        // 可见 4 项 × 项高 36；面板宽对齐选择头（200），不按内容缩；量测尺寸含装饰边距空间（ThemeShadow.MediumExtent）。
+        Assert.Equal(144 + ThemeShadow.MediumExtent.Vertical, panel.MeasuredSize.Height, 3);
+        Assert.Equal(200 + ThemeShadow.MediumExtent.Horizontal, panel.MeasuredSize.Width, 3);
 
         var lazy = Find<LazyListNode>(contentRoot);
         // 选中项（第 7 项）滚到视口中央：偏移 = 上内边距 4 + 6×36 + 18 − 72 = 166。
@@ -253,8 +254,8 @@ public sealed class ComboBoxTests
             popup.ResolveAnchorBounds(), new Rect(0, 0, 500, 500), panel.MeasuredSize,
             PopupNode.ItemHeightsOf(panel), 0, frozen);
         Assert.Equal(44, rect.Y);
-        // 弹窗树内选中项顶 = 装饰上边距 2 + 内边距 4 + 216 − 偏移 166 = 56。
-        Assert.Equal(56, lazy.MaterializedItemAt(6)!.Position.Y);
+        // 弹窗树内选中项顶 = 装饰上边距（ThemeShadow.MediumExtent.Top）+ 内边距 4 + 216 − 偏移 166。
+        Assert.Equal(ThemeShadow.MediumExtent.Top + 54, lazy.MaterializedItemAt(6)!.Position.Y, 3);
 
         // 用户在面板内滚动后：面板位置冻结（摆放偏移只在打开沿定），不随偏移漂移。
         lazy.State.ScrollTo(0f);
@@ -263,7 +264,8 @@ public sealed class ComboBoxTests
             popup.ResolveAnchorBounds(), new Rect(0, 0, 500, 500), panel.MeasuredSize,
             PopupNode.ItemHeightsOf(panel), 0, frozen);
         Assert.Equal(44, rectAfterScroll.Y);
-        Assert.Equal(222, lazy.MaterializedItemAt(6)!.Position.Y);
+        // 滚动回顶：选中项顶 = 装饰上边距 + 内边距 4 + 6×36。
+        Assert.Equal(ThemeShadow.MediumExtent.Top + 220, lazy.MaterializedItemAt(6)!.Position.Y, 3);
     }
 
     [Fact]
@@ -375,8 +377,9 @@ public sealed class ComboBoxTests
         contentRoot.Place(Point.Zero, new PlacementContext());
 
         var second = Find<LazyListNode>(contentRoot).MaterializedItemAt(1)!;
-        Assert.Equal(200, second.Size.Width);
-        Assert.Equal(200, second.Children[0].Size.Width);
+        // 界宽 240 含装饰边距，可用面板宽 = 240 − Insets.Horizontal；选择头宽 pin 200 小于可用宽时取 pin。
+        Assert.Equal(Math.Min(200, 240 - ThemeShadow.MediumExtent.Horizontal), second.Size.Width, 3);
+        Assert.Equal(Math.Min(200, 240 - ThemeShadow.MediumExtent.Horizontal), second.Children[0].Size.Width, 3);
     }
 
     [Fact]
@@ -493,8 +496,8 @@ public sealed class ComboBoxTests
         // 居中偏移：上内边距 4 + 500×36 + 18 − 面板可见高 144/2 = 17950（估算均值恰为实测 36）。
         Assert.Equal(17950, lazy.State.Offset);
         var panel = contentRoot.Children[0];
-        Assert.Equal(220, panel.MeasuredSize.Width);
-        Assert.Equal(164, panel.MeasuredSize.Height);
+        Assert.Equal(200 + ThemeShadow.MediumExtent.Horizontal, panel.MeasuredSize.Width, 3);
+        Assert.Equal(144 + ThemeShadow.MediumExtent.Vertical, panel.MeasuredSize.Height, 3);
     }
 
     [Fact]
@@ -605,8 +608,8 @@ public sealed class ComboBoxTests
         LayoutPopup(contentRoot);
 
         var panel = contentRoot.Children[0];
-        // 选择头被拉伸到 300：面板含装饰宽 = 300 + 10 + 10。
-        Assert.Equal(320, panel.MeasuredSize.Width);
+        // 选择头被拉伸到 300：面板含装饰宽 = 300 + Insets.Horizontal。
+        Assert.Equal(300 + ThemeShadow.MediumExtent.Horizontal, panel.MeasuredSize.Width, 3);
         var lazy = Find<LazyListNode>(contentRoot);
         Assert.Equal(300, lazy.MaterializedItemAt(0)!.Size.Width);
     }

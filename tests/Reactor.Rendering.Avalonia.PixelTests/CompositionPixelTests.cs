@@ -1118,6 +1118,57 @@ public sealed class CompositionPixelTests
             new Controls.Progress(ProgressKind.Circular, progress);
     }
 
+    /// <summary>
+    /// 阴影挖洞回归：outset 盒阴影只应在面板外成环，面板圆角矩形自身被 Difference 裁掉（中间透明）。
+    /// 半透明面板内部不得透出阴影压暗（否则内部明显偏暗）；面板下方应有阴影带，远角应干净。
+    /// </summary>
+    [Fact]
+    public void Outset_Shadow_Holes_Out_Panel_Rect()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var panel = new ContainerNode(new FixedSize(200, 100));
+            panel.Modifiers.Add(new DropShadow(CornerRadius.All(8), ThemeShadow.Medium(dark: true)));
+            // 半透明黑面板（alpha 128）：内部若透出阴影会明显偏暗（白底上纯面板合成约 127）。
+            panel.Modifiers.Add(new Background(new Color(128, 0, 0, 0)));
+
+            // 定尺寸行列 + 空位定尺寸叶子把面板放到 (50,50)，四边留 50px 观察阴影带与干净底。
+            var rowMid = new ContainerNode(new FixedSize(300, 100, new RowLayout()));
+            rowMid.Add(new ContainerNode(new FixedSize(50, 100)), panel);
+            var root = new ContainerNode(new FixedSize(300, 200, new ColumnLayout()));
+            root.Modifiers.Add(new Background(Color.FromRgb(255, 255, 255)));
+            root.Add(
+                new ContainerNode(new FixedSize(300, 50)),
+                rowMid,
+                new ContainerNode(new FixedSize(300, 50)));
+
+            var control = new CompositionRoot(new AvaloniaTextShaper());
+            control.SetRoot(root);
+
+            var window = HeadlessComposition.Show(control, 300, 200);
+            try
+            {
+                using var frame = HeadlessComposition.Render(window);
+
+                // 面板内部中心（约 150,100）：仅半透明面板自身合成（≈127），阴影不得透入（透入会显著更暗）。
+                var center = PixelReader.Read(frame, 150, 100);
+                Assert.InRange(center.R, 115, 140);
+
+                // 面板下缘外 10px（约 150,160）：阴影带应使其明显暗于白底。
+                var below = PixelReader.Read(frame, 150, 160);
+                Assert.True(below.R < 235, $"期望面板下方有阴影带，实际 R={below.R}");
+
+                // 远角（约 10,10）：超出阴影外溢，应为干净白底。
+                var corner = PixelReader.Read(frame, 10, 10);
+                Assert.True(corner.R > 250, $"期望远角干净白底，实际 R={corner.R}");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     private static void AssertPixel(
         (byte B, byte G, byte R, byte A) pixel,
         byte r,

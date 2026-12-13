@@ -442,7 +442,7 @@ public static partial class Controls
                     Modifier = Modifier.Empty
                         .Then(new DropShadowElement(
                             CornerRadius.All(8),
-                            PopupShadow.ShadowsFor(theme.Variant == ThemeVariant.Dark)))
+                            ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark)))
                         .Then(new ClipElement(radius: CornerRadius.All(8)))
                         .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary))
                         .Then(new BorderElement(theme.CardStrokeColorDefault, 1))
@@ -452,7 +452,7 @@ public static partial class Controls
                 var decorated = new Container
                 {
                     Layout = LayoutKind.Box,
-                    Padding = PopupShadow.Insets,
+                    Padding = ThemeShadow.MediumExtent,
                     Children = new Element[] { panel },
                 };
 
@@ -465,7 +465,7 @@ public static partial class Controls
                         PlacementMode = FlyoutPlacementMode.Left,
                         OffsetX = -4,
                         IsLightDismissEnabled = true,
-                        DecorationInsets = PopupShadow.Insets,
+                        DecorationInsets = ThemeShadow.MediumExtent,
                         OnDismissRequest = () => setFlyoutTag(null),
                     }),
                 };
@@ -930,7 +930,7 @@ public static partial class Controls
             {
                 Modifier = pane.Modifier.Then(new DropShadowElement(
                     CornerRadius.Zero,
-                    PopupShadow.ShadowsFor(theme.Variant == ThemeVariant.Dark))),
+                    ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark))),
             };
             // 单子左对齐包裹：根 Box 的 Stretch 排列只拉宽包裹层，窗格本体按期望宽（320）排列，
             // 底色/阴影矩形随窗格本体收口（BoxLayout 按容器对齐排列全部子项的既定语义）。
