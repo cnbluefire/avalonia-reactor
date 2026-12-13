@@ -340,10 +340,10 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 
 ### 7.4 Gallery 重构（对照 microsoft-ui-reactor ReactorGallery）
 
-- [ ] 两层导航：Home 页（标题+分类卡片网格）+ 一级分类可展开组（NavigationItem.Children）+ 二级具体控件页（每控件单页）。
-- [ ] 每控件页结构：标题/说明/活样例/代码示例（Source code 可折叠块+行号+Copy 按钮，照 GalleryShell/ControlPages 结构）。
-- [ ] 删除 Status 页 ScrollBar 样例页（#21；ScrollBar 控件本体保留为基础设施）。
-- [ ] 各样例页随 §7.3 控件修复同步刷新并截图对照。
+- [x] 两层导航：Home 页（标题+分类卡片网格）+ 一级分类可展开组（NavigationItem.Children）+ 二级具体控件页（每控件单页）。（完工 2026-12-13：WinUI Gallery 式——Home 分类卡片网格（UniformGrid 3 列）+ 分类页控件行卡 + 单控件页；NavigationView 一级分类可展开（Children）、二级直达控件页，选中项祖先自动展开（NavigationView 派生 effectiveExpanded，源于卡片/搜索直达）；搜索框改为控件+分类标签直达。路由三态 home/cat:/ctrl:，返回按层级回退，scrollState 按路由 UseMemo 重建复位。目录数据集中在 demo/Reactor.Gallery/GalleryCatalog.cs。）
+- [x] 每控件页结构：标题/说明/活样例/代码示例（Source code 可折叠块+行号+Copy 按钮，照 GalleryShell/ControlPages 结构）。（既有 Section（标题+活样例盒+说明+CodeBlock 可折叠源码行号+Copy）即单控件页本体；50 个单控件页由脚本自原 8 分类页逐节抽取（每节 hook 子集+原文），状态互不串扰（原共享计数如 clicks 每页独立）。）
+- [x] 删除 Status 页 ScrollBar 样例页（#21；ScrollBar 控件本体保留为基础设施）。（抽取时 Status 的 Scrollbar 节直接舍弃，控件本体保留。）
+- [x] 各样例页随 §7.3 控件修复同步刷新并截图对照。（样例全文搬运未改；§7.3 已修控件的样例在各自修复时已刷新。实机抽查：Home/菜单分类页/MenuBar 页/ComboBox 页/导航三样式页截图核对通过。）
 
 ### 7.5 设置页（#22）
 

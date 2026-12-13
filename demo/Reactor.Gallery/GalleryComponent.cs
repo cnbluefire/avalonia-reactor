@@ -8,78 +8,82 @@ namespace Reactor.Gallery;
 
 /// <summary>
 /// Gallery 外壳（镜像 microsoft-ui-reactor 的 ReactorGallery 外壳结构）：
-/// 顶部 TitleBar（窗格切换/返回/标题/主题钮）+ 下方 NavigationView（分类项受控选择，Auto 响应窗宽），
-/// 内容页各自持有滚动。主题订阅在根帧，亮/暗由窗口层同步宿主主题。
+/// 顶部 TitleBar（窗格切换/返回/标题/主题钮）+ 下方 NavigationView（两级树：主页 + 可展开分类 → 控件，
+/// Auto 响应窗宽）。路由三态：home（分类卡片）/ cat:&lt;分类键&gt;（控件卡片）/ ctrl:&lt;控件键&gt;（单控件页），
+/// 返回按层级回退。主题订阅在根帧，亮/暗由窗口层同步宿主主题。
 /// </summary>
 public sealed record GalleryComponent(Action<bool> onThemeToggle) : Element, IComposableElement, IHasDelegatesElement
 {
-    static readonly (string Key, string Category, string Label)[] Pages =
-    {
-        ("Basics", "Basic Input", "基础输入"),
-        ("Collections", "Collections", "集合"),
-        ("DateTime", "Date and Time", "日期时间"),
-        ("Dialogs", "Dialogs and Flyouts", "对话框与浮层"),
-        ("Layout", "Layout and Media", "布局与媒体"),
-        ("Menus", "Menus", "菜单"),
-        ("Navigation", "Navigation", "导航"),
-        ("Status", "Status and Info", "状态与信息"),
-    };
-
     const string ThemeTag = "__theme";
+    const string HomeTag = "home";
+    const string CategoryPrefix = "cat:";
+    const string ControlPrefix = "ctrl:";
 
     public override Element? Render(RenderContext ctx)
     {
-        var (page, setPage) = ctx.UseState("Basics");
-        var (prevPage, setPrevPage) = ctx.UseState<string?>(null);
+        var (route, setRoute) = ctx.UseState(HomeTag);
         var (dark, setDark) = ctx.UseState(true);
         var (paneOpen, setPaneOpen) = ctx.UseState(true);
         var (searchQuery, setSearchQuery) = ctx.UseState("");
         var theme = ThemeAmbient.Current;
-        var scrollState = ctx.UseMemo(() => new ScrollState(), page);
+        var scrollState = ctx.UseMemo(() => new ScrollState(), route);
 
-        void Navigate(string tag)
+        void Navigate(string newRoute)
         {
-            if (tag != page)
+            if (newRoute != route)
+                setRoute(newRoute);
+        }
+
+        void GoBack()
+        {
+            if (route.StartsWith(ControlPrefix, StringComparison.Ordinal))
             {
-                setPrevPage(page);
-                setPage(tag);
+                var key = route[ControlPrefix.Length..];
+                var control = GalleryPages.Controls.FirstOrDefault(c => c.Key == key);
+                setRoute(control is not null ? CategoryPrefix + control.CategoryKey : HomeTag);
+            }
+            else if (route != HomeTag)
+            {
+                setRoute(HomeTag);
             }
         }
 
-        Element content = page switch
+        Element content;
+        string selectedTag;
+        if (route == HomeTag)
         {
-            "Collections" => new GalleryPages.CollectionsPage(),
-            "DateTime" => new GalleryPages.DateTimePage(),
-            "Dialogs" => new GalleryPages.DialogsPage(),
-            "Layout" => new GalleryPages.LayoutPage(),
-            "Menus" => new GalleryPages.MenusPage(),
-            "Navigation" => new GalleryPages.NavigationPage(),
-            "Status" => new GalleryPages.StatusPage(),
-            _ => new GalleryPages.BasicsPage(),
+            content = new GalleryPages.HomePage(key => Navigate(CategoryPrefix + key));
+            selectedTag = HomeTag;
+        }
+        else if (route.StartsWith(CategoryPrefix, StringComparison.Ordinal))
+        {
+            var categoryKey = route[CategoryPrefix.Length..];
+            content = new GalleryPages.CategoryPage(categoryKey, key => Navigate(ControlPrefix + key));
+            selectedTag = categoryKey;
+        }
+        else
+        {
+            var controlKey = route[ControlPrefix.Length..];
+            content = GalleryPages.ControlPageFor(controlKey);
+            selectedTag = controlKey;
+        }
+
+        var menuItems = new List<NavigationItem>
+        {
+            new("主页", Tag: HomeTag, Icon: ctx.Icon(IconImages.NavHome16)),
         };
-
-        var menuItems = new List<NavigationItem>();
-        string? lastCategory = null;
-        foreach (var (key, category, label) in Pages)
+        foreach (var category in GalleryPages.Categories)
         {
-            if (category != lastCategory)
-            {
-                lastCategory = category;
-                menuItems.Add(new NavigationItem(category) { IsHeader = true });
-            }
-
-            menuItems.Add(new NavigationItem(label, Tag: key, Icon: ctx.Icon(key switch
-            {
-                "Collections" => IconImages.CatCollections16,
-                "DateTime" => IconImages.CatDateTime16,
-                "Dialogs" => IconImages.CatDialogs16,
-                "Layout" => IconImages.CatLayout16,
-                "Menus" => IconImages.CatMenus16,
-                "Navigation" => IconImages.NavHamburger16,
-                "Status" => IconImages.CatStatus16,
-                _ => IconImages.CatBasicInput16,
-            })));
+            var children = GalleryPages.ControlsOf(category.Key)
+                .Select(control => new NavigationItem(control.Label, Tag: control.Key))
+                .ToList();
+            menuItems.Add(new NavigationItem(category.Label, Tag: category.Key,
+                Icon: GalleryPages.CategoryIcon(ctx, category.Key), Children: children));
         }
+
+        var searchSuggestions = GalleryPages.Controls.Select(c => c.Label)
+            .Concat(GalleryPages.Categories.Select(c => c.Label))
+            .ToArray();
 
         var titleBar = ctx.TitleBar(
             "Avalonia Reactor Gallery",
@@ -93,14 +97,21 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle) : Element, ICo
                     ctx.AutoSuggestBox(
                         searchQuery,
                         value => setSearchQuery(value),
-                        Pages.Select(p => p.Label).ToArray(),
+                        searchSuggestions,
                         chosen =>
                         {
-                            var hit = Pages.FirstOrDefault(p => p.Label == chosen);
-                            if (hit.Key is not null)
-                                Navigate(hit.Key);
+                            var control = GalleryPages.Controls.FirstOrDefault(c => c.Label == chosen);
+                            if (control is not null)
+                            {
+                                Navigate(ControlPrefix + control.Key);
+                                return;
+                            }
+
+                            var category = GalleryPages.Categories.FirstOrDefault(c => c.Label == chosen);
+                            if (category is not null)
+                                Navigate(CategoryPrefix + category.Key);
                         },
-                        placeholder: "搜索页面…",
+                        placeholder: "搜索控件…",
                         width: 320),
                     ctx.IconButton(() =>
                     {
@@ -114,15 +125,8 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle) : Element, ICo
                 },
             },
             isBackButtonVisible: true,
-            isBackEnabled: prevPage is not null,
-            onBackRequested: () =>
-            {
-                if (prevPage is { } back)
-                {
-                    setPrevPage(null);
-                    setPage(back);
-                }
-            },
+            isBackEnabled: route != HomeTag,
+            onBackRequested: GoBack,
             isPaneToggleButtonVisible: true,
             onPaneToggleRequested: () => setPaneOpen(!paneOpen));
 
@@ -163,7 +167,7 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle) : Element, ICo
         var navigationView = ctx.NavigationView(
             menuItems,
             pageContent,
-            selectedTag: page,
+            selectedTag: selectedTag,
             onItemInvoked: tag =>
             {
                 if (tag == ThemeTag)
@@ -172,9 +176,17 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle) : Element, ICo
                     setDark(next);
                     onThemeToggle(next);
                 }
+                else if (tag == HomeTag)
+                {
+                    Navigate(HomeTag);
+                }
+                else if (tag is not null && GalleryPages.Categories.Any(c => c.Key == tag))
+                {
+                    Navigate(CategoryPrefix + tag);
+                }
                 else if (tag is not null)
                 {
-                    Navigate(tag);
+                    Navigate(ControlPrefix + tag);
                 }
             },
             footerMenuItems: new[]
