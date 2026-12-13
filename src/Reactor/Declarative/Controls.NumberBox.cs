@@ -36,7 +36,8 @@ public static partial class Controls
         return new Container
         {
             Layout = LayoutKind.Column,
-            Spacing = 6,
+            // 模板头边距 TextBoxTopHeaderMargin = 0,0,0,8。
+            Spacing = 8,
             Children = new Element[]
             {
                 new Text

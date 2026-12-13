@@ -49,6 +49,7 @@ internal sealed class NumericUpDownNode : Node
 
     private int _hoverButton = -1; // -1 无、0 上、1 下（默认值即上钮会让默认态误画悬停底）
     private int _pressedButton = -1;
+    private bool _pointerHot; // 指针在框内（TextControl PointerOver 底色用）
 
     // 双箭头拦截跟踪状态（原 SpinnerPointerNode 字段，逻辑搬回宿主、经通用指针处理器转发）。
     private int _spinnerPressed = -1;
@@ -180,6 +181,7 @@ internal sealed class NumericUpDownNode : Node
             _hoverButton = -1;
             _pressedButton = -1;
             _inlineHot = false;
+            _pointerHot = false;
             InvalidateMeasure();
         }
     }
@@ -411,14 +413,13 @@ internal sealed class NumericUpDownNode : Node
         var bounds = scope.SpaceBounds;
         var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
 
-        scope.Fill(
-            bounds,
-            radius,
-            _enabled ? theme.ControlFillColorInputActive : theme.ControlFillColorDisabled);
-        scope.Stroke(
-            bounds, radius,
-            _enabled ? theme.ControlStrokeColorDefault : theme.ControlFillColorDisabled,
-            1);
+        // TextControl 状态底（perf2026）：聚焦 InputActive、悬停 Secondary、常态 Default、禁用 Disabled；禁用边 ControlStrokeColorDefault。
+        var fill = !_enabled ? theme.ControlFillColorDisabled
+            : _field.IsFocused ? theme.ControlFillColorInputActive
+            : _pointerHot ? theme.ControlFillColorSecondary
+            : theme.ControlFillColorDefault;
+        scope.Fill(bounds, radius, fill);
+        scope.Stroke(bounds, radius, theme.ControlStrokeColorDefault, 1);
         if (_enabled && _field.IsFocused)
         {
             // 聚焦下边框加粗为 Accent（同 TextBox 的 TextControlBorderThemeThicknessFocused）。
@@ -439,10 +440,16 @@ internal sealed class NumericUpDownNode : Node
     void DrawButton(DrawScope scope, UiTheme theme, Rect rect, int index)
     {
         // 按钮底：常态透明，悬停 SubtleFillColorSecondary、按下 Tertiary（TextControlButtonBackground 三态）。
+        // Compact 钮四周内缩 4 圆角全开；Inline 竖排贴右缘，仅外侧两角圆（模板 PopupSpinButton CornerRadius 口径）。
+        var buttonRadius = _spinButtonPlacementMode == NumberBoxSpinButtonPlacementMode.Inline
+            ? index == 0
+                ? new CornerRadius(0, UiTheme.ControlCornerRadius, 0, 0)
+                : new CornerRadius(0, 0, UiTheme.ControlCornerRadius, 0)
+            : CornerRadius.All(UiTheme.ControlCornerRadius);
         if (_enabled && _pressedButton == index)
-            scope.Fill(rect, CornerRadius.All(UiTheme.ControlCornerRadius), theme.SubtleFillColorTertiary);
+            scope.Fill(rect, buttonRadius, theme.SubtleFillColorTertiary);
         else if (_enabled && _hoverButton == index)
-            scope.Fill(rect, CornerRadius.All(UiTheme.ControlCornerRadius), theme.SubtleFillColorSecondary);
+            scope.Fill(rect, buttonRadius, theme.SubtleFillColorSecondary);
 
         var canStep = _enabled && (index == 0 ? _value < _max : _value > _min);
         // 字形色：TextControlButtonForeground 三态（常态/悬停 Secondary、按下 Tertiary）。
@@ -497,12 +504,21 @@ internal sealed class NumericUpDownNode : Node
             case PointerEventType.Enter:
             case PointerEventType.Move:
                 SetHoverButton(button >= 0 ? button : -1);
+                if (!_pointerHot &&
+                    change.Position.X >= 0 && change.Position.X <= size.Width &&
+                    change.Position.Y >= 0 && change.Position.Y <= size.Height)
+                {
+                    _pointerHot = true;
+                    InvalidateDraw();
+                }
+
                 if (button >= 0)
                     change.Consume();
                 break;
 
             case PointerEventType.Exit:
                 _inlineHot = false;
+                _pointerHot = false;
                 SetHoverButton(-1);
                 InvalidateDraw();
                 break;

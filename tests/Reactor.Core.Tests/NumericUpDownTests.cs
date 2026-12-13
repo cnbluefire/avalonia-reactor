@@ -159,9 +159,34 @@ public sealed class NumericUpDownTests
         var list = new DrawList();
         node.DrawSelf(list, new DrawContext());
 
+        // 钮悬停底按钮矩形宽 ≤32 识别（暗色下整框常态底与 SubtleFillColorSecondary 同值，颜色单独不可判）。
         var hoverFill = ThemeAmbient.Current.SubtleFillColorSecondary;
         Assert.DoesNotContain(list.Ops.OfType<FillRoundedRectOp>(),
-            op => op.Fill is SolidColor solid && solid.Color == hoverFill);
+            op => op.Fill is SolidColor solid && solid.Color == hoverFill && op.Rect.Width <= 32);
+    }
+
+    /// <summary>模板回归（§7.3）：默认态底为 TextControl 常态 ControlFillColorDefault（旧实现常态即 InputActive）；指针进入后切悬停底 Secondary。</summary>
+    [Fact]
+    public void Fresh_Node_Draws_DefaultFill_And_Hovers()
+    {
+        var node = new NumericUpDownNode(new FixedTextShaper(), 5f, _ => { });
+        Layout(node, 160, 32);
+
+        var theme = ThemeAmbient.Current;
+        var list = new DrawList();
+        node.DrawSelf(list, new DrawContext());
+        Assert.Contains(list.Ops.OfType<FillRoundedRectOp>(),
+            op => op.Fill is SolidColor s && s.Color == theme.ControlFillColorDefault && op.Rect.Width > 32);
+        Assert.DoesNotContain(list.Ops.OfType<FillRoundedRectOp>(),
+            op => op.Fill is SolidColor s && s.Color == theme.ControlFillColorInputActive);
+
+        // 指针移入框内（字段区）→ 整框切悬停底；Exit 后复位（暗色下两令牌同值，靠矩形+令牌值双判）。
+        var processor = new PointerInputEventProcessor();
+        Send(processor, node, PointerEventType.Move, new Point(40, 16));
+        var hovered = new DrawList();
+        node.DrawSelf(hovered, new DrawContext());
+        Assert.Contains(hovered.Ops.OfType<FillRoundedRectOp>(),
+            op => op.Fill is SolidColor s && s.Color == theme.ControlFillColorSecondary && op.Rect.Width > 32);
     }
 
     static void Send(PointerInputEventProcessor processor, Node root, PointerEventType type, Point position) =>
