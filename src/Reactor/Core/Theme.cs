@@ -206,15 +206,19 @@ public sealed class UiTheme : IEquatable<UiTheme>
         Variant == ThemeVariant.Dark ? Dark(accent) : Light(accent);
 
     /// <summary>
-    /// 未显式指定样式（<see cref="TextStyle.Default"/> 哨兵）时的文本色：跟随主题主文本色；
-    /// 显式样式原样尊重（调用方在 Render 里按主题现算样式色时走这条）。
+    /// 未显式指定样式（<see cref="TextStyle.Default"/> 哨兵、或颜色与画刷全未指定）时的文本色：
+    /// 跟随主题主文本色；显式样式原样尊重（调用方在 Render 里按主题现算样式色时走这条）。
     /// </summary>
     public Color TextColorFor(TextStyle style) =>
-        style == TextStyle.Default ? TextFillColorPrimary : style.Color;
+        style == TextStyle.Default || (style.Color.A == 0 && style.Brush is null)
+            ? TextFillColorPrimary
+            : style.Color;
 
     /// <summary>同上，画刷版（TextField 等以 Brush 绘制文本的控件用）。</summary>
     public Brush TextBrushFor(TextStyle style) =>
-        style == TextStyle.Default ? Brush.Solid(TextFillColorPrimary) : style.EffectiveBrush;
+        style == TextStyle.Default || (style.Color.A == 0 && style.Brush is null)
+            ? Brush.Solid(TextFillColorPrimary)
+            : style.EffectiveBrush;
 
     /// <summary>值相等（变体 + 基色相同即等）：主题快照据此判定“无变化不通知”。</summary>
     public bool Equals(UiTheme? other) =>

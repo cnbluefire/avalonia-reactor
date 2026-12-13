@@ -99,8 +99,11 @@ public readonly record struct TextStyle(
         BaselineShift,
         Brush);
 
-    /// <summary>实际生效的画刷：显式 <see cref="Brush"/> 优先，否则由 <see cref="Color"/> 转的纯色。</summary>
-    public Brush EffectiveBrush => Brush ?? global::Reactor.Core.Brush.Solid(Color);
+    /// <summary>实际生效的画刷：显式 <see cref="Brush"/> 优先；颜色未指定（A=0）时与量测端
+    /// <see cref="ResolveFallbacks"/> 同口径回落主题主文本色（绘制端不得直用未指定色，
+    /// 否则框架内部文本整片透明不可见）；其余由 <see cref="Color"/> 转的纯色。</summary>
+    public Brush EffectiveBrush => Brush ?? global::Reactor.Core.Brush.Solid(
+        Color.A != 0 ? Color : ThemeAmbient.Current.TextFillColorPrimary);
 }
 
 /// <summary>

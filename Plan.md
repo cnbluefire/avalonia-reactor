@@ -292,7 +292,7 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 
 ### 7.2 基础层（先行，通用修复）
 
-- [ ] 内容不可见类共因定位（ComboBox / TextField / PasswordBox / ToolTip / MenuBar 内容不可见，含 Status 页 ScrollBar 样例不显示同类线索）：纯逻辑层复现（真实控件 + 真实字体量测）先定位层级（量测/排列/绘制/前景色——首查 LocalTextStyle 未指定颜色在绘制端的回落是否完整），通用修复后再逐控件回归；不猜单点原因。
+- [ ] 内容不可见类共因定位（ComboBox / TextField / PasswordBox / ToolTip / MenuBar 内容不可见，含 Status 页 ScrollBar 样例不显示同类线索）：纯逻辑层复现（真实控件 + 真实字体量测）先定位层级（量测/排列/绘制/前景色——首查 LocalTextStyle 未指定颜色在绘制端的回落是否完整），通用修复后再逐控件回归；不猜单点原因。（2026-12-13 进展：根因确认为绘制端未回落——框架内部文本样式全未指定时 EffectiveBrush/TextColorFor 直用 A=0 透明色，已统一回落主题主文本色；逻辑审计 TextVisibilityTests 转绿，实机 ComboBox 头/面板项、TextField 值、PasswordBox 占位、ColorPicker 字段均可见。ToolTip/MenuBar 剩余可见性随面板基线项收尾，本项暂不打勾。）
 - [ ] 浮层面板背景基线（Flyout / ContentDialog / ToolTip / MenuBar 面板）：统一面板绘制面（背景+边框+阴影+圆角）走通用容器修饰，对照 FlyoutPresenter/ContentDialog/ToolTip themeresources，不逐控件补背景。
 - [ ] TeachingTip 生命周期（锚点出视口触发关闭 #14 + 未关闭切页清理 #15）：锚点可见性判定走通用 popup 链（锚点矩形与工作区无交集时 placement 失败 → 通用关闭请求信号，禁止飞到窗口原点），切页硬终止级联覆盖 TeachingTip。
 - [ ] NavView 右侧内容溢出（#7）：先验证 RowLayout 剩余宽修复后是否已不复现（复现才立项），残留则按内容槽量测/排列与卡片裁剪契约通用修复。
