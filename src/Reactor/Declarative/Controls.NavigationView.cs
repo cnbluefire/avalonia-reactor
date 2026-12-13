@@ -419,6 +419,8 @@ public static partial class Controls
             {
                 Layout = LayoutKind.Box,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
+                // 纵向拉满本行（MinHeight 36）：内层 Row 按自身量测高顶对齐时指示条/图标/文本贴顶非居中。
+                VerticalAlignment = VerticalAlignment.Stretch,
                 Modifier = Modifier.Empty
                     .Then(new CustomDrawElement(drawState, drawState.Draw))
                     .Then(new ClickableElement(OnRowActivate) { Enabled = itemEnabled, InteractionSource = drawState.Interaction.Source })
@@ -583,7 +585,8 @@ public static partial class Controls
                         if (enabled && isBackEnabled)
                             onBackRequested?.Invoke();
                     }) { Enabled = enabled && isBackEnabled })
-                    .Then(new SizeElement(48, 40)),
+                    // 返回钮宽 = SmallerPaneToggleButtonWidth 40（模板 TemplateSettings 口径），高随头行 40。
+                    .Then(new SizeElement(40, 40)),
                 Children = new Element[]
                 {
                     new Controls.Icon(IconImages.NavBack16, 16,
@@ -770,7 +773,9 @@ public static partial class Controls
         {
             var cardChildren = new List<Element>();
 
-            if (mode == NavDisplayMode.Minimal && !isPaneOpen)
+            // 收起态内容卡头行：Minimal 与 Expanded 收起都需要（WinUI PaneToggleButtonGrid 覆盖层口径）——
+            // Expanded 收起若无此行，窗格头的切换钮随窗格一起消失、无路重开（#20）。
+            if ((mode == NavDisplayMode.Minimal || mode == NavDisplayMode.Expanded) && !isPaneOpen)
             {
                 var minimalHeader = new List<Element>();
                 if (BackButtonCell() is { } back)

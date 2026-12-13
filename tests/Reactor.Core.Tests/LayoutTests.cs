@@ -90,6 +90,28 @@ public sealed class LayoutTests
         Assert.Equal(new Point(5, 37), column.Children[1].Position);
     }
 
+    /// <summary>纵向拉伸分配（§7.3 NavView 窗格底部空挡根因）：BoxLayout 纵向拉伸子项平分剩余高，
+    /// 其后兄弟被排到容器底部（页脚贴底）。</summary>
+    [Fact]
+    public void Column_VerticalStretch_Distributes_Leftover()
+    {
+        var stretchChild = new ContainerNode(new BoxLayout
+        {
+            VerticalAlignment = VerticalAlignment.Stretch,
+        }).Add(new FixedNode(new Size(50, 30)));
+        var column = new ContainerNode(new ColumnLayout()).Add(
+            new FixedNode(new Size(50, 30)),
+            stretchChild,
+            new FixedNode(new Size(50, 30)));
+
+        column.Measure(Constraints.Tight(100, 300), new MeasureContext());
+        column.Place(Point.Zero, new PlacementContext());
+
+        Assert.Equal(240, stretchChild.ArrangedSize.Height);
+        Assert.Equal(new Point(0, 30), stretchChild.Position);
+        Assert.Equal(new Point(0, 270), column.Children[2].Position);
+    }
+
     [Fact]
     public void Row_Places_With_Spacing()
     {

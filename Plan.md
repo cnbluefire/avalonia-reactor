@@ -300,7 +300,7 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 
 ### 7.3 逐控件对齐（每项：读 perf2026 模板+cpp 动画点 → 复刻 → 截图对照 reactor gallery → 状态矩阵 → 打勾）
 
-- [ ] NavigationView 本体（#1 前半 + #20）：顶部图标尺寸（返回/窗格/搜索/设置 glyph 与 WinUI 一致）、选中胶囊与内容纵向居中、窗格列表滚动、左下角主题项底部空挡消除；页内 NavigationView 示例点菜单后侧栏与按钮消失（分组展开/飞出路径）修复。
+- [x] NavigationView 本体（#1 前半 + #20）：顶部图标尺寸（返回/窗格/搜索/设置 glyph 与 WinUI 一致）、选中胶囊与内容纵向居中、窗格列表滚动、左下角主题项底部空挡消除；页内 NavigationView 示例点菜单后侧栏与按钮消失（分组展开/飞出路径）修复。（2026-12-13：TitleBar 返回钮改 40 宽+2 边距纵向拉伸（perf2026 TitleBarBackButtonWidth/Margin）、窗格钮同口径、NavView 返回钮 48→40（SmallerPaneToggleButtonWidth）；项行内容居中根因在外盒顶对齐已修（外盒纵向拉伸+行内交叉居中）；底部空挡根因在 ColumnLayout 无纵向拉伸分配、窗格滚动区测得内容高使页脚停在中途，已补纵向拉伸分配（与 Row 横向对偶）；#20 根因 Expanded 收起时窗格头随窗格消失、无切换钮重开，内容卡补同款头行（PaneToggleButtonGrid 口径），NavViewAlignmentTests/LayoutTests 锁定。Gallery 两层导航本体见 §7.4。）
 - [ ] SplitButton 样式（#2）
 - [ ] ComboBox（#3）：闭合头与展开面板内容可见，选中居中/键盘回归不退。
 - [ ] TextField（TextBox）+ PasswordBox（#4）：输入内容与占位符可见，光标/选区回归。

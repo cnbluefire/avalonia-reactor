@@ -87,26 +87,42 @@ public sealed class ColumnLayout : MeasurePolicy
         // 拉伸在排列时按最终宽给槽（WinUI 契约：量测不重测子项，排列定宽）。
         var size = constraints.Constrain(new Size(width, height));
 
+        // 纵向拉伸分配（与 RowLayout 横向对偶）：策略为 BoxLayout 纵向拉伸的子项
+        // 平分量测期望之外的剩余高——否则拉伸子项（如窗格滚动区）按内容高排列，
+        // 其后页脚等兄弟被顶在中途、底部留白（NavView 窗格底部空挡根因）。
+        var isStretchChild = new bool[placeables.Length];
+        var stretchCount = 0;
+        for (var i = 0; i < placeables.Length; i++)
+        {
+            isStretchChild[i] = placeables[i] is Node { MeasurePolicy: BoxLayout { VerticalAlignment: VerticalAlignment.Stretch } };
+            if (isStretchChild[i])
+                stretchCount++;
+        }
+
         return scope.Layout(size.Width, size.Height, s =>
         {
+            var leftover = s.ParentHeight - height;
+            var extraPerStretch = stretchCount > 0 && leftover > 0 ? leftover / stretchCount : 0;
             var y = 0.0;
             for (var i = 0; i < placeables.Length; i++)
             {
                 var placeable = placeables[i];
+                var arrangedHeight = placeable.Height + (isStretchChild[i] ? extraPerStretch : 0);
                 if (HorizontalAlignment == HorizontalAlignment.Stretch)
                 {
-                    s.Arrange(placeable, 0, y, new Size(s.ParentWidth, placeable.Height));
+                    s.Arrange(placeable, 0, y, new Size(s.ParentWidth, arrangedHeight));
                 }
                 else
                 {
                     var x = HorizontalOffset(s.ParentWidth, placeable.Width, HorizontalAlignment);
+                    var arrangedSize = new Size(placeable.Width, arrangedHeight);
                     if (HorizontalAlignment is HorizontalAlignment.Start or HorizontalAlignment.End)
-                        s.ArrangeRelative(placeable, x, y, placeable.MeasuredSize);
+                        s.ArrangeRelative(placeable, x, y, arrangedSize);
                     else
-                        s.Arrange(placeable, x, y, placeable.MeasuredSize);
+                        s.Arrange(placeable, x, y, arrangedSize);
                 }
 
-                y += placeable.Height;
+                y += arrangedHeight;
                 if (i < placeables.Length - 1)
                     y += Spacing;
             }

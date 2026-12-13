@@ -72,63 +72,81 @@ public static partial class Controls
 
         if (isBackButtonVisible)
         {
+            // 返回钮：宽 40（TitleBarBackButtonWidth）、Margin 2、纵向拉伸满栏高（模板口径）。
             children.Add(new Container
             {
                 Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-                Modifier = Modifier.Empty
-                    .Then(new ClickableElement(() =>
-                    {
-                        if (enabled && isBackEnabled)
-                            onBackRequested?.Invoke();
-                    }) { Enabled = enabled && isBackEnabled })
-                    .Then(new SizeElement(48, height)),
+                Modifier = Modifier.Empty.Then(new PaddingElement(new Thickness(2, 2, 2, 2))),
                 Children = new Element[]
                 {
-                    new Controls.Icon(IconImages.NavBack16, 16,
-                        enabled && isBackEnabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
-                        enabled && isBackEnabled),
+                    new Container
+                    {
+                        Layout = LayoutKind.Box,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Modifier = Modifier.Empty
+                            .Then(new ClickableElement(() =>
+                            {
+                                if (enabled && isBackEnabled)
+                                    onBackRequested?.Invoke();
+                            }) { Enabled = enabled && isBackEnabled })
+                            .Then(new SizeElement(40, height - 4)),
+                        Children = new Element[]
+                        {
+                            new Controls.Icon(IconImages.NavBack16, 16,
+                                enabled && isBackEnabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
+                                enabled && isBackEnabled),
+                        },
+                    },
                 },
             });
         }
 
         if (isPaneToggleButtonVisible)
         {
+            // 窗格切换钮：宽 40（TitleBarPaneToggleButtonWidth）、Margin 2、纵向拉伸满栏高。
             children.Add(new Container
             {
                 Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-                Modifier = Modifier.Empty
-                    .Then(new CustomDrawElement(null, scope =>
-                    {
-                        var bounds = scope.SpaceBounds;
-                        var state = paneToggleInteraction.Source.CaptureState(theme, enabled && isPaneToggleEnabled);
-                        if (enabled && isPaneToggleEnabled && state.Pressed)
-                            scope.Fill(bounds, CornerRadius.All(UiTheme.ControlCornerRadius), theme.SubtleFillColorTertiary);
-                        else if (enabled && isPaneToggleEnabled && state.Hovered)
-                            scope.Fill(bounds, CornerRadius.All(UiTheme.ControlCornerRadius), theme.SubtleFillColorSecondary);
-                        if (state.KeyboardFocused)
-                            scope.Stroke(bounds, CornerRadius.All(UiTheme.ControlCornerRadius), theme.FocusStrokeColorOuter, 1);
-                    }))
-                    .Then(new ClickableElement(() =>
-                    {
-                        if (enabled && isPaneToggleEnabled)
-                            onPaneToggleRequested?.Invoke();
-                    }) { Enabled = enabled && isPaneToggleEnabled, InteractionSource = paneToggleInteraction.Source })
-                    .Then(new FocusableElement(existingNode: paneToggleInteraction.Focusable))
-                    .Then(new KeyActivateElement(() =>
-                    {
-                        if (enabled && isPaneToggleEnabled)
-                            onPaneToggleRequested?.Invoke();
-                    }) { Enabled = enabled && isPaneToggleEnabled })
-                    .Then(new SizeElement(40, 36)),
+                Modifier = Modifier.Empty.Then(new PaddingElement(new Thickness(2, 2, 2, 2))),
                 Children = new Element[]
                 {
-                    new Controls.Icon(IconImages.NavHamburger16, 16,
-                        enabled && isPaneToggleEnabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
-                        enabled && isPaneToggleEnabled),
+                    new Container
+                    {
+                        Layout = LayoutKind.Box,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Modifier = Modifier.Empty
+                            .Then(new CustomDrawElement(null, scope =>
+                            {
+                                var bounds = scope.SpaceBounds;
+                                var state = paneToggleInteraction.Source.CaptureState(theme, enabled && isPaneToggleEnabled);
+                                if (enabled && isPaneToggleEnabled && state.Pressed)
+                                    scope.Fill(bounds, CornerRadius.All(UiTheme.ControlCornerRadius), theme.SubtleFillColorTertiary);
+                                else if (enabled && isPaneToggleEnabled && state.Hovered)
+                                    scope.Fill(bounds, CornerRadius.All(UiTheme.ControlCornerRadius), theme.SubtleFillColorSecondary);
+                                if (state.KeyboardFocused)
+                                    scope.Stroke(bounds, CornerRadius.All(UiTheme.ControlCornerRadius), theme.FocusStrokeColorOuter, 1);
+                            }))
+                            .Then(new ClickableElement(() =>
+                            {
+                                if (enabled && isPaneToggleEnabled)
+                                    onPaneToggleRequested?.Invoke();
+                            }) { Enabled = enabled && isPaneToggleEnabled, InteractionSource = paneToggleInteraction.Source })
+                            .Then(new FocusableElement(existingNode: paneToggleInteraction.Focusable))
+                            .Then(new KeyActivateElement(() =>
+                            {
+                                if (enabled && isPaneToggleEnabled)
+                                    onPaneToggleRequested?.Invoke();
+                            }) { Enabled = enabled && isPaneToggleEnabled })
+                            .Then(new SizeElement(40, height - 4)),
+                        Children = new Element[]
+                        {
+                            new Controls.Icon(IconImages.NavHamburger16, 16,
+                                enabled && isPaneToggleEnabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
+                                enabled && isPaneToggleEnabled),
+                        },
+                    },
                 },
             });
         }
