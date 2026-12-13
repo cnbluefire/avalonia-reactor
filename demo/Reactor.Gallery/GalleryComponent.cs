@@ -12,7 +12,7 @@ namespace Reactor.Gallery;
 /// Auto 响应窗宽）。路由三态：home（分类卡片）/ cat:&lt;分类键&gt;（控件卡片）/ ctrl:&lt;控件键&gt;（单控件页），
 /// 返回按层级回退。主题订阅在根帧，亮/暗由窗口层同步宿主主题。
 /// </summary>
-public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool> onFrameStatsToggle) : Element, IComposableElement, IHasDelegatesElement
+public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool>? onFrameStatsToggle = null) : Element, IComposableElement, IHasDelegatesElement
 {
     const string ThemeTag = "__theme";
     const string HomeTag = "home";
@@ -70,7 +70,7 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool> o
                 value =>
                 {
                     setFrameStats(value);
-                    onFrameStatsToggle(value);
+                    onFrameStatsToggle?.Invoke(value);
                 });
             selectedTag = Controls.NavigationViewSettingsTag;
         }
