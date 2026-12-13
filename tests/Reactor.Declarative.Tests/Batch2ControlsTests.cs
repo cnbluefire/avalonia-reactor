@@ -389,6 +389,70 @@ public sealed class Batch2ControlsTests
         FindText(anchors[1].ContentRoot!, "复制");
     }
 
+    /// <summary>动态溢出（§7.3 CommandBar）：窄宽下尾部主命令收敛进溢出菜单（次命令在前、溢出主命令在后）。</summary>
+    [Fact]
+    public void CommandBar_DynamicOverflow_Moves_Trailing_Primary()
+    {
+        var (engine, scheduler) = Mount(new CommandBarOverflowHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+        scheduler.RunFrame();
+        Layout(root);
+        scheduler.RunFrame();
+        Layout(root);
+
+        FindText(root, "新建");
+        FindText(root, "打开");
+        Assert.Throws<InvalidOperationException>(() => FindText(root, "保存"));
+
+        var processor = new PointerInputEventProcessor();
+        // 找 48×48 且最靠右的节点（溢出钮）点其中心。
+        Node? overflowButton = null;
+        void WalkButton(Node node)
+        {
+            if (Math.Abs(node.ArrangedSize.Width - 48) < 0.5 && Math.Abs(node.ArrangedSize.Height - 48) < 0.5 &&
+                (overflowButton is null || node.Position.X > overflowButton.Position.X))
+                overflowButton = node;
+            foreach (var child in node.Children)
+                WalkButton(child);
+        }
+
+        WalkButton(root);
+        Assert.NotNull(overflowButton);
+        Click(processor, root, CenterOf(overflowButton!));
+        scheduler.RunFrame();
+        Layout(root);
+
+        var anchors = AllPopupAnchors(root);
+        var openAnchors = anchors.Where(a => a.ContentRoot is { Children.Count: > 0 }).ToList();
+        Assert.Single(openAnchors);
+        LayoutPopup(openAnchors[0].ContentRoot!);
+        FindText(openAnchors[0].ContentRoot!, "次命令");
+        FindText(openAnchors[0].ContentRoot!, "保存");
+    }
+
+    private sealed record CommandBarOverflowHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            var bar = ctx.CommandBar(
+                new[]
+                {
+                    new CommandItem("新建"),
+                    new CommandItem("打开"),
+                    new CommandItem("保存"),
+                },
+                new[] { new CommandItem("次命令") });
+            return new Container
+            {
+                Layout = LayoutKind.Box,
+                Modifier = Modifier.Empty.Then(new SizeElement(200, 48)),
+                Children = new Element[] { bar },
+            };
+        }
+    }
+
     [Fact]
     public void AutoSuggestBox_Filters_And_Chooses()
     {

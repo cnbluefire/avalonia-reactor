@@ -226,88 +226,84 @@ public static partial class Controls
         return list.ToArray();
     }
 
+    private sealed class CommandBarSlot
+    {
+        public Dictionary<int, InteractionState> Interactions { get; } = new();
+
+        public InteractionState OverflowInteraction { get; } = CreateInteraction();
+
+        /// <summary>内层行可用宽度（WidthObserver 测量回写）。</summary>
+        public SnapshotState<double> AvailableWidth { get; } = new(0);
+
+        /// <summary>各主命令排列宽（绘制期回写，两趟收敛动态溢出；未量到时按 MinWidth 56 估算）。</summary>
+        public SnapshotState<double>[] ItemWidths { get; set; } = Array.Empty<SnapshotState<double>>();
+
+        public InteractionState For(int index)
+        {
+            if (!Interactions.TryGetValue(index, out var interaction))
+            {
+                var source = new InteractionSource();
+                interaction = new InteractionState(source, new Focusable { InteractionSource = source });
+                Interactions[index] = interaction;
+            }
+
+            return interaction;
+        }
+
+        private static InteractionState CreateInteraction()
+        {
+            var source = new InteractionSource();
+            return new InteractionState(source, new Focusable { InteractionSource = source });
+        }
+    }
+
     [Composable]
     public static Element CommandBar_Render(
         RenderContext ctx, IReadOnlyList<CommandItem> primaryCommands,
-        IReadOnlyList<CommandItem>? secondaryCommands = null, bool enabled = true)
+        IReadOnlyList<CommandItem>? secondaryCommands = null, bool enabled = true, Element? content = null)
     {
         var (open, setOpen) = ctx.UseState(false);
+        var slot = ctx.UseMemo(() => new CommandBarSlot());
         var theme = ThemeAmbient.Current;
         var scrollState = ctx.UseMemo(() => new ScrollState());
 
-        var children = new List<Element>(primaryCommands.Count + 2);
-        foreach (var command in primaryCommands)
+        if (slot.ItemWidths.Length != primaryCommands.Count)
         {
-            var captured = command;
-            children.Add(new Container
-            {
-                Layout = LayoutKind.Column,
-                Spacing = 2,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-                Modifier = Modifier.Empty
-                    .Then(new ClickableElement(() =>
-                    {
-                        if (enabled)
-                            captured.OnClick?.Invoke();
-                    }) { Enabled = enabled })
-                    .Then(new MinSizeElement(56, 48))
-                    .Then(new PaddingElement(new Thickness(8, 6, 8, 4))),
-                Children = new Element[]
-                {
-                    captured.Icon ?? new Text
-                    {
-                        Value = captured.Label.Length > 0 ? captured.Label[..1] : "?",
-                        Style = LocalTextStyle.Current with { Color = theme.TextFillColorPrimary },
-                    },
-                    new Text
-                    {
-                        Value = captured.Label,
-                        Style = LocalTextStyle.Current with
-                        {
-                            FontSize = 12,
-                            Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
-                        },
-                    },
-                },
-            });
+            slot.ItemWidths = new SnapshotState<double>[primaryCommands.Count];
+            for (var i = 0; i < slot.ItemWidths.Length; i++)
+                slot.ItemWidths[i] = new SnapshotState<double>(0);
         }
 
+        var hasSecondary = secondaryCommands is { Count: > 0 };
+        var visibleCount = ComputeVisibleCount(slot, primaryCommands.Count, hasSecondary);
+        var showOverflowButton = hasSecondary || visibleCount < primaryCommands.Count;
+
+        var children = new List<Element>(primaryCommands.Count + 3);
+        // 模板：PrimaryItemsControl 靠右、Content 居中、溢出钮最右；闭合态整条透明（CommandBarBackground=Transparent）。
         children.Add(new Container { Layout = LayoutKind.Box, HorizontalAlignment = HorizontalAlignment.Stretch });
-
-        if (secondaryCommands is { Count: > 0 })
+        if (content is not null)
         {
-            var overflow = new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-                Modifier = Modifier.Empty
-                    .Then(new ClickableElement(() =>
-                    {
-                        if (enabled)
-                            setOpen(!open);
-                    }) { Enabled = enabled })
-                    .Then(new MinSizeElement(40, 48)),
-                Children = new Element[]
-                {
-                    new Text
-                    {
-                        Value = "⋯",
-                        Style = LocalTextStyle.Current with { FontSize = 18, Color = theme.TextFillColorPrimary },
-                    },
-                },
-            };
+            children.Add(content);
+            children.Add(new Container { Layout = LayoutKind.Box, HorizontalAlignment = HorizontalAlignment.Stretch });
+        }
 
-            var leaves = new List<Element>(secondaryCommands.Count);
-            foreach (var command in secondaryCommands)
+        for (var i = 0; i < visibleCount; i++)
+            children.Add(PrimaryCommandElement(slot, primaryCommands[i], i, enabled, theme));
+
+        if (showOverflowButton)
+        {
+            var leaves = new List<Element>();
+            void AddLeaf(CommandItem command)
             {
                 var captured = command;
                 leaves.Add(new Controls.DropdownMenuItem(
                     () =>
                     {
-                        captured.OnClick?.Invoke();
-                        setOpen(false);
+                        if (enabled)
+                        {
+                            captured.OnClick?.Invoke();
+                            setOpen(false);
+                        }
                     },
                     true,
                     Children: new Element[]
@@ -327,8 +323,63 @@ public static partial class Controls
                     }));
             }
 
-            children.Add(AttachSelectionPopup(overflow, scrollState, open, leaves,
-                onDismissRequest: () => setOpen(false), onClosed: null));
+            // 溢出菜单构成：次命令在前、被动态溢出的主命令在后。
+            if (secondaryCommands is not null)
+            {
+                foreach (var command in secondaryCommands)
+                    AddLeaf(command);
+            }
+
+            for (var i = visibleCount; i < primaryCommands.Count; i++)
+                AddLeaf(primaryCommands[i]);
+
+            var overflowInteraction = slot.OverflowInteraction;
+            var overflowSemantics = new SemanticsConfiguration();
+            overflowSemantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
+            overflowSemantics.Set(SemanticsProperties.Expanded, open);
+
+            var overflowButton = new Container
+            {
+                Layout = LayoutKind.Box,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Modifier = Modifier.Empty
+                    .Then(new CustomDrawElement(null, scope =>
+                    {
+                        if (!enabled)
+                            return;
+                        var bounds = scope.SpaceBounds;
+                        var state = overflowInteraction.Source.CaptureState(theme, enabled);
+                        if (state.Pressed || open)
+                            scope.Fill(bounds, CornerRadius.All(4), theme.SubtleFillColorTertiary);
+                        else if (state.Hovered)
+                            scope.Fill(bounds, CornerRadius.All(4), theme.SubtleFillColorSecondary);
+                    }))
+                    .Then(new ClickableElement(() =>
+                    {
+                        if (enabled)
+                            setOpen(!open);
+                    }) { Enabled = enabled, InteractionSource = overflowInteraction.Source })
+                    .Then(new FocusableElement(existingNode: overflowInteraction.Focusable))
+                    .Then(new SemanticsElement(overflowSemantics))
+                    .Then(new KeyActivateElement(() =>
+                    {
+                        if (enabled)
+                            setOpen(!open);
+                    }) { Enabled = enabled, Holder = overflowInteraction.Source })
+                    .Then(new MinSizeElement(48, 48)),
+                Children = new Element[]
+                {
+                    new Controls.Icon(IconImages.More16, 20,
+                        enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled, enabled),
+                },
+            };
+
+            // 溢出呈现器：MinWidth 160 / MaxHeight 198（CommandBarOverflow* 资源），右缘对齐溢出钮（BottomEdgeAlignedRight 的镜像上方版）。
+            children.Add(AttachSelectionPopup(overflowButton, scrollState, open, leaves,
+                onDismissRequest: () => setOpen(false), onClosed: null,
+                maxPopupHeight: 198, minPopupWidth: 160,
+                placementMode: FlyoutPlacementMode.TopEdgeAlignedRight));
         }
 
         return new Container
@@ -337,16 +388,15 @@ public static partial class Controls
             Modifier = Modifier.Empty
                 .Then(new CustomDrawElement(null, scope =>
                 {
+                    // 打开态才有实底+边框（CommandBarBackgroundOpen/BorderThicknessOpen），闭合透明无边。
+                    if (!open)
+                        return;
                     var bounds = scope.SpaceBounds;
                     scope.Fill(bounds, CornerRadius.Zero, theme.SolidBackgroundFillColorBase);
-                    scope.Stroke(
-                        new Rect(bounds.X, bounds.Y, bounds.Width, 1),
-                        CornerRadius.Zero,
-                        theme.DividerStrokeColorDefault,
-                        1);
+                    scope.Stroke(bounds, CornerRadius.Zero, theme.CardStrokeColorDefault, 1);
                 }))
                 .Then(new MinSizeElement(null, 48))
-                .Then(new PaddingElement(new Thickness(8, 2, 8, 4))),
+                .Then(new PaddingElement(new Thickness(4, 0, 0, 0))),
             Children = new Element[]
             {
                 new Container
@@ -355,7 +405,89 @@ public static partial class Controls
                     Spacing = 4,
                     VerticalAlignment = VerticalAlignment.Center,
                     HorizontalAlignment = HorizontalAlignment.Stretch,
+                    Modifier = Modifier.Empty
+                        .Then(new WidthObserverElement(width => slot.AvailableWidth.Value = width)),
                     Children = children,
+                },
+            },
+        };
+    }
+
+    /// <summary>动态溢出可见计数：按已量到的项宽前缀装箱（首趟宽度未知时全显，第二趟收敛）。</summary>
+    private static int ComputeVisibleCount(CommandBarSlot slot, int total, bool hasSecondary)
+    {
+        var available = slot.AvailableWidth.Value;
+        if (available <= 0 || total == 0)
+            return total;
+
+        const double spacing = 4;
+        const double overflowButtonWidth = 48;
+        var acc = 0.0;
+        var visible = 0;
+        for (var i = 0; i < total; i++)
+        {
+            var measured = i < slot.ItemWidths.Length ? slot.ItemWidths[i].Peek() : 0;
+            var itemWidth = measured > 0 ? measured : 56;
+            var needsButton = hasSecondary || i + 1 < total;
+            var reserved = needsButton ? overflowButtonWidth + spacing : 0;
+            if (acc + itemWidth + reserved > available)
+                break;
+            acc += itemWidth + (visible > 0 ? spacing : 0);
+            visible++;
+        }
+
+        return visible;
+    }
+
+    private static Element PrimaryCommandElement(CommandBarSlot slot, CommandItem command, int index, bool enabled, UiTheme theme)
+    {
+        var interaction = slot.For(index);
+        var capturedIndex = index;
+        var semantics = new SemanticsConfiguration();
+        semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
+
+        return new Container
+        {
+            Layout = LayoutKind.Column,
+            Spacing = 2,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Modifier = Modifier.Empty
+                // 宽度回写（无绘制）：溢出计算的第二趟输入。
+                .Then(new CustomDrawElement(null, scope =>
+                {
+                    if (capturedIndex < slot.ItemWidths.Length)
+                        slot.ItemWidths[capturedIndex].Value = scope.SpaceBounds.Width;
+                }))
+                .Then(new ClickableElement(() =>
+                {
+                    if (enabled)
+                        command.OnClick?.Invoke();
+                }) { Enabled = enabled, InteractionSource = interaction.Source })
+                .Then(new FocusableElement(existingNode: interaction.Focusable))
+                .Then(new SemanticsElement(semantics))
+                .Then(new KeyActivateElement(() =>
+                {
+                    if (enabled)
+                        command.OnClick?.Invoke();
+                }) { Enabled = enabled, Holder = interaction.Source })
+                .Then(new MinSizeElement(56, 48))
+                .Then(new PaddingElement(new Thickness(8, 6, 8, 4))),
+            Children = new Element[]
+            {
+                command.Icon ?? new Text
+                {
+                    Value = command.Label.Length > 0 ? command.Label[..1] : "?",
+                    Style = LocalTextStyle.Current with { Color = theme.TextFillColorPrimary },
+                },
+                new Text
+                {
+                    Value = command.Label,
+                    Style = LocalTextStyle.Current with
+                    {
+                        FontSize = 12,
+                        Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
+                    },
                 },
             },
         };

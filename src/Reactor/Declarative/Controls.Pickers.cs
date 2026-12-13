@@ -183,7 +183,9 @@ public static partial class Controls
     /// 面板本体实色底（独立弹窗窗背后是桌面，半透明会透出底色发灰）。</summary>
     static Element AttachSelectionPopup(
         Element anchor, ScrollState scrollState, bool expanded, IReadOnlyList<Element> items,
-        Action? onDismissRequest, Action? onClosed)
+        Action? onDismissRequest, Action? onClosed,
+        double maxPopupHeight = double.PositiveInfinity, double minPopupWidth = 0,
+        FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top)
     {
         var theme = ThemeAmbient.Current;
 
@@ -194,6 +196,8 @@ public static partial class Controls
             .Then(new ClipElement(radius: CornerRadius.All(8)))
             .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary))
             .Then(new BorderElement(theme.CardStrokeColorDefault, 1));
+        if (minPopupWidth > 0)
+            panelModifier = panelModifier.Then(new MinSizeElement(minPopupWidth, null));
 
         var panelBody = new Container
         {
@@ -235,8 +239,9 @@ public static partial class Controls
                 IsLightDismissEnabled = true,
                 OnDismissRequest = onDismissRequest,
                 OnClosed = onClosed,
-                PlacementMode = FlyoutPlacementMode.Top,
+                PlacementMode = placementMode,
                 CenterItemIndex = -1,
+                MaxPopupHeight = maxPopupHeight,
                 DecorationInsets = ThemeShadow.MediumExtent,
             }),
         };
