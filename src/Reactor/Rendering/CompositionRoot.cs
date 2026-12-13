@@ -804,6 +804,7 @@ public sealed class CompositionRoot : Control
         }
 
         EnsureTree();
+        ReactorDebug.RegisterRoot(this);
         TryAutoFocus();
     }
 
@@ -881,6 +882,8 @@ public sealed class CompositionRoot : Control
                 "diag-tree detach self={Self} hadTree={HadTree}",
                 System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this), _tree is not null);
         }
+
+        ReactorDebug.UnregisterRoot(this);
 
         // 树消亡全清：本树内浮层锚点会话硬终止（窗已去、树不再更新，Prune 等不到，
         // 状态与窗体只能在此确定性回收；含内部组件效应的声明层硬拆除）。

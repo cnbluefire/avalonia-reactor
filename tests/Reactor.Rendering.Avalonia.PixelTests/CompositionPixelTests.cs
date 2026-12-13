@@ -1154,6 +1154,11 @@ public sealed class CompositionPixelTests
                 var center = PixelReader.Read(frame, 150, 100);
                 Assert.InRange(center.R, 115, 140);
 
+                // 掏洞关键点：面板下缘内侧 5px（约 150,145）。无洞时偏移模糊形在此alpha接近峰值，
+                // 半透明面板下会透出阴影（约 95）；有洞（Difference 裁掉面板矩形自身）时仅面板合成（≈127）。
+                var insideEdge = PixelReader.Read(frame, 150, 145);
+                Assert.InRange(insideEdge.R, 115, 140);
+
                 // 面板下缘外 10px（约 150,160）：阴影带应使其明显暗于白底。
                 var below = PixelReader.Read(frame, 150, 160);
                 Assert.True(below.R < 235, $"期望面板下方有阴影带，实际 R={below.R}");
@@ -1161,6 +1166,265 @@ public sealed class CompositionPixelTests
                 // 远角（约 10,10）：超出阴影外溢，应为干净白底。
                 var corner = PixelReader.Read(frame, 10, 10);
                 Assert.True(corner.R > 250, $"期望远角干净白底，实际 R={corner.R}");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    /// <summary>
+    /// 异形掩膜阴影回归：InheritFromVisualContent 以子树内容 alpha 为掩膜——字形外有跟随字形的
+    /// 阴影晕，笔画内部（半透明字形）掏洞后无阴影透出，远角干净。内容为半透明字形 "O"。
+    /// </summary>
+    [Fact]
+    public void ContentMask_Shadow_Follows_Glyph_And_Holes()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var style = TextStyle.Default with { FontSize = 72, Color = new Color(128, 0, 0, 0) };
+            var text = new TextNode(new AvaloniaTextShaper(), "O", style);
+
+            var maskWrap = new ContainerNode(new FixedSize(200, 140, new BoxLayout()));
+            // 强规格（alpha 200）便于像素断言；几何与 Medium 同口径（blur 17、offsetY 8）。
+            maskWrap.Modifiers.Add(new DropShadow(CornerRadius.Zero,
+                new BoxShadowSpec(0, 8, 17, 0, new Color(200, 0, 0, 0)))
+            {
+                SourcePolicy = DropShadowSourcePolicy.InheritFromVisualContent,
+            });
+            maskWrap.Add(text);
+
+            var rowMid = new ContainerNode(new FixedSize(300, 140, new RowLayout()));
+            rowMid.Add(new ContainerNode(new FixedSize(50, 140)), maskWrap);
+            var root = new ContainerNode(new FixedSize(300, 200, new ColumnLayout()));
+            root.Modifiers.Add(new Background(Color.FromRgb(255, 255, 255)));
+            root.Add(
+                new ContainerNode(new FixedSize(300, 30)),
+                rowMid,
+                new ContainerNode(new FixedSize(300, 30)));
+
+            var control = new CompositionRoot(new AvaloniaTextShaper());
+            control.SetRoot(root);
+
+            var window = HeadlessComposition.Show(control, 300, 200);
+            try
+            {
+                using var frame = HeadlessComposition.Render(window);
+                using var frame2 = HeadlessComposition.Render(window);
+
+                var centerY = (int)(text.Position.Y + text.ArrangedSize.Height / 2);
+                // 字形墨边外 2px（ArrangedSize 含右侧 bearing，墨边在其内侧）：掩膜阴影晕应使其暗于白底。
+                var haloX = (int)(text.Position.X + text.ArrangedSize.Width - 2);
+                var halo = PixelReader.Read(frame2, haloX, centerY);
+                Assert.True(halo.R < 245, $"期望字形右侧（墨边外 2px）有掩膜阴影晕，实际 R={halo.R}（haloX={haloX}, centerY={centerY}, text={text.Position}/{text.ArrangedSize}）");
+
+                // 字形下缘附近（墨边在 ArrangedSize 高度约 88% 处，采样其下 2px 且在 +8 偏移形体内）：阴影应明显可见。
+                var belowText = PixelReader.Read(frame2,
+                    (int)(text.Position.X + text.ArrangedSize.Width / 2),
+                    (int)(text.Position.Y + text.ArrangedSize.Height * 0.92));
+                Assert.True(belowText.R < 240, $"期望字形下方有掩膜阴影，实际 R={belowText.R}");
+
+                // 左侧笔画内 8px：半透明字形自身合成约 127；掏洞后阴影不得透入（无洞将显著偏暗）。
+                var strokeX = (int)(text.Position.X + 8);
+                var stroke = PixelReader.Read(frame2, strokeX, centerY);
+                Assert.InRange(stroke.R, 115, 140);
+
+                // 远角：超出掩膜外溢应干净。
+                var corner = PixelReader.Read(frame2, 10, 10);
+                Assert.True(corner.R > 250, $"期望远角干净白底，实际 R={corner.R}");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    /// <summary>
+    /// 顺序规则回归（矩形）：同节点 Clip 内缩 20 时，先 shadow 后 clip 的影子在面板下方可见；
+    /// 先 clip 后 shadow 的影子被 clip 裁掉（面板下方为白底）。两面板上下叠放于同一窗。
+    /// </summary>
+    [Fact]
+    public void RectShadow_ClipOrder_Decides_Pixel_Clipping()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            ContainerNode MakePanel(bool shadowFirst)
+            {
+                var panel = new ContainerNode(new FixedSize(200, 100));
+                var shadow = new DropShadow(CornerRadius.All(8), ThemeShadow.Medium(dark: true))
+                {
+                    SourcePolicy = DropShadowSourcePolicy.Rect,
+                };
+                var clip = new Clip(new Thickness(20, 20, 20, 20), CornerRadius.All(4));
+                if (shadowFirst)
+                {
+                    panel.Modifiers.Add(shadow);
+                    panel.Modifiers.Add(clip);
+                }
+                else
+                {
+                    panel.Modifiers.Add(clip);
+                    panel.Modifiers.Add(shadow);
+                }
+
+                panel.Modifiers.Add(new Background(Color.FromRgb(0, 0, 0)));
+                return panel;
+            }
+
+            ContainerNode Row(ContainerNode panel) =>
+                new ContainerNode(new FixedSize(300, 100, new RowLayout()))
+                {
+                    Children = { new ContainerNode(new FixedSize(50, 100)), panel },
+                };
+
+            var topPanel = MakePanel(shadowFirst: true);
+            var bottomPanel = MakePanel(shadowFirst: false);
+            var root = new ContainerNode(new FixedSize(300, 340, new ColumnLayout()));
+            root.Modifiers.Add(new Background(Color.FromRgb(255, 255, 255)));
+            root.Add(
+                new ContainerNode(new FixedSize(300, 50)),
+                Row(topPanel),
+                new ContainerNode(new FixedSize(300, 50)),
+                Row(bottomPanel));
+
+            var control = new CompositionRoot(new AvaloniaTextShaper());
+            control.SetRoot(root);
+
+            var window = HeadlessComposition.Show(control, 300, 340);
+            try
+            {
+                using var frame = HeadlessComposition.Render(window);
+                using var frame2 = HeadlessComposition.Render(window);
+
+                // 上面板（shadow→clip）：面板下缘外 6px 应有阴影带。
+                var topBelowY = (int)(topPanel.Position.Y + topPanel.Size.Height + 6);
+                var topBelow = PixelReader.Read(frame2, 150, topBelowY);
+                Assert.True(topBelow.R < 235, $"shadow→clip 应不裁影子，实际 R={topBelow.R}（y={topBelowY}）");
+
+                // 下面板（clip→shadow）：同位置应被裁干净（白底）。
+                var bottomBelowY = (int)(bottomPanel.Position.Y + bottomPanel.Size.Height + 6);
+                var bottomBelow = PixelReader.Read(frame2, 150, bottomBelowY);
+                Assert.True(bottomBelow.R > 250, $"clip→shadow 应裁掉影子，实际 R={bottomBelow.R}（y={bottomBelowY}）");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    /// <summary>
+    /// 顺序规则回归（掩膜）：与矩形同规则——先 shadow 后 clip 时按原尺寸生成且不被裁（面板下方有影），
+    /// 先 clip 后 shadow 时被裁（面板下方为白）。掩膜源为面板自身不透明填充。
+    /// </summary>
+    [Fact]
+    public void MaskShadow_ClipOrder_Decides_Pixel_Clipping()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            ContainerNode MakePanel(bool shadowFirst)
+            {
+                var panel = new ContainerNode(new FixedSize(200, 100));
+                var shadow = new DropShadow(CornerRadius.Zero, ThemeShadow.Medium(dark: true))
+                {
+                    SourcePolicy = DropShadowSourcePolicy.InheritFromVisualContent,
+                };
+                var clip = new Clip(new Thickness(20, 20, 20, 20), CornerRadius.All(4));
+                if (shadowFirst)
+                {
+                    panel.Modifiers.Add(shadow);
+                    panel.Modifiers.Add(clip);
+                }
+                else
+                {
+                    panel.Modifiers.Add(clip);
+                    panel.Modifiers.Add(shadow);
+                }
+
+                panel.Modifiers.Add(new Background(Color.FromRgb(0, 0, 0)));
+                return panel;
+            }
+
+            ContainerNode Row(ContainerNode panel) =>
+                new ContainerNode(new FixedSize(300, 100, new RowLayout()))
+                {
+                    Children = { new ContainerNode(new FixedSize(50, 100)), panel },
+                };
+
+            var topPanel = MakePanel(shadowFirst: true);
+            var bottomPanel = MakePanel(shadowFirst: false);
+            var root = new ContainerNode(new FixedSize(300, 340, new ColumnLayout()));
+            root.Modifiers.Add(new Background(Color.FromRgb(255, 255, 255)));
+            root.Add(
+                new ContainerNode(new FixedSize(300, 50)),
+                Row(topPanel),
+                new ContainerNode(new FixedSize(300, 50)),
+                Row(bottomPanel));
+
+            var control = new CompositionRoot(new AvaloniaTextShaper());
+            control.SetRoot(root);
+
+            var window = HeadlessComposition.Show(control, 300, 340);
+            try
+            {
+                using var frame = HeadlessComposition.Render(window);
+                using var frame2 = HeadlessComposition.Render(window);
+
+                var topBelowY = (int)(topPanel.Position.Y + topPanel.Size.Height + 6);
+                var topBelow = PixelReader.Read(frame2, 150, topBelowY);
+                Assert.True(topBelow.R < 235, $"shadow→clip 掩膜应不裁影子，实际 R={topBelow.R}（y={topBelowY}）");
+
+                var bottomBelowY = (int)(bottomPanel.Position.Y + bottomPanel.Size.Height + 6);
+                var bottomBelow = PixelReader.Read(frame2, 150, bottomBelowY);
+                Assert.True(bottomBelow.R > 250, $"clip→shadow 掩膜应裁掉影子，实际 R={bottomBelow.R}（y={bottomBelowY}）");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    /// <summary>调试快照回归：Node 树含 Clip 与阴影槽（层深），Visual 树含 shadow@0 角色与托管控件尺寸层。</summary>
+    [Fact]
+    public void DebugSnapshot_NodeAndVisualTrees_ContainClipAndShadowSlots()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var panel = new ContainerNode(new FixedSize(200, 100));
+            panel.Modifiers.Add(new DropShadow(CornerRadius.All(8), ThemeShadow.Medium(dark: true))
+            {
+                SourcePolicy = DropShadowSourcePolicy.Rect,
+            });
+            panel.Modifiers.Add(new Clip(new Thickness(20, 20, 20, 20), CornerRadius.All(4)));
+            panel.Modifiers.Add(new Background(Color.FromRgb(0, 0, 0)));
+
+            var root = new ContainerNode(new FixedSize(300, 200, new ColumnLayout()));
+            root.Add(new ContainerNode(new FixedSize(300, 50)));
+            var row = new ContainerNode(new FixedSize(300, 100, new RowLayout()));
+            row.Add(new ContainerNode(new FixedSize(50, 100)), panel);
+            root.Add(row);
+
+            var control = new CompositionRoot(new AvaloniaTextShaper());
+            control.SetRoot(root);
+            var window = HeadlessComposition.Show(control, 300, 200);
+            try
+            {
+                using var frame = HeadlessComposition.Render(window);
+
+                var nodeJson = ReactorDebug.BuildSnapshotJson("node");
+                Assert.Contains("\"hostControl\"", nodeJson);
+                Assert.Contains("\"topLevel\"", nodeJson);
+                Assert.Contains("\"clips\"", nodeJson);
+                Assert.Contains("\"shadows\"", nodeJson);
+                Assert.Contains("\"depth\": 0", nodeJson);
+
+                var visualJson = ReactorDebug.BuildSnapshotJson("visual");
+                Assert.Contains("\"visualTree\"", visualJson);
+                Assert.Contains("shadow@0", visualJson);
+                Assert.Contains("\"role\"", visualJson);
             }
             finally
             {

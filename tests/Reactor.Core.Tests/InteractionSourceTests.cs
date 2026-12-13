@@ -290,7 +290,10 @@ public sealed class InteractionSourceTests
     {
         var container = new ContainerNode(new BoxLayout(), NodeKind.Container);
         container.Modifiers.AddPinned(new SizeModifierNode(100, 100));
-        container.Modifiers.AddPinned(new DropShadow(12, radius: CornerRadius.All(8)));
+        container.Modifiers.AddPinned(new DropShadow(12, radius: CornerRadius.All(8))
+        {
+            SourcePolicy = DropShadowSourcePolicy.Rect,
+        });
         container.Modifiers.AddPinned(new Background(Color.FromRgb(200, 200, 200)));
         Layout(container);
 
@@ -301,6 +304,22 @@ public sealed class InteractionSourceTests
         Assert.Equal(12, spec.Blur);
         Assert.Equal(0, spec.Color.R);
         Assert.IsType<FillRoundedRectOp>(ops[1]);
+    }
+
+    /// <summary>来源策略发射契约：Auto/InheritFromVisualContent 不发矩形 op（渲染层按子树裁决合成），Rect 发。</summary>
+    [Fact]
+    public void DropShadow_MaskPolicies_EmitNoRectOperation()
+    {
+        foreach (var policy in new[] { DropShadowSourcePolicy.Auto, DropShadowSourcePolicy.InheritFromVisualContent })
+        {
+            var container = new ContainerNode(new BoxLayout(), NodeKind.Container);
+            container.Modifiers.AddPinned(new SizeModifierNode(100, 100));
+            container.Modifiers.AddPinned(new DropShadow(12, radius: CornerRadius.All(8)) { SourcePolicy = policy });
+            container.Modifiers.AddPinned(new Background(Color.FromRgb(200, 200, 200)));
+            Layout(container);
+
+            Assert.DoesNotContain(DrawOps(container), op => op is ShadowRoundedRectOp);
+        }
     }
 
     [Fact]

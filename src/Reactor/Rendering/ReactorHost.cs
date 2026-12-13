@@ -28,6 +28,7 @@ public sealed class ReactorHost : IDisposable
             frameClock: _surface.FrameClock,
             clipboardProvider: _surface.GetClipboard);
         _engine.Committed += OnEngineCommitted;
+        ReactorDebug.AssociateEngine(_surface, _engine);
         _engine.Mount();
         SyncRoot();
     }
@@ -67,6 +68,7 @@ public sealed class ReactorHost : IDisposable
 
     public void Dispose()
     {
+        ReactorDebug.UnregisterRoot(_surface);
         _engine.Committed -= OnEngineCommitted;
         _engine.Dispose();
     }

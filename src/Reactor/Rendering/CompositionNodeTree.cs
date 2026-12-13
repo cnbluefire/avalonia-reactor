@@ -193,6 +193,7 @@ internal sealed class CompositionNodeTree
         }
 
         // 入口消费脏标记：处理期间再被失效会重新置位，留待下一趟（与 flush 重入循环配合）。
+        var subtreeDirty = node.SubtreeVisualDirty;
         node.ClearSubtreeVisualDirty();
         if (Diag.Visual.Enabled || CountProcessed)
             _processedCount++;
@@ -224,6 +225,16 @@ internal sealed class CompositionNodeTree
 
         visual.SyncChildren(desired);
 
+        // 掩膜阴影在后代处理完成后重建（当趟后代快照已最新）；子树有视觉变化时才重算。
+        // 重建可能新建阴影子视觉，须补一次 SyncChildren 把它挂上（首趟尤其）。
+        if (visual.HasMaskShadowCandidate && subtreeDirty)
+        {
+            var sources = new List<NodeDrawSnapshot>();
+            CollectSubtreeSnapshots(node, sources);
+            visual.RebuildMask(sources);
+            visual.SyncChildren(desired);
+        }
+
         // 滚动动画恒走快照时钟执行器（UI 线程滚动，2026-12-10 起不再绑组合执行器）：
         // 组合执行器“终值先行写视觉偏移”的服务端插值与快照偏移天然错位一拍，
         // 嵌套飞行与虚拟窗口同步都会因此露白/错行，故滚动整条切回时钟驱动、偏移即画面。
@@ -247,6 +258,28 @@ internal sealed class CompositionNodeTree
             }
         }
     }
+
+    /// <summary>收集子树各节点现有快照（掩膜阴影源；含自身，不含阴影层快照防反馈）。</summary>
+    private void CollectSubtreeSnapshots(Node node, List<NodeDrawSnapshot> acc)
+    {
+        var stack = new List<Node> { node };
+        while (stack.Count > 0)
+        {
+            var current = stack[^1];
+            stack.RemoveAt(stack.Count - 1);
+            if (_visuals.TryGetValue(current, out var visual))
+                visual.CollectSnapshots(acc);
+            foreach (var child in current.Children)
+                stack.Add(child);
+        }
+    }
+
+    /// <summary>调试快照用：取节点当前视觉包装（未建为 null）。</summary>
+    internal CompositionNodeVisual? GetNodeVisual(Node node) =>
+        _visuals.TryGetValue(node, out var visual) ? visual : null;
+
+    /// <summary>调试快照用：全部节点-视觉映射的只读视图。</summary>
+    internal IReadOnlyDictionary<Node, CompositionNodeVisual> VisualsForDebug => _visuals;
 
     private CompositionNodeVisual GetOrCreate(Node node)
     {

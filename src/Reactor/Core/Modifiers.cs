@@ -583,6 +583,22 @@ public sealed class Border : DrawModifierNode
 }
 
 /// <summary>
+/// 异形（内容掩膜）阴影来源策略（见 <see cref="DropShadow.SourcePolicy"/>，命名对齐 WinUI
+/// Composition 的 <c>CompositionDropShadow.SourcePolicy</c>）。
+/// </summary>
+public enum DropShadowSourcePolicy
+{
+    /// <summary>自动：子树含文本/图片绘制时继承内容掩膜，否则回落矩形阴影。</summary>
+    Auto,
+
+    /// <summary>继承宿主内容 alpha 轮廓作掩膜（文本/图片/任意形状；WinUI 同名值）。</summary>
+    InheritFromVisualContent,
+
+    /// <summary>圆角矩形盒阴影（宿主边界形状）。</summary>
+    Rect,
+}
+
+/// <summary>
 /// 投影（对应 Compose <c>Modifier.shadow</c> 的绘制侧）：在内容之前按圆角矩形画真模糊盒阴影
 ///（回放层翻译为 Avalonia <c>BoxShadows</c>，后端 Skia 高斯模糊；多层规格直接叠加，
 /// 对齐 WinUI ThemeShadow 的 ambient + directional 双层配方）。
@@ -621,9 +637,17 @@ public sealed class DropShadow : DrawModifierNode
     /// <summary>未缩放的原始规格（描述符写入时同步；裁剪动画按此缩放 alpha 另写 <see cref="Shadows"/>）。</summary>
     internal IReadOnlyList<BoxShadowSpec> BaseShadows { get; set; } = Array.Empty<BoxShadowSpec>();
 
+    /// <summary>
+    /// 阴影来源策略（对齐 WinUI CompositionDropShadow.SourcePolicy）：InheritFromVisualContent 恒以本节点
+    /// 子树内容的 alpha 轮廓（文本/图片/任意绘制）为掩膜生成模糊染色投影；Auto 子树含文本/图片绘制时同
+    /// InheritFromVisualContent，否则回落矩形阴影；Rect 恒矩形阴影（本节点直接发矩形 op）。
+    /// Auto/InheritFromVisualContent 时本节点不发矩形 op，由渲染层在子树绘制完成后裁决合成（见 CompositionNodeVisual.RebuildMask）。
+    /// </summary>
+    public DropShadowSourcePolicy SourcePolicy { get; set; } = DropShadowSourcePolicy.Auto;
+
     public override void Draw(DrawScope scope, DrawNext next)
     {
-        if (Shadows.Count > 0)
+        if (SourcePolicy == DropShadowSourcePolicy.Rect && Shadows.Count > 0)
             scope.ShadowRoundedRect(scope.SpaceBounds, Radius, Shadows);
         next(scope);
     }
@@ -1046,18 +1070,27 @@ public sealed class DropShadowElement : ModifierNodeElement<DropShadow>
     /// <summary>阴影规格列表（空 = 不画）。</summary>
     public IReadOnlyList<BoxShadowSpec> Shadows { get; }
 
-    protected override DropShadow Create() => new(Radius, Shadows.ToArray());
+    /// <summary>阴影来源策略三态（见 <see cref="DropShadow.SourcePolicy"/>）。</summary>
+    public DropShadowSourcePolicy SourcePolicy { get; init; } = DropShadowSourcePolicy.Auto;
+
+    protected override DropShadow Create()
+    {
+        var node = new DropShadow(Radius, Shadows.ToArray());
+        node.SourcePolicy = SourcePolicy;
+        return node;
+    }
 
     protected override void Update(DropShadow node)
     {
         node.Radius = Radius;
         node.BaseShadows = Shadows;
         node.Shadows = Shadows;
+        node.SourcePolicy = SourcePolicy;
     }
 
     public override bool Equals(object? obj)
     {
-        if (obj is not DropShadowElement other || !other.Radius.Equals(Radius) || other.Shadows.Count != Shadows.Count)
+        if (obj is not DropShadowElement other || !other.Radius.Equals(Radius) || other.SourcePolicy != SourcePolicy || other.Shadows.Count != Shadows.Count)
             return false;
         for (var i = 0; i < Shadows.Count; i++)
         {
@@ -1072,6 +1105,7 @@ public sealed class DropShadowElement : ModifierNodeElement<DropShadow>
     {
         var hash = new HashCode();
         hash.Add(Radius);
+        hash.Add(SourcePolicy);
         foreach (var shadow in Shadows)
             hash.Add(shadow);
         return hash.ToHashCode();

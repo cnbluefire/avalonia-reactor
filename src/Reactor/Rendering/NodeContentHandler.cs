@@ -1,5 +1,6 @@
 using System.Threading;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Rendering.Composition;
 using Reactor.Core;
 using AvaloniaMatrix = Avalonia.Matrix;
@@ -12,14 +13,16 @@ namespace Reactor.Rendering.Avalonia;
 /// <summary>
 /// 一个 Node 自身内容的不可变快照。
 /// DrawList 里的坐标是建立快照时的根坐标；Origin 用来在重放时平移回该视觉对象的本地坐标。
+/// MaskBitmap 为掩膜阴影的预生成位图（与 Bounds 同尺寸域），不为空时先于 List 内容画出。
 /// </summary>
 internal sealed class NodeDrawSnapshot
 {
-    public NodeDrawSnapshot(DrawList list, CorePoint origin, CoreSize size)
+    public NodeDrawSnapshot(DrawList list, CorePoint origin, CoreSize size, Bitmap? maskBitmap = null)
     {
         List = list;
         Origin = origin;
         Bounds = new AvaloniaRect(0, 0, size.Width, size.Height);
+        MaskBitmap = maskBitmap;
     }
 
     public DrawList List { get; }
@@ -27,6 +30,8 @@ internal sealed class NodeDrawSnapshot
     public CorePoint Origin { get; }
 
     public AvaloniaRect Bounds { get; }
+
+    public Bitmap? MaskBitmap { get; }
 }
 
 /// <summary>
@@ -54,6 +59,9 @@ internal sealed class NodeContentHandler : CompositionCustomVisualHandler
         Volatile.Write(ref _snapshot, snapshot);
     }
 
+    /// <summary>当前快照（掩膜收集用；旧掩膜位图不主动释放——替换瞬间合成线程可能仍在绘制，靠 GC 回收原生侧）。</summary>
+    internal NodeDrawSnapshot? CurrentSnapshot => Volatile.Read(ref _snapshot);
+
     public override void OnMessage(object message)
     {
         if (ReferenceEquals(message, InvalidateMessage))
@@ -66,10 +74,14 @@ internal sealed class NodeContentHandler : CompositionCustomVisualHandler
     public override void OnRender(ImmediateDrawingContext drawingContext)
     {
         var snapshot = Volatile.Read(ref _snapshot);
-        if (snapshot is null || snapshot.List.Count == 0)
+        if (snapshot is null || (snapshot.List.Count == 0 && snapshot.MaskBitmap is null))
             return;
 
         using var context = ImmediateDrawingContextAdapter.Create(drawingContext);
+        // 掩膜位图已在视觉本地坐标系（左上即本地原点），在 -Origin 平移之外直接绘制；
+        // 其上叠加的矩形阴影列表仍按根坐标经平移回放（通常为空）。
+        if (snapshot.MaskBitmap is { } mask)
+            context.DrawImage(mask, new AvaloniaRect(0, 0, mask.PixelSize.Width, mask.PixelSize.Height));
         using (context.PushTransform(
                    AvaloniaMatrix.CreateTranslation(-snapshot.Origin.X, -snapshot.Origin.Y)))
         {

@@ -47,6 +47,9 @@ internal sealed class ComponentEngine : IDisposable
     /// <summary>注入的帧时钟（生产由渲染层组装时传入；未注入为 null，动画钩子会在需要时明确报错）。</summary>
     internal MonotonicFrameClock? FrameClock => _frameClock;
 
+    /// <summary>调试快照用： mount 时保留的根元素实例（组合后新增子树靠帧的 LastElement，不在此列）。</summary>
+    internal Element DebugRootElement => _rootElement;
+
     internal Node? Root { get; private set; }
 
     /// <summary>最近一次产生了实际变更的提交。没有变更时保持原值。</summary>
