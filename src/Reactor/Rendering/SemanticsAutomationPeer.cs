@@ -1046,6 +1046,9 @@ internal static class SemanticsFormatting
             return null;
 
         var tag = node.Config.Get(SemanticsProperties.TestTag);
+        // AutomationId 规范：同一元素在任何应用实例中同值、与语言无关、同级唯一 ——
+        // 故只用稳定的 TestTag/语义数字 id，绝不用调试路径 id（跨实例不稳定）。调试器关联走
+        // dump 的 automationId 字段（同源同值join），见 ReactorDebug.WriteNodeTree。
         return string.IsNullOrEmpty(tag)
             ? node.Id.ToString(CultureInfo.InvariantCulture)
             : tag;

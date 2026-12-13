@@ -328,16 +328,18 @@ public static class ReactorDebug
                 {
                     var p = request["params"] as JsonObject;
                     var nodeId = p?["id"]?.GetValue<string>();
+                    var automationId = p?["automationId"]?.GetValue<string>();
                     var text = p?["text"]?.GetValue<string>();
                     var typeName = p?["type"]?.GetValue<string>();
                     var rootId = p?["rootId"]?.GetValue<string>();
                     var alignment = ParseAlignment(p?["alignment"]?.GetValue<string>());
                     var horizontalAlignment = ParseAlignment(p?["horizontalAlignment"]?.GetValue<string>(), alignment);
-                    if (string.IsNullOrWhiteSpace(nodeId) && string.IsNullOrWhiteSpace(text) && string.IsNullOrWhiteSpace(typeName))
-                        return ErrorJson(id, "bringIntoView requires one of: id, text, type");
+                    if (string.IsNullOrWhiteSpace(nodeId) && string.IsNullOrWhiteSpace(automationId) &&
+                        string.IsNullOrWhiteSpace(text) && string.IsNullOrWhiteSpace(typeName))
+                        return ErrorJson(id, "bringIntoView requires one of: id, automationId, text, type");
 
                     var ack = await Dispatcher.UIThread.InvokeAsync(
-                        () => BringIntoView(nodeId, text, typeName, rootId, alignment, horizontalAlignment));
+                        () => BringIntoView(nodeId, automationId, text, typeName, rootId, alignment, horizontalAlignment));
                     ack["id"] = id;
                     return ack.ToJsonString();
                 }
@@ -363,12 +365,13 @@ public static class ReactorDebug
         };
 
     /// <summary>
-    /// bringIntoView：在全部已注册根中定位节点（dump id（n.路径）/ 文本精确→包含 / 类型名，前者优先），
+    /// bringIntoView：在全部已注册根中定位节点（dump id（n.路径）/ UIA AutomationId（稳定值，
+    /// TestTag 或语义 id，见 SemanticsFormatting.AutomationId）/ 文本精确→包含 / 类型名，前者优先），
     /// 沿祖先 ScrollNode 链最小滚动带入视口（复用核心 ScrollBehavior.BringIntoViewNode）。
-    /// 应答带解析到的 dump id 与滚动前根空间边界，方便对端截图核对。
+    /// 应答带解析到的 dump id、automationId 与滚动前根空间边界，方便对端截图核对。
     /// </summary>
     private static JsonObject BringIntoView(
-        string? nodeId, string? text, string? typeName, string? rootId,
+        string? nodeId, string? automationId, string? text, string? typeName, string? rootId,
         ScrollAlignment vertical, ScrollAlignment horizontal)
     {
         var entries = Roots.Values
@@ -399,6 +402,30 @@ public static class ReactorDebug
                     break;
                 }
             }
+            else if (!string.IsNullOrWhiteSpace(automationId))
+            {
+                var map = BuildAutomationIdMap(entry);
+                Node? host = null;
+                foreach (var (candidate, value) in map)
+                {
+                    if (string.Equals(value, automationId, StringComparison.Ordinal))
+                    {
+                        host = candidate;
+                        break;
+                    }
+                }
+
+                if (host is not null)
+                {
+                    var found = FindFirst(root, n => ReferenceEquals(n, host));
+                    if (found is { } hit)
+                    {
+                        (target, targetPath) = hit;
+                        targetEntry = entry;
+                        break;
+                    }
+                }
+            }
             else if (!string.IsNullOrWhiteSpace(text))
             {
                 var found = FindFirst(root, n => n is TextNode t && t.Text == text)
@@ -427,7 +454,7 @@ public static class ReactorDebug
             return new JsonObject
             {
                 ["ok"] = false,
-                ["error"] = $"node not found (id={nodeId ?? "-"}, text={text ?? "-"}, type={typeName ?? "-"})",
+                ["error"] = $"node not found (id={nodeId ?? "-"}, automationId={automationId ?? "-"}, text={text ?? "-"}, type={typeName ?? "-"})",
             };
         }
 
@@ -451,6 +478,8 @@ public static class ReactorDebug
         };
         if (target is TextNode textNode)
             ack["text"] = textNode.Text;
+        if (BuildAutomationIdMap(targetEntry).TryGetValue(target, out var targetAutomationId))
+            ack["automationId"] = targetAutomationId;
         return ack;
     }
 
@@ -493,6 +522,30 @@ public static class ReactorDebug
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// 宿主 Node → UIA AutomationId 的反查表（语义树深度优先遍历）：与 peer 暴露的 AutomationId
+    /// 同源同值（TestTag ?? 语义数字 id），供 dump 的 automationId 字段与 bringIntoView 按 id 定位——
+    /// AutomationId 按规范须跨实例稳定，绝不用路径 id 冒充（见 SemanticsFormatting.AutomationId）。
+    /// </summary>
+    private static Dictionary<Node, string> BuildAutomationIdMap(DebugRootEntry entry)
+    {
+        var map = new Dictionary<Node, string>(ReferenceEqualityComparer.Instance);
+        var root = entry.Root.SemanticsBridge.Root;
+        if (root is null)
+            return map;
+
+        foreach (var semanticsNode in root.DepthFirst())
+        {
+            if (semanticsNode.LayoutNode is { } host &&
+                SemanticsFormatting.AutomationId(semanticsNode) is { } automationId)
+            {
+                map.TryAdd(host, automationId);
+            }
+        }
+
+        return map;
     }
 
     private static string ErrorJson(JsonNode? id, string message) =>
@@ -722,13 +775,15 @@ public static class ReactorDebug
         }
     }
 
-    /// <summary>Node 树：含测量/布局信息（边界、测量尺寸、已排列、可见性）、modifier 链、Clip 与阴影槽。</summary>
+    /// <summary>Node 树：含测量/布局信息（边界、测量尺寸、已排列、可见性）、modifier 链、Clip 与阴影槽；
+    /// 宿主语义节点的 automationId 一并给出（与 UIA 元素 AutomationId 同值，join 键）。</summary>
     private static void WriteNodeTree(Utf8JsonWriter writer, DebugRootEntry entry, ref int budget)
     {
         if (entry.Root.Root is { } root)
         {
             var tree = entry.Root.Tree;
-            WriteNode(writer, root, path: "", tree, ref budget);
+            var automationIds = BuildAutomationIdMap(entry);
+            WriteNode(writer, root, path: "", tree, automationIds, ref budget);
         }
         else
         {
@@ -739,11 +794,14 @@ public static class ReactorDebug
     }
 
     private static void WriteNode(
-        Utf8JsonWriter writer, Node node, string path, CompositionNodeTree? tree, ref int budget)
+        Utf8JsonWriter writer, Node node, string path, CompositionNodeTree? tree,
+        Dictionary<Node, string> automationIds, ref int budget)
     {
         writer.WriteStartObject();
         writer.WriteString("id", path.Length == 0 ? "n" : "n." + path);
         writer.WriteString("type", node.GetType().Name);
+        if (automationIds.TryGetValue(node, out var automationId))
+            writer.WriteString("automationId", automationId);
         writer.WriteBoolean("placed", node.IsPlaced);
         writer.WriteBoolean("visible", node.IsVisible);
         if (node.IsPlaced)
@@ -847,7 +905,7 @@ public static class ReactorDebug
                 break;
             }
 
-            WriteNode(writer, child, path.Length == 0 ? index.ToString() : path + "." + index, tree, ref budget);
+            WriteNode(writer, child, path.Length == 0 ? index.ToString() : path + "." + index, tree, automationIds, ref budget);
             index++;
         }
 

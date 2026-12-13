@@ -118,12 +118,13 @@ public static class Program
                 ["resultPath"] = new JsonObject { ["type"] = "string", ["description"] = "目标 JSON 文件路径（省略时 MCP 分配临时路径）" },
             },
         }),
-        ToolDef("bring_into_view", "把应用内节点沿祖先滚动链滚入视口（定位等价于 UIA ScrollIntoView，但精确且可一次到位）。定位方式三选一：id（dump_node_tree 的 n.路径 id）、text（TextNode 文本，精确→包含）、type（节点类型名）；可选 rootId（窗口根 8 位 id）与 alignment（minimal/start/center/end，默认 minimal）。返回解析到的节点 id/type/滚动前根空间边界与是否实际滚动。", new JsonObject
+        ToolDef("bring_into_view", "把应用内节点沿祖先滚动链滚入视口（定位等价于 UIA ScrollIntoView，但精确且可一次到位）。定位方式四选一（优先序）：id（dump_node_tree 的 n.路径 id）、automationId（UIA 元素 AutomationId 稳定值，dump 节点同名字段可查）、text（TextNode 文本，精确→包含）、type（节点类型名）；可选 rootId（窗口根 8 位 id）与 alignment（minimal/start/center/end，默认 minimal）。返回解析到的节点 id/automationId/type/滚动前根空间边界与是否实际滚动。", new JsonObject
         {
             ["type"] = "object",
             ["properties"] = new JsonObject
             {
                 ["id"] = new JsonObject { ["type"] = "string", ["description"] = "节点 dump id，如 n.3.1.0" },
+                ["automationId"] = new JsonObject { ["type"] = "string", ["description"] = "UIA AutomationId（TestTag 或语义数字 id），在 dump_node_tree 的 automationId 字段查同值节点" },
                 ["text"] = new JsonObject { ["type"] = "string", ["description"] = "TextNode 文本（精确匹配优先，找不到再包含匹配）" },
                 ["type"] = new JsonObject { ["type"] = "string", ["description"] = "节点 CLR 类型名，如 TextNode" },
                 ["rootId"] = new JsonObject { ["type"] = "string", ["description"] = "限定窗口根（hello/roots 里的 8 位 id）" },
@@ -308,14 +309,14 @@ internal sealed class DebugSession
                 $"应用未连接（pipe={_pipeName ?? "<none>"}）。先调用 start_session，再以返回的启动参数启动被调试应用。");
 
         var parameters = new JsonObject();
-        foreach (var key in new[] { "id", "text", "type", "rootId", "alignment", "horizontalAlignment" })
+        foreach (var key in new[] { "id", "automationId", "text", "type", "rootId", "alignment", "horizontalAlignment" })
         {
             if (arguments?[key] is { } value)
                 parameters[key] = value.DeepClone();
         }
 
         if (parameters.Count == 0)
-            throw new InvalidOperationException("bring_into_view 需要定位参数之一：id / text / type。");
+            throw new InvalidOperationException("bring_into_view 需要定位参数之一：id / automationId / text / type。");
 
         var response = await SendRequestAsync("bringIntoView", parameters);
         response.Remove("id");
