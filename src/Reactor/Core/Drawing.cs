@@ -268,6 +268,12 @@ public static class IconImages
     /// <summary>U+E70D ChevronDown（展开箭头，8px）。</summary>
     public static VectorImage ChevronDown8 { get; } = FromGlyph("ChevronDown", IconGlyphs.ChevronDown8, 8);
 
+    /// <summary>U+E76C 右箭头（NavigationView 展开 chevron，12px）。</summary>
+    public static VectorImage ChevronRight12 { get; } = FromGlyph("ChevronRight", IconGlyphs.ChevronRight12, 12);
+
+    /// <summary>U+E70D 下箭头（NavigationView 收起 chevron，12px）。</summary>
+    public static VectorImage ChevronDown12 { get; } = FromGlyph("ChevronDown", IconGlyphs.ChevronDown12, 12);
+
     /// <summary>U+EDDA ChevronRight（右箭头，8px）。</summary>
     public static VectorImage ChevronRight8 { get; } = FromGlyph("ChevronRight", IconGlyphs.ChevronRight8, 8);
 
@@ -591,6 +597,20 @@ public static class IconGlyphs
         new PathNode.QuadTo(-4.5, 2.215, -4.5, 2.063), PathNode.Close.Instance,
     };
 
+    /// <summary>U+E76C（Segoe Fluent Icons 抠取轮廓，12.0px）。</summary>
+    public static PathNode[] ChevronRight12 { get; } =
+    {
+        new PathNode.MoveTo(-2.438, 4.125), new PathNode.QuadTo(-2.438, 3.973, -2.326, 3.861),
+        new PathNode.LineTo(1.529, 0), new PathNode.LineTo(-2.326, -3.861),
+        new PathNode.QuadTo(-2.438, -3.973, -2.438, -4.125),
+        new PathNode.QuadTo(-2.438, -4.277, -2.326, -4.389),
+        new PathNode.QuadTo(-2.215, -4.5, -2.062, -4.5),
+        new PathNode.QuadTo(-1.91, -4.5, -1.799, -4.389), new PathNode.LineTo(2.326, -0.264),
+        new PathNode.QuadTo(2.438, -0.152, 2.438, 0), new PathNode.QuadTo(2.438, 0.152, 2.326, 0.264),
+        new PathNode.LineTo(-1.799, 4.389), new PathNode.QuadTo(-1.91, 4.5, -2.062, 4.5),
+        new PathNode.QuadTo(-2.215, 4.5, -2.326, 4.389),
+        new PathNode.QuadTo(-2.438, 4.277, -2.438, 4.125), PathNode.Close.Instance,
+    };
     /// <summary>U+E70D 下箭头（ComboBox 收起态、NumberBox DownSpinButton，FontSize 12）。</summary>
     public static PathNode[] ChevronDown12 { get; } =
     {

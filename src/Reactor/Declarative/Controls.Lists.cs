@@ -275,7 +275,7 @@ public static partial class Controls
                         {
                             var bounds = scope.SpaceBounds;
                             scope.FillGlyph(
-                                captured.IsExpanded ? IconGlyphs.ChevronDown12 : IconGlyphs.ChevronRight8,
+                                captured.IsExpanded ? IconGlyphs.ChevronDown12 : IconGlyphs.ChevronRight12,
                                 new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2),
                                 enabled ? theme.TextFillColorSecondary : theme.TextFillColorDisabled);
                         }))

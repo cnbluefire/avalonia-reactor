@@ -147,7 +147,7 @@ public static partial class Controls
         NavigationViewPaneDisplayMode paneDisplayMode = NavigationViewPaneDisplayMode.Auto,
         double openPaneLength = 320, double compactPaneLength = 48,
         double expandedModeThresholdWidth = 1008, double compactModeThresholdWidth = 641,
-        bool isSettingsVisible = false,
+        bool isSettingsVisible = false, string? settingsItemLabel = null,
         bool enabled = true)
     {
         var slot = ctx.UseMemo(() => new NavigationViewSlot());
@@ -205,7 +205,7 @@ public static partial class Controls
 
         var expandedStyle = mode == NavDisplayMode.Expanded || isPaneOpen;
         var settingsItem = isSettingsVisible
-            ? new NavigationItem("Settings", Tag: NavigationViewSettingsTag,
+            ? new NavigationItem(settingsItemLabel ?? "Settings", Tag: NavigationViewSettingsTag,
                 Icon: new Controls.Icon(IconImages.NavSettings16, 16, theme.TextFillColorPrimary, true))
             : null;
 
@@ -408,9 +408,22 @@ public static partial class Controls
                 });
                 if (hasChildren)
                 {
-                    rowChildren.Add(new Controls.Icon(
-                        isExpandedGroup ? IconImages.ChevronDown8 : IconImages.ChevronRight8,
-                        8, theme.TextFillColorSecondary, enabled));
+                    // 对照 WinUI 模板：chevron 居中于 40 宽槽、槽右缘负边距 -14（ExpandChevronMargin 0,0,-14,0）；
+                    // 字形用细 chevron E76C/E70D（12px 画幅），禁用 EDDA 粗箭头。
+                    rowChildren.Add(new Container
+                    {
+                        Layout = LayoutKind.Box,
+                        VerticalAlignment = VerticalAlignment.Stretch,
+                        Modifier = Modifier.Empty
+                            .Then(new OffsetElement(new Point(14, 0)))
+                            .Then(new SizeElement(40, null)),
+                        Children = new Element[]
+                        {
+                            new Controls.Icon(
+                                isExpandedGroup ? IconImages.ChevronDown12 : IconImages.ChevronRight12,
+                                12, theme.TextFillColorSecondary, enabled),
+                        },
+                    });
                 }
             }
             else

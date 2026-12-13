@@ -579,6 +579,28 @@ public sealed class GridLayout : MeasurePolicy
 
         var rowSizes = ComputeTracks(rows, DesiredPerTrack(true), constraints.MaxHeight, Spacing);
         var colSizes = ComputeTracks(cols, DesiredPerTrack(false), constraints.MaxWidth, Spacing);
+
+        // 第二趟按格约束复量（WinUI Grid 语义）：子项须在其最终格宽/高下量测，
+        // 否则整宽松约束量出的自然尺寸（换行文本单行宽）会在排列时溢出格外被裁。
+        // 无界轴保持无限（Star 在无界轴按期望尺寸，回绕高度由复量结果再定 Auto/Star 行高）。
+        for (var i = 0; i < measurables.Count; i++)
+        {
+            var p = placements[i];
+            var cellW = 0.0;
+            for (var c = p.Column; c < p.Column + p.ColumnSpan && c < colSizes.Length; c++)
+                cellW += colSizes[c] + (c > p.Column ? Spacing : 0);
+            var cellH = 0.0;
+            for (var r = p.Row; r < p.Row + p.RowSpan && r < rowSizes.Length; r++)
+                cellH += rowSizes[r] + (r > p.Row ? Spacing : 0);
+            placeables[i] = scope.Measure(
+                measurables[i],
+                Constraints.Loose(
+                    double.IsInfinity(constraints.MaxWidth) ? double.PositiveInfinity : cellW,
+                    double.IsInfinity(constraints.MaxHeight) ? double.PositiveInfinity : cellH));
+        }
+
+        rowSizes = ComputeTracks(rows, DesiredPerTrack(true), constraints.MaxHeight, Spacing);
+        colSizes = ComputeTracks(cols, DesiredPerTrack(false), constraints.MaxWidth, Spacing);
         var desiredWidth = colSizes.Sum() + Spacing * Math.Max(0, colCount - 1);
         var desiredHeight = rowSizes.Sum() + Spacing * Math.Max(0, rowCount - 1);
         var size = constraints.Constrain(new Size(desiredWidth, desiredHeight));

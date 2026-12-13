@@ -444,12 +444,12 @@ public sealed class RenderContext
         NavigationViewPaneDisplayMode paneDisplayMode = NavigationViewPaneDisplayMode.Auto,
         double openPaneLength = 320, double compactPaneLength = 48,
         double expandedModeThresholdWidth = 1008, double compactModeThresholdWidth = 641,
-        bool isSettingsVisible = false, bool enabled = true) =>
+        bool isSettingsVisible = false, string? settingsItemLabel = null, bool enabled = true) =>
         new Controls.NavigationView(menuItems, content, selectedTag, onSelectionChanged, onItemInvoked,
             footerMenuItems, header, paneHeader, paneFooter, paneCustomContent, autoSuggestBox,
             paneTitle, isBackButtonVisible, isBackEnabled, onBackRequested, isPaneToggleButtonVisible,
             isPaneOpen, onPaneOpenChanged, paneDisplayMode, openPaneLength, compactPaneLength,
-            expandedModeThresholdWidth, compactModeThresholdWidth, isSettingsVisible, enabled);
+            expandedModeThresholdWidth, compactModeThresholdWidth, isSettingsVisible, settingsItemLabel, enabled);
 
     /// <summary>日历视图元素面（对应 WinUI <c>CalendarView</c>；打开行为由宿主 Popup 承担）。</summary>
     public Element CalendarView(DateOnly? selectedDate, Action<DateOnly>? onDateSelected = null, DateOnly? today = null, bool enabled = true, TextStyle style = default) =>
