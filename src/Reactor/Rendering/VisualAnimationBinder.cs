@@ -20,24 +20,24 @@ namespace Reactor.Rendering.Avalonia;
 /// </summary>
 internal sealed class VisualAnimationBinder
 {
-    private readonly Compositor _compositor;
+    private readonly IVisualAnimationFactory _animations;
 
-    private ScalarKeyFrameAnimation? _opacityAnimation;
-    private Vector3DKeyFrameAnimation? _translationAnimation;
-    private Vector3DKeyFrameAnimation? _scaleAnimation;
-    private ScalarKeyFrameAnimation? _rotationAnimation;
+    private IVisualAnimation? _opacityAnimation;
+    private IVisualAnimation? _translationAnimation;
+    private IVisualAnimation? _scaleAnimation;
+    private IVisualAnimation? _rotationAnimation;
 
     private float? _lastOpacity;
     private AvaloniaVector3D? _lastTranslation;
     private AvaloniaVector3D? _lastScale;
     private float? _lastRotation;
 
-    public VisualAnimationBinder(Compositor compositor)
+    public VisualAnimationBinder(IVisualAnimationFactory animations)
     {
-        _compositor = compositor ?? throw new ArgumentNullException(nameof(compositor));
+        _animations = animations ?? throw new ArgumentNullException(nameof(animations));
     }
 
-    public void ApplyOpacity(CompositionVisual visual, float value, AnimationSpec<float>? spec)
+    public void ApplyOpacity(IAnimatedVisual visual, float value, AnimationSpec<float>? spec)
     {
         if (!TryResolve(spec, out var resolved) || MapEasing(resolved.Tween.Easing) is not { } easing)
         {
@@ -51,7 +51,7 @@ internal sealed class VisualAnimationBinder
             return;
 
         visual.Opacity = EndValue(value, _lastOpacity, resolved);
-        var animation = _compositor.CreateScalarKeyFrameAnimation();
+        var animation = _animations.CreateScalar();
         Configure(animation, resolved);
         animation.InsertKeyFrame(1f, value, easing);
         Replace(ref _opacityAnimation, animation);
@@ -59,7 +59,7 @@ internal sealed class VisualAnimationBinder
         _lastOpacity = value;
     }
 
-    public void ApplyTranslation(CompositionVisual visual, AvaloniaVector3D value, AnimationSpec<float>? spec)
+    public void ApplyTranslation(IAnimatedVisual visual, AvaloniaVector3D value, AnimationSpec<float>? spec)
     {
         if (!TryResolve(spec, out var resolved) || MapEasing(resolved.Tween.Easing) is not { } easing)
         {
@@ -73,7 +73,7 @@ internal sealed class VisualAnimationBinder
             return;
 
         visual.Translation = EndValue(value, _lastTranslation, resolved);
-        var animation = _compositor.CreateVector3DKeyFrameAnimation();
+        var animation = _animations.CreateVector3D();
         Configure(animation, resolved);
         animation.InsertKeyFrame(1f, value, easing);
         Replace(ref _translationAnimation, animation);
@@ -81,7 +81,7 @@ internal sealed class VisualAnimationBinder
         _lastTranslation = value;
     }
 
-    public void ApplyScale(CompositionVisual visual, AvaloniaVector3D value, AnimationSpec<float>? spec)
+    public void ApplyScale(IAnimatedVisual visual, AvaloniaVector3D value, AnimationSpec<float>? spec)
     {
         if (!TryResolve(spec, out var resolved) || MapEasing(resolved.Tween.Easing) is not { } easing)
         {
@@ -95,7 +95,7 @@ internal sealed class VisualAnimationBinder
             return;
 
         visual.Scale = EndValue(value, _lastScale, resolved);
-        var animation = _compositor.CreateVector3DKeyFrameAnimation();
+        var animation = _animations.CreateVector3D();
         Configure(animation, resolved);
         animation.InsertKeyFrame(1f, value, easing);
         Replace(ref _scaleAnimation, animation);
@@ -103,7 +103,7 @@ internal sealed class VisualAnimationBinder
         _lastScale = value;
     }
 
-    public void ApplyRotation(CompositionVisual visual, float value, AnimationSpec<float>? spec)
+    public void ApplyRotation(IAnimatedVisual visual, float value, AnimationSpec<float>? spec)
     {
         if (!TryResolve(spec, out var resolved) || MapEasing(resolved.Tween.Easing) is not { } easing)
         {
@@ -117,7 +117,7 @@ internal sealed class VisualAnimationBinder
             return;
 
         visual.RotationAngle = EndValue(value, _lastRotation, resolved);
-        var animation = _compositor.CreateScalarKeyFrameAnimation();
+        var animation = _animations.CreateScalar();
         Configure(animation, resolved);
         animation.InsertKeyFrame(1f, value, easing);
         Replace(ref _rotationAnimation, animation);
@@ -127,14 +127,14 @@ internal sealed class VisualAnimationBinder
 
     /// <summary>双轴向量（平移）逐轴插值器入口：见 <see cref="ApplyVectorAxes"/> 合成规则。</summary>
     public void ApplyTranslationAxes(
-        CompositionVisual visual, AvaloniaVector3D value,
+        IAnimatedVisual visual, AvaloniaVector3D value,
         AnimationSpec<float>? specX, AnimationSpec<float>? specY) =>
         ApplyVectorAxes(visual, "Translation", value, specX, specY,
             ref _translationAnimation, ref _lastTranslation);
 
     /// <summary>双轴向量（缩放）逐轴插值器入口：见 <see cref="ApplyVectorAxes"/> 合成规则。</summary>
     public void ApplyScaleAxes(
-        CompositionVisual visual, AvaloniaVector3D value,
+        IAnimatedVisual visual, AvaloniaVector3D value,
         AnimationSpec<float>? specX, AnimationSpec<float>? specY) =>
         ApplyVectorAxes(visual, "Scale", value, specX, specY,
             ref _scaleAnimation, ref _lastScale);
@@ -165,9 +165,9 @@ internal sealed class VisualAnimationBinder
     /// 双轴含重复/无限且不完全一致时合成不出，按立即生效处理。
     /// </summary>
     private void ApplyVectorAxes(
-        CompositionVisual visual, string property, AvaloniaVector3D value,
+        IAnimatedVisual visual, string property, AvaloniaVector3D value,
         AnimationSpec<float>? specX, AnimationSpec<float>? specY,
-        ref Vector3DKeyFrameAnimation? slot, ref AvaloniaVector3D? last)
+        ref IVisualAnimation? slot, ref AvaloniaVector3D? last)
     {
         IEasing? easingX = null;
         IEasing? easingY = null;
@@ -204,7 +204,7 @@ internal sealed class VisualAnimationBinder
                     hasY ? EndValue((float)value.Y, last is { } ly ? (float)ly.Y : null, resolved) : value.Y,
                     value.Z);
             SetVector(visual, property, baseValue);
-            var animation = _compositor.CreateVector3DKeyFrameAnimation();
+            var animation = _animations.CreateVector3D();
             Configure(animation, resolved);
             if (hasX && hasY)
             {
@@ -250,7 +250,7 @@ internal sealed class VisualAnimationBinder
         }
 
         SetVector(visual, property, value);
-        var synth = _compositor.CreateVector3DKeyFrameAnimation();
+        var synth = _animations.CreateVector3D();
         synth.Duration = TimeSpan.FromMilliseconds(Math.Max(1, total));
         synth.DelayTime = TimeSpan.FromMilliseconds(globalDelay);
         synth.DelayBehavior = globalDelay > 0
@@ -291,7 +291,7 @@ internal sealed class VisualAnimationBinder
         return start + (target - start) * easing(local / (float)durationMs);
     }
 
-    static void SetVector(CompositionVisual visual, string property, AvaloniaVector3D value)
+    static void SetVector(IAnimatedVisual visual, string property, AvaloniaVector3D value)
     {
         switch (property)
         {
@@ -307,7 +307,7 @@ internal sealed class VisualAnimationBinder
     /// 调用方按立即生效处理（不静默换近似曲线）。
     /// </summary>
     public bool PlayEnter(
-        CompositionVisual visual,
+        IAnimatedVisual visual,
         Transition enterTransition,
         AnimationSpec<float>? spec,
         float naturalOpacity,
@@ -326,7 +326,7 @@ internal sealed class VisualAnimationBinder
         if (opacityFactor is not null)
         {
             visual.Opacity = naturalOpacity;
-            var animation = _compositor.CreateScalarKeyFrameAnimation();
+            var animation = _animations.CreateScalar();
             Configure(animation, resolved);
             animation.InsertKeyFrame(0f, naturalOpacity * opacityFactor.Value, easing);
             animation.InsertKeyFrame(1f, naturalOpacity, easing);
@@ -341,7 +341,7 @@ internal sealed class VisualAnimationBinder
             visual.AnchorPoint = new AvaloniaVector(0, 0);
             visual.CenterPoint = default;
             visual.Translation = naturalTranslation;
-            var animation = _compositor.CreateVector3DKeyFrameAnimation();
+            var animation = _animations.CreateVector3D();
             Configure(animation, resolved);
             animation.InsertKeyFrame(0f, naturalTranslation + translationDelta, easing);
             animation.InsertKeyFrame(1f, naturalTranslation, easing);
@@ -354,16 +354,16 @@ internal sealed class VisualAnimationBinder
         if (scaleFactor != 1f || scaleFactorY != 1f)
         {
             visual.AnchorPoint = new AvaloniaVector(0, 0);
-            // 裂开过渡以枢轴行为不动点竖直缩放（CenterPoint 按当前视觉高换算，须在播放入场前已同步尺寸）。
-            visual.CenterPoint = splitPivot is { } pivot
-                ? new AvaloniaVector3D(0, (float)(pivot * visual.Size.Y), 0)
-                : default;
+            // 裂开过渡以枢轴行为不动点竖直缩放；普通缩放以视觉中心为不动点
+            //（WinUI 模板 RenderTransformOrigin=0.5,0.5，等价 CenterPoint=Size/2）。
+            // CenterPoint 按当前视觉尺寸换算，须在播放入场前已同步尺寸。
+            visual.CenterPoint = ScaleCenter(visual, splitPivot);
             var initial = new AvaloniaVector3D(
                 naturalScale.X * scaleFactor,
                 naturalScale.Y * scaleFactor * scaleFactorY,
                 naturalScale.Z);
             visual.Scale = naturalScale;
-            var animation = _compositor.CreateVector3DKeyFrameAnimation();
+            var animation = _animations.CreateVector3D();
             Configure(animation, resolved);
             animation.InsertKeyFrame(0f, initial, easing);
             animation.InsertKeyFrame(1f, naturalScale, easing);
@@ -382,7 +382,7 @@ internal sealed class VisualAnimationBinder
     /// 播完停在终值，协调器摘除稍晚一帧也不会闪回自然值。
     /// </summary>
     public bool PlayExit(
-        CompositionVisual visual,
+        IAnimatedVisual visual,
         Transition exitTransition,
         AnimationSpec<float>? spec,
         float naturalOpacity,
@@ -402,7 +402,7 @@ internal sealed class VisualAnimationBinder
         {
             var end = naturalOpacity * opacityFactor.Value;
             visual.Opacity = end;
-            var animation = _compositor.CreateScalarKeyFrameAnimation();
+            var animation = _animations.CreateScalar();
             Configure(animation, resolved);
             animation.InsertKeyFrame(1f, end, easing);
             Replace(ref _opacityAnimation, animation);
@@ -417,7 +417,7 @@ internal sealed class VisualAnimationBinder
             visual.CenterPoint = default;
             var end = naturalTranslation + translationDelta;
             visual.Translation = end;
-            var animation = _compositor.CreateVector3DKeyFrameAnimation();
+            var animation = _animations.CreateVector3D();
             Configure(animation, resolved);
             animation.InsertKeyFrame(1f, end, easing);
             Replace(ref _translationAnimation, animation);
@@ -429,15 +429,13 @@ internal sealed class VisualAnimationBinder
         if (scaleFactor != 1f || scaleFactorY != 1f)
         {
             visual.AnchorPoint = new AvaloniaVector(0, 0);
-            visual.CenterPoint = splitPivot is { } pivot
-                ? new AvaloniaVector3D(0, (float)(pivot * visual.Size.Y), 0)
-                : default;
+            visual.CenterPoint = ScaleCenter(visual, splitPivot);
             var end = new AvaloniaVector3D(
                 naturalScale.X * scaleFactor,
                 naturalScale.Y * scaleFactor * scaleFactorY,
                 naturalScale.Z);
             visual.Scale = end;
-            var animation = _compositor.CreateVector3DKeyFrameAnimation();
+            var animation = _animations.CreateVector3D();
             Configure(animation, resolved);
             animation.InsertKeyFrame(1f, end, easing);
             Replace(ref _scaleAnimation, animation);
@@ -511,7 +509,7 @@ internal sealed class VisualAnimationBinder
     }
 
     /// <summary>停止本绑定器启动过的所有动画（基础值保持终值，停播无缝）；终值记录一并清掉，下次同步按当前基值重建。</summary>
-    public void StopAll(CompositionVisual visual)
+    public void StopAll(IAnimatedVisual visual)
     {
         Stop(visual, "Opacity", ref _opacityAnimation);
         Stop(visual, "Translation", ref _translationAnimation);
@@ -556,10 +554,29 @@ internal sealed class VisualAnimationBinder
         bool Infinite,
         bool Reverse);
 
-    internal static void Configure(KeyFrameAnimation animation, Resolved resolved) =>
-        CompositionAnimationSpecs.Configure(
-            animation,
-            new CompositionAnimationSpecs.Resolved(resolved.Tween, resolved.Iterations, resolved.Infinite, resolved.Reverse));
+    internal static void Configure(IVisualAnimation animation, Resolved resolved)
+    {
+        var timing = CompositionAnimationSpecs.Describe(
+            new CompositionAnimationSpecs.Resolved(
+                resolved.Tween, resolved.Iterations, resolved.Infinite, resolved.Reverse));
+        animation.Duration = timing.Duration;
+        animation.DelayTime = timing.Delay;
+        animation.DelayBehavior = timing.DelayHoldsInitial
+            ? global::Avalonia.Rendering.Composition.Animations.AnimationDelayBehavior.SetInitialValueBeforeDelay
+            : default;
+        animation.IterationBehavior = timing.Infinite
+            ? global::Avalonia.Rendering.Composition.Animations.AnimationIterationBehavior.Forever
+            : global::Avalonia.Rendering.Composition.Animations.AnimationIterationBehavior.Count;
+        animation.IterationCount = timing.Iterations;
+        animation.Direction = timing.Reverse
+            ? global::Avalonia.Animation.PlaybackDirection.Alternate
+            : global::Avalonia.Animation.PlaybackDirection.Normal;
+    }
+
+    static AvaloniaVector3D ScaleCenter(IAnimatedVisual visual, double? splitPivot) =>
+        splitPivot is { } pivot
+            ? new AvaloniaVector3D(0, (float)(pivot * visual.Size.Y), 0)
+            : new AvaloniaVector3D((float)(visual.Size.X / 2), (float)(visual.Size.Y / 2), 0);
 
     private static void Replace<T>(ref T? slot, T animation)
         where T : class
@@ -568,7 +585,7 @@ internal sealed class VisualAnimationBinder
         slot = animation;
     }
 
-    private static void Stop<T>(CompositionVisual visual, string property, ref T? slot)
+    private static void Stop<T>(IAnimatedVisual visual, string property, ref T? slot)
         where T : class
     {
         if (slot is null)

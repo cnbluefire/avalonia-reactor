@@ -433,8 +433,19 @@ internal sealed class Reconciler
 
             // 带离场过渡的旧节点先保留播完离场（标记 Exiting），到期由引擎摘除；
             // 硬拆除（外部终止）跳过保留直接摘除并取消离场登记。
-            var transitionNode = oldNode.Modifiers.Find<EnterExitTransitionNode>();
-            if (transitionNode?.Exit is not null && !hardRemove)
+            // 一个节点可挂多个过渡节点（入场/离场各一侧、规格不同）：保留时长取所有离场侧的最大值。
+            long exitDuration = 0;
+            var hasExit = false;
+            foreach (var transitionNode in oldNode.Modifiers.FindAll<EnterExitTransitionNode>())
+            {
+                if (transitionNode.Exit is null)
+                    continue;
+
+                hasExit = true;
+                exitDuration = Math.Max(exitDuration, transitionNode.GetExitDurationNanos());
+            }
+
+            if (hasExit && !hardRemove)
             {
                 if (!oldNode.Exiting)
                 {
@@ -442,7 +453,7 @@ internal sealed class Reconciler
                     // 必须失效绘制：同步剪枝只访脏子树，不失效则退场节点永不被访到、
                     // PlayExit 启动不了（程序化关闭无顺带失效时淡出不播的根因）。
                     oldNode.InvalidateDraw();
-                    _onNodeExiting?.Invoke(oldNode, transitionNode.GetExitDurationNanos());
+                    _onNodeExiting?.Invoke(oldNode, exitDuration);
                 }
 
                 continue;

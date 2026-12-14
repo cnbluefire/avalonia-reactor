@@ -588,20 +588,22 @@ public sealed class CompositionNodeVisualTests
         TestComposition.Run(() => {
         var compositor = TestComposition.Compositor;
         var visual = compositor.CreateContainerVisual();
-        var binder = new VisualAnimationBinder(compositor);
+        var binder = new VisualAnimationBinder(new AvaloniaVisualAnimationFactory(compositor));
+        // 绑定器只认最小视觉面；适配器直写底层视觉，断言仍读真实视觉属性。
+        var animated = new AvaloniaAnimatedVisual(visual);
         var tween = new TweenSpec<float>(300, easing: EasingFunctions.Linear);
         var naturalTranslation = new global::Avalonia.Vector3D(5, 7, 0);
         var naturalScale = new global::Avalonia.Vector3D(2, 3, 1);
         var transition = Transition.Fade + Transition.Slide(TransitionEdge.Bottom, 24) + Transition.Scale(0.5f);
 
-        Assert.True(binder.PlayEnter(visual, transition, tween, 0.8f, naturalTranslation, naturalScale));
+        Assert.True(binder.PlayEnter(animated, transition, tween, 0.8f, naturalTranslation, naturalScale));
         Assert.Equal(0.8, visual.Opacity, 3);
         Assert.Equal(5, visual.Translation.X, 3);
         Assert.Equal(7, visual.Translation.Y, 3);
         Assert.Equal(2, visual.Scale.X, 3);
         Assert.Equal(3, visual.Scale.Y, 3);
 
-        Assert.True(binder.PlayExit(visual, transition, tween, 0.8f, naturalTranslation, naturalScale));
+        Assert.True(binder.PlayExit(animated, transition, tween, 0.8f, naturalTranslation, naturalScale));
         Assert.Equal(0, visual.Opacity, 3);
         Assert.Equal(5, visual.Translation.X, 3);
         Assert.Equal(31, visual.Translation.Y, 3);
@@ -610,7 +612,7 @@ public sealed class CompositionNodeVisualTests
 
         // 无规格按立即生效：不启动动画，返回 false 由调用方走自然值路径。
         Assert.False(binder.PlayEnter(
-            visual, Transition.Fade, null, 1f, default, new global::Avalonia.Vector3D(1, 1, 1)));
+            animated, Transition.Fade, null, 1f, default, new global::Avalonia.Vector3D(1, 1, 1)));
         });
     }
 
@@ -645,11 +647,12 @@ public sealed class CompositionNodeVisualTests
         var compositor = TestComposition.Compositor;
         var visual = compositor.CreateContainerVisual();
         visual.Size = new global::Avalonia.Vector(80, 200);
-        var binder = new VisualAnimationBinder(compositor);
+        var binder = new VisualAnimationBinder(new AvaloniaVisualAnimationFactory(compositor));
+        var animated = new AvaloniaAnimatedVisual(visual);
         var tween = new TweenSpec<float>(167, easing: EasingFunctions.Linear);
 
         Assert.True(binder.PlayEnter(
-            visual, Transition.Split(0.25, 0.2f), tween, 1f, default,
+            animated, Transition.Split(0.25, 0.2f), tween, 1f, default,
             new global::Avalonia.Vector3D(1, 1, 1)));
         // 枢轴行 = 0.25 × 高 200 = 50，且只有竖向缩放在播（横向自然值不变）。
         Assert.Equal(50, visual.CenterPoint.Y, 3);
@@ -664,16 +667,17 @@ public sealed class CompositionNodeVisualTests
         TestComposition.Run(() => {
         // 延时淡入（如阴影：先等展示动画播完再浮现）靠规格 Delay + 按首帧行为，
         // 延迟期内保持入场起始值（0）而非自然值，否则延时形同虚设。
-        var compositor = TestComposition.Compositor;
-        var animation = compositor.CreateScalarKeyFrameAnimation();
+        // 走真实适配器：断言仍落在 Avalonia 关键帧动画本体上。
+        var animation = new AvaloniaVisualAnimation(
+            TestComposition.Compositor.CreateScalarKeyFrameAnimation());
         VisualAnimationBinder.Configure(
             animation,
             new VisualAnimationBinder.Resolved(new TweenSpec<float>(200, 250), 1, false, false));
 
-        Assert.Equal(TimeSpan.FromMilliseconds(250), animation.DelayTime);
+        Assert.Equal(TimeSpan.FromMilliseconds(250), animation.Animation.DelayTime);
         Assert.Equal(
             global::Avalonia.Rendering.Composition.Animations.AnimationDelayBehavior.SetInitialValueBeforeDelay,
-            animation.DelayBehavior);
+            animation.Animation.DelayBehavior);
         });
     }
 

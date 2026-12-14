@@ -45,20 +45,41 @@ internal static class CompositionAnimationSpecs
         }
     }
 
+    /// <summary>
+    /// 规格 → 时序参数的唯一口径（Core 持有）：时长下限 1ms（0 时长按瞬时处理）、
+    /// 延时期间保持首帧值（延时淡入）、无限循环按 Forever、反向按 Alternate。
+    /// 真合成适配器与假树共用，避免两处各算一套。
+    /// </summary>
+    internal readonly record struct Timing(
+        TimeSpan Duration,
+        TimeSpan Delay,
+        bool DelayHoldsInitial,
+        int Iterations,
+        bool Infinite,
+        bool Reverse);
+
+    internal static Timing Describe(Resolved resolved) => new(
+        TimeSpan.FromMilliseconds(Math.Max(1, resolved.Tween.DurationMillis)),
+        TimeSpan.FromMilliseconds(resolved.Tween.DelayMillis),
+        resolved.Tween.DelayMillis > 0,
+        resolved.Infinite ? 1 : Math.Max(1, resolved.Iterations),
+        resolved.Infinite,
+        resolved.Reverse);
+
     internal static void Configure(KeyFrameAnimation animation, Resolved resolved)
     {
-        // 关键帧动画最短 1ms；0 时长按瞬时处理（时长钳到下限，视觉上等价于立刻到达）。
-        animation.Duration = TimeSpan.FromMilliseconds(Math.Max(1, resolved.Tween.DurationMillis));
-        animation.DelayTime = TimeSpan.FromMilliseconds(resolved.Tween.DelayMillis);
+        var timing = Describe(resolved);
+        animation.Duration = timing.Duration;
+        animation.DelayTime = timing.Delay;
         // 有延迟时延迟期保持首帧值（入场从离场态开始等待），而非基值（自然值）——延时淡入靠它。
-        animation.DelayBehavior = resolved.Tween.DelayMillis > 0
+        animation.DelayBehavior = timing.DelayHoldsInitial
             ? global::Avalonia.Rendering.Composition.Animations.AnimationDelayBehavior.SetInitialValueBeforeDelay
             : default;
-        animation.IterationBehavior = resolved.Infinite
+        animation.IterationBehavior = timing.Infinite
             ? AnimationIterationBehavior.Forever
             : AnimationIterationBehavior.Count;
-        animation.IterationCount = resolved.Infinite ? 1 : Math.Max(1, resolved.Iterations);
-        animation.Direction = resolved.Reverse ? PlaybackDirection.Alternate : PlaybackDirection.Normal;
+        animation.IterationCount = timing.Iterations;
+        animation.Direction = timing.Reverse ? PlaybackDirection.Alternate : PlaybackDirection.Normal;
     }
 
     /// <summary>把 Core 的静态缓动实例映射到 Avalonia 缓动对象（识别不了返回 null）。</summary>

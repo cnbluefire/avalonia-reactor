@@ -588,7 +588,7 @@ public sealed class Border : DrawModifierNode
 /// </summary>
 public enum DropShadowSourcePolicy
 {
-    /// <summary>自动：子树含文本/图片绘制时继承内容掩膜，否则回落矩形阴影。</summary>
+    /// <summary>自动：本节点本身即文本/图片叶子时继承内容掩膜，容器节点（含文本/图片后代）回落矩形阴影。</summary>
     Auto,
 
     /// <summary>继承宿主内容 alpha 轮廓作掩膜（文本/图片/任意形状；WinUI 同名值）。</summary>
@@ -639,8 +639,8 @@ public sealed class DropShadow : DrawModifierNode
 
     /// <summary>
     /// 阴影来源策略（对齐 WinUI CompositionDropShadow.SourcePolicy）：InheritFromVisualContent 恒以本节点
-    /// 子树内容的 alpha 轮廓（文本/图片/任意绘制）为掩膜生成模糊染色投影；Auto 子树含文本/图片绘制时同
-    /// InheritFromVisualContent，否则回落矩形阴影；Rect 恒矩形阴影（本节点直接发矩形 op）。
+    /// 子树内容的 alpha 轮廓（文本/图片/任意绘制）为掩膜生成模糊染色投影；Auto 仅当本节点本身即文本/图片
+    /// 叶子时同 InheritFromVisualContent，容器节点（含文本/图片后代）回落矩形阴影；Rect 恒矩形阴影（本节点直接发矩形 op）。
     /// Auto/InheritFromVisualContent 时本节点不发矩形 op，由渲染层在子树绘制完成后裁决合成（见 CompositionNodeVisual.RebuildMask）。
     /// </summary>
     public DropShadowSourcePolicy SourcePolicy { get; set; } = DropShadowSourcePolicy.Auto;

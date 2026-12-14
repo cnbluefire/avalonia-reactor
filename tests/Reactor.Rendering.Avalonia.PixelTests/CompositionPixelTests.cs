@@ -129,6 +129,99 @@ public sealed class CompositionPixelTests
         });
     }
 
+    /// <summary>面板栈（Clip(r) + Background + Border）：四角半径外的像素必须露出底色——
+    /// 背景被裁之外，边框不得以直角尖角探出圆角（Gallery 右键菜单底角方正即边框逃逸裁剪）。</summary>
+    [Fact]
+    public void Rounded_Clip_Border_Does_Not_Poke_Square_Corners()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var child = new ContainerNode(new FixedSize(20, 20));
+            child.Modifiers.Add(new Clip(radius: CornerRadius.All(10)));
+            child.Modifiers.Add(new Background(Color.FromRgb(255, 255, 255)));
+            child.Modifiers.Add(new Border(Color.FromRgb(0, 0, 255), width: 1));
+
+            var padded = new ContainerNode(new BoxLayout());
+            padded.Modifiers.Add(new PaddingModifierNode(Thickness.All(10)));
+            padded.Add(child);
+
+            var root = new ContainerNode(new BoxLayout());
+            root.Modifiers.Add(new Background(Color.FromRgb(255, 0, 0)));
+            root.Add(padded);
+
+            var control = new CompositionRoot(new AvaloniaTextShaper());
+            control.SetRoot(root);
+
+            var window = HeadlessComposition.Show(control, 40, 40);
+            try
+            {
+                using var frame = HeadlessComposition.Render(window);
+
+                // child 占 (10,10)-(30,30)、r10 即满圆（圆心 (20,20)）：四角半径外必须仍是红色底。
+                AssertPixel(PixelReader.Read(frame, 11, 11), 255, 0, 0, tolerance: 4);
+                AssertPixel(PixelReader.Read(frame, 28, 11), 255, 0, 0, tolerance: 4);
+                AssertPixel(PixelReader.Read(frame, 11, 28), 255, 0, 0, tolerance: 4);
+                AssertPixel(PixelReader.Read(frame, 28, 28), 255, 0, 0, tolerance: 4);
+
+                // 圆内仍是白底。
+                AssertPixel(PixelReader.Read(frame, 20, 20), 255, 255, 255, tolerance: 4);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    /// <summary>Auto 裁决（既定口径）：阴影挂在容器上（哪怕子树含文本后代）走矩形阴影；
+    /// 挂在文本叶子本身上才走内容掩膜。面板含文本子节点时误走掩膜，掩膜源（剥 own clip 的
+    /// 直角填充轮廓）会让方向投影在面板底角露方（Gallery 右键菜单底角方正即此故）。</summary>
+    [Fact]
+    public void AutoShadow_Container_With_Text_Child_Uses_Rect_TextLeaf_Uses_Mask()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var shaper = new AvaloniaTextShaper();
+            var text = new TextNode(shaper, "Menu", TextStyle.Default);
+            text.Modifiers.Add(new DropShadow(CornerRadius.Zero, ThemeShadow.Medium(false)));
+
+            var panel = new ContainerNode(new FixedSize(100, 60, new BoxLayout()));
+            panel.Modifiers.Add(new DropShadow(CornerRadius.All(8), ThemeShadow.Medium(false)));
+            panel.Modifiers.Add(new Clip(radius: CornerRadius.All(8)));
+            panel.Modifiers.Add(new Background(Color.FromRgb(255, 255, 255)));
+            panel.Add(text);
+
+            var padded = new ContainerNode(new BoxLayout());
+            padded.Modifiers.Add(new PaddingModifierNode(Thickness.All(20)));
+            padded.Add(panel);
+
+            var root = new ContainerNode(new BoxLayout());
+            root.Add(padded);
+
+            var control = new CompositionRoot(shaper);
+            control.SetRoot(root);
+
+            var window = HeadlessComposition.Show(control, 160, 120);
+            try
+            {
+                using var frame = HeadlessComposition.Render(window);
+
+                var panelSlots = control.Tree!.GetNodeVisual(panel)!.ShadowDebugSlots();
+                Assert.Single(panelSlots);
+                Assert.True(panelSlots[0].HasRect, "容器 Auto 阴影应合成矩形阴影");
+                Assert.False(panelSlots[0].HasMask, "容器 Auto 阴影不得走内容掩膜（子树文本不触发）");
+
+                var textSlots = control.Tree!.GetNodeVisual(text)!.ShadowDebugSlots();
+                Assert.Single(textSlots);
+                Assert.True(textSlots[0].HasMask, "文本叶子 Auto 阴影应走内容掩膜");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     [Fact]
     public void Post_Content_Border_Paints_Above_Child_Visuals()
     {

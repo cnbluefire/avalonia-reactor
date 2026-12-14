@@ -41,6 +41,8 @@ public sealed class CompositionNodeVisual
     private readonly Node _node;
     private readonly NodeContentHandler _handler;
     private readonly VisualAnimationBinder _animationBinder;
+    private readonly TransitionVisualSync _transitionSync;
+    private readonly IAnimatedVisual _animatedVisual;
     private readonly List<CompositionNodeVisual> _children = new();
     private readonly CompositionClipCache _clipCache = new();
 
@@ -72,16 +74,15 @@ public sealed class CompositionNodeVisual
     private bool _hasClips;
     private bool _clipModeInitialized;
 
-    private bool _enterPlayed;
-    private bool _exitPlayed;
-
     internal CompositionNodeVisual(Compositor compositor, Node node)
     {
         _compositor = compositor ?? throw new ArgumentNullException(nameof(compositor));
         _node = node ?? throw new ArgumentNullException(nameof(node));
         _handler = new NodeContentHandler();
-        _animationBinder = new VisualAnimationBinder(compositor);
+        _animationBinder = new VisualAnimationBinder(new AvaloniaVisualAnimationFactory(compositor));
+        _transitionSync = new TransitionVisualSync(_animationBinder);
         Visual = compositor.CreateCustomVisual(_handler);
+        _animatedVisual = new AvaloniaAnimatedVisual(Visual);
     }
 
     internal Node Node => _node;
@@ -106,7 +107,6 @@ public sealed class CompositionNodeVisual
     internal void UpdateVisual()
     {
         var props = _node.VisualProperties;
-        var transition = _node.Modifiers.Find<EnterExitTransitionNode>();
         var clips = new List<Clip>(_node.Modifiers.FindAll<Clip>());
         var hasClips = clips.Count > 0;
         var opacity = _node.Opacity * (props?.Opacity ?? 1);
@@ -129,43 +129,13 @@ public sealed class CompositionNodeVisual
 
         // 进/出过渡状态机：入场在视觉首次同步时播一次，离场在协调器标记 Exiting 时播一次；
         // 离场期间元素复活则停播恢复自然值（不重放入场，接受一次到位、避免跳变重播）。
-        if (transition is null)
-        {
-            _enterPlayed = false;
-            _exitPlayed = false;
-        }
-        else if (_node.Exiting && !_exitPlayed && transition.Exit is not null)
-        {
-            _exitPlayed = _animationBinder.PlayExit(
-                Visual, transition.Exit, transition.Animation,
-                naturalOpacity, naturalTranslation, naturalScale);
-        }
-        else if (!_node.Exiting && _exitPlayed)
-        {
-            // 离场中复活：停播恢复自然值且不重放入场（_enterPlayed 置真防下一趟误重播）。
-            _animationBinder.StopAll(Visual);
-            _exitPlayed = false;
-            _enterPlayed = true;
-        }
-        else if (!_node.Exiting && !_enterPlayed && transition.Enter is not null)
-        {
-            _enterPlayed = _animationBinder.PlayEnter(
-                Visual, transition.Enter, transition.Animation,
-                naturalOpacity, naturalTranslation, naturalScale);
-        }
-
-        var transitionActive = transition is not null && (_enterPlayed || _exitPlayed);
-        var affectsOpacity = false;
-        var affectsTranslation = false;
-        var affectsScale = false;
-        if (transitionActive)
-        {
-            var (opacityFactor, translationDelta, scaleFactor, scaleFactorY, _) = VisualAnimationBinder.Accumulate(
-                transition!.Combined, entering: !_node.Exiting);
-            affectsOpacity = opacityFactor is not null;
-            affectsTranslation = translationDelta != default;
-            affectsScale = scaleFactor != 1f || scaleFactorY != 1f;
-        }
+        // 多过渡节点各用自己一侧的规格（见 TransitionVisualSync）。
+        var transition = _transitionSync.Update(
+            _node, _animatedVisual, naturalOpacity, naturalTranslation, naturalScale);
+        var transitionActive = transition.Active;
+        var affectsOpacity = transition.AffectsOpacity;
+        var affectsTranslation = transition.AffectsTranslation;
+        var affectsScale = transition.AffectsScale;
 
         // clip 的有无会改变自内容的落点（主视觉 vs 子视觉），必须重录一次。
         if (_clipModeInitialized && hasClips != _hasClips)
@@ -179,9 +149,9 @@ public sealed class CompositionNodeVisual
         // PlayEnter/PlayExit 写好，立即路径的 Stop 会把过渡动画直接打掉。
         // 通道带可播插值器时照常同步：自然值未变时绑定器直接返回，过渡不扰；变了则按既有约定接管该属性。
         // 离场_exiting 期间受影响通道归离场所有（无条件跳过），否则逐通道动画会同趟把退场动画拉回自然值。
-        if (!(_exitPlayed && affectsOpacity) &&
+        if (!(_transitionSync.ExitPlaying && affectsOpacity) &&
             !(transitionActive && affectsOpacity && !VisualAnimationBinder.Supports(props?.OpacityTransition)))
-            _animationBinder.ApplyOpacity(Visual, naturalOpacity, props?.OpacityTransition);
+            _animationBinder.ApplyOpacity(_animatedVisual, naturalOpacity, props?.OpacityTransition);
         Visual.Size = new AvaloniaVector(_node.Size.Width, _node.Size.Height);
         Visual.Offset = new AvaloniaVector3D(_node.RelativePosition.X, _node.RelativePosition.Y, 0);
 
@@ -238,7 +208,7 @@ public sealed class CompositionNodeVisual
             }
             else
             {
-                _animationBinder.StopAll(Visual);
+                _animationBinder.StopAll(_animatedVisual);
                 CompositionTransformMapper.Reset(Visual);
             }
         }
@@ -252,17 +222,17 @@ public sealed class CompositionNodeVisual
                 Visual.AnchorPoint = new AvaloniaVector(0, 0);
                 Visual.CenterPoint = default;
             }
-            if (!(_exitPlayed && affectsTranslation) &&
+            if (!(_transitionSync.ExitPlaying && affectsTranslation) &&
                 !(transitionActive && affectsTranslation &&
                     !VisualAnimationBinder.SupportsAxis(props.TranslationXTransition, props.TranslationYTransition)))
-                _animationBinder.ApplyTranslationAxes(Visual, naturalTranslation,
+                _animationBinder.ApplyTranslationAxes(_animatedVisual, naturalTranslation,
                     props.TranslationXTransition, props.TranslationYTransition);
-            if (!(_exitPlayed && affectsScale) &&
+            if (!(_transitionSync.ExitPlaying && affectsScale) &&
                 !(transitionActive && affectsScale &&
                     !VisualAnimationBinder.SupportsAxis(props.ScaleXTransition, props.ScaleYTransition)))
-                _animationBinder.ApplyScaleAxes(Visual, naturalScale,
+                _animationBinder.ApplyScaleAxes(_animatedVisual, naturalScale,
                     props.ScaleXTransition, props.ScaleYTransition);
-            _animationBinder.ApplyRotation(Visual, naturalRotation, props.RotationTransition);
+            _animationBinder.ApplyRotation(_animatedVisual, naturalRotation, props.RotationTransition);
         }
     }
 
@@ -619,8 +589,9 @@ public sealed class CompositionNodeVisual
     }
 
     /// <summary>
-    /// 重建非矩形来源阴影：InheritFromVisualContent 恒掩膜；Auto 在子树源含文本/图片绘制 op 时掩膜、
-    /// 否则合成矩形阴影 op。由 <see cref="CompositionNodeTree"/> 在子树处理完成后调用（当趟后代快照已最新）。
+    /// 重建非矩形来源阴影：InheritFromVisualContent 恒掩膜；Auto 仅当本节点本身即文本/图片叶子时掩膜，
+    /// 容器节点（哪怕子树含文本/图片后代）回落矩形阴影（按 DropShadow.Radius）。由
+    /// <see cref="CompositionNodeTree"/> 在子树处理完成后调用（当趟后代快照已最新）。
     /// </summary>
     internal void RebuildMask(IReadOnlyList<NodeDrawSnapshot> sources)
     {
@@ -639,8 +610,11 @@ public sealed class CompositionNodeVisual
         if (specs.Count == 0)
             return;
 
+        // Auto 裁决（既定口径）：只有本节点直接是文本/图片叶子才用内容掩膜；容器挂阴影
+        //（子树含文本/图片后代）一律回落矩形——掩膜源剥 own clip 后取未裁剪 alpha，
+        // 面板类容器走掩膜会让直角填充轮廓在圆角底角露方。
         var useMask = shadowNode.SourcePolicy == DropShadowSourcePolicy.InheritFromVisualContent
-            || SourcesContainTextOrImage(sources);
+            || _node is TextNode or ImageNode;
 
         // 层深 = 本节点链上该 DropShadow 之前有多少个 Clip（与矩形路径的 op 层深同口径）。
         var depth = 0;
@@ -741,21 +715,6 @@ public sealed class CompositionNodeVisual
         }
 
         return result;
-    }
-
-    /// <summary>Auto 裁决：子树源含文本或图片绘制 op 时用掩膜。</summary>
-    private static bool SourcesContainTextOrImage(IReadOnlyList<NodeDrawSnapshot> sources)
-    {
-        foreach (var snapshot in sources)
-        {
-            foreach (var op in snapshot.List.Ops)
-            {
-                if (op is DrawTextOp or DrawImageOp)
-                    return true;
-            }
-        }
-
-        return false;
     }
 
     /// <summary>
