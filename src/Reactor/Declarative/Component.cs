@@ -69,6 +69,7 @@ public sealed class RenderContext
 
     internal void BeginRender() => _cursor = 0;
 
+    [ReactorHook]
     public (T Value, Action<T> Set) UseState<T>(T initialValue)
     {
         var slot = NextSlot($"UseState<{typeof(T).Name}>");
@@ -99,6 +100,7 @@ public sealed class RenderContext
 
     /// <summary>
     /// 可观察状态钩子：同一位置跨渲染返回同一�?<see cref="SnapshotState{T}"/>�?    /// 它与 <see cref="UseState{T}"/> 的区别是写入不要求重组合—�?    /// 测量/绘制期间读它的节点会�?Core 的观察关系自动失效�?    /// </summary>
+    [ReactorHook]
     public SnapshotState<T> UseSnapshotState<T>(T initialValue)
     {
         var slot = NextSlot($"UseSnapshotState<{typeof(T).Name}>");
@@ -118,6 +120,7 @@ public sealed class RenderContext
     /// 因此 <see cref="Animatable{T,V}.AnimateTo"/> 逐帧写值时观察者自动更新，动画停下后不再请求帧。
     /// 组件销毁时自动停止动画。
     /// </summary>
+    [ReactorHook]
     public Animatable<T, V> UseAnimatable<T, V>(T initialValue, TwoWayConverter<T, V> converter)
         where V : AnimationVector
     {
@@ -139,6 +142,7 @@ public sealed class RenderContext
     /// 每次渲染比较目标值，变了就自动发起动画（朝上次目标的当前速度重定向）。
     /// 第一次渲染直接以目标值为初值，不产生动画。需要在渲染上下文里配置过帧时钟。
     /// </summary>
+    [ReactorHook]
     public Animatable<T, V> AnimateValueAsState<T, V>(
         T targetValue,
         AnimationSpec<T> animationSpec,
@@ -172,6 +176,7 @@ public sealed class RenderContext
     /// 等注册按序消费槽位（同槽位返回同一动画对象并更新规格/选择器）；
     /// 状态与已结算值不同时自动重定向其绑定的动画。
     /// </summary>
+    [ReactorHook]
     public StateTransitionScope<S> UseTransition<S>(S state)
     {
         var slot = NextSlot($"UseTransition<{typeof(S).Name}>");
@@ -198,6 +203,7 @@ public sealed class RenderContext
     }
 
     /// <summary>取当前帧槽位的预绑定交互状态对（Source/Focusable 互绑、跨渲染同实例）。</summary>
+    [ReactorHook]
     public InteractionState UseInteraction() =>
         UseMemo(() =>
         {
@@ -205,6 +211,7 @@ public sealed class RenderContext
             return new InteractionState(source, new Focusable { InteractionSource = source });
         });
 
+    [ReactorHook]
     public T UseMemo<T>(Func<T> factory, params object?[] dependencies)
     {
         var slot = NextSlot($"UseMemo<{typeof(T).Name}>");
@@ -219,6 +226,7 @@ public sealed class RenderContext
         return (T)slot.Value!;
     }
 
+    [ReactorHook]
     public void UseEffect(Action effect, params object?[] dependencies)
     {
         var slot = NextSlot("UseEffect");
@@ -233,6 +241,7 @@ public sealed class RenderContext
         }
     }
 
+    [ReactorHook]
     public void UseEffect(Func<Action?> effect, params object?[] dependencies)
     {
         var slot = NextSlot("UseEffect");
@@ -246,6 +255,7 @@ public sealed class RenderContext
         }
     }
 
+    [ReactorHook]
     public Ref<T> UseRef<T>(T initialValue)
     {
         var slot = NextSlot($"UseRef<{typeof(T).Name}>");
@@ -266,6 +276,7 @@ public sealed class RenderContext
     /// 注意挂载可能早于量测：尺寸相关的配置请在 Resized 时做（或声明 <see cref="CompositionRef.PivotFraction"/> 交给同步兑现）。
     /// 每次渲染传入最新回调即可（令牌同一实例，回调随后更新）。
     /// </summary>
+    [ReactorHook]
     public CompositionRef UseCompositionRef(
         Action<CompositionRefChange>? onChange = null)
     {

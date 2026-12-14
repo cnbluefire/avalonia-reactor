@@ -44,12 +44,6 @@ public sealed class HooksAnalyzer : DiagnosticAnalyzer
         "Element derived type '{0}' declares settable property '{1}'; prefer init-only properties",
         "Reactor.Elements", DiagnosticSeverity.Warning, isEnabledByDefault: true);
 
-    static readonly HashSet<string> HookNames = new()
-    {
-        "UseState", "UseMemo", "UseEffect", "UseSnapshotState", "UseAnimatable",
-        "AnimateValueAsState", "UseTransition", "UseRef", "UseCompositionRef", "UseInteraction",
-    };
-
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         ImmutableArray.Create(Hook001, Hook002, Hook003, Elem001, Elem002);
 
@@ -131,13 +125,12 @@ public sealed class HooksAnalyzer : DiagnosticAnalyzer
             context.ReportDiagnostic(Diagnostic.Create(Hook002, location, target.Name));
     }
 
-    static bool IsHookCall(IMethodSymbol target)
-    {
-        var containing = target.ContainingType?.ToDisplayString();
-        if (containing == "Reactor.Declarative.RenderContext" || containing == "Reactor.Declarative.Hooks")
-            return HookNames.Contains(target.Name);
-        return HasAttribute(target, "Reactor.Declarative.ReactorHookAttribute");
-    }
+    // Hook 识别统一走 [ReactorHook] 属性（内建 hooks 在 RenderContext/Hooks 上同样标注）：
+    // 属性随方法符号自带（跨程序集引用时元数据保留），按调用点查目标符号即可，
+    // 无需扫描程序集、也无需按框架类型名单独硬编码（旧 HookNames 名单仅省内建路径上的一次属性枚举，
+    // 而非内建路径本就逐调用做属性检查，成本可忽略）。
+    static bool IsHookCall(IMethodSymbol target) =>
+        HasAttribute(target, "Reactor.Declarative.ReactorHookAttribute");
 
     static bool HasAttribute(ISymbol symbol, string metadataName) =>
         symbol.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == metadataName);
@@ -156,16 +149,11 @@ public sealed class HooksAnalyzer : DiagnosticAnalyzer
 
     static bool IsHookScope(IMethodSymbol method)
     {
+        // [Composable] 与 [ReactorHook] 方法本身即作用域；内建 hooks（RenderContext/Hooks）的方法
+        // 全部标了 [ReactorHook]，其内部互调（AnimateValueAsState→UseAnimatable 等）由此覆盖，
+        // 不再需要按容器类型名单独白名单（旧 Component 基类转发层已不存在）。
         if (HasAttribute(method, "Reactor.Declarative.ComposableAttribute") ||
             HasAttribute(method, "Reactor.Declarative.ReactorHookAttribute"))
-            return true;
-
-        var containing = method.ContainingType?.ToDisplayString();
-        if (containing == "Reactor.Declarative.RenderContext" || containing == "Reactor.Declarative.Hooks")
-            return true;
-
-        // 旧 Component 基类的 hook 转发方法(过渡期): 本身即 hook 实现层
-        if (containing == "Reactor.Declarative.Component" && HookNames.Contains(method.Name))
             return true;
 
         return OverridesRender(method);

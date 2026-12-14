@@ -116,6 +116,93 @@ public sealed class GeneratorAnalyzerTests
         Assert.Contains(diags, d => d.Id == "REACTOR_HOOK002");
     }
 
+    /// <summary>自定义 [ReactorHook]：条件上下文调用被标记（HOOK002），且其内部调内建 hook 不报作用域错误；
+    /// 无条件顶层调用不报。</summary>
+    [Fact]
+    public async Task Analyzer_CustomHook_ConditionalCallFlagged_ScopeOk()
+    {
+        var diags = await Analyze("""
+            using Reactor.Core;
+            using Reactor.Declarative;
+
+            public static partial class Widgets
+            {
+                [ReactorHook]
+                public static int UseCustom(RenderContext ctx)
+                {
+                    var (value, _) = ctx.UseState(0);
+                    return value;
+                }
+
+                [Composable]
+                public static Element Button_Render(RenderContext ctx, bool flag)
+                {
+                    _ = UseCustom(ctx);
+                    if (flag)
+                    {
+                        _ = UseCustom(ctx);
+                    }
+                    return new Box();
+                }
+            }
+            """);
+
+        // 恰一次条件调用标记（无条件那次不报，自定义 hook 内的 UseState 不报作用域）。
+        Assert.Single(diags.Where(d => d.Id == "REACTOR_HOOK002"));
+        Assert.DoesNotContain(diags, d => d.Id == "REACTOR_HOOK001");
+    }
+
+    /// <summary>未标注 [ReactorHook] 的方法即便名为 UseState 也不按 hook 处理（旧硬编码名单已删，
+    /// 识别只看特性）：其条件调用不报 HOOK002。</summary>
+    [Fact]
+    public async Task Analyzer_UnannotatedUseStateName_NotTreatedAsHook()
+    {
+        var diags = await Analyze("""
+            using Reactor.Core;
+            using Reactor.Declarative;
+
+            public sealed class FakeCtx
+            {
+                public int UseState() => 0;
+            }
+
+            public static partial class Widgets
+            {
+                [Composable]
+                public static Element Button_Render(RenderContext ctx, bool flag)
+                {
+                    if (flag)
+                    {
+                        _ = new FakeCtx().UseState();
+                    }
+                    return new Box();
+                }
+            }
+            """);
+
+        Assert.DoesNotContain(diags, d => d.Id is "REACTOR_HOOK001" or "REACTOR_HOOK002");
+    }
+
+    /// <summary>[ReactorHook] 在作用域外（普通静态方法）被调用 → HOOK001。</summary>
+    [Fact]
+    public async Task Analyzer_CustomHookOutsideScope_Flagged()
+    {
+        var diags = await Analyze("""
+            using Reactor.Core;
+            using Reactor.Declarative;
+
+            public static partial class Widgets
+            {
+                [ReactorHook]
+                public static int UseCustom(RenderContext ctx) => ctx.UseState(0).Value;
+
+                public static int Plain(RenderContext ctx) => UseCustom(ctx);
+            }
+            """);
+
+        Assert.Contains(diags, d => d.Id == "REACTOR_HOOK001");
+    }
+
     [Fact]
     public async Task Analyzer_FlagsDirectComposableCall()
     {

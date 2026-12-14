@@ -417,3 +417,4 @@ Element→Node→Composition 同步管线的边界问题排查（协调器/工�
 - [x] _lastElements 子树登记泄漏：节点摘除/替换时只删直系条目，后代登记永久残留（内存 + 身份复用误判同实例风险）；替换离场中节点未取消离场登记。修复：ForgetSubtreeElements 整棵清；替换分支先取消离场。
 - [x] 小残留：CompositionRoot 换根时旧根焦点注册表条目不清（弱表项等回收）；EnsureWrapperPolicy 恢复时不重置 PropagateMinConstraints（Box 换型为包装后透传开关残留）。均已修。
 - 已审无问题：ZSorted 缓存（增删/移动/换 Z 均失效）、Commit/NodeMutator 原子性、失效冒泡与剪枝条件、VisualProperties 更新走 Set 的 changed 失效、FrameRegistry 弹窗树连接判定、离场续体对已替换节点的 Parent 守卫、焦点所有者提交时失效目标清理。
+- HooksAnalyzer 去硬编码：HookNames 名单不是性能优化（分析器对非框架调用本就逐个查属性、内建路径只省一次 GetAttributes 枚举，占比可忽略），只是初版捷径。内建 hooks（RenderContext 11 个方法 + Hooks 静态层 7 个）统一标注 [ReactorHook]，analyzer 的 IsHookCall/IsHookScope 改为纯特性识别（删类型名白名单与已不存在的 Component 转发分支）；特性随方法符号跨程序集保留，无需扫描全部程序集。新增三条分析器测试（自定义 hook 条件调用/作用域外调用、未标注同名方法不误报）。

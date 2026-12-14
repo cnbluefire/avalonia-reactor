@@ -16,24 +16,31 @@ public static class Hooks
             "Hooks must be called during Render (no ambient frame is present). " +
             "Call them from a [Composable] function body expanded by the reconciler.");
 
+    [ReactorHook]
     public static (T Value, Action<T> Set) UseState<T>(T initialValue) =>
         Current.UseState(initialValue);
 
+    [ReactorHook]
     public static SnapshotState<T> UseSnapshotState<T>(T initialValue) =>
         Current.UseSnapshotState(initialValue);
 
+    [ReactorHook]
     public static T UseMemo<T>(Func<T> factory, params object?[] dependencies) =>
         Current.UseMemo(factory, dependencies);
 
+    [ReactorHook]
     public static void UseEffect(Action effect, params object?[] dependencies) =>
         Current.UseEffect(effect, dependencies);
 
+    [ReactorHook]
     public static void UseEffect(Func<Action?> effect, params object?[] dependencies) =>
         Current.UseEffect(effect, dependencies);
 
+    [ReactorHook]
     public static Ref<T> UseRef<T>(T initialValue) =>
         Current.UseRef(initialValue);
 
+    [ReactorHook]
     public static InteractionState UseInteraction() =>
         Current.UseInteraction();
 }

@@ -12,6 +12,8 @@ public sealed class ComposableAttribute : System.Attribute;
 /// <summary>
 /// 把静态方法标记为自定义 Hook 函数：其内部可以调用框架 hooks，
 /// 自身被调用时和 hook 调用点受同样的无条件约束（见分析器规则）。
+/// 框架内建 hooks（<c>RenderContext</c>/<c>Hooks</c> 上的 Use* 方法）同样标注本特性——
+/// 分析器统一按此特性识别 hook 调用与 hook 作用域，不再按类型/方法名硬编码。
 /// </summary>
 [System.AttributeUsage(System.AttributeTargets.Method, AllowMultiple = false, Inherited = false)]
 public sealed class ReactorHookAttribute : System.Attribute;
