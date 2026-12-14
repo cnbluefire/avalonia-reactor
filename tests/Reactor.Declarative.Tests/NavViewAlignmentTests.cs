@@ -96,6 +96,59 @@ public sealed class NavViewAlignmentTests
         Assert.True(bottom >= 750 - 8, $"页脚项底边 {bottom:F0} 距窗底过远（空挡），行 Rect={row.Bounds}");
     }
 
+    /// <summary>深度1选中子项的指示胶囊同样贴行左缘（模板：指示条在 LayoutRoot 左缘、边距 4，
+    /// 不随深度缩进；只有内容缩进 Depth×31）且行内居中。此前顺序槽位实现曾把深度缩进叠到条上。</summary>
+    [Fact]
+    public void SelectedChild_Pill_AtRowLeftPlus4_Centered()
+    {
+        FontTestBootstrap.Ensure();
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(new Depth1NavHost(), new AvaloniaTextShaper(), scheduler: scheduler);
+        engine.Mount();
+        var root = engine.Root!;
+        Layout(root);
+        scheduler.RunFrame();
+        Layout(root);
+
+        var label = Assert.IsType<TextNode>(FindText(root, "Button"));
+        var row = AncestorWithHeight(label, 36);
+
+        // 深度1文本位 = 行左 + 4（边距）+ 31（深度缩进）+ 4（ContentPresenter 左距）= 行左+39。
+        Assert.Equal(row.Position.X + 39, label.Position.X, 1);
+
+        var list = new DrawList();
+        root.Draw(list, new DrawContext());
+        var theme = ThemeAmbient.Current;
+        var pill = Assert.Single(list.Ops.OfType<FillRoundedRectOp>(), op =>
+            op.Fill is SolidColor c && c.Color == theme.AccentFillColorDefault && op.Rect.Width == 3 && op.Rect.Height == 16);
+        Assert.Equal(row.Position.X + 4, pill.Rect.X, 1);
+        var pillCenterY = pill.Rect.Y + pill.Rect.Height / 2;
+        Assert.True(Math.Abs(pillCenterY - CenterY(row)) <= 1.5,
+            $"子项指示胶囊中心 Y={pillCenterY:F1}，行中心 Y={CenterY(row):F1}");
+    }
+
+    private sealed record Depth1NavHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            var items = new System.Collections.Generic.List<NavigationItem>
+            {
+                new("主页", Tag: "home", Icon: new Icon(IconImages.NavHome16)),
+                new NavigationItem("基础输入", Tag: "basics", Icon: new Icon(IconImages.CatBasicInput16),
+                    Children: new System.Collections.Generic.List<NavigationItem>
+                    {
+                        new("Button", Tag: "button"),
+                        new("HyperlinkButton", Tag: "hyperlink"),
+                    }),
+            };
+            return new NavigationView(items,
+                new Text { Value = "内容区" },
+                SelectedTag: "button",
+                IsPaneOpen: true,
+                PaneDisplayMode: NavigationViewPaneDisplayMode.Left);
+        }
+    }
+
     /// <summary>#20 回归：Expanded 收起后内容卡须保留窗格切换钮（PaneToggleButtonGrid），否则无路重开。</summary>
     [Fact]
     public void Expanded_Closed_Keeps_Pane_Toggle_In_Content()
