@@ -6579,8 +6579,12 @@ internal static class ControlRenders
     {
         var theme = ThemeAmbient.Current;
         var resolved = color ?? theme.DividerStrokeColorDefault;
+        // 交叉轴填满可用尺寸（Compose HorizontalDivider/VerticalDivider 口径）：
+        // 空 Box 仅厚度 Size 时交叉轴量测为 0，线缩成 0 完全看不到（Gallery 样例即此）。
+        // 量测期以有界交叉轴上限为准、无界回落内容宽高；厚度轴走 Size 定值。
         return new Box {
             Modifier = Modifier.Empty
+                .Then(vertical ? (Modifier)new FillMaxHeightElement() : new FillMaxWidthElement())
                 .Then(new SizeElement(vertical ? thickness : null, vertical ? null : thickness))
                 .Then(new BackgroundElement(resolved))};
     }

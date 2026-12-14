@@ -1307,6 +1307,48 @@ public sealed class FillMaxWidthElement : ModifierNodeElement<FillMaxWidthModifi
     public override int GetHashCode() => 0;
 }
 
+/// <summary>
+/// 只填高度的布局修饰（对应 Compose 的 <c>Modifier.fillMaxHeight</c>）：高度取约束上限（无界时按内容），
+/// 宽度按内容。与 <see cref="FillMaxWidthModifierNode"/> 对称，供竖向分隔件在行内纵贯可用高。
+/// </summary>
+public sealed class FillMaxHeightModifierNode : LayoutModifierNode
+{
+    public override MeasureResult Measure(
+        MeasureScope scope,
+        Measurable content,
+        Constraints constraints)
+    {
+        if (double.IsInfinity(constraints.MaxHeight))
+        {
+            var placeable = content.Measure(constraints);
+            return scope.Layout(
+                placeable.Width,
+                placeable.Height,
+                s => s.Arrange(placeable, 0, 0, new Size(placeable.Width, s.ParentHeight)));
+        }
+
+        var height = constraints.MaxHeight;
+        var placeable2 = content.Measure(constraints with { MinHeight = height, MaxHeight = height });
+        var size = constraints.Constrain(new Size(placeable2.Width, height));
+        return scope.Layout(size.Width, size.Height, s => s.Arrange(
+            placeable2, 0, 0, new Size(placeable2.Width, s.ParentHeight)));
+    }
+}
+
+/// <summary><see cref="FillMaxHeightModifierNode"/> 的不可变描述符。</summary>
+public sealed class FillMaxHeightElement : ModifierNodeElement<FillMaxHeightModifierNode>
+{
+    protected override FillMaxHeightModifierNode Create() => new();
+
+    protected override void Update(FillMaxHeightModifierNode node)
+    {
+    }
+
+    public override bool Equals(object? obj) => obj is FillMaxHeightElement;
+
+    public override int GetHashCode() => 0;
+}
+
 /// <summary><see cref="FillMaxModifierNode"/> 的不可变描述符，对应 Compose 的 <c>Modifier.fillMaxSize</c>。</summary>
 public sealed class FillMaxElement : ModifierNodeElement<FillMaxModifierNode>
 {

@@ -266,6 +266,94 @@ public sealed class SimpleControlsTests
         Assert.Equal(1, root.MeasuredSize.Height);
     }
 
+    /// <summary>横向 Divider 在列内交叉轴自拉伸：量测宽为 0 但排列宽必须横贯列宽（修复前 0，整条看不见）。</summary>
+    [Fact]
+    public void HorizontalDivider_Stretches_To_Column_Width()
+    {
+        var (engine, _) = Mount(new DividerColumnHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        root.Measure(Constraints.Loose(800, 600), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var divider = FindBackground(root);
+        Assert.Equal(1, divider.ArrangedSize.Height);
+        Assert.Equal(652, divider.ArrangedSize.Width); // 样例盒定宽 700 − 左右内边距 24×2
+        Assert.Equal(divider.Parent!.ArrangedSize.Width, divider.ArrangedSize.Width);
+    }
+
+    /// <summary>竖向 Divider 在行内交叉轴自拉伸：排列高必须纵贯行高（修复前 0）。</summary>
+    [Fact]
+    public void VerticalDivider_Stretches_To_Row_Height()
+    {
+        var (engine, _) = Mount(new DividerRowHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var divider = FindBackground(root);
+        Assert.Equal(1, divider.ArrangedSize.Width);
+        Assert.True(divider.ArrangedSize.Height > 1, $"竖向 Divider 应纵贯行高，实际高={divider.ArrangedSize.Height}");
+        Assert.Equal(divider.Parent!.ArrangedSize.Height, divider.ArrangedSize.Height);
+    }
+
+    static Node FindBackground(Node root)
+    {
+        if (root.Modifiers.Find<Background>() is not null)
+            return root;
+
+        foreach (var child in root.Children)
+        {
+            try { return FindBackground(child); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException("未找到带 Background 的节点。");
+    }
+
+    private sealed record DividerColumnHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx) =>
+            // Gallery 样例区形态：Stretch 盒（内边距 24）内 Column[上方/Divider/下方]。
+            new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Modifier = Modifier.Empty
+                    .Then(new SizeElement(700, null))
+                    .Then(new PaddingElement(new Thickness(24, 24, 24, 24))),
+                Children = new Element[]
+                {
+                    new Column {
+                        Spacing = 4,
+                        Children = new Element[]
+                        {
+                            new Text { Value = "上方" },
+                            new Divider(),
+                            new Text { Value = "下方" },
+                        }},
+                }};
+    }
+
+    private sealed record DividerRowHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx) =>
+            new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Modifier = Modifier.Empty
+                    .Then(new SizeElement(700, null))
+                    .Then(new PaddingElement(new Thickness(24, 24, 24, 24))),
+                Children = new Element[]
+                {
+                    new Row {
+                        Spacing = 8,
+                        Children = new Element[]
+                        {
+                            new Text { Value = "左" },
+                            new Divider(Vertical: true),
+                            new Text { Value = "右" },
+                        }},
+                }};
+    }
+
     [Fact]
     public void Card_And_IconButton_Click_Fire()
     {
