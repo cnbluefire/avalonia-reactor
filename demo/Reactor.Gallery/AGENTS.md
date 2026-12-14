@@ -95,11 +95,12 @@ public static Element ButtonControlPage_Render(RenderContext ctx)
 - 只用 Segoe Fluent 图标字形（`IconImages.*16`，定义在框架 `Core/Drawing.cs`），不手绘、不拿系统字体凑字形。
 - 分类图标已有全套（`CatBasicInput16` 等，码位与参考导航字形一致：E73A/E80A/EC92/E15F/E8A1/E74E/E700/E8F2，Home=E80F）、设置用框架内置齿轮（标签经 `settingsItemLabel` 传「设置」）。新字形按既有流程自 `SegoeIcons.ttf` 抽取轮廓加进 `IconGlyphs`/`IconImages`，不要在本目录另行造图。
 - NavigationView 展开 chevron 用细字形 E76C/E70D（`ChevronRight12`/`ChevronDown12`，12px）：禁用 ScrollBar 的 EDDA 粗箭头（`ChevronRight8`）于导航菜单场景。Menu 子菜单箭头、TreeView 展开箭头同理。
+- Expander 与源码折叠头（WinUI Expander 语义）：chevron 在**行右端**，**收起朝下（E70D）、展开朝上（E70E）**——不要改成右/下朝向。
 - 已知差异（对参考计划）：参考每控件卡用专有 PNG 图标、源码块带语法高亮，我们无逐控件选图（控件卡为纯文本卡、主页卡用分类图标字形）且源码为单色等宽文本；结构/尺寸/动效已按参考源码对齐（卡 300×92 语义、高 92、内边距 12、圆角 4）。
 
 ## 设置页（§7.5）
 
-- 由 NavigationView 内置设置项进入（`isSettingsVisible: true`，保留 Tag `Controls.NavigationViewSettingsTag` = `__settings`），脚部主题项在其下。
+- 由 NavigationView 内置设置项进入（`isSettingsVisible: true`，保留 Tag `Controls.NavigationViewSettingsTag` = `__settings`）；窗格左下角最底即设置项——页脚**不再放主题切换项**（主题切换只走 TitleBar 钮与本页「深色模式」开关，与参考一致）。
 - 深色模式开关与 TitleBar 主题钮**共用同一 `dark` 状态**（双向同步，单一事实源在 `GalleryComponent`）。设置卡为参考形态：卡宽上限 600 左对齐、标题 + 分隔线 + 内容行（框架侧注意：父列设 Stretch 时子项排列满宽、MaxSize 只压测量——设置根列勿设 Stretch，卡内列才设）。
 - 帧率浮层开关经 `GalleryComponent` 的 `onFrameStatsToggle` 回调直连宿主 `ReactorHost.FrameStatsOverlayEnabled`（`GalleryWindow` 接线）。
 - 其余设置项预留、不要加。
@@ -128,5 +129,6 @@ public static Element ButtonControlPage_Render(RenderContext ctx)
 
 - 页面 ScrollNode 的排布矩形可比根客户区高出标题栏 48px（内容区在TitleBar 下方起算），`bring_into_view` 的 Minimal 可能据排布矩形判定"已可见"而实际在视觉下缘；需要强制到位时用 `alignment: "start"`。
 - Grid（UniformGrid）Star 格内文本换行依赖框架两趟测量（格约束复量，2026-12-14 已修）；Icon 作 Row 直接子项会被剩余宽拉伸，长相不对先查 dump 的 ArrangedSize 再怀疑字形。
+- 图标显粗多半出在渲染层而非字形：VectorImage 的 tint 曾凭空给每条路径加 1 单位描边（2026-12-14 已修为「tint 只重着色、默认不描边」）；字形本身与 WinUI FontIcon 同源同尺寸（em 制缩放）。
 - 列 Stretch 是容器级策略（ColumnLayout.HorizontalAlignment 决定全部子项排列宽）：子项自身 HorizontalAlignment 只在对偶场景（Row 主轴/非 Stretch 列）生效；要「左对齐定宽块」用子项 Left + 父列非 Stretch，或定宽槽 + Offset。
 - `Node.Position` 是根空间坐标（与 dump bounds 同源），不要逐级累加祖先 Position。

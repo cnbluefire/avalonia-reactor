@@ -292,6 +292,29 @@ public sealed class GalleryTortureTests
             Settle(stage);
         }
 
+        /// <summary>点标题栏最右图标按钮（主题切换）：标题行内按 X 序最后一个图标即主题钮。</summary>
+        public void ClickThemeButton(string stage)
+        {
+            var icons = new List<VectorImageNode>();
+            void Walk(Node node)
+            {
+                if (node is VectorImageNode icon && icon.IsPlaced && icon.Position.Y < 48)
+                    icons.Add(icon);
+
+                foreach (var child in node.Children)
+                    Walk(child);
+            }
+
+            Walk(_root);
+            var theme = icons.OrderBy(i => i.Position.X).LastOrDefault();
+            Assert.NotNull(theme);
+            var point = CenterOf(theme!);
+            Send(PointerEventType.Move, point);
+            Send(PointerEventType.Press, point);
+            Send(PointerEventType.Release, point);
+            Settle(stage);
+        }
+
         /// <summary>点标题栏最左图标按钮（返回）：标题行内按 X 序第一个图标即返回钮。</summary>
         public void ClickBackButton(string stage)
         {
@@ -511,9 +534,8 @@ public sealed class GalleryTortureTests
         shell.Resize(1100, 750, "resize-back");
         shell.Audit("resize-back");
 
-        // 主题翻转（页脚主题项，标签随状态互换）后切页。
-        var themeLabel = shell.FindText("浅色主题") is not null ? "浅色主题" : "深色主题";
-        shell.ClickText(themeLabel, "theme-flip");
+        // 主题翻转（标题栏主题钮；页脚不再放主题项，左下角为设置）后切页。
+        shell.ClickThemeButton("theme-flip");
         shell.Audit("theme-flipped");
         shell.GoControl("基础输入", "Button", "theme-back");
         shell.Audit("theme-back");
