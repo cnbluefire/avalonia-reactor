@@ -370,13 +370,22 @@ public static partial class GalleryPages
                         Muted("矩形/椭圆/折线/多边形/路径：填写与描边走通用路径原语，无专属节点。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.Rectangle(w, h, Fill: color)\nnew Controls.Ellipse(w, h, Fill: color)\nnew Controls.Polygon(points, Stroke: color, StrokeWidth: 2)\nnew Controls.Path(\"M4,44 L28,8 ...\", w, h, Stroke: color, StrokeWidth: 2)",
+            "new Controls.Rectangle(w, h, Fill: color)",
             DemoRow(
-                new Controls.Rectangle(72, 48, Fill: Color.Hex(0x2E7D32)),
-                new Controls.Ellipse(72, 48, Fill: Color.Hex(0x1565C0)),
+                new Controls.Rectangle(72, 48, Fill: Color.Hex(0x2E7D32)))),
+                new GalleryPages.Section(null, null,
+            "new Controls.Ellipse(w, h, Fill: color)",
+            DemoRow(
+                new Controls.Ellipse(72, 48, Fill: Color.Hex(0x1565C0)))),
+                new GalleryPages.Section(null, null,
+            "new Controls.Polygon(points, Stroke: color, StrokeWidth: 2)",
+            DemoRow(
                 new Controls.Polygon(
                     new Point[] { new(20, 44), new(40, 6), new(60, 44) },
-                    Stroke: Color.Hex(0xEF6C00), StrokeWidth: 2),
+                    Stroke: Color.Hex(0xEF6C00), StrokeWidth: 2))),
+                new GalleryPages.Section(null, null,
+            "new Controls.Path(\"M4,44 L28,8 ...\", w, h, Stroke: color, StrokeWidth: 2)",
+            DemoRow(
                 new Controls.Path("M4,44 L28,8 L52,44 L76,8", 80, 48,
                     Stroke: Color.Hex(0x8E24AA), StrokeWidth: 2))),
             }};
