@@ -141,6 +141,17 @@ internal sealed class PopupState
     /// </summary>
     public Thickness DecorationInsets { get; set; } = Thickness.Zero;
 
+    /// <summary>点（弹窗根坐标）是否落在排除装饰边距的内容矩形内：窗界内但在此矩形外的环带为
+    /// 纯阴影外距（视觉溢出、不参与命中），窗口化呈现时该环带的按下按外点处理（请求关闭）。</summary>
+    internal bool ContainsContentPoint(Rect bounds, Point point)
+    {
+        var insets = DecorationInsets;
+        return point.X >= bounds.X + insets.Left &&
+               point.Y >= bounds.Y + insets.Top &&
+               point.X < bounds.Right - insets.Right &&
+               point.Y < bounds.Bottom - insets.Bottom;
+    }
+
     /// <summary>
     /// 轻触关闭（对齐 WinUI <c>IsLightDismissEnabled</c>，默认开）：同时管点内容外与 Escape——关时两者都请求关闭，
     /// 开（不自动关闭）时两者都不关，只能编程式翻转打开状态。

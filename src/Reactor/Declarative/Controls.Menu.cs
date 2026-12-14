@@ -165,7 +165,7 @@ public static partial class Controls
                     translationXTransition: PopupAnimations.EntranceSlideSpec,
                     translationYTransition: PopupAnimations.EntranceSlideSpec)
                 .Then(new PointerHandlerElement(slot.PanelHandler)),
-            Children = new Element[] { panel }}.Padding(ThemeShadow.MediumExtent);
+            Children = new Element[] { panel }}.Padding(ThemeShadow.WindowedPopupExtent);
 
         return item with
         {
@@ -177,7 +177,7 @@ public static partial class Controls
                 OffsetX = -4,
                 IsLightDismissEnabled = false,
                 OnDismissRequest = () => setSubmenuOpen(false),
-                DecorationInsets = ThemeShadow.MediumExtent,
+                DecorationInsets = ThemeShadow.WindowedPopupExtent,
                 EntranceSlide = true,
                 MatchAnchorWidth = true,
             }),
@@ -453,7 +453,7 @@ public static partial class Controls
                 translationX: 0, translationY: 0,
                 translationXTransition: PopupAnimations.EntranceSlideSpec,
                 translationYTransition: PopupAnimations.EntranceSlideSpec),
-            Children = new Element[] { panel }}.Padding(ThemeShadow.MediumExtent);
+            Children = new Element[] { panel }}.Padding(ThemeShadow.WindowedPopupExtent);
 
         var anchoredContent = content with
         {
@@ -465,7 +465,7 @@ public static partial class Controls
                 OnDismissRequest = () => setOpen(false),
                 PlacementMode = placementMode,
                 AnchorPoint = point,
-                DecorationInsets = ThemeShadow.MediumExtent,
+                DecorationInsets = ThemeShadow.WindowedPopupExtent,
                 EntranceSlide = true,
             }),
         };
@@ -563,7 +563,7 @@ public static partial class Controls
                     Transition.Enter(Transition.Fade) | Transition.Exit(Transition.Fade), PopupFadeFastSpec)),
             Children = new Element[] { content }};
         var decorated = new Box {
-            Children = new Element[] { presenter }}.Padding(ThemeShadow.MediumExtent);
+            Children = new Element[] { presenter }}.Padding(ThemeShadow.WindowedPopupExtent);
 
         var anchored = anchor with
         {
@@ -576,7 +576,7 @@ public static partial class Controls
                 PlacementMode = placementMode,
                 OffsetX = offsetX,
                 OffsetY = offsetY,
-                DecorationInsets = ThemeShadow.MediumExtent,
+                DecorationInsets = ThemeShadow.WindowedPopupExtent,
             }),
         };
 

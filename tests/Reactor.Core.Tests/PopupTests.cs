@@ -10,6 +10,29 @@ namespace Reactor.Core.Tests;
 /// <summary>浮层节点契约：摆放/钳制、外点关闭与模态拦截、Escape、关闭态零拦截。</summary>
 public sealed class PopupTests
 {
+    /// <summary>外距环带判定：装饰边距内侧为内容矩形（WinUI 窗口化内距口径），环带与界外均不算内容点。</summary>
+    [Fact]
+    public void ContainsContentPoint_ExcludesDecorationInsetsRing()
+    {
+        var state = new PopupState { DecorationInsets = ThemeShadow.WindowedPopupExtent };
+        var bounds = new Rect(0, 0, 220, 190);
+
+        // 内侧矩形左上 (10,2)、右下不含 (220−10, 190−18)。
+        Assert.True(state.ContainsContentPoint(bounds, new Point(10, 2)));
+        Assert.True(state.ContainsContentPoint(bounds, new Point(209, 171)));
+        Assert.False(state.ContainsContentPoint(bounds, new Point(9, 50)));
+        Assert.False(state.ContainsContentPoint(bounds, new Point(50, 1)));
+        Assert.False(state.ContainsContentPoint(bounds, new Point(210, 50)));
+        Assert.False(state.ContainsContentPoint(bounds, new Point(50, 172)));
+        Assert.False(state.ContainsContentPoint(bounds, new Point(0, 0)));
+
+        // 零外距则整界即内容矩形（左上含、右下界外不含）。
+        var bare = new PopupState();
+        Assert.True(bare.ContainsContentPoint(bounds, new Point(0, 0)));
+        Assert.True(bare.ContainsContentPoint(bounds, new Point(219, 189)));
+        Assert.False(bare.ContainsContentPoint(bounds, new Point(220, 190)));
+    }
+
     [Fact]
     public void Placement_BottomEdgeAlignedRight_Positions_Content_At_Host_Corner()
     {

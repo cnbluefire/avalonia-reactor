@@ -598,6 +598,7 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         // 整条链并选中最深级；弹窗窗各自惰性新建呈现器会让状态按窗分裂（宿主侧只看得见链根）。
         contentRoot.PopupPresenterOverride = this;
         contentRoot.IsPopupContentRoot = true;
+        contentRoot.PopupAnchorNode = node;
         // 一窗一焦点所有者：弹窗树与宿主树共用宿主根的所有者（遍历展开在 FocusOwner 收集侧）。
         contentRoot.SharedFocusOwner = _hostRoot.FocusOwner;
         contentRoot.SetRoot(popupRoot);

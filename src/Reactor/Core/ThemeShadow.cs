@@ -19,6 +19,12 @@ public static class ThemeShadow
     /// <summary>Medium 档的可见外溢范围（四边）：供浮层内容手填装饰预留边距。</summary>
     public static readonly Thickness MediumExtent = ExtentOf(Medium(false));
 
+    /// <summary>窗口化 Popup 的紧致外距（四边）：对照 microsoft-ui-xaml Popup.cpp 窗口化模式内距
+    /// （非工具提示 10,2,10,18）——窗矩形比完整模糊外溢（<see cref="MediumExtent"/>）收紧，
+    /// 命中区随之收小至可见面板附近。WinUI 窗口化下阴影由系统在窗外绘制，此处阴影在窗内绘制，
+    /// 10px 外的模糊尾部本已近不可见（约 3% 峰值），裁切不可察。</summary>
+    public static readonly Thickness WindowedPopupExtent = new(10, 2, 10, 18);
+
     /// <summary>
     /// 一组 outset 阴影规格的可见外溢范围（四边）：Avalonia Skia 后端的模糊换算为 σ=0.288675·Blur+0.5
     /// （DrawingContextImpl.SkBlurRadiusToSigma），可见外扩取 3σ 再按扩散与偏移平移，另加 2px 余量。

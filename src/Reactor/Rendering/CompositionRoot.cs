@@ -68,6 +68,9 @@ public sealed class CompositionRoot : Control
     /// </summary>
     internal bool IsPopupContentRoot { get; set; }
 
+    /// <summary>弹窗内容根配对的锚点（呈现器建窗时挂上）：外距环带判定与关闭请求经它取状态。</summary>
+    internal PopupAnchorModifierNode? PopupAnchorNode { get; set; }
+
     private IPopupPresenter PopupPresenter =>
         _popupPresenter ??= PopupPresenterOverride ?? new AvaloniaPopupPresenter(this, _textShaper);
 
@@ -396,6 +399,23 @@ public sealed class CompositionRoot : Control
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
+
+        // 弹窗窗外距环带（装饰边距内、可见内容外）：纯阴影溢出不参与命中，按下按外点处理——
+        // 请求关闭本浮层并吞噬（对照 WinUI 窗口化 Popup：窗矩形含紧致外距，该环带在 XAML 命中外、
+        // 按外点轻Dismiss；点击不激活下层控件，与宿主外点语义一致）。陷阱型不适用（模态环带必须拦截）。
+        if (IsPopupContentRoot && PopupAnchorNode is { State.FocusTrapping: false } anchor)
+        {
+            var insets = anchor.State.DecorationInsets;
+            if ((insets.Left > 0 || insets.Top > 0 || insets.Right > 0 || insets.Bottom > 0) &&
+                !anchor.State.ContainsContentPoint(
+                    new global::Reactor.Core.Rect(0, 0, Bounds.Width, Bounds.Height),
+                    ToCorePoint(e.GetPosition(this))))
+            {
+                anchor.ContentRoot.RequestDismiss();
+                e.Handled = true;
+                return;
+            }
+        }
 
         // 外点关闭转发优先于模态守卫：来源是宿主本身（叠层模式下按进浮层子元素者 Source 不等本控件，
         // 不误吞面板内点击）时对最上层轻Dismiss 浮层发请求关闭；左键吞掉（元素不激活），

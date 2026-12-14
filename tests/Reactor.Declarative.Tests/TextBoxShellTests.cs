@@ -250,6 +250,34 @@ public sealed class TextBoxShellTests
         throw new InvalidOperationException("未找到 PopupAnchorModifierNode。");
     }
 
+    /// <summary>命中范围回归（对照 WinUI 窗口化 Popup）：右键菜单保留原生弹窗窗（可溢出宿主窗界），
+    /// 外距收紧到 WinUI 窗口化内距（10,2,10,18）而非完整模糊外溢（18,10,18,26），量测范围恰为面板+该外距。</summary>
+    [Fact]
+    public void ContextMenu_HitBoundsEqualPanelPlusWindowedExtent()
+    {
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(new TextBoxHost("hello", "PH"), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+        var root = engine.Root!;
+        Layout(root);
+        DrawOps(root);
+
+        var processor = new PointerInputEventProcessor();
+        SecondaryClick(processor, root, new Point(30, 16));
+        scheduler.RunFrame();
+
+        var anchor = FindAnchor(root);
+        Assert.False(anchor.State.UseOverlayLayer);
+
+        var contentRoot = anchor.ContentRoot;
+        contentRoot.Measure(Constraints.Loose(2000, 2000), new MeasureContext());
+        var decorated = contentRoot.Children[0];
+        var panel = decorated.Children[0];
+        var extent = ThemeShadow.WindowedPopupExtent;
+        Assert.Equal(panel.MeasuredSize.Width + extent.Horizontal, decorated.MeasuredSize.Width, 1);
+        Assert.Equal(panel.MeasuredSize.Height + extent.Vertical, decorated.MeasuredSize.Height, 1);
+    }
+
     static void Layout(Node root)
     {
         root.Measure(Constraints.Loose(400, 200), new MeasureContext());
