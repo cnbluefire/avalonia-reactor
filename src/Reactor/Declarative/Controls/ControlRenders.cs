@@ -4181,7 +4181,7 @@ internal static class ControlRenders
                     BuildLeafElements(leaves, () => setOpenIndex(-1)),
                     onDismissRequest: () => setOpenIndex(-1), onClosed: null,
                     minPopupWidth: DropdownMinWidth,
-                    panelPadding: new Thickness(0, 2, 0, 2))
+                    panelPadding: new Thickness(0, 2, 0, 2), entranceSlide: true)
                 : header;
             topItems.Add(attached);
         }
@@ -4403,7 +4403,7 @@ internal static class ControlRenders
                 onDismissRequest: () => setOpen(false), onClosed: null,
                 maxPopupHeight: 198, minPopupWidth: 160,
                 placementMode: FlyoutPlacementMode.TopEdgeAlignedRight,
-                panelPadding: new Thickness(0, 2, 0, 2)));
+                panelPadding: new Thickness(0, 2, 0, 2), entranceSlide: true));
         }
 
         return new Box {

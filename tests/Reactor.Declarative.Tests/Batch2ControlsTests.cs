@@ -384,6 +384,26 @@ public sealed class Batch2ControlsTests
         Assert.Equal(1, LeafClicks);
     }
 
+    /// <summary>MenuBar 下拉入场滑动（WinUI Flyout PopupThemeTransition）：锚的 EntranceSlide 必须为真
+    ///（呈现器据此驱动纵向滑入）。此前菜单经 AttachSelectionPopup 未传 entranceSlide（默认 false），
+    /// 下拉改为瞬间出现、无动画（用户 2026-12-15 报）。</summary>
+    [Fact]
+    public void MenuBar_Dropdown_HasEntranceSlide()
+    {
+        var (engine, scheduler) = Mount(new MenuBarHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var processor = new PointerInputEventProcessor();
+        Click(processor, root, CenterOf(FindText(root, "文件")));
+        scheduler.RunFrame();
+        Layout(root);
+
+        var anchor = FindPopupAnchor(root);
+        Assert.True(anchor.State.EntranceSlide, "MenuBar 下拉锚应开启入场滑动（EntranceSlide）");
+    }
+
     static List<PopupAnchorModifierNode> AllPopupAnchors(Node root)
     {
         var result = new List<PopupAnchorModifierNode>();
