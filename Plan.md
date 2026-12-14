@@ -391,9 +391,9 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 对照源：同级目录 `microsoft-ui-xaml`（WinUI 2026 模板/源码）、`microsoft-ui-reactor`、`androidx`（Compose）。
 
 - [x] 1. 生成落点统一 SameNamespace：Reactor/Gallery/PixelTests 三工程 csproj 显式 `<ReactorGeneratedElementLocation>SameNamespace</...>`（去掉两处 SameClass），连带调用面修正（GalleryPages.Section/CodeBlock 与各单控件页类型变顶级、PixelTests GeneratedHosts 可达性）与全量回归。（2026-12-14：三工程显式 SameNamespace；Gallery 生成类型全变 Reactor.Gallery 顶级、调用面去 GalleryPages. 前缀；PixelTests GeneratedHosts 改 internal 保证顶级转发可达；ComposableAttribute 文档同步。全量 1041 绿。）
-- [ ] 2. Gallery 示例代码 Txt→Text：同步脚本把 Gallery 内部助手 Txt 带进了展示代码；展示应为框架调用形态（Text(...)），只改代码串不改实际代码。
-- [ ] 3. Ellipse 绘制效果错误（形状源码核查 + 真机像素取证）。
-- [ ] 4. Polygon 与 Path 不可见（几何构建/填充路径核查）。
+- [x] 2. Gallery 示例代码 Txt→Text：同步脚本把 Gallery 内部助手 Txt 带进了展示代码；展示应为框架调用形态（Text(...)），只改代码串不改实际代码。（2026-12-14：65 处 Section 代码串中 33 处含 Txt( 全部改 Text(，实际代码零改动，Gallery 构建绿。）
+- [x] 3. Ellipse 绘制效果错误：根因是四段二次贝塞尔误用三次贝塞尔的 kappa 系数（0.5523），45° 处内陷约 0.18·ry 画成怪形状；改为四段三次贝塞尔（kappa 正是其系数）。回归锁定「无 QuadTo + 首段控制点 y=cy−ry·kappa」。
+- [x] 4. Polygon 与 Path 不可见：根因是绘制空间为根坐标、而 Polygon/Polyline/Line/Path 直接拿局部点喂绘制，形状落到窗口左上角被裁；统一在绘制时加 SpaceOrigin 平移（Path 绝对命令平移、相对命令保持、首个相对移动转绝对）。回归断言局部点 (10,25)/(0,30) 落到根坐标 (106,25)/(134,30)。
 - [ ] 5. 级联滚动梳理：内滚到头且外层可滚时内层不回弹；内外都到头才外层回弹；内层回弹中继续拖不连带外层回弹（ScrollBehavior/ScrollDragTracker 嵌套结算重梳理 + 回归）。
 - [ ] 6. MenuBar Sample 改为级联（子菜单）示例。
 - [ ] 7. CommandBar 项补选中与点击效果（对照 microsoft-ui-xaml CommandBar 模板源）。

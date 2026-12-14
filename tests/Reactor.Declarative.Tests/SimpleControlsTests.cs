@@ -398,6 +398,35 @@ public sealed class SimpleControlsTests
         Assert.Contains(ops.OfType<FillRoundedRectOp>(), op => op.Fill is SolidColor c && c.Color == Color.Hex(0xFF0000));
         Assert.Contains(ops.OfType<FillPathOp>(), _ => true);
         Assert.Contains(ops.OfType<StrokePathOp>(), _ => true);
+
+        // 局部坐标须平移至根坐标（绘制空间是根坐标）：Polygon 点 (10,25) 所在节点
+        // 在行内 x≈96，落点应为 (106,25)；Path 首点 (0,30) 节点 x≈134 → (134,30)。
+        // 此前直接用局部点绘制，形状跑到窗口左上角、在预期位置完全不可见。
+        static IEnumerable<(double X, double Y)> PointsOf(IReadOnlyList<PathNode> path)
+        {
+            foreach (var node in path)
+            {
+                switch (node)
+                {
+                    case PathNode.MoveTo m: yield return (m.X, m.Y); break;
+                    case PathNode.LineTo l: yield return (l.X, l.Y); break;
+                    case PathNode.CurveTo c: yield return (c.X1, c.Y1); yield return (c.X2, c.Y2); yield return (c.X3, c.Y3); break;
+                    case PathNode.QuadTo q: yield return (q.X1, q.Y1); yield return (q.X2, q.Y2); break;
+                }
+            }
+        }
+
+        var strokePaths = ops.OfType<StrokePathOp>().Select(op => op.PathData).ToList();
+        Assert.Contains(strokePaths, path => PointsOf(path).Any(p => Math.Abs(p.X - 106) < 0.01 && Math.Abs(p.Y - 25) < 0.01));
+        Assert.Contains(strokePaths, path => PointsOf(path).Any(p => Math.Abs(p.X - 134) < 0.01 && Math.Abs(p.Y - 30) < 0.01));
+
+        // 椭圆须用三次贝塞尔（kappa 系数）而非二次：首段控制点 y = cy - ry*0.5523，
+        // 二次误用 kappa 会让 45° 处内陷约 0.18*ry（此前画出的怪形状）。
+        var ellipseFill = ops.OfType<FillPathOp>().Select(op => op.PathData)
+            .First(path => path.OfType<PathNode.CurveTo>().Any());
+        Assert.DoesNotContain(ellipseFill, node => node is PathNode.QuadTo);
+        var firstCurve = ellipseFill.OfType<PathNode.CurveTo>().First();
+        Assert.Equal(15 - 15 * 0.5522848, firstCurve.Y1, 0.01);
     }
 
     [Fact]

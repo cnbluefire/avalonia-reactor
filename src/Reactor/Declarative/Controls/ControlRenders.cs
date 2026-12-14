@@ -6154,6 +6154,8 @@ internal static class ControlRenders
 
     static PathNode[] EllipsePath(Rect bounds)
     {
+        // 四段三次贝塞尔近似整圆：kappa 是三次曲线的控制点系数
+        // （二次曲线须用切线交点系数，此前误用 kappa 致角部严重内陷）。
         const double kappa = 0.5522848;
         var cx = bounds.X + bounds.Width / 2;
         var cy = bounds.Y + bounds.Height / 2;
@@ -6162,12 +6164,75 @@ internal static class ControlRenders
         return new PathNode[]
         {
             new PathNode.MoveTo(cx - rx, cy),
-            new PathNode.QuadTo(cx - rx, cy - ry * kappa, cx, cy - ry),
-            new PathNode.QuadTo(cx + rx * kappa, cy - ry, cx + rx, cy),
-            new PathNode.QuadTo(cx + rx, cy + ry * kappa, cx, cy + ry),
-            new PathNode.QuadTo(cx - rx * kappa, cy + ry, cx - rx, cy),
+            new PathNode.CurveTo(
+                cx - rx, cy - ry * kappa,
+                cx - rx * kappa, cy - ry,
+                cx, cy - ry),
+            new PathNode.CurveTo(
+                cx + rx * kappa, cy - ry,
+                cx + rx, cy - ry * kappa,
+                cx + rx, cy),
+            new PathNode.CurveTo(
+                cx + rx, cy + ry * kappa,
+                cx + rx * kappa, cy + ry,
+                cx, cy + ry),
+            new PathNode.CurveTo(
+                cx - rx * kappa, cy + ry,
+                cx - rx, cy + ry * kappa,
+                cx - rx, cy),
             PathNode.Close.Instance,
         };
+    }
+
+    /// <summary>把局部坐标点平移到根坐标（绘制空间是根坐标，局部点须加空间原点）。
+    /// 此前 Polygon/Path/Line 直接拿局部点绘制，形状落到窗口左上角被裁掉。</summary>
+    static Point[] OffsetPoints(IReadOnlyList<Point> points, Point origin) =>
+        points.Select(p => new Point(p.X + origin.X, p.Y + origin.Y)).ToArray();
+
+    /// <summary>把路径数据的绝对命令平移到根坐标（相对命令不变；首个相对起点在回放层以 (0,0) 为基，
+    /// 故首命令是相对移动时须先平移为绝对——由回放层初始当前点决定，此处对首相对命令同样平移处理：
+    /// 保持相对形式仅当其后跟在绝对命令之后才正确，首命令相对则等价于绝对偏移 origin）。</summary>
+    static PathNode[] OffsetPath(IReadOnlyList<PathNode> path, Point origin)
+    {
+        if (origin.X == 0 && origin.Y == 0)
+            return path.ToArray();
+
+        var result = new PathNode[path.Count];
+        var seenAbsolute = false;
+        for (var i = 0; i < path.Count; i++)
+        {
+            result[i] = path[i] switch
+            {
+                PathNode.MoveTo m => Mark(new PathNode.MoveTo(m.X + origin.X, m.Y + origin.Y)),
+                PathNode.LineTo l => Mark(new PathNode.LineTo(l.X + origin.X, l.Y + origin.Y)),
+                PathNode.HorizontalTo h => Mark(new PathNode.HorizontalTo(h.X + origin.X)),
+                PathNode.VerticalTo v => Mark(new PathNode.VerticalTo(v.Y + origin.Y)),
+                PathNode.CurveTo c => Mark(new PathNode.CurveTo(
+                    c.X1 + origin.X, c.Y1 + origin.Y,
+                    c.X2 + origin.X, c.Y2 + origin.Y,
+                    c.X3 + origin.X, c.Y3 + origin.Y)),
+                PathNode.ReflectiveCurveTo c => Mark(new PathNode.ReflectiveCurveTo(
+                    c.X1 + origin.X, c.Y1 + origin.Y, c.X2 + origin.X, c.Y2 + origin.Y)),
+                PathNode.QuadTo q => Mark(new PathNode.QuadTo(
+                    q.X1 + origin.X, q.Y1 + origin.Y, q.X2 + origin.X, q.Y2 + origin.Y)),
+                PathNode.ReflectiveQuadTo q => Mark(new PathNode.ReflectiveQuadTo(
+                    q.X + origin.X, q.Y + origin.Y)),
+                PathNode.ArcTo a => Mark(new PathNode.ArcTo(
+                    a.HorizontalEllipseRadius, a.VerticalEllipseRadius, a.ThetaDegrees,
+                    a.IsMoreThanHalf, a.IsPositiveArc, a.ArcStartX + origin.X, a.ArcStartY + origin.Y)),
+                PathNode.RelativeMoveTo m when !seenAbsolute =>
+                    Mark(new PathNode.MoveTo(m.Dx + origin.X, m.Dy + origin.Y)),
+                var other => other,
+            };
+        }
+
+        return result;
+
+        PathNode Mark(PathNode node)
+        {
+            seenAbsolute = true;
+            return node;
+        }
     }
 
     static PathNode[] PolyPath(IReadOnlyList<Point> points, bool close)
@@ -6242,7 +6307,7 @@ internal static class ControlRenders
                 .Then(new CustomDrawElement(null, scope =>
                 {
                     var theme = ThemeAmbient.Current;
-                    var path = PolyPath(new[] { start, end }, close: false);
+                    var path = PolyPath(OffsetPoints(new[] { start, end }, scope.SpaceOrigin), close: false);
                     scope.StrokePath(path, stroke ?? theme.TextFillColorPrimary, strokeWidth);
                 }))
                 .Then(new SizeElement(w, h))};
@@ -6259,7 +6324,7 @@ internal static class ControlRenders
                 .Then(new CustomDrawElement(null, scope =>
                 {
                     var theme = ThemeAmbient.Current;
-                    scope.StrokePath(PolyPath(points, close: false), stroke ?? theme.TextFillColorPrimary, strokeWidth);
+                    scope.StrokePath(PolyPath(OffsetPoints(points, scope.SpaceOrigin), close: false), stroke ?? theme.TextFillColorPrimary, strokeWidth);
                 }))
                 .Then(new SizeElement(w, h))};
     }
@@ -6274,7 +6339,7 @@ internal static class ControlRenders
             Modifier = Modifier.Empty
                 .Then(new CustomDrawElement(null, scope =>
                 {
-                    var path = PolyPath(points, close: true);
+                    var path = PolyPath(OffsetPoints(points, scope.SpaceOrigin), close: true);
                     if (fill is { } f)
                         scope.FillPath(path, f);
                     if (stroke is { } s)
@@ -6306,10 +6371,11 @@ internal static class ControlRenders
             Modifier = Modifier.Empty
                 .Then(new CustomDrawElement(slot, scope =>
                 {
+                    var offset = OffsetPath(pathData, scope.SpaceOrigin);
                     if (fill is { } f)
-                        scope.FillPath(pathData, f);
+                        scope.FillPath(offset, f);
                     if (stroke is { } s)
-                        scope.StrokePath(pathData, s, strokeWidth);
+                        scope.StrokePath(offset, s, strokeWidth);
                 }))
                 .Then(new SizeElement(width, height))};
     }
