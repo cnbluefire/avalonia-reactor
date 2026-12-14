@@ -23,6 +23,27 @@ public sealed class TextBoxShellTests
         Assert.Equal(32, root.MeasuredSize.Height);
     }
 
+    /// <summary>单行占位纵向居中：占位文本行盒中心须与壳内容区中心一致（与输入文本同心），
+    /// 而非顶对齐（顶对齐时行盒中心高出内容中心 (21−16)/2 ≈ 2.5px，截图即因此显得偏下/不对齐）。</summary>
+    [Fact]
+    public void Placeholder_IsVerticallyCenteredInShellContent()
+    {
+        var engine = Mount(new TextBoxHost("", "密码"));
+        using var _ = engine;
+        var root = engine.Root!;
+        root.Measure(Constraints.Loose(200, 100), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var placeholder = Find<TextNode>(root);
+        Assert.Equal("密码", placeholder.Text);
+
+        // 壳高 32、内边距上 5 下 6 → 内容区中心 = root.Y + 5 + (32−11)/2。
+        var contentCenterY = root.Position.Y + 5 + (root.Size.Height - 11) / 2;
+        var textCenterY = placeholder.Position.Y + placeholder.Size.Height / 2;
+        Assert.True(Math.Abs(textCenterY - contentCenterY) <= 1,
+            $"占位行盒中心 Y={textCenterY:F1} 应与内容区中心 Y={contentCenterY:F1} 一致（顶对齐时高约 2.5px）");
+    }
+
     [Fact]
     public void Chrome_Draws_Border_And_Focus_Underline()
     {

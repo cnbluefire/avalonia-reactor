@@ -7689,7 +7689,19 @@ internal static class ControlRenders
         var childList = new List<Element> { content };
         if (value.Length == 0 && placeholder is not null)
         {
-            childList.Add(new Text { Value = placeholder, Style = effectiveStyle.WithColor(theme.TextFillColorSecondary) });
+            Element placeholderElement = new Text { Value = placeholder, Style = effectiveStyle.WithColor(theme.TextFillColorSecondary) };
+            if (singleLine)
+            {
+                // 单行占位纵向居中：与输入文本同心（TextInputNode 单行在内容区居中绘制行盒，
+                // 裸 Text 顶对齐会比输入行高出约 (内容高−行高)/2，截图即因此显得不居中）。
+                // 多行占位贴首行顶（模板口径），不居中。
+                placeholderElement = new Box {
+                    HorizontalContentAlignment = HorizontalAlignment.Left,
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    Children = new Element[] { placeholderElement } };
+            }
+
+            childList.Add(placeholderElement);
         }
 
         // 滚动条（WinUI TextBox 口径）：单行模式永不显示（横向溢出仅内部滚动跟随光标）；
