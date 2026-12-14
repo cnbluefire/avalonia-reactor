@@ -367,12 +367,14 @@ public static partial class Controls
 
             // 选中指示条占位（常驻 3 宽槽防标签跳动；选中时才涂强调色，矩形圆角 2，视觉右移 4 到底色左缘）。
             rowChildren.Add(new Box {
+                // Offset 须在链首（最外层）：胶囊背景画在偏移后的内容空间（项根左内缩 4，NavigationViewItemButtonMargin），
+                // 放背景之后会画在未偏移的槽位上贴边。
                 Modifier = Modifier.Empty
+                    .Then(new OffsetElement(new Point(4, 0)))
                     .Then(new ClipElement(radius: CornerRadius.All(2)))
                     .Then(new BackgroundElement(selected
                         ? theme.AccentFillColorDefault
                         : theme.SubtleFillColorTransparent))
-                    .Then(new OffsetElement(new Point(4, 0)))
                     .Then(new SizeElement(3, 16))});
 
             if (expandedStyle)
@@ -615,14 +617,22 @@ public static partial class Controls
                     }}.Padding(new Thickness(8, 4, 0, 0)));
             }
 
-            headerRow.Add(new Spacer());
             if (paneExpandedStyle && paneHeader is not null)
+            {
+                headerRow.Add(new Spacer());
                 headerRow.Add(paneHeader);
+            }
 
-            paneChildren.Add(new Row {
-                VerticalContentAlignment = VerticalAlignment.Center,
-                Modifier = Modifier.Empty.Then(new MinSizeElement(null, 40)),
-                Children = headerRow});
+            // 模板：头行 MinHeight 40 只在切换钮可见时设定；无任何头内容时整行不存在（不留空白行）。
+            if (headerRow.Count > 0)
+            {
+                paneChildren.Add(new Row {
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    Modifier = isPaneToggleButtonVisible
+                        ? Modifier.Empty.Then(new MinSizeElement(null, 40))
+                        : Modifier.Empty,
+                    Children = headerRow});
+            }
 
             // 检索行：展开式 ASB（边距 16）/ 紧凑式检索钮（点击开窗格）。
             if (paneExpandedStyle && autoSuggestBox is not null)
@@ -752,14 +762,21 @@ public static partial class Controls
                         }}.Padding(new Thickness(8, 4, 0, 0)));
                 }
 
-                minimalHeader.Add(new Spacer());
                 if (paneHeader is not null)
+                {
+                    minimalHeader.Add(new Spacer());
                     minimalHeader.Add(paneHeader);
+                }
 
-                cardChildren.Add(new Row {
-                    VerticalContentAlignment = VerticalAlignment.Center,
-                    Modifier = Modifier.Empty.Then(new MinSizeElement(null, 40)),
-                    Children = minimalHeader});
+                if (minimalHeader.Count > 0)
+                {
+                    cardChildren.Add(new Row {
+                        VerticalContentAlignment = VerticalAlignment.Center,
+                        Modifier = isPaneToggleButtonVisible
+                            ? Modifier.Empty.Then(new MinSizeElement(null, 40))
+                            : Modifier.Empty,
+                        Children = minimalHeader});
+                }
             }
 
             if (header is not null)

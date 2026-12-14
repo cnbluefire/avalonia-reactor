@@ -49,30 +49,38 @@ public sealed class GalleryShellSwitchTests
 
         var processor = new PointerInputEventProcessor();
 
-        // 同名文本可能有多处（窗格项/主页卡/页内标题）：真实鼠标只能点到窗口内可见的那处，
-        // 取中心落在客户区内的第一个命中（窗格滚动视口外/窗口外的同名节点不可点）。
+        // 同名文本可能有多处（窗格项/主页卡/页内标题）：真实鼠标只能点到当前可见裁剪内那处，
+        // 取中心落在窗口与各级 Scroll 视口交集内的第一个命中（被滚动视口裁掉的同名节点不可点）。
         TextNode? FindVisibleText(string value)
         {
-            TextNode? Walk(Node n)
+            TextNode? Walk(Node n, double clipX0, double clipY0, double clipX1, double clipY1)
             {
+                if (n is ScrollNode)
+                {
+                    clipX0 = Math.Max(clipX0, n.Position.X);
+                    clipY0 = Math.Max(clipY0, n.Position.Y);
+                    clipX1 = Math.Min(clipX1, n.Position.X + n.ArrangedSize.Width);
+                    clipY1 = Math.Min(clipY1, n.Position.Y + n.ArrangedSize.Height);
+                }
+
                 if (n is TextNode t && t.Text == value && t.IsPlaced)
                 {
                     var cx = t.Position.X + t.ArrangedSize.Width / 2;
                     var cy = t.Position.Y + t.ArrangedSize.Height / 2;
-                    if (cx is >= 0 and <= 1100 && cy is >= 0 and <= 750)
+                    if (cx >= clipX0 && cx <= clipX1 && cy >= clipY0 && cy <= clipY1)
                         return t;
                 }
 
                 foreach (var c in n.Children)
                 {
-                    if (Walk(c) is { } found)
+                    if (Walk(c, clipX0, clipY0, clipX1, clipY1) is { } found)
                         return found;
                 }
 
                 return null;
             }
 
-            return Walk(root);
+            return Walk(root, 0, 0, 1100, 750);
         }
 
         void RealMouseClick(string label)
