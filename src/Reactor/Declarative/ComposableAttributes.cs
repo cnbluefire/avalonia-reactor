@@ -1,9 +1,9 @@
 namespace Reactor.Declarative;
 
 /// <summary>
-/// 把静态方法标记为函数组件的渲染体（生成器据此生成同容器内的嵌套 Element 类型）。
+/// 把静态方法标记为函数组件的渲染体（生成器据此生成 Element 类型，落点见 GeneratedElementOptions）。
 /// 约束（生成器强制）：方法名须以 <c>_Render</c> 后缀结尾（剥后缀即生成类型名）、
-/// 方法须为 static、所在类型须 partial 且为命名类型；函数体内 hooks 必须无条件调用，
+/// 方法须为 static、所在类型须为命名类型（SameClass 落点时须 partial）；函数体内 hooks 必须无条件调用，
 /// 且只能经生成的 Element 类型展开被框架调用，禁止在用户代码里直调。
 /// </summary>
 [System.AttributeUsage(System.AttributeTargets.Method, AllowMultiple = false, Inherited = false)]

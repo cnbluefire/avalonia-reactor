@@ -55,14 +55,14 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool>? 
         string selectedTag;
         if (route == HomeTag)
         {
-            content = new GalleryPages.HomePage(
+            content = new HomePage(
                 key => Navigate(CategoryPrefix + key),
                 key => Navigate(ControlPrefix + key));
             selectedTag = HomeTag;
         }
         else if (route == SettingsRoute)
         {
-            content = new GalleryPages.SettingsPage(
+            content = new SettingsPage(
                 dark,
                 value =>
                 {
@@ -80,7 +80,7 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool>? 
         else if (route.StartsWith(CategoryPrefix, StringComparison.Ordinal))
         {
             var categoryKey = route[CategoryPrefix.Length..];
-            content = new GalleryPages.CategoryPage(categoryKey, key => Navigate(ControlPrefix + key));
+            content = new CategoryPage(categoryKey, key => Navigate(ControlPrefix + key));
             selectedTag = categoryKey;
         }
         else

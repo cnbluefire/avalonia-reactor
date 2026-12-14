@@ -218,7 +218,7 @@ public sealed partial class ContentDialogHostTests
         HeadlessComposition.Run(() =>
         {
             var scheduler = new ManualRecomposerScheduler();
-            var engine = new ComponentEngine(new GeneratedHosts.SwitchRoot(), new AvaloniaTextShaper(), scheduler: scheduler);
+            var engine = new ComponentEngine(new SwitchRoot(), new AvaloniaTextShaper(), scheduler: scheduler);
             engine.Mount();
 
             var control = new CompositionRoot(new AvaloniaTextShaper());
@@ -286,7 +286,7 @@ public sealed partial class ContentDialogHostTests
     }
 
     // 生成型宿主（Gallery 同构）：切换根 → 生成页面 → Section 生成层（Element 透传 prop）。
-    private static partial class GeneratedHosts
+    internal static partial class GeneratedHosts
     {
         [Composable]
         public static Element SwitchRoot_Render(RenderContext ctx)

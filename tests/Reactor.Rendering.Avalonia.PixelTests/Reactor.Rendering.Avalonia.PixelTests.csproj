@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
     <!-- 生成型宿主保持嵌套生成（GeneratedHosts 私有容器的生成类型须回到类内才可达） -->
-    <ReactorGeneratedElementLocation>SameClass</ReactorGeneratedElementLocation>
+    <ReactorGeneratedElementLocation>SameNamespace</ReactorGeneratedElementLocation>
   </PropertyGroup>
 
   <ItemGroup>

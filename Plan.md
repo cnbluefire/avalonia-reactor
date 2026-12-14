@@ -385,3 +385,22 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 - [x] 选择头宽度对齐 WinUI 模板 `FlyoutButton` 口径：Stretch + 模板 MinWidth（DatePicker 296 / TimePicker 242 / CalendarDatePicker 无模板下限；ComboBox 64）+ 期望宽 200；MinSize 排在 Size 外层使下限在量测期生效。**偏差**：未抄 MaxWidth 456——本框架 Stretch 排列不读 MaxSize，照抄会给出无效上限，留待后续（模板仍在 `DatePickerThemeMaxWidth`/`TimePickerThemeMaxWidth`）。
 - [x] GridCell 流式 API：`.GridCell(row, column, rowSpan, columnSpan)`（Modifier 与 Element 双版），命令区按钮格位改由它表达。
 - [x] ContentDialog 结构重做：单个应用内 Popup 铺满客户区（overlay 层、焦点陷阱），内容根 = 烟雾层 + 居中本体；本体按模板两层——内容区 `LayerFillColorAlt` + Padding 24 + 底部 1px `CardStrokeColorDefault` 分隔线，命令区 `SolidBackgroundFillColorBase` + Padding 24 + 五列星格 `[* ,(三钮时 8), *, 8, *]`（缺钮按 `ButtonsVisibilityStates` 落格：单钮落最右星格、双钮各占一端）；标题下间距 12；面板 MinWidth 320/MaxWidth 548/MinHeight 184/MaxHeight 756、圆角 8、1px 边。动画按模板：进场本体 Scale 1.05→1（250ms FastOutSlowIn）+ 根 Opacity 0→1（83ms Linear），退场 Scale→1.05（167ms）+ Opacity→0（83ms）。烟雾在内容内，点烟雾不关（无 auto-dismiss）；overlay 下内容根晚挂载导致 Tab 逃逸，焦点落点改逐调度趟重试（≤20 趟）。
+
+## 7.8 用户问题清单（2026-12-14 逐项处理）
+
+对照源：同级目录 `microsoft-ui-xaml`（WinUI 2026 模板/源码）、`microsoft-ui-reactor`、`androidx`（Compose）。
+
+- [x] 1. 生成落点统一 SameNamespace：Reactor/Gallery/PixelTests 三工程 csproj 显式 `<ReactorGeneratedElementLocation>SameNamespace</...>`（去掉两处 SameClass），连带调用面修正（GalleryPages.Section/CodeBlock 与各单控件页类型变顶级、PixelTests GeneratedHosts 可达性）与全量回归。（2026-12-14：三工程显式 SameNamespace；Gallery 生成类型全变 Reactor.Gallery 顶级、调用面去 GalleryPages. 前缀；PixelTests GeneratedHosts 改 internal 保证顶级转发可达；ComposableAttribute 文档同步。全量 1041 绿。）
+- [ ] 2. Gallery 示例代码 Txt→Text：同步脚本把 Gallery 内部助手 Txt 带进了展示代码；展示应为框架调用形态（Text(...)），只改代码串不改实际代码。
+- [ ] 3. Ellipse 绘制效果错误（形状源码核查 + 真机像素取证）。
+- [ ] 4. Polygon 与 Path 不可见（几何构建/填充路径核查）。
+- [ ] 5. 级联滚动梳理：内滚到头且外层可滚时内层不回弹；内外都到头才外层回弹；内层回弹中继续拖不连带外层回弹（ScrollBehavior/ScrollDragTracker 嵌套结算重梳理 + 回归）。
+- [ ] 6. MenuBar Sample 改为级联（子菜单）示例。
+- [ ] 7. CommandBar 项补选中与点击效果（对照 microsoft-ui-xaml CommandBar 模板源）。
+- [ ] 8. NavigationBar 标签入胶囊不全（只有首字在胶囊内）——真机截图定位量测/对齐问题并修。
+- [ ] 9. SelectorBar 默认 Style 选中指示器应为胶囊（补圆角）。
+- [ ] 10. NavigationView 二级项胶囊与内容间距对齐 XAML 2026 模板源。
+- [ ] 11. 胶囊样式统一（三控件共用指示器规格）+ 选中展示动画：SelectorBar 默认 X 轴缩放、NavigationViewItem/ListViewItem Y 轴缩放（动画规格对照模板时长/缓动）。
+- [ ] 12. AutoSuggestBox 下拉项未沾满框宽（AttachSelectionPopup 面板体水平拉伸修复 + 行宽回归断言）。
+- [ ] 13. 调查虚拟化（LazyList/LazyGrid）性能问题并记录结论/修复。
+- [ ] 14. Gallery 文件命名去草率化（GalleryControlPages2/GalleryPages2 等改语义文件名）+ GalleryComponent 改用生成器（手写 Element 子类改 [Composable] 渲染体）。

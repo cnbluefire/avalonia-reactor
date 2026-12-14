@@ -53,7 +53,7 @@ public static partial class GalleryPages
                 .Then(new BackgroundElement(theme.SolidBackgroundFillColorBase))
                 .Then(new PaddingElement(new Thickness(24, 24, 24, 24))),
             Children = new Element[] { content }});
-        cardChildren.Add(new GalleryPages.CodeBlock(code));
+        cardChildren.Add(new CodeBlock(code));
 
         var children = new List<Element>(3);
         if (!string.IsNullOrEmpty(title))
