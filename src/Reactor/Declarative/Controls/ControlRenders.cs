@@ -19,6 +19,166 @@ public static class NavigationViewTags
 
 internal static class ControlRenders
 {
+    /// <summary>AutoSuggestBox 键盘导航与失焦隐藏槽位：方向键在输入框与建议项间移焦
+    /// （项非 Tab 停靠，Tab 移出两者即关下拉），宿主节点由头绘制回填。</summary>
+    private sealed class AutoSuggestSlot
+    {
+        public Node? HeaderHost { get; set; }
+        public Action<bool>? SetOpen { get; set; }
+        public ScrollState? ScrollState { get; set; }
+        public bool Enabled { get; set; } = true;
+
+        /// <summary>方向键导航（头与项共用）：Down 进/下移项、Up 上移、首项再 Up 回输入框；滚入视口。</summary>
+        public bool OnNavKey(KeyEvent keyEvent, KeyEventPass pass)
+        {
+            if (!Enabled || pass != KeyEventPass.Main || keyEvent.Type != KeyEventType.KeyDown)
+                return false;
+
+            return keyEvent.Key switch
+            {
+                Key.Down => Navigate(down: true),
+                Key.Up => Navigate(down: false),
+                _ => false,
+            };
+        }
+
+        public void OnFocusChanged(FocusState state)
+        {
+            if (state == FocusState.Inactive)
+                CheckHide();
+        }
+
+        /// <summary>失焦隐藏：焦点既不在输入框也不在下拉内时关下拉
+        /// （焦点事件在事务提交后派发，此刻所有者已是最终焦点，无需延迟判定）。</summary>
+        void CheckHide()
+        {
+            if (HeaderHost is null || SetOpen is null)
+                return;
+
+            var focused = ResolveOwner(HeaderHost)?.FocusedNode;
+            if (focused is not null &&
+                (IsWithin(focused, HeaderHost) ||
+                 (HeaderHost.Modifiers.Find<PopupAnchorModifierNode>() is { } anchor && IsWithin(focused, anchor.ContentRoot))))
+                return;
+
+            SetOpen(false);
+        }
+
+        bool Navigate(bool down)
+        {
+            var anchor = HeaderHost?.Modifiers.Find<PopupAnchorModifierNode>();
+            if (anchor is null || !anchor.IsOpen)
+                return false;
+
+            var items = CollectItemFocusables(anchor.ContentRoot);
+            if (items.Count == 0)
+                return false;
+
+            var owner = ResolveOwner(HeaderHost!);
+            // 目标表须在请求前包含刚展开的弹窗项（宿主布局趟会重建，导航手势可能赶在布局前到达）。
+            owner?.RebuildTargets();
+            var focused = owner?.Focused;
+            var idx = focused is null ? -1 : items.FindIndex(f => ReferenceEquals(f, focused));
+            if (!down && idx <= 0)
+                return FocusHeaderInput();
+
+            var next = down ? Math.Min(idx + 1, items.Count - 1) : idx - 1;
+            if (next == idx)
+                return false;
+
+            items[next].RequestFocus();
+            ScrollItemIntoView(items[next].Host);
+            return true;
+        }
+
+        bool FocusHeaderInput()
+        {
+            var input = FindInput(HeaderHost);
+            return input?.Modifiers.Find<Focusable>()?.RequestFocus() ?? false;
+        }
+
+        void ScrollItemIntoView(Node? itemHost)
+        {
+            if (itemHost is null || ScrollState is null)
+                return;
+
+            ScrollNode? scroll = null;
+            for (var n = itemHost.Parent; n is not null; n = n.Parent)
+            {
+                if (n is ScrollNode found)
+                {
+                    scroll = found;
+                    break;
+                }
+            }
+
+            if (scroll is null)
+                return;
+
+            var item = itemHost.Bounds;
+            var view = scroll.Bounds;
+            if (item.Bottom > view.Bottom)
+                ScrollState.ScrollTo(ScrollState.Offset + (float)(item.Bottom - view.Bottom));
+            else if (item.Top < view.Top)
+                ScrollState.ScrollTo(ScrollState.Offset - (float)(view.Top - item.Top));
+        }
+
+        static List<Focusable> CollectItemFocusables(Node root)
+        {
+            var result = new List<Focusable>();
+
+            void Walk(Node n)
+            {
+                // 滚动容器自身的可聚焦不算项（键盘滚动用），其内容子层照常收集。
+                if (n is not ScrollNode && n.Modifiers.Find<Focusable>() is { } f)
+                    result.Add(f);
+
+                foreach (var c in n.Children)
+                    Walk(c);
+            }
+
+            Walk(root);
+            return result;
+        }
+
+        static TextInputNode? FindInput(Node? root)
+        {
+            if (root is null)
+                return null;
+
+            if (root is TextInputNode input)
+                return input;
+
+            foreach (var c in root.Children)
+            {
+                if (FindInput(c) is { } found)
+                    return found;
+            }
+
+            return null;
+        }
+
+        static FocusOwner? ResolveOwner(Node from)
+        {
+            var top = from;
+            while (top.Parent is not null)
+                top = top.Parent;
+
+            return FocusOwner.Registry.TryGetValue(top, out var owner) ? owner : null;
+        }
+
+        static bool IsWithin(Node node, Node ancestor)
+        {
+            for (Node? n = node; n is not null; n = n.Parent)
+            {
+                if (ReferenceEquals(n, ancestor))
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
     [Composable]
     public static Element AutoSuggestBox_Render(
         RenderContext ctx, string query, Action<string> onQueryChanged,
@@ -26,6 +186,9 @@ internal static class ControlRenders
         string? placeholder = null, bool enabled = true, double width = 320)
     {
         var (open, setOpen) = ctx.UseState(false);
+        var slot = ctx.UseMemo(() => new AutoSuggestSlot());
+        slot.SetOpen = setOpen;
+        slot.Enabled = enabled;
 
         var filtered = new List<Element>();
         foreach (var suggestion in suggestions)
@@ -34,7 +197,7 @@ internal static class ControlRenders
                 continue;
 
             var captured = suggestion;
-            filtered.Add(new Controls.DropdownMenuItem(
+            var item = new Controls.DropdownMenuItem(
                 () =>
                 {
                     if (!enabled)
@@ -44,14 +207,22 @@ internal static class ControlRenders
                     setOpen(false);
                 },
                 enabled,
-                Children: new Element[] { new Text { Value = captured } }));
+                Children: new Element[] { new Text { Value = captured } },
+                IsTabStop: false);
+            filtered.Add(item with
+            {
+                Modifier = item.Modifier
+                    .Then(new KeyHandlerElement(slot.OnNavKey))
+                    .Then(new FocusEventElement(slot.OnFocusChanged)),
+            });
         }
 
         var scrollState = ctx.UseMemo(() => new ScrollState());
+        slot.ScrollState = scrollState;
         var expanded = open && filtered.Count > 0;
 
-        // 不挂开焦桥接：展开时逻辑焦点保留在文本框（继续输入），不落到首个建议项。
-        var header = new Controls.TextBox(
+        // 不挂开焦桥接：展开时逻辑焦点保留在文本框（继续输入）；方向键导航与失焦隐藏经槽位（附加在头本身）。
+        var headerBase = new Controls.TextBox(
             query,
             value =>
             {
@@ -62,6 +233,13 @@ internal static class ControlRenders
         {
             Modifier = Modifier.Empty
                 .Then(new SizeElement(width, null)),
+        };
+        var header = headerBase.OnFocusEvent(slot.OnFocusChanged);
+        header = header with
+        {
+            Modifier = header.Modifier
+                .Then(new CustomDrawElement(slot, scope => slot.HeaderHost = scope.Node))
+                .Then(new KeyHandlerElement(slot.OnNavKey)),
         };
 
         // WinUI：建议容器宽恒等于控件宽（原生代码 put_Width(ActualWidth)），列表高封顶
@@ -3216,7 +3394,7 @@ internal static class ControlRenders
         IReadOnlyList<Element> children, Element? leadingIcon = null,
         string? shortcutText = null, bool? checkedState = null,
         bool radio = false, bool hasSubmenu = false,
-        IReadOnlyList<Element>? submenuItems = null)
+        IReadOnlyList<Element>? submenuItems = null, bool isTabStop = true)
     {
         var interaction = ctx.UseInteraction();
         var slot = ctx.UseMemo(() => new DropdownMenuItemSlot(interaction));
@@ -3296,7 +3474,7 @@ internal static class ControlRenders
             VerticalContentAlignment = VerticalAlignment.Center,
             Modifier = Modifier.Empty.CustomDraw(slot, slot.Draw)
                 .Then(new ClickableElement(slot.Activate) { Enabled = enabled, InteractionSource = interaction.Source })
-                .Then(new FocusableElement(existingNode: interaction.Focusable))
+                .Then(new FocusableElement(existingNode: interaction.Focusable, isTabStop: isTabStop))
                 .Then(new SemanticsElement(semantics))
                 .Then(new KeyActivateElement(slot.Activate) { Enabled = enabled, Holder = slot })
                 .Then(new MinSizeElement(null, DropdownItemMinHeight))

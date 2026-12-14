@@ -602,6 +602,96 @@ public sealed class Batch2ControlsTests
         Assert.False(FindTextBoxSlot(root).SquareBottomCorners);
     }
 
+    /// <summary>键盘导航：焦点在输入框且下拉展开时，Down 把焦点移入首个建议项、再 Down 下移，
+    /// Up 上移、首项再 Up 回输入框（项不是 Tab 停靠，方向键直达）。</summary>
+    [Fact]
+    public void AutoSuggestBox_ArrowKeys_NavigateItems_AndBackToInput()
+    {
+        Chosen = null;
+        var (engine, scheduler) = Mount(new AutoSuggestHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+        { var dl = new DrawList(); root.Draw(dl, new DrawContext()); }
+
+        var input = Find<TextInputNode>(root);
+        var owner = new FocusOwner(root);
+        Assert.True(owner.RequestFocus(input.Modifiers.Find<Focusable>()!));
+
+        input.OnValueChange!("Ap");
+        scheduler.RunFrame();
+        Layout(root);
+
+        var anchor = FindPopupAnchor(root);
+        Assert.Single(anchor.ContentRoot!.Children);
+        LayoutPopup(anchor.ContentRoot);
+        var items = CollectFocusables(anchor.ContentRoot);
+        Assert.Equal(2, items.Count);
+
+        bool Press(Key key) => owner.DispatchKeyEvent(
+            new KeyEvent(key, KeyEventType.KeyDown, KeyboardModifiers.None));
+
+        Assert.True(Press(Key.Down));
+        Assert.Same(items[0], owner.Focused);
+
+        Assert.True(Press(Key.Down));
+        Assert.Same(items[1], owner.Focused);
+
+        Assert.True(Press(Key.Up));
+        Assert.Same(items[0], owner.Focused);
+
+        Assert.True(Press(Key.Up));
+        Assert.Same(input.Modifiers.Find<Focusable>(), owner.Focused);
+    }
+
+    /// <summary>失焦隐藏：Tab 移出输入框与下拉（项非 Tab 停靠）时下拉关闭；
+    /// 焦点在下拉内时（方向键导航后）不关。</summary>
+    [Fact]
+    public void AutoSuggestBox_TabAway_HidesDropdown()
+    {
+        Chosen = null;
+        var (engine, scheduler) = Mount(new TabAwayHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+        { var dl = new DrawList(); root.Draw(dl, new DrawContext()); }
+
+        var input = Find<TextInputNode>(root);
+        var owner = new FocusOwner(root);
+        Assert.True(owner.RequestFocus(input.Modifiers.Find<Focusable>()!));
+
+        input.OnValueChange!("Ap");
+        scheduler.RunFrame();
+        Layout(root);
+
+        var anchor = FindPopupAnchor(root);
+        Assert.Single(anchor.ContentRoot!.Children);
+
+        // Tab：焦点离开两者（项不是停靠点）→ 下拉关闭。
+        Assert.True(owner.DispatchKeyEvent(
+            new KeyEvent(Key.Tab, KeyEventType.KeyDown, KeyboardModifiers.None)));
+        scheduler.RunFrame();
+        Layout(root);
+        Assert.Empty(anchor.ContentRoot!.Children);
+    }
+
+    static List<Focusable> CollectFocusables(Node root)
+    {
+        var result = new List<Focusable>();
+
+        void Walk(Node n)
+        {
+            if (n is not ScrollNode && n.Modifiers.Find<Focusable>() is { } f)
+                result.Add(f);
+
+            foreach (var c in n.Children)
+                Walk(c);
+        }
+
+        Walk(root);
+        return result;
+    }
+
     static Node? FindScrollbarNode(Node node)
     {
         if (node.Modifiers.Find<CustomDrawModifierNode>()?.Holder?.GetType().Name == "ScrollbarState")
@@ -820,6 +910,24 @@ public sealed class Batch2ControlsTests
                 new[] { "Apple", "Banana", "Apricot" },
                 OnSuggestionChosen: s => Chosen = s,
                 Placeholder: "搜索");
+        }
+    }
+
+    /// <summary>TabAway 测试宿主：建议框后跟一个普通按钮（Tab 的落点）。</summary>
+    private sealed record TabAwayHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            var (query, setQuery) = ctx.UseState("");
+            return new Column {
+                Children = new Element[]
+                {
+                    new Controls.AutoSuggestBox(query, v => setQuery(v),
+                        new[] { "Apple", "Banana", "Apricot" },
+                        OnSuggestionChosen: s => Chosen = s,
+                        Placeholder: "搜索"),
+                    new Controls.Button(ButtonVariant.Filled, () => { }, true, false, new Element[] { new Text { Value = "后继按钮" } }),
+                }};
         }
     }
 
