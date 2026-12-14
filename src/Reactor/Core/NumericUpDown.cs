@@ -422,11 +422,22 @@ internal sealed class NumericUpDownNode : Node
         scope.Stroke(bounds, radius, theme.ControlStrokeColorDefault, 1);
         if (_enabled && _field.IsFocused)
         {
-            // 聚焦下边框加粗为 Accent（同 TextBox 的 TextControlBorderThemeThicknessFocused）。
-            scope.Fill(
-                new Rect(bounds.X + 1, bounds.Bottom - 3, Math.Max(0, bounds.Width - 2), 2),
-                CornerRadius.Zero,
-                theme.AccentFillColorDefault);
+            // 聚焦下边框加粗为 Accent（同 TextBox 的 TextControlBorderThemeThicknessFocused）：
+            // 裁底部 2px 条描内缩圆角路径，底边随圆角弧收尾（同 TextField 壳口径）。
+            var accentRadius = new CornerRadius(
+                Math.Max(0, radius.TopLeft - 1),
+                Math.Max(0, radius.TopRight - 1),
+                Math.Max(0, radius.BottomRight - 1),
+                Math.Max(0, radius.BottomLeft - 1));
+            scope.PushClip(new Rect(bounds.X, bounds.Bottom - 2, bounds.Width, 2), CornerRadius.Zero);
+            try
+            {
+                scope.Stroke(bounds.Inflate(Thickness.All(-1)), accentRadius, theme.AccentFillColorDefault, 2);
+            }
+            finally
+            {
+                scope.Pop();
+            }
         }
 
         if (_spinButtonPlacementMode == NumberBoxSpinButtonPlacementMode.Compact ||

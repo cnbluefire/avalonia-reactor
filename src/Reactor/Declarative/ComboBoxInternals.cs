@@ -163,10 +163,21 @@ internal sealed class ComboBoxEditableShellNode : DrawModifierNode
 
         if (Enabled && field is not null && field.IsFocused)
         {
-            scope.Fill(
-                new Rect(bounds.X + 1, bounds.Bottom - 3, Math.Max(0, bounds.Width - 2), 2),
-                CornerRadius.Zero,
-                theme.AccentFillColorDefault);
+            // 聚焦底边随圆角弧收尾（同 TextField 壳：裁底条描内缩圆角路径）。
+            var accentRadius = new CornerRadius(
+                Math.Max(0, radius.TopLeft - 1),
+                Math.Max(0, radius.TopRight - 1),
+                Math.Max(0, radius.BottomRight - 1),
+                Math.Max(0, radius.BottomLeft - 1));
+            scope.PushClip(new Rect(bounds.X, bounds.Bottom - 2, bounds.Width, 2), CornerRadius.Zero);
+            try
+            {
+                scope.Stroke(bounds.Inflate(Thickness.All(-1)), accentRadius, theme.AccentFillColorDefault, 2);
+            }
+            finally
+            {
+                scope.Pop();
+            }
         }
     }
 
