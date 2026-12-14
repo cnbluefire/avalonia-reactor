@@ -12,8 +12,9 @@ namespace Reactor.Gallery;
 /// 顶部 TitleBar（窗格切换/返回/标题/主题钮）+ 下方 NavigationView（两级树：主页 + 可展开分类 → 控件，
 /// Auto 响应窗宽）。路由三态：home（分类卡片）/ cat:&lt;分类键&gt;（控件卡片）/ ctrl:&lt;控件键&gt;（单控件页），
 /// 返回按层级回退。主题订阅在根帧，亮/暗由窗口层同步宿主主题。
+/// （函数组件：生成器产出 GalleryComponent 元素类型，渲染参数即构造参数。）
 /// </summary>
-public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool>? onFrameStatsToggle = null) : Element, IComposableElement, IHasDelegatesElement
+public static partial class GalleryShell
 {
     const string ThemeTag = "__theme";
     const string HomeTag = "home";
@@ -21,7 +22,8 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool>? 
     const string CategoryPrefix = "cat:";
     const string ControlPrefix = "ctrl:";
 
-    public override Element? Render(RenderContext ctx)
+    [Composable]
+    public static Element GalleryComponent_Render(RenderContext ctx, Action<bool> onThemeToggle, Action<bool>? onFrameStatsToggle = null)
     {
         var (route, setRoute) = ctx.UseState(HomeTag);
         var (dark, setDark) = ctx.UseState(false);

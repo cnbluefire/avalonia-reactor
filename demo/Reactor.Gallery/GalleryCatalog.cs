@@ -79,10 +79,10 @@ public static partial class GalleryPages
         // Menus
         new("context-menu", "Menus", "ContextMenu（右键菜单）", "框内右键（松手）在点击点展开；级联子菜单悬停展开，深层项点击回写并整链关闭。"),
         new("dropdown-menu", "Menus", "下拉菜单（锚点浮层）", "按钮展开菜单面板，选一项关闭；方向键/Space 可键盘选。"),
-        new("menu-bar", "Menus", "MenuBar", "顶栏菜单：点顶层项展开下拉，选叶子回写并关闭。"),
-        new("command-bar", "Menus", "CommandBar", "命令栏：主命令（图标+标签）与次命令溢出菜单。"),
+        new("menu-bar", "Menus", "MenuBar", "顶栏菜单：点顶层项展开下拉，带箭头的项悬停展开级联子菜单，选叶子回写并关闭。"),
+        new("command-bar", "Menus", "CommandBar", "命令栏：主命令（图标+标签，含悬停/按下/选中状态）与次命令溢出菜单。"),
         // Navigation
-        new("navigation-bar", "Navigation", "NavigationBar", "底部导航：目标项图标胶囊 + 标签，选中态点亮。"),
+        new("navigation-bar", "Navigation", "NavigationBar", "底部导航：图标入胶囊、标签在胶囊下，选中态点亮。"),
         new("breadcrumb-bar", "Navigation", "BreadcrumbBar", "路径项点击回写索引，项间分隔箭头。"),
         new("selector-bar", "Navigation", "SelectorBar（三样式）", "同一控件三种视觉样式：胶囊（默认）/ 连体段（Segmented）/ 下划线标签行（TabRow，内容区随选中切换）。"),
         new("tab-view", "Navigation", "TabView", "可关闭标签页 + 新增按钮，内容随选中切换。"),

@@ -9,11 +9,17 @@
 |---|---|
 | `App.cs` | Avalonia 应用入口（FluentTheme 仅供窗口 chrome，内容全走 Reactor 自绘） |
 | `GalleryWindow.cs` | 窗口承载：`ReactorHost` + 主题同步（`ApplyTheme` 改宿主主题与窗底色）、帧率浮层回调接线 |
-| `GalleryComponent.cs` | 外壳：TitleBar（返回/窗格钮/搜索/主题钮）+ NavigationView（两级树）+ 路由状态 |
+| `GalleryComponent.cs` | 外壳（`[Composable]` 渲染体）：TitleBar（返回/窗格钮/搜索/主题钮）+ NavigationView（两级树）+ 路由状态 |
 | `GalleryCatalog.cs` | 目录数据（分类/控件表）+ 主页/分类页/设置页组件 + 单控件页分发（`ControlPageFor`） |
-| `GalleryControlPages.cs` | 单控件页（Basic Input / Collections / Date and Time 三类） |
-| `GalleryControlPages2.cs` | 单控件页（Dialogs / Layout / Menus / Navigation / Status 五类） |
-| `GalleryPages.cs` | 共用件：`Section`（样例卡，SampleCard 形态）、`CodeBlock`（折叠源码+行号+Copy)、`Txt`/`Muted` 文本助手、`DemoRow`/`LazyRow` |
+| `GalleryPagesBasicInput.cs` | 单控件页（Basic Input 分类） |
+| `GalleryPagesCollections.cs` | 单控件页（Collections 分类） |
+| `GalleryPagesDateTime.cs` | 单控件页（Date and Time 分类） |
+| `GalleryPagesDialogs.cs` | 单控件页（Dialogs and Flyouts 分类） |
+| `GalleryPagesLayout.cs` | 单控件页（Layout and Media 分类，含 Grid/Flex 格子助手） |
+| `GalleryPagesMenus.cs` | 单控件页（Menus 分类） |
+| `GalleryPagesNavigation.cs` | 单控件页（Navigation 分类） |
+| `GalleryPagesStatus.cs` | 单控件页（Status and Info 分类） |
+| `GalleryShared.cs` | 共用件：`Section`（样例卡，SampleCard 形态）、`CodeBlock`（折叠源码+行号+Copy)、`Txt`/`Muted` 文本助手、`DemoRow`/`LazyRow` |
 
 ## 两级路由（§7.4，WinUI Gallery 式）
 
@@ -47,7 +53,7 @@ public sealed record GalleryControl(string Key, string CategoryKey, string Label
 
 新增控件的步骤：
 
-1. 在对应 `GalleryControlPages{,2}.cs` 写单控件页（见下「单控件页写法」），方法名 `{PascalKey}ControlPage_Render`；
+1. 在对应分类的 `GalleryPages*.cs` 写单控件页（见下「单控件页写法」），方法名 `{PascalKey}ControlPage_Render`；
 2. 在 `GalleryCatalog.cs` 的 `Controls` 表加一行（Key/CategoryKey/Label/Description）；
 3. 在 `ControlPageFor` 的 switch 加一分支映射到生成元素类型。
 
@@ -76,7 +82,7 @@ public static Element ButtonControlPage_Render(RenderContext ctx)
                     Muted("强调 / 标准 / 微妙三变体……"),
                 },
             },
-            new GalleryPages.Section(null, null,
+            new Section(null, null,
                 "new Controls.Button(ButtonVariant.Filled, onClick, true, false, new Element[] { Text(\"保存\") })",
                 DemoRow(new Controls.Button(...))),
         },
