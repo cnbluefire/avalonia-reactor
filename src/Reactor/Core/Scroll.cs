@@ -552,6 +552,11 @@ internal class ScrollBehavior
             {
                 foreach (var ancestor in ancestors)
                 {
+                    // 只释放同轴祖先持有的回弹：横向拖动不得用其增量去释放纵向祖先的回弹存量
+                    //（Pager 横滑时纵向页面回弹莫名变化即源于此——跨轴祖先的回弹归其自身手势结算）。
+                    if (ancestor.Orientation != Orientation)
+                        continue;
+
                     var amount = ancestor.OverscrollEffect.CurrentOverscroll;
                     if (amount != 0f && Math.Sign(amount) != Math.Sign(remaining))
                     {
@@ -588,6 +593,11 @@ internal class ScrollBehavior
             remaining -= post;
             if (remaining == 0f)
                 break;
+
+            // 跨轴祖先不参与逻辑/回弹结算（其连接后置机会已在上方给过）：本轴剩余量不得
+            // 按数值落到另一轴容器的偏移上（横滑 Pager 带动纵向页面滚动即源于此）。
+            if (ancestor.Orientation != Orientation)
+                continue;
 
             var outermost = true;
             for (var j = ancestors.IndexOf(ancestor) + 1; j < ancestors.Count; j++)
@@ -855,10 +865,10 @@ internal class ScrollBehavior
     {
         if (OverscrollEffect.CurrentOverscroll != 0f)
         {
-            if (ParentResolver?.Invoke() is not null)
+            if (NearestSameAxisAncestor() is not null)
             {
-                // 有父级链：剩余速度只上传、不在本级吸收为回弹（回弹只在链顶端出现一次，
-                // 否则内外两层同时回弹）；本级已有存量零速收回。
+                // 有同轴父级链：剩余速度只上传、不在本级吸收为回弹（回弹只在链顶端出现一次，
+                // 否则内外两层同时回弹）；本级已有存量零速收回。跨轴祖先不算父级（见 ChainToParent）。
                 var chainedLeftover = StartLogicalFling(
                     offsetVelocityPxPerSec, chainOnComplete: false, leftoverTransform: null);
                 OverscrollEffect.AnimateBack();
@@ -931,12 +941,27 @@ internal class ScrollBehavior
         return leftoverVelocity;
     }
 
+    /// <summary>最近的同轴滚动祖先（沿 ParentResolver 上溯，跳过跨轴容器，防环）。</summary>
+    internal ScrollBehavior? NearestSameAxisAncestor()
+    {
+        var seen = new HashSet<ScrollBehavior> { this };
+        for (var ancestor = ParentResolver?.Invoke(); ancestor is not null && seen.Add(ancestor); ancestor = ancestor.ParentResolver?.Invoke())
+        {
+            if (ancestor.Orientation == Orientation)
+                return ancestor;
+        }
+
+        return null;
+    }
+
     internal void ChainToParent(float leftoverVelocity)
     {
         if (leftoverVelocity == 0f)
             return;
 
-        var parent = ParentResolver?.Invoke();
+        // 飞行余量只传给同轴祖先：Pager 横向飞行的剩余速度不得让纵向页面跟着飞
+        //（此前按数值直传最近祖先，横滑到页缘后纵向滚动器被带飞）。
+        var parent = NearestSameAxisAncestor();
         if (parent is not null)
             parent.BeginFling(leftoverVelocity);
         else

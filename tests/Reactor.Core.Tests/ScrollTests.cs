@@ -1150,6 +1150,103 @@ public sealed class ScrollTests
     /// <summary>BuildNested 里内层 ScrollNode 的取法（wrapper 的第一个子节点）。</summary>
     static ScrollNode InnerOf(ScrollNode outer) => (ScrollNode)outer.Children[0].Children[0];
 
+    /// <summary>跨轴嵌套夹具：纵向外层（视口 100×100、内容 wrapper 100×150）套横向内层（内容 300×100、视口宽 100），
+    /// 形态同「纵向页面里横滑 Pager」。</summary>
+    static ScrollNode BuildCrossAxisNested(ScrollState outerState, ScrollState innerState, MonotonicFrameClock? clock = null)
+    {
+        var inner = new ScrollNode(innerState, ScrollOrientation.Horizontal, clock);
+        inner.Add(new FixedNode(new Size(300, 100)));
+        var wrapper = new ContainerNode(new FixedSize(100, 150, new ColumnLayout()));
+        wrapper.Add(inner);
+        var outer = new ScrollNode(outerState, ScrollOrientation.Vertical, clock);
+        outer.Add(wrapper);
+        outer.Measure(Constraints.Tight(100, 100), new MeasureContext());
+        outer.Place(Point.Zero, new PlacementContext());
+        return outer;
+    }
+
+    /// <summary>跨轴隔离（Pager 横滑串扰）：纵向外层回弹存续中横滑内层，不得释放/改变纵向回弹，
+    /// 纵向偏移也不受横向增量影响；横向页缘回弹归横向自身。</summary>
+    [Fact]
+    public void CrossAxis_HorizontalDrag_DoesNotTouchVerticalBounce()
+    {
+        var clock = new ManualFrameClock();
+        var outerState = new ScrollState();
+        var innerState = new ScrollState();
+        var outer = BuildCrossAxisNested(outerState, innerState, clock);
+        var inner = InnerOf(outer);
+        var processor = new PointerInputEventProcessor();
+
+        // 纵向外层顶部回弹存量（纵向拉到头松手、回弹未消的中间态）。
+        outer.Behavior.OverscrollEffect.SetOverscroll(-20f);
+        Assert.Equal(-20, Display(outer));
+
+        // 横滑内层 30px：只滚横向，纵向回弹量与纵向偏移纹丝不动。
+        Send(processor, outer, PointerEventType.Press, new Point(50, 50), pressed: true, previousPressed: false, timestamp: 0);
+        Send(processor, outer, PointerEventType.Move, new Point(20, 50), pressed: true, previousPressed: true, timestamp: 16_000_000, previousPosition: new Point(50, 50));
+
+        Assert.Equal(30, innerState.Offset);
+        Assert.Equal(0, outerState.Offset);
+        Assert.Equal(-20, Display(outer));
+
+        Send(processor, outer, PointerEventType.Cancel, new Point(20, 50), pressed: false, previousPressed: true, timestamp: 32_000_000);
+    }
+
+    /// <summary>跨轴隔离（页缘剩余）：横向内层到头继续横滑，剩余量不落到纵向外层偏移上
+    /// （只在横向自身回弹），纵向偏移保持不变。</summary>
+    [Fact]
+    public void CrossAxis_DragAtInnerLimit_DoesNotScrollVerticalOuter()
+    {
+        var clock = new ManualFrameClock();
+        var outerState = new ScrollState();
+        var innerState = new ScrollState();
+        var outer = BuildCrossAxisNested(outerState, innerState, clock);
+        var inner = InnerOf(outer);
+        innerState.ScrollTo(innerState.MaxValue);
+        outerState.ScrollTo(25f);
+        var processor = new PointerInputEventProcessor();
+
+        Send(processor, outer, PointerEventType.Press, new Point(50, 50), pressed: true, previousPressed: false, timestamp: 0);
+        Send(processor, outer, PointerEventType.Move, new Point(20, 50), pressed: true, previousPressed: true, timestamp: 16_000_000, previousPosition: new Point(50, 50));
+
+        Assert.Equal(innerState.MaxValue, innerState.Offset);
+        Assert.True(Display(inner) > innerState.MaxValue, $"横向页缘应自身回弹，实际展示 {Display(inner)} vs Max {innerState.MaxValue}");
+        Assert.Equal(25, outerState.Offset);
+        Assert.Equal(25, Display(outer));
+
+        Send(processor, outer, PointerEventType.Cancel, new Point(20, 50), pressed: false, previousPressed: true, timestamp: 32_000_000);
+    }
+
+    /// <summary>跨轴隔离（飞行余量）：横向内层飞到页缘的剩余速度不传给纵向外层（纵向保持不动），
+    /// 只在横向自身吸收为回弹并收尾。</summary>
+    [Fact]
+    public async Task CrossAxis_FlingLeftover_DoesNotFlingVerticalOuter()
+    {
+        var clock = new ManualFrameClock();
+        var outerState = new ScrollState();
+        var innerState = new ScrollState();
+        var outer = BuildCrossAxisNested(outerState, innerState, clock);
+        var inner = InnerOf(outer);
+
+        inner.Behavior.BeginFling(2000f);
+
+        for (var i = 0; i < 120; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(2);
+            if (!innerState.IsScrollInProgress && !outerState.IsScrollInProgress &&
+                Display(inner) == innerState.Offset && Display(outer) == outerState.Offset)
+            {
+                break;
+            }
+        }
+
+        Assert.Equal(innerState.MaxValue, innerState.Offset);
+        Assert.Equal(innerState.MaxValue, Display(inner));
+        Assert.Equal(0, outerState.Offset);
+        Assert.Equal(0, Display(outer));
+    }
+
     /// <summary>展示偏移 = 逻辑位 + 当前越界量（节点摆放实际用的值）。</summary>
     static float Display(ScrollNode node) => node.State.Offset + node.Behavior.OverscrollDisplay;
 
