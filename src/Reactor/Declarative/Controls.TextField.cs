@@ -108,9 +108,10 @@ public static partial class Controls
             : new Element[] { content };
 
         return new Box {
-            // Stretch 排列：输入子层填满内容区（bounds 为整框、空白处点击亦聚焦），量测仍取自然尺寸。
+            // Stretch 排列：输入子层填满内容区（bounds 为整框、空白处点击亦聚焦），量测仍取自然尺寸；
+            // 纵向居中（TextBox 内容默认居中，壳被拉高时文字不顶对齐）。
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            VerticalContentAlignment = VerticalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Center,
             Modifier = Modifier.Empty
                 .CustomDraw(slot, slot.Draw)
                 .Then(new MinSizeElement(null, TextFieldMinHeight))

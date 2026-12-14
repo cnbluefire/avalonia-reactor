@@ -37,6 +37,25 @@ public sealed class NumericUpDownTests
         Assert.Equal(2, changes);
     }
 
+    /// <summary>字段区填满至步进钮区左界（点文本之外的空白区亦聚焦字段；此前字段只按文本宽排列，
+    /// 空白区命中外壳、焦点落不到字段）。</summary>
+    [Fact]
+    public void Field_Fills_Area_Beside_SpinButtons_For_Blank_Click_Focus()
+    {
+        var node = new NumericUpDownNode(new FixedTextShaper(), 5f, _ => { });
+        Layout(node, 200, 32);
+
+        var field = node.Field;
+        // Compact 钮区 76：字段自 PaddingX(12) 起宽 200-12-76=112。
+        Assert.Equal(112, field.Size.Width, 1);
+        Assert.Equal(12, field.Position.X, 1);
+
+        var owner = new FocusOwner(node);
+        var processor = new PointerInputEventProcessor();
+        Click(processor, node, new Point(100, 16));
+        Assert.True(field.Modifiers.Find<Focusable>()!.IsFocused);
+    }
+
     [Fact]
     public void Typing_Parses_On_Enter_And_Invalid_Falls_Back()
     {

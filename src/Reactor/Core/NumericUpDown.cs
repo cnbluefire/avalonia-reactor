@@ -402,7 +402,8 @@ internal sealed class NumericUpDownNode : Node
         return scope.Layout(size.Width, size.Height, s =>
         {
             var fieldY = (s.ParentHeight - fieldPlaceable.MeasuredSize.Height) / 2;
-            var fieldWidth = Math.Max(0, fieldPlaceable.Width + (s.ParentWidth - size.Width));
+            // 字段区填满至步进钮区左界：空白区点击亦聚焦字段（只按文本宽排列时空白命中外壳）。
+            var fieldWidth = Math.Max(0, s.ParentWidth - PaddingX - SpinAreaWidth);
             s.Arrange(fieldPlaceable, PaddingX, fieldY, new Size(fieldWidth, fieldPlaceable.MeasuredSize.Height));
         });
     }

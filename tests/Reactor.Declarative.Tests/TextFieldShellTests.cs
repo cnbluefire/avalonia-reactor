@@ -56,6 +56,20 @@ public sealed class TextFieldShellTests
         Assert.Contains(after.OfType<PushClipOp>(), op => op.Rect.Height == 2);
     }
 
+    /// <summary>壳高大于内容时输入内容纵向居中（TextBox 内容默认居中；顶对齐时文字偏上）。</summary>
+    [Fact]
+    public void Content_Is_Vertically_Centered_When_Shell_Is_Taller()
+    {
+        var engine = Mount(new TextFieldHost("hi", "PH"));
+        using var _ = engine;
+        var root = engine.Root!;
+        root.Measure(Constraints.Tight(200, 60), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var input = Find<TextInputNode>(root);
+        Assert.True(input.Position.Y > 12, $"input Y={input.Position.Y}（顶对齐时为内边距 5）");
+    }
+
     /// <summary>PasswordBox 回归（§7.3）：眼钮切换掩码（模板 RevealButton），文本值不变；再点复原。</summary>
     [Fact]
     public void PasswordReveal_Toggles_Mask()
