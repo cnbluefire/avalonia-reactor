@@ -157,7 +157,9 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool>? 
                     HorizontalContentAlignment = HorizontalAlignment.Stretch,
                     Children = new Element[] { content }}.Padding(new Thickness(36, 24, 36, 36)),
             },
-        };
+        }
+        // 滚动视口铺满内容区（不是缩到内容底边）：短页也占满整页，滚轮/滚动条覆盖整个右侧区域。
+        .FillMax();
 
         // 页面滚动条：覆盖层贴内容区右缘（Auto 空闲仅细线，悬停/滚动展开带箭头），与 Demo 页面同款。
         var pageContent = new Box {

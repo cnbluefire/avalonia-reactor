@@ -8,8 +8,12 @@ namespace Reactor.Declarative;
 
 public static partial class Controls
 {
-    private static readonly Thickness DropdownItemPadding = new(15, 6, 15, 7);
-    private const double DropdownItemMinHeight = 32;
+    // 菜单项模板（MenuFlyoutItem）：Margin 4,2,4,2 + Padding 11,8,11,9（perf2026 themeresources）。
+    // 本框架把外边距折进内边距（15,10,15,11），槽位几何与 WinUI 相同，悬停填充仍按 4/2 内缩（DrawDropdownItem）。
+    private static readonly Thickness DropdownItemPadding = new(15, 10, 15, 11);
+    private const double DropdownItemMinHeight = 36; // 32（MenuFlyoutThemeMinHeight）+ 上下外边距 2+2
+    private const double DropdownMinWidth = 96;      // FlyoutThemeMinWidth（presenter MinWidth）
+    private const double DropdownPanelMinHeight = 32; // MenuFlyoutThemeMinHeight（presenter MinHeight）
     private const double DropdownPlaceholderWidth = 28;
     private const int DropdownSubmenuOpenDelayMillis = 200;
     private const int DropdownSubmenuCloseDelayMillis = 300;
@@ -153,7 +157,8 @@ public static partial class Controls
             Modifier = new DropShadowElement(CornerRadius.All(8), ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark))
                 .Then(new ClipElement(radius: CornerRadius.All(8)))
                 .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary))
-                .Then(new BorderElement(theme.CardStrokeColorDefault, 1)),
+                .Then(new BorderElement(theme.CardStrokeColorDefault, 1))
+                .Then(new MinSizeElement(DropdownMinWidth, DropdownPanelMinHeight)),
             Children = submenuItems!}.Padding(new Thickness(0, 2, 0, 2));
         var decorated = new Box {
             Modifier = new VisualPropertiesElement(
@@ -440,7 +445,8 @@ public static partial class Controls
             Modifier = new DropShadowElement(CornerRadius.All(8), ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark))
                 .Then(new ClipElement(radius: CornerRadius.All(8)))
                 .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary))
-                .Then(new BorderElement(theme.CardStrokeColorDefault, 1)),
+                .Then(new BorderElement(theme.CardStrokeColorDefault, 1))
+                .Then(new MinSizeElement(DropdownMinWidth, DropdownPanelMinHeight)),
             Children = wrappedItems}.Padding(new Thickness(0, 2, 0, 2));
         var decorated = new Box {
             Modifier = new VisualPropertiesElement(

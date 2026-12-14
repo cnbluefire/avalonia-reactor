@@ -96,11 +96,12 @@ public sealed class Batch2ControlsTests
     static bool Closed;
 
     [Fact]
-    public void ContentDialog_PrimaryClick_Invokes_And_Closes()
+    public async Task ContentDialog_PrimaryClick_Invokes_And_Closes()
     {
         Clicks = 0;
         Closed = false;
-        var (engine, scheduler) = Mount(new ContentDialogHost());
+        var clock = new ManualFrameClock();
+        var (engine, scheduler) = Mount(new ContentDialogHost(), clock);
         using var _ = engine;
         var root = engine.Root!;
         Layout(root);
@@ -119,6 +120,16 @@ public sealed class Batch2ControlsTests
 
         Assert.Equal(1, Clicks);
         Assert.True(Closed);
+
+        // 退场动画期间节点保留（离场规格 167ms），播完由协调器摘除。
+        Assert.Single(anchor.ContentRoot.Children);
+        for (var i = 0; i < 10; i++)
+        {
+            clock.Advance(50_000_000);
+            scheduler.RunFrame();
+            await Task.Delay(1);
+        }
+
         Assert.Empty(anchor.ContentRoot.Children);
     }
 
@@ -475,6 +486,62 @@ public sealed class Batch2ControlsTests
         Assert.Equal("Apple", Chosen);
     }
 
+    /// <summary>AutoSuggestBox 下拉宽度跟随输入框（WinUI AutoSuggestBox：弹层与文本框同宽）。
+    /// 旧实现让菜单项按内容量测，短建议时下拉比输入框窄。</summary>
+    [Fact]
+    public void AutoSuggestBox_Dropdown_Matches_TextBox_Width()
+    {
+        Chosen = null;
+        var (engine, scheduler) = Mount(new AutoSuggestHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var input = Find<TextInputNode>(root);
+        input.OnValueChange!("Ap");
+        scheduler.RunFrame();
+        Layout(root);
+
+        var anchor = FindPopupAnchor(root);
+        Assert.Single(anchor.ContentRoot!.Children);
+        var textBoxWidth = anchor.Host!.Size.Width;
+        Assert.Equal(320, textBoxWidth, 0);
+
+        LayoutPopup(anchor.ContentRoot);
+        var decorated = anchor.ContentRoot.Children[0];
+        var panelWidth = decorated.Children[0].Size.Width;
+        Assert.Equal(textBoxWidth, panelWidth, 1);
+    }
+
+    /// <summary>WinUI AutoSuggestBox：建议容器宽恒等于控件宽（原生代码 put_Width(ActualWidth)），
+    /// 长建议不得把下拉撑超文本框；列表高封顶 AutoSuggestListMaxHeight 374（+容器上下内边距 2+2）。</summary>
+    [Fact]
+    public void AutoSuggestBox_Dropdown_Width_Exact_And_Height_Capped()
+    {
+        Chosen = null;
+        var (engine, scheduler) = Mount(new LongAutoSuggestHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var input = Find<TextInputNode>(root);
+        input.OnValueChange!("Ap");
+        scheduler.RunFrame();
+        Layout(root);
+
+        var anchor = FindPopupAnchor(root);
+        Assert.Single(anchor.ContentRoot!.Children);
+        var textBoxWidth = anchor.Host!.Size.Width;
+        Assert.Equal(320, textBoxWidth, 0);
+
+        LayoutPopup(anchor.ContentRoot);
+        var decorated = anchor.ContentRoot.Children[0];
+        var panelWidth = decorated.Children[0].Size.Width;
+        Assert.Equal(textBoxWidth, panelWidth, 1);
+        var panelHeight = decorated.Children[0].Size.Height;
+        Assert.True(panelHeight <= 378 + 1, $"panel height {panelHeight} exceeds AutoSuggestListMaxHeight cap 378");
+    }
+
     [Fact]
     public void TabView_Switch_Close_Add()
     {
@@ -663,6 +730,21 @@ public sealed class Batch2ControlsTests
             var (query, setQuery) = ctx.UseState("");
             return ctx.AutoSuggestBox(query, v => setQuery(v),
                 new[] { "Apple", "Banana", "Apricot" },
+                onSuggestionChosen: s => Chosen = s,
+                placeholder: "搜索");
+        }
+    }
+
+    private sealed record LongAutoSuggestHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            var (query, setQuery) = ctx.UseState("");
+            var suggestions = new List<string> { "Ap" + new string('x', 50) };
+            for (var i = 0; i < 30; i++)
+                suggestions.Add("Ap" + i);
+            return ctx.AutoSuggestBox(query, v => setQuery(v),
+                suggestions,
                 onSuggestionChosen: s => Chosen = s,
                 placeholder: "搜索");
         }

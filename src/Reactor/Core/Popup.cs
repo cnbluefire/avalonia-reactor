@@ -175,6 +175,12 @@ internal sealed class PopupState
     /// </summary>
     public bool MatchAnchorWidth { get; set; }
 
+    /// <summary>
+    /// 内容宽恒等于锚宽（AutoSuggestBox 建议容器，WinUI 原生代码 put_Width(ActualWidth)）：
+    /// 量测仍取固有尺寸（长项按面板宽排列裁剪、不折行），摆放尺寸宽钳到锚宽 + 装饰边距。
+    /// </summary>
+    public bool AnchorWidthExact { get; set; }
+
     /// <summary>焦点陷阱（对话框语义；默认关）：打开聚焦首项、Tab 内循环、关闭恢复原焦点。</summary>
     public bool FocusTrapping { get; set; }
 
@@ -1323,16 +1329,45 @@ internal sealed class PopupNode : Node
         var maxHeight = double.IsFinite(MaxPopupHeight)
             ? Math.Min(constraints.MaxHeight, MaxPopupHeight + State.DecorationInsets.Top + State.DecorationInsets.Bottom)
             : constraints.MaxHeight;
-        var childConstraints = Constraints.Loose(constraints.MaxWidth, maxHeight);
-        if (State.MatchAnchorWidth && AnchorModifier?.Host is { } anchorHost && anchorHost.Size.Width > 0)
+        var maxWidth = constraints.MaxWidth;
+        var minWidth = 0.0;
+        double? exactWidth = null;
+        if ((State.MatchAnchorWidth || State.AnchorWidthExact) && AnchorModifier?.Host is { } anchorHost && anchorHost.Size.Width > 0)
         {
             // 跟随锚宽：最小宽 = 锚排列宽（WinUI 契约下行宽在排列后才等于面板内宽）+ 装饰左右边距。
-            var minWidth = anchorHost.Size.Width + State.DecorationInsets.Left + State.DecorationInsets.Right;
-            childConstraints = childConstraints with { MinWidth = Math.Min(minWidth, childConstraints.MaxWidth) };
+            var anchorWidth = anchorHost.Size.Width + State.DecorationInsets.Left + State.DecorationInsets.Right;
+            minWidth = Math.Min(anchorWidth, maxWidth);
+            if (State.AnchorWidthExact)
+                exactWidth = minWidth;
         }
 
-        var popupPlaceable = scope.Measure(Children[0], childConstraints);
+        Placeable popupPlaceable;
+        if (FocusTrapping)
+        {
+            // 焦点陷阱（模态对话框）：烟雾层须填满宿主客户区，沿用可用界量测（内容 FillMax 吃界）。
+            var trappedConstraints = Constraints.Loose(maxWidth, maxHeight) with { MinWidth = minWidth };
+            popupPlaceable = scope.Measure(Children[0], trappedConstraints);
+        }
+        else
+        {
+            // 宽度固有优先（WinUI Popup 口径）：先按无界宽量测取内容期望宽，行内 Spacer 等加权子项
+            // 在有界量测下会吃满可用宽，把浮层窗撑成宿主/屏幕全宽（菜单面板宽 = 可用宽 − 装饰边距）。
+            // 期望宽超界才按界重测（长文本折行/截断）。高度仍按上界量测（滚动视口与 MaxPopupHeight 预算）。
+            var intrinsicConstraints = new Constraints(minWidth, double.PositiveInfinity, 0, maxHeight);
+            popupPlaceable = scope.Measure(Children[0], intrinsicConstraints);
+            if (popupPlaceable.MeasuredSize.Width > maxWidth)
+            {
+                var cappedConstraints = Constraints.Loose(maxWidth, maxHeight) with { MinWidth = minWidth };
+                popupPlaceable = scope.Measure(Children[0], cappedConstraints);
+            }
+        }
         var popupSize = constraints.Constrain(popupPlaceable.MeasuredSize);
+        if (exactWidth is { } exact)
+        {
+            // 锚宽精确：摆放宽钳到锚宽（长项按面板宽排列、由面板裁剪切边，不折行改高）。
+            popupSize = new Size(exact, popupSize.Height);
+        }
+
         _contentBounds = new Rect(0, 0, popupPlaceable.MeasuredSize.Width, popupPlaceable.MeasuredSize.Height);
         var firstMeasure = OnFirstPopupMeasure;
         OnFirstPopupMeasure = null;

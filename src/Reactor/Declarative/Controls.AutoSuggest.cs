@@ -65,7 +65,10 @@ public static partial class Controls
                 .Then(new SizeElement(width, null)),
         };
 
+        // WinUI：建议容器宽恒等于控件宽（原生代码 put_Width(ActualWidth)），列表高封顶
+        // AutoSuggestListMaxHeight 374（容器上下内边距 2+2 另计）。
         return AttachSelectionPopup(header, scrollState, open && filtered.Count > 0, filtered,
-            onDismissRequest: () => setOpen(false), onClosed: null);
+            onDismissRequest: () => setOpen(false), onClosed: null,
+            maxPopupHeight: 378, anchorWidthExact: true);
     }
 }

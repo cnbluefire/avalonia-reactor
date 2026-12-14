@@ -177,7 +177,8 @@ public static partial class Controls
         Element anchor, ScrollState scrollState, bool expanded, IReadOnlyList<Element> items,
         Action? onDismissRequest, Action? onClosed,
         double maxPopupHeight = double.PositiveInfinity, double minPopupWidth = 0,
-        FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top)
+        FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top, bool matchAnchorWidth = false,
+        bool anchorWidthExact = false)
     {
         var theme = ThemeAmbient.Current;
 
@@ -207,7 +208,10 @@ public static partial class Controls
                     },
                 },
             }};
+        // Stretch：精确锚宽（AutoSuggest）时面板须按装饰层排列宽收口（短项不缩窄、长项不溢出）；
+        // 其余形态装饰层量测宽即面板固有宽，Stretch 与固有宽同值、无行为变化。
         var decorated = new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Modifier = Modifier.Empty,
             Children = new Element[] { panelBody }}.Padding(ThemeShadow.MediumExtent);
 
@@ -224,6 +228,8 @@ public static partial class Controls
                 CenterItemIndex = -1,
                 MaxPopupHeight = maxPopupHeight,
                 DecorationInsets = ThemeShadow.MediumExtent,
+                MatchAnchorWidth = matchAnchorWidth || anchorWidthExact,
+                AnchorWidthExact = anchorWidthExact,
             }),
         };
     }

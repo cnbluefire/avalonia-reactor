@@ -66,6 +66,9 @@ public sealed class PopupAnchorElement : ModifierNodeElement<PopupAnchorModifier
     /// <summary>内容宽跟随锚宽（级联子菜单与父项同宽；量测端按锚已量测宽设最小宽）。</summary>
     public bool MatchAnchorWidth { get; init; }
 
+    /// <summary>内容宽恒等于锚宽（AutoSuggestBox 建议容器）；与 <see cref="MatchAnchorWidth"/> 可并用，精确优先于下限。</summary>
+    public bool AnchorWidthExact { get; init; }
+
     /// <summary>焦点陷阱（对话框语义；默认关）。</summary>
     public bool FocusTrapping { get; init; }
 
@@ -97,6 +100,7 @@ public sealed class PopupAnchorElement : ModifierNodeElement<PopupAnchorModifier
         state.OnDismissRequest = OnDismissRequest;
         state.OnClosed = OnClosed;
         state.MatchAnchorWidth = MatchAnchorWidth;
+        state.AnchorWidthExact = AnchorWidthExact;
         state.FocusTrapping = FocusTrapping;
     }
 
@@ -119,6 +123,7 @@ public sealed class PopupAnchorElement : ModifierNodeElement<PopupAnchorModifier
         other.EntranceSlide == EntranceSlide &&
         other.IsLightDismissEnabled == IsLightDismissEnabled &&
         other.MatchAnchorWidth == MatchAnchorWidth &&
+        other.AnchorWidthExact == AnchorWidthExact &&
         ReferenceEquals(other.DefaultButton, DefaultButton) &&
         other.FocusTrapping == FocusTrapping &&
         Equals(other.OnDismissRequest, OnDismissRequest) &&
@@ -140,6 +145,7 @@ public sealed class PopupAnchorElement : ModifierNodeElement<PopupAnchorModifier
         hash.Add(EntranceSlide);
         hash.Add(IsLightDismissEnabled);
         hash.Add(MatchAnchorWidth);
+        hash.Add(AnchorWidthExact);
         hash.Add(DefaultButton);
         hash.Add(FocusTrapping);
         hash.Add(OnDismissRequest);

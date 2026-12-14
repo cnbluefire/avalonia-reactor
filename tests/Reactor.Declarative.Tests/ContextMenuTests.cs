@@ -116,9 +116,10 @@ public sealed class ContextMenuTests
             $"submenu decorated width {anchor.ContentRoot.Children[0].MeasuredSize.Width} < anchor width {anchor.Host.MeasuredSize.Width}");
         var submenuPanel = anchor.ContentRoot.Children[0].Children[0];
         var leafRow = submenuPanel.Children[0].Children[0];
+        // presenter MinWidth 96 只抬高面板量测宽，短项在排列期拉满行宽（与 WinUI ItemsPresenter Stretch 一致）。
         Assert.True(
-            leafRow.MeasuredSize.Width >= submenuPanel.MeasuredSize.Width - 8,
-            $"leaf row width {leafRow.MeasuredSize.Width} < panel width {submenuPanel.MeasuredSize.Width} - padding");
+            leafRow.Size.Width >= submenuPanel.Size.Width - 8,
+            $"leaf row arranged width {leafRow.Size.Width} < panel width {submenuPanel.Size.Width} - margin");
 
         // 点叶子项（子菜单弹窗树内按实际位置）：激活回调触发且子类收起。
         var panel = anchor.ContentRoot.Children[0];
@@ -584,7 +585,60 @@ public sealed class ContextMenuTests
         var shortcut = FindText(firstRow, "Ctrl+9");
         Assert.NotNull(shortcut);
         Assert.Equal(15, panel.Bounds.Right - shortcut!.Bounds.Right, 1);
-        Assert.Equal(100, panel.Bounds.Height, 1);
+        // 三项 37 高（文本 16 + 上下内边距 21）+ presenter 上下 2+2（MenuFlyoutPresenterThemePadding）。
+        Assert.Equal(115, panel.Bounds.Height, 1);
+    }
+
+    /// <summary>模板指标（MenuFlyout_themeresources_perf2026）：presenter MinWidth 96 / MinHeight 32、
+    /// Padding 0,2,0,2；菜单项 Margin 4,2,4,2 + Padding 11,8,11,9（短项不窄于 96，项槽高 = 文本 + 21）。</summary>
+    [Fact]
+    public void Presenter_And_Item_Metrics_Match_MenuFlyout_Template()
+    {
+        // 带快捷键的项（Gallery 同款）：行内 Spacer 量测期不得吃掉可用全宽——
+        // 面板按内容固有宽收缩（最宽行 118），否则菜单窗宽=屏幕宽、位置贴到宿主原点。
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new CascadeHost(), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var processor = new PointerInputEventProcessor();
+
+        RightClick(processor, root, new Point(50, 30));
+        scheduler.RunFrame();
+        Layout(root);
+        var contentRoot = FindPopupAnchor(root).ContentRoot!;
+        LayoutPopup(contentRoot);
+
+        var panel = contentRoot.Children[0].Children[0];
+        Assert.True(
+            Math.Abs(panel.MeasuredSize.Width - 118) < 1,
+            $"panel intrinsic width {panel.MeasuredSize.Width} != 118 (Spacer inflated to available width?)");
+
+        var firstRow = panel.Children[0].Children[0].Children[0];
+        Assert.Equal(37, firstRow.MeasuredSize.Height, 1);
+        Assert.Equal(37 * 3 + 4, panel.MeasuredSize.Height, 1);
+
+        // 短项（无快捷键）：内容宽 38 < MinWidth 96 时由 presenter 下限抬到 96。
+        Activated = null;
+        var scheduler2 = new ManualRecomposerScheduler();
+        using var engine2 = new ComponentEngine(
+            new Host(), new FixedTextShaper(), scheduler: scheduler2);
+        engine2.Mount();
+
+        var root2 = engine2.Root!;
+        Layout(root2);
+        var processor2 = new PointerInputEventProcessor();
+
+        RightClick(processor2, root2, new Point(50, 30));
+        scheduler2.RunFrame();
+        Layout(root2);
+        var contentRoot2 = FindPopupAnchor(root2).ContentRoot!;
+        LayoutPopup(contentRoot2);
+
+        var panel2 = contentRoot2.Children[0].Children[0];
+        Assert.Equal(96, panel2.MeasuredSize.Width, 1);
     }
 
     static TextNode? FindText(Node node, string text)
