@@ -274,6 +274,9 @@ public static class IconImages
     /// <summary>U+E70D 下箭头（NavigationView 收起 chevron，12px）。</summary>
     public static VectorImage ChevronDown12 { get; } = FromGlyph("ChevronDown", IconGlyphs.ChevronDown12, 12);
 
+    /// <summary>U+E70E 上箭头（Expander 展开态、折叠头展开 chevron，12px）。</summary>
+    public static VectorImage ChevronUp12 { get; } = FromGlyph("ChevronUp", IconGlyphs.ChevronUp12, 12);
+
     /// <summary>U+EDDA ChevronRight（右箭头，8px）。</summary>
     public static VectorImage ChevronRight8 { get; } = FromGlyph("ChevronRight", IconGlyphs.ChevronRight8, 8);
 

@@ -28,7 +28,7 @@ public static partial class Controls
             if (i > 0)
             {
                 children.Add(new Controls.Icon(
-                    IconImages.ChevronRight8, 8, theme.TextFillColorTertiary, enabled));
+                    IconImages.ChevronRight12, 12, theme.TextFillColorTertiary, enabled));
             }
 
             children.Add(new Container

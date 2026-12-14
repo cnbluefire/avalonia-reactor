@@ -85,7 +85,7 @@ public sealed class VectorPath : VectorNode
         double fillAlpha = 1,
         Brush? stroke = null,
         double strokeAlpha = 1,
-        double strokeLineWidth = 1,
+        double strokeLineWidth = 0,
         StrokeLineCap strokeLineCap = StrokeLineCap.Butt,
         StrokeLineJoin strokeLineJoin = StrokeLineJoin.Miter,
         double strokeLineMiter = 4)
@@ -233,17 +233,19 @@ public sealed class VectorImage
 
     static void DrawPath(DrawScope scope, VectorPath path, double alpha, Color? tint)
     {
-        var fill = tint is { } tintFill ? Brush.Solid(tintFill) : path.Fill;
-        if (fill is { } fillBrush)
+        // tint 只重着色路径已声明的填充/描边，绝不凭空发明填充或描边
+        // （此前 tint 存在即描边宽 1 全字形描边一圈，图标整体粗一圈）。
+        if (path.Fill is { } definedFill)
         {
+            var fillBrush = tint is { } tintFill ? Brush.Solid(tintFill) : definedFill;
             var a = alpha * Clamp01(path.FillAlpha);
             if (a > 0)
                 scope.FillPath(path.PathData, Scaled(fillBrush, a), path.FillType);
         }
 
-        var stroke = tint is { } tintStroke ? Brush.Solid(tintStroke) : path.Stroke;
-        if (stroke is { } strokeBrush && path.StrokeLineWidth > 0)
+        if (path.Stroke is { } definedStroke && path.StrokeLineWidth > 0)
         {
+            var strokeBrush = tint is { } tintStroke ? Brush.Solid(tintStroke) : definedStroke;
             var a = alpha * Clamp01(path.StrokeAlpha);
             if (a > 0)
             {
@@ -311,7 +313,7 @@ public sealed class VectorImageBuilder
         double fillAlpha = 1,
         Brush? stroke = null,
         double strokeAlpha = 1,
-        double strokeLineWidth = 1,
+        double strokeLineWidth = 0,
         StrokeLineCap strokeLineCap = StrokeLineCap.Butt,
         StrokeLineJoin strokeLineJoin = StrokeLineJoin.Miter,
         double strokeLineMiter = 4)
@@ -332,7 +334,7 @@ public sealed class VectorImageBuilder
         double fillAlpha = 1,
         Brush? stroke = null,
         double strokeAlpha = 1,
-        double strokeLineWidth = 1,
+        double strokeLineWidth = 0,
         StrokeLineCap strokeLineCap = StrokeLineCap.Butt,
         StrokeLineJoin strokeLineJoin = StrokeLineJoin.Miter,
         double strokeLineMiter = 4) =>
