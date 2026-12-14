@@ -396,7 +396,7 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 - [x] 4. Polygon 与 Path 不可见：根因是绘制空间为根坐标、而 Polygon/Polyline/Line/Path 直接拿局部点喂绘制，形状落到窗口左上角被裁；统一在绘制时加 SpaceOrigin 平移（Path 绝对命令平移、相对命令保持、首个相对移动转绝对）。回归断言局部点 (10,25)/(0,30) 落到根坐标 (106,25)/(134,30)。
 - [x] 5. 级联滚动梳理：回弹只归链顶同轴容器（内层到头外层可滚→外层继续逻辑滚动、内层零回弹；内外都到头→外层回弹且续拉只加深外层，全链只有一个回弹）；反向增量新增前置释放阶段（链上唯一回弹存量先释放再逻辑滚动，不再被内层逻辑滚动吃掉而冻结）；飞行剩余速度有父级时只上传不本级吸收（消除内外双回弹）；顺带修复 SpringOverscrollEffect 反向释放消费量正负混加的既有 bug（剩余量错算）。三条旧规则测试（回弹归最内层）改新规则 + 两条级联场景回归（到头交接→外层回弹→反向先释放、内层存量回弹不被喂养）。Core 645 绿。
 - [x] 6. MenuBar Sample 改为级联（子菜单）示例：文件→导出方式（文本/JSON）、编辑→字体（放大/缩小）两组级联，页说明同步；展示代码串与实际代码逐字同步。新增 MenuBar_Cascade_SubmenuOpens_LeafCloses 回归（悬停延时展开→点子叶子回写→整菜单关闭）。
-- [ ] 7. CommandBar 项补选中与点击效果（对照 microsoft-ui-xaml CommandBar 模板源）。
+- [x] 7. CommandBar 项补选中与点击效果（对照 microsoft-ui-xaml 2026 generic.xaml 的 AppBarButton/AppBarToggleButton 状态）：主命令项此前只有交互源、零状态绘制；现补四态——悬停 SubtleFillColorSecondary、按下 Tertiary、键盘焦点外环；CommandItem 新增 IsChecked/OnCheckedChanged（选中=Accent 底+反白前景、语义 ToggleableState、点击取反回调；溢出菜单里切换项带勾选框），溢出钮补焦点环。Gallery 示例加「粗体」切换项演示选中态。回归 CommandBar_PrimaryItem_HoverPressAndCheckedStates 锁定四态绘制与取反回调。
 - [ ] 8. NavigationBar 标签入胶囊不全（只有首字在胶囊内）——真机截图定位量测/对齐问题并修。
 - [ ] 9. SelectorBar 默认 Style 选中指示器应为胶囊（补圆角）。
 - [ ] 10. NavigationView 二级项胶囊与内容间距对齐 XAML 2026 模板源。
@@ -405,3 +405,4 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 - [ ] 13. 调查虚拟化（LazyList/LazyGrid）性能问题并记录结论/修复。
 - [ ] 14. Gallery 文件命名去草率化（GalleryControlPages2/GalleryPages2 等改语义文件名）+ GalleryComponent 改用生成器（手写 Element 子类改 [Composable] 渲染体）。
 - [ ] 15. 去掉 `using Controls = Reactor.Declarative.Controls;` 别名：全量改直接 `using Reactor.Declarative.Controls;` + `Controls.X` 调用面改裸类型名（注意与 Core 同名类型冲突的消解），Gallery 示例代码串同步改裸名。
+- [ ] 16. Pager 横滑串扰纵向滚动器调查修复：纵向拉到回弹出现、松手回弹未消时横向滑 Pager 可能控制纵向滚动器——查链式派发/飞行链是否跨朝向传delta（疑似 cross-axis 祖先收到本轴增量做逻辑/回弹结算），按同轴原则修复 + 回归（横滑不移动纵向位移、不动其回弹量；纵滑到头交接同轴祖先语义不变）。不要求真机复现，按代码路径取证。

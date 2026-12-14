@@ -643,6 +643,7 @@ public static partial class GalleryPages
     public static Element CommandBarControlPage_Render(RenderContext ctx)
     {
         var (menuChoice, setMenuChoice) = ctx.UseState("未选择");
+        var (boldChecked, setBoldChecked) = ctx.UseState(false);
 
         return new Column {
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
@@ -654,22 +655,25 @@ public static partial class GalleryPages
                     Children = new Element[]
                     {
                         Txt("CommandBar", 28, bold: true),
-                        Muted("命令栏：主命令（图标+标签）与次命令溢出菜单。"),
+                        Muted("命令栏：主命令（图标+标签，含悬停/按下/选中切换状态）与次命令溢出菜单。"),
                     }},
                 new Section(null, null,
-            "new Controls.CommandBar(\n    new[]\n    {\n        new CommandItem(\"新建\", Text(\"＋\", 16), () => setMenuChoice(\"新建\")),\n        new CommandItem(\"打开\", Text(\"○\", 16), () => setMenuChoice(\"打开\")),\n        new CommandItem(\"保存\", Text(\"●\", 16), () => setMenuChoice(\"保存\")),\n    },\n    new[]\n    {\n        new CommandItem(\"另存为\", OnClick: () => setMenuChoice(\"另存为\")),\n        new CommandItem(\"打印\", OnClick: () => setMenuChoice(\"打印\")),\n})",
-            new Controls.CommandBar(
-                new[]
-                {
-                    new CommandItem("新建", Txt("＋", 16), () => setMenuChoice("新建")),
-                    new CommandItem("打开", Txt("○", 16), () => setMenuChoice("打开")),
-                    new CommandItem("保存", Txt("●", 16), () => setMenuChoice("保存")),
-                },
-                new[]
-                {
-                    new CommandItem("另存为", OnClick: () => setMenuChoice("另存为")),
-                    new CommandItem("打印", OnClick: () => setMenuChoice("打印")),
-                })),
+            "new Controls.CommandBar(\n    new[]\n    {\n        new CommandItem(\"新建\", Text(\"＋\", 16), () => setMenuChoice(\"新建\")),\n        new CommandItem(\"打开\", Text(\"○\", 16), () => setMenuChoice(\"打开\")),\n        new CommandItem(\"保存\", Text(\"●\", 16), () => setMenuChoice(\"保存\")),\n        new CommandItem(\"粗体\", Text(\"B\", 16, boldChecked ? ThemeAmbient.Peek.TextOnAccentFillColorPrimary : null, bold: true),\n            IsChecked: boldChecked, OnCheckedChanged: v => setBoldChecked(v)),\n    },\n    new[]\n    {\n        new CommandItem(\"另存为\", OnClick: () => setMenuChoice(\"另存为\")),\n        new CommandItem(\"打印\", OnClick: () => setMenuChoice(\"打印\")),\n    })",
+            DemoRow(
+                new Controls.CommandBar(
+                    new[]
+                    {
+                        new CommandItem("新建", Txt("＋", 16), () => setMenuChoice("新建")),
+                        new CommandItem("打开", Txt("○", 16), () => setMenuChoice("打开")),
+                        new CommandItem("保存", Txt("●", 16), () => setMenuChoice("保存")),
+                        new CommandItem("粗体", Txt("B", 16, boldChecked ? ThemeAmbient.Peek.TextOnAccentFillColorPrimary : null, bold: true),
+                            IsChecked: boldChecked, OnCheckedChanged: v => setBoldChecked(v)),
+                    },
+                    new[]
+                    {
+                        new CommandItem("另存为", OnClick: () => setMenuChoice("另存为")),
+                        new CommandItem("打印", OnClick: () => setMenuChoice("打印")),
+                    }))),
             }};
     }
 

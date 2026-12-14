@@ -489,6 +489,87 @@ public sealed class Batch2ControlsTests
         FindText(openAnchors[0].ContentRoot!, "保存");
     }
 
+    /// <summary>主命令状态效果（AppBarButton/AppBarToggleButton 模板）：悬停 Secondary 底、
+    /// 按下 Tertiary 底、选中切换项 Accent 底；点击切换项按取反值回调并翻转选中底。</summary>
+    [Fact]
+    public void CommandBar_PrimaryItem_HoverPressAndCheckedStates()
+    {
+        LeafClicks = 0;
+        ToggleValue = null;
+        var (engine, scheduler) = Mount(new CommandBarToggleHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+        var theme = ThemeAmbient.Current;
+        var processor = new PointerInputEventProcessor();
+
+        List<DrawOp> Ops()
+        {
+            var list = new DrawList();
+            root.Draw(list, new DrawContext());
+            return list.Ops.ToList();
+        }
+
+        bool HasFill(List<DrawOp> ops, Color color) =>
+            ops.OfType<FillRoundedRectOp>().Any(op => op.Fill is SolidColor c && c.Color == color);
+
+        var toggleCenter = CenterOf(FindText(root, "粗体"));
+
+        // 未选中常态：无强调底、无悬停底。
+        var ops = Ops();
+        Assert.False(HasFill(ops, theme.AccentFillColorDefault));
+        Assert.False(HasFill(ops, theme.SubtleFillColorSecondary));
+
+        // 悬停：Secondary 底（点击效果反馈）。
+        Send(processor, root, PointerEventType.Move, toggleCenter);
+        ops = Ops();
+        Assert.True(HasFill(ops, theme.SubtleFillColorSecondary),
+            "悬停应有 Secondary 底；实际填充: " + string.Join(", ",
+                ops.OfType<FillRoundedRectOp>().Select(op => op.Fill is SolidColor sc ? sc.Color.ToString() : op.Fill.GetType().Name)));
+
+        // 按下：Tertiary 底。
+        Send(processor, root, PointerEventType.Press, toggleCenter);
+        ops = Ops();
+        Assert.True(HasFill(ops, theme.SubtleFillColorTertiary), "按下应有 Tertiary 底");
+
+        // 松手点击：OnCheckedChanged 取反回调，重渲染后选中（Accent 底）。
+        Send(processor, root, PointerEventType.Release, toggleCenter);
+        scheduler.RunFrame();
+        Layout(root);
+        Assert.Equal(true, ToggleValue);
+        ops = Ops();
+        Assert.True(HasFill(ops, theme.AccentFillColorDefault), "选中应有 Accent 底");
+
+        // 再点一次：切回未选中，普通项点击仍直达 OnClick。
+        Click(processor, root, CenterOf(FindText(root, "粗体")));
+        scheduler.RunFrame();
+        Layout(root);
+        Assert.Equal(false, ToggleValue);
+
+        Click(processor, root, CenterOf(FindText(root, "新建")));
+        scheduler.RunFrame();
+        Assert.Equal(1, LeafClicks);
+    }
+
+    static bool? ToggleValue;
+
+    private sealed record CommandBarToggleHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            var (bold, setBold) = ctx.UseState(false);
+            return new Controls.CommandBar(new[]
+            {
+                new CommandItem("粗体", IsChecked: bold, OnCheckedChanged: v =>
+                {
+                    ToggleValue = v;
+                    setBold(v);
+                }),
+                new CommandItem("新建", OnClick: () => LeafClicks++),
+            });
+        }
+    }
+
     private sealed record CommandBarOverflowHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx)

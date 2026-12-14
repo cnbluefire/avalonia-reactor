@@ -4257,12 +4257,14 @@ internal static class ControlRenders
             void AddLeaf(CommandItem command)
             {
                 var captured = command;
+                var capturedToggle = captured.OnCheckedChanged is not null || captured.IsChecked;
                 leaves.Add(new Controls.DropdownMenuItem(
                     () =>
                     {
                         if (enabled)
                         {
                             captured.OnClick?.Invoke();
+                            captured.OnCheckedChanged?.Invoke(!captured.IsChecked);
                             setOpen(false);
                         }
                     },
@@ -4278,7 +4280,9 @@ internal static class ControlRenders
                                     captured.Icon,
                                     new Text { Value = captured.Label },
                                 }},
-                    }));
+                    },
+                    // 溢出中的切换项带勾选框（AppBarToggleButton OverflowCheckGlyph）。
+                    CheckedState: capturedToggle ? captured.IsChecked : null));
             }
 
             // 溢出菜单构成：次命令在前、被动态溢出的主命令在后。
@@ -4310,6 +4314,8 @@ internal static class ControlRenders
                             scope.Fill(bounds, CornerRadius.All(4), theme.SubtleFillColorTertiary);
                         else if (state.Hovered)
                             scope.Fill(bounds, CornerRadius.All(4), theme.SubtleFillColorSecondary);
+                        if (state.KeyboardFocused)
+                            scope.Stroke(bounds.Inflate(Thickness.All(1)), CornerRadius.All(5), theme.FocusStrokeColorOuter, 1);
                     }))
                     .Then(new ClickableElement(() =>
                     {
@@ -4391,31 +4397,57 @@ internal static class ControlRenders
     {
         var interaction = slot.For(index);
         var capturedIndex = index;
+        var isToggle = command.OnCheckedChanged is not null || command.IsChecked;
         var semantics = new SemanticsConfiguration();
         semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
+        if (isToggle)
+            semantics.Set(SemanticsProperties.ToggleableState,
+                command.IsChecked ? ToggleableState.On : ToggleableState.Off);
+
+        void Activate()
+        {
+            if (!enabled)
+                return;
+            command.OnClick?.Invoke();
+            command.OnCheckedChanged?.Invoke(!command.IsChecked);
+        }
+
+        // 前景：选中时反白（强调底）、禁用灰、常态主文本色（AppBarToggleButton Checked 前景口径）。
+        var foreground = !enabled
+            ? theme.TextFillColorDisabled
+            : command.IsChecked ? theme.TextOnAccentFillColorPrimary : theme.TextFillColorPrimary;
 
         return new Column {
             Spacing = 2,
             HorizontalContentAlignment = HorizontalAlignment.Center,
             Modifier = Modifier.Empty
-                // 宽度回写（无绘制）：溢出计算的第二趟输入。
+                // 状态底（AppBarButton/AppBarToggleButton 模板）：悬停 Secondary、按下 Tertiary、
+                // 选中强调色（禁用为 AccentDisabled）；键盘焦点描外环。同时回写宽度供溢出计算。
                 .Then(new CustomDrawElement(null, scope =>
                 {
                     if (capturedIndex < slot.ItemWidths.Length)
                         slot.ItemWidths[capturedIndex].Value = scope.SpaceBounds.Width;
+
+                    if (!enabled && !command.IsChecked)
+                        return;
+
+                    var bounds = scope.SpaceBounds;
+                    var state = interaction.Source.CaptureState(theme, enabled);
+                    if (command.IsChecked)
+                        scope.Fill(bounds, CornerRadius.All(4),
+                            enabled ? theme.AccentFillColorDefault : theme.AccentFillColorDisabled);
+                    else if (enabled && state.Pressed)
+                        scope.Fill(bounds, CornerRadius.All(4), theme.SubtleFillColorTertiary);
+                    else if (enabled && state.Hovered)
+                        scope.Fill(bounds, CornerRadius.All(4), theme.SubtleFillColorSecondary);
+
+                    if (state.KeyboardFocused)
+                        scope.Stroke(bounds.Inflate(Thickness.All(1)), CornerRadius.All(5), theme.FocusStrokeColorOuter, 1);
                 }))
-                .Then(new ClickableElement(() =>
-                {
-                    if (enabled)
-                        command.OnClick?.Invoke();
-                }) { Enabled = enabled, InteractionSource = interaction.Source })
+                .Then(new ClickableElement(Activate) { Enabled = enabled, InteractionSource = interaction.Source })
                 .Then(new FocusableElement(existingNode: interaction.Focusable))
                 .Then(new SemanticsElement(semantics))
-                .Then(new KeyActivateElement(() =>
-                {
-                    if (enabled)
-                        command.OnClick?.Invoke();
-                }) { Enabled = enabled, Holder = interaction.Source })
+                .Then(new KeyActivateElement(Activate) { Enabled = enabled, Holder = interaction.Source })
                 .Then(new MinSizeElement(56, 48))
                 .Then(new PaddingElement(new Thickness(8, 6, 8, 4))),
             Children = new Element[]
@@ -4423,7 +4455,7 @@ internal static class ControlRenders
                 command.Icon ?? new Text
                 {
                     Value = command.Label.Length > 0 ? command.Label[..1] : "?",
-                    Style = LocalTextStyle.Current with { Color = theme.TextFillColorPrimary },
+                    Style = LocalTextStyle.Current with { Color = foreground },
                 },
                 new Text
                 {
@@ -4431,7 +4463,7 @@ internal static class ControlRenders
                     Style = LocalTextStyle.Current with
                     {
                         FontSize = 12,
-                        Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
+                        Color = foreground,
                     },
                 },
             }};
