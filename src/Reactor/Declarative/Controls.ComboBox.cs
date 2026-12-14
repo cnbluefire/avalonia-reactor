@@ -333,7 +333,7 @@ public static partial class Controls
                 .Then(new MinSizeElement(64, 32))
                 .Then(new CustomDrawElement(slot, slot.HeaderDraw))
                 .Then(new PaddingElement(new Thickness(12, 5, 14, 7))),
-            Children = new Element[] { row }};
+            Children = new Element[] { row }}.Align(HorizontalAlignment.Stretch);
     }
 
     static Element BuildEditableHeader(ComboBoxSlot slot, PopupAnchorElement anchor, TextStyle style)
@@ -386,10 +386,10 @@ public static partial class Controls
                 .Then(new ComboBoxPopupModifierElement(slot.Bridge))
                 .Then(anchor)
                 .Then(new SizeElement(slot.Width > 0 ? slot.Width : 200, null))
-                .Then(new MinSizeElement(null, 32))
+                .Then(new MinSizeElement(64, 32))
                 .Then(new ComboBoxEditableShellElement(slot.Enabled))
                 .Then(new PaddingElement(new Thickness(12, 0, 0, 0))),
-            Children = new Element[] { row }};
+            Children = new Element[] { row }}.Align(HorizontalAlignment.Stretch);
     }
 
     static void OnEditText(ComboBoxSlot slot, string text)

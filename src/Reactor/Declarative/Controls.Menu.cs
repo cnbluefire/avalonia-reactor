@@ -514,7 +514,7 @@ public static partial class Controls
     internal static Modifier PanelSurface(
         UiTheme theme, double radius, Thickness padding,
         double? minWidth = null, double? maxWidth = null, Color? background = null,
-        bool shadow = true, double? minHeight = null)
+        bool shadow = true, double? minHeight = null, double? maxHeight = null)
     {
         var corner = CornerRadius.All(radius);
         var modifier = Modifier.Empty;
@@ -526,12 +526,14 @@ public static partial class Controls
             .Then(new BorderElement(theme.CardStrokeColorDefault, 1));
         if (minWidth is not null || minHeight is not null)
             modifier = modifier.Then(new MinSizeElement(minWidth, minHeight));
-        if (maxWidth is not null)
-            modifier = modifier.Then(new MaxSizeElement(maxWidth, null));
+        if (maxWidth is not null || maxHeight is not null)
+            modifier = modifier.Then(new MaxSizeElement(maxWidth, maxHeight));
         return modifier.Then(new PaddingElement(padding));
     }
 
-    // 模板通用时长：ControlFastAnimationDuration(167ms) 淡入淡出 / ControlNormalAnimationDuration(250ms)（Common_themeresources_any）。
+    // 模板通用时长：ControlFasterAnimationDuration(83ms, Linear) / ControlFastAnimationDuration(167ms) 淡入淡出 /
+    // ControlNormalAnimationDuration(250ms)（Common_themeresources_any）。
+    private static readonly TweenSpec<float> PopupFadeFasterSpec = new(83, easing: EasingFunctions.Linear);
     private static readonly TweenSpec<float> PopupFadeFastSpec = new(167);
     private static readonly TweenSpec<float> PopupFadeNormalSpec = new(250);
 

@@ -65,54 +65,112 @@ public static partial class Controls
                 }
             }, enabled, false, TxtElement(closeText, theme.TextFillColorPrimary));
 
-        var panelChildren = new System.Collections.Generic.List<Element>();
+        // 模板两层（ContentDialog_themeresources）：内容区（TopOverlay 底 + Padding 24 + 底分隔线）
+        // 与命令区（SolidBackground 底 + Padding 24）是两个独立区域，标题下边距 12，按钮星格均分。
+        var contentChildren = new System.Collections.Generic.List<Element>();
         if (!string.IsNullOrEmpty(title))
-            panelChildren.Add(new Text
+            contentChildren.Add(new Text
             {
                 Value = title,
                 Style = LocalTextStyle.Current with { FontSize = 20, Weight = FontWeight.SemiBold, Color = theme.TextFillColorPrimary },
             });
 
-        panelChildren.Add(new Scroll
+        contentChildren.Add(new Scroll
         {
             State = scrollState,
             FillCrossAxis = false,
             Children = content is null ? Array.Empty<Element>() : new Element[] { content },
         });
 
-        var buttonRow = new System.Collections.Generic.List<Element>
-        {
-            new Spacer(),
-        };
-        if (secondaryButton is not null)
-            buttonRow.Add(secondaryButton);
-        if (closeButton is not null)
-            buttonRow.Add(closeButton);
-        if (primaryButton is not null)
-            buttonRow.Add(primaryButton);
+        var contentArea = new Box {
+            Modifier = Modifier.Empty.Background(theme.LayerFillColorAlt),
+            Children = new Element[]
+            {
+                new Column {
+                    Spacing = 12,
+                    Children = contentChildren},
+            }}.Padding(new Thickness(24, 24, 24, 24))
+            .Align(HorizontalAlignment.Stretch);
 
-        if (buttonRow.Count > 1)
+        var panelParts = new System.Collections.Generic.List<Element> { contentArea };
+
+        // 命令区按钮网格（模板 ButtonsVisibilityStates）：列 = [Primary*, FirstSpacer, Secondary*, SecondSpacer8, Close*]，
+        // 三钮齐全时三等分星格拉满；缺钮时按状态把在场按钮放到对应星格（单钮在最右星格），FirstSpacer 只在三钮齐全时为 8。
+        var hasPrimary = primaryButton is not null;
+        var hasSecondary = secondaryButton is not null;
+        var hasClose = closeButton is not null;
+        if (hasPrimary || hasSecondary || hasClose)
         {
-            panelChildren.Add(new Row {
-                Spacing = 8,
-                VerticalContentAlignment = VerticalAlignment.Center,
-                Children = buttonRow});
+            panelParts.Add(new Box {
+                Modifier = Modifier.Empty
+                    .Then(new BackgroundElement(theme.CardStrokeColorDefault))
+                    .Then(new SizeElement(null, 1))}.Align(HorizontalAlignment.Stretch));
+
+            var allThree = hasPrimary && hasSecondary && hasClose;
+            var columnDefinitions = new[]
+            {
+                GridTrack.Star(1),
+                GridTrack.Pixel(allThree ? 8 : 0),
+                allThree ? GridTrack.Star(1) : GridTrack.Pixel(0),
+                GridTrack.Pixel(8),
+                GridTrack.Star(1),
+            };
+            var commandChildren = new System.Collections.Generic.List<Element>();
+            if (hasPrimary)
+            {
+                var column = hasSecondary && hasClose ? 0 : hasSecondary || hasClose ? 0 : 4;
+                commandChildren.Add(primaryButton!.GridCell(0, column));
+            }
+
+            if (hasSecondary)
+            {
+                var column = allThree ? 2 : hasPrimary || hasClose ? 4 : 4;
+                if (hasClose && !hasPrimary)
+                    column = 0;
+                commandChildren.Add(secondaryButton!.GridCell(0, column));
+            }
+
+            if (hasClose)
+                commandChildren.Add(closeButton!.GridCell(0, 4));
+
+            panelParts.Add((Element)new Grid {
+                RowDefinitions = new[] { GridTrack.Auto },
+                ColumnDefinitions = columnDefinitions,
+                Children = commandChildren}
+                .Background(theme.SolidBackgroundFillColorBase)
+                .Padding(new Thickness(24, 24, 24, 24))
+                .Align(HorizontalAlignment.Stretch));
         }
 
-        // 模板指标（ContentDialog_themeresources）：Padding 24、MinWidth 320 / MaxWidth 548、MinHeight 184、圆角 OverlayCornerRadius(8)；
-        // 进场 Fade+Scale(1.05→1) 250ms、退场 Fade+Scale(1→1.05) 167ms（模板 Storyboard，ControlFastOutSlowIn）。
+        // 模板指标（ContentDialog_themeresources）：MinWidth 320 / MaxWidth 548、MinHeight 184 / MaxHeight 756、
+        // 圆角 OverlayCornerRadius(8)；内容根为全窗 LayoutRoot 两层结构：SmokeLayerBackground 烟雾层打底 +
+        // 对话框本体居中（应用内 Popup 铺满客户区）；进场本体 Scale 1.05→1（250ms FastOutSlowIn）、
+        // 整根 Opacity 0→1（83ms Linear），退场 Scale 1→1.05（167ms）、Opacity→0（83ms）。
         var panelBody = new Column {
-            Spacing = 14,
-            Modifier = PanelSurface(theme, 8, new Thickness(24, 24, 24, 24), minWidth: 320, maxWidth: 548, minHeight: 184)
+            Modifier = PanelSurface(theme, 8, new Thickness(0, 0, 0, 0), minWidth: 320, maxWidth: 548, minHeight: 184, maxHeight: maxHeight)
                 .Then(new KeyHandlerElement(slot.OnKey))
                 .Then(new TransitionElement(
-                    Transition.Enter(Transition.Fade + Transition.Scale(1.05f)), PopupFadeNormalSpec))
+                    Transition.Enter(Transition.Scale(1.05f)), PopupFadeNormalSpec))
                 .Then(new TransitionElement(
-                    Transition.Exit(Transition.Fade + Transition.Scale(1.05f)), PopupFadeFastSpec)),
-            Children = panelChildren};
+                    Transition.Exit(Transition.Scale(1.05f)), PopupFadeFastSpec)),
+            Children = panelParts};
+
+        var decoratedPanel = new Box {
+            Children = new Element[] { panelBody }}.Padding(ThemeShadow.MediumExtent)
+            .Align(HorizontalAlignment.Center, VerticalAlignment.Center);
+
+        var smokeLayer = new Box {
+            Modifier = Modifier.Empty.Background(theme.SmokeFillColorDefault)};
 
         var decorated = new Box {
-            Children = new Element[] { panelBody }}.Padding(ThemeShadow.MediumExtent);
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Modifier = Modifier.Empty
+                .Then(new TransitionElement(
+                    Transition.Enter(Transition.Fade), PopupFadeFasterSpec))
+                .Then(new TransitionElement(
+                    Transition.Exit(Transition.Fade), PopupFadeFasterSpec)),
+            Children = new Element[] { smokeLayer, decoratedPanel }}.FillMax();
 
         return new Box {
             Modifier = new PopupAnchorElement
@@ -125,8 +183,6 @@ public static partial class Controls
                 OnDismissRequest = onCloseRequest,
                 OnClosed = onClosed,
                 DefaultButton = primaryButton ?? closeButton,
-                MaxPopupHeight = maxHeight,
-                DecorationInsets = ThemeShadow.MediumExtent,
             },
             Children = anchorContent is null ? Array.Empty<Element>() : new Element[] { anchorContent }};
     }

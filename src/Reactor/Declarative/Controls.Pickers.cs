@@ -27,7 +27,7 @@ public static partial class Controls
             ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
             : placeholder;
 
-        var header = SelectionHeader(slot, headerText, expanded, enabled, width, style, FocusSelectedCell);
+        var header = SelectionHeader(slot, headerText, expanded, enabled, width, 296, style, FocusSelectedCell);
         var items = new Element[]
         {
             new CalendarGrid
@@ -59,7 +59,7 @@ public static partial class Controls
 
         var headerText = value.ToString("HH:mm", CultureInfo.InvariantCulture);
 
-        var header = SelectionHeader(slot, headerText, expanded, enabled, width, style, FocusFirstColumn);
+        var header = SelectionHeader(slot, headerText, expanded, enabled, width, 242, style, FocusFirstColumn);
         var items = new Element[]
         {
             new TimePickerPanel
@@ -95,7 +95,7 @@ public static partial class Controls
             ? selected.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
             : placeholder;
 
-        var header = SelectionHeader(slot, headerText, expanded, enabled, width, style, FocusSelectedCell);
+        var header = SelectionHeader(slot, headerText, expanded, enabled, width, null, style, FocusSelectedCell);
         var items = new Element[]
         {
             new CalendarGrid
@@ -120,7 +120,7 @@ public static partial class Controls
     /// 开焦桥接（排在浮层修饰器之前）。头样式按 WinUI 选择头口径（SolidBackground 按钮样底、
     /// 聚焦下边框 Accent、箭头字形居中距右 16）。</summary>
     static Element SelectionHeader(
-        SelectionHeaderSlot slot, string text, bool expanded, bool enabled, double width, TextStyle style,
+        SelectionHeaderSlot slot, string text, bool expanded, bool enabled, double width, double? minWidth, TextStyle style,
         Func<Node, bool> focusOnOpen)
     {
         var semantics = new SemanticsConfiguration();
@@ -151,19 +151,24 @@ public static partial class Controls
                 chevron,
             }};
 
+        // 宽度口径（对齐 WinUI FlyoutButton：Stretch + MinWidth/MaxWidth 钳制，WinUI 无 Width 定值）：
+        // 本框架以 width 参数作期望宽（Size 定宽量测）+ 模板 MinWidth 作下限（MinSize 排在 Size 外层，
+        // 下限超过期望宽时按模板下限量测；布局更窄时按布局宽收缩）+ Align Stretch 拉满槽位。
+        Modifier headerModifier = new ClickableElement(slot.OnToggle!) { Enabled = enabled, InteractionSource = slot.Interaction.Source }
+            .Then(new FocusableElement(interactionSource: slot.Interaction.Source, existingNode: slot.Interaction.Focusable))
+            .Then(new KeyHandlerElement(slot.OnKey))
+            .Then(new SemanticsElement(semantics))
+            .Then(new PopupFocusBridgeElement(focusOnOpen))
+            .Then(new MinSizeElement(minWidth, 32))
+            .Then(new SizeElement(width > 0 ? width : 200, null))
+            .Then(new CustomDrawElement(slot, slot.DrawHeader))
+            .Then(new PaddingElement(new Thickness(12, 8, 10, 8)));
+
         return new Box {
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             VerticalContentAlignment = VerticalAlignment.Stretch,
-            Modifier = new ClickableElement(slot.OnToggle!) { Enabled = enabled, InteractionSource = slot.Interaction.Source }
-                .Then(new FocusableElement(interactionSource: slot.Interaction.Source, existingNode: slot.Interaction.Focusable))
-                .Then(new KeyHandlerElement(slot.OnKey))
-                .Then(new SemanticsElement(semantics))
-                .Then(new PopupFocusBridgeElement(focusOnOpen))
-                .Then(new SizeElement(width > 0 ? width : 200, null))
-                .Then(new MinSizeElement(null, 32))
-                .Then(new CustomDrawElement(slot, slot.DrawHeader))
-                .Then(new PaddingElement(new Thickness(12, 8, 10, 8))),
-            Children = new Element[] { row }};
+            Modifier = headerModifier,
+            Children = new Element[] { row }}.Align(HorizontalAlignment.Stretch);
     }
 
     /// <summary>浮层组装：锚点 + 模态浮层面板（竖排、阴影/圆角裁剪、装饰边距归内容），
