@@ -3543,32 +3543,10 @@ internal static class ControlRenders
 
     // ---------------- 右键菜单 ----------------
 
-    private sealed class ContextMenuSlot
+    /// <summary>右键菜单面构建：项包装（叶子项点击关菜单）+ 面板 + 阴影装饰层（入场滑动）。
+    /// 挂载形态见 fluent 附加 <c>Element.ContextMenu</c>（WinUI ContextFlyout 对等），此处只造面。</summary>
+    internal static Element BuildContextMenuSurface(IReadOnlyList<Element> items, Action close)
     {
-        public Action<bool>? SetOpen { get; set; }
-        public Action<Point>? SetPoint { get; set; }
-        public bool Open { get; set; }
-        public bool Enabled { get; set; } = true;
-        public Action<PointerEvent, PointerEventPass, Size> Handler { get; }
-        public ContextMenuSlot()
-        {
-            Handler = (e, p, s) => OnContextMenuPointer(this, e, p, s);
-        }
-    }
-
-    [Composable]
-    public static Element ContextMenu_Render(
-        RenderContext ctx, Element content, IReadOnlyList<Element> items,
-        FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top, bool enabled = true)
-    {
-        var slot = ctx.UseMemo(() => new ContextMenuSlot());
-        var (open, setOpen) = ctx.UseState(false);
-        var (point, setPoint) = ctx.UseState(Point.Zero);
-        slot.SetOpen = setOpen;
-        slot.SetPoint = setPoint;
-        slot.Open = open;
-        slot.Enabled = enabled;
-
         var theme = ThemeAmbient.Current;
 
         Element[] wrappedItems = new Element[items.Count];
@@ -3589,7 +3567,7 @@ internal static class ControlRenders
                         pointerEvent.Type == PointerEventType.Release &&
                         pointerEvent.Buttons.HasFlag(PointerButtons.Primary))
                     {
-                        setOpen(false);
+                        close();
                     }
                 }),
                 Children = new[] { items[i] }};
@@ -3603,56 +3581,23 @@ internal static class ControlRenders
                 .Then(new BorderElement(theme.CardStrokeColorDefault, 1))
                 .Then(new MinSizeElement(DropdownMinWidth, DropdownPanelMinHeight)),
             Children = wrappedItems}.Padding(new Thickness(0, 2, 0, 2));
-        var decorated = new Box {
+        return new Box {
             Modifier = new VisualPropertiesElement(
                 translationX: 0, translationY: 0,
                 translationXTransition: PopupAnimations.EntranceSlideSpec,
                 translationYTransition: PopupAnimations.EntranceSlideSpec),
             Children = new Element[] { panel }}.Padding(ThemeShadow.WindowedPopupExtent);
-
-        var anchoredContent = content with
-        {
-            Modifier = content.Modifier.Then(new PopupAnchorElement
-            {
-                Content = decorated,
-                IsOpen = open,
-                IsLightDismissEnabled = true,
-                OnDismissRequest = () => setOpen(false),
-                PlacementMode = placementMode,
-                AnchorPoint = point,
-                DecorationInsets = ThemeShadow.WindowedPopupExtent,
-                EntranceSlide = true,
-            }),
-        };
-
-        return new Box {
-            Modifier = new PointerHandlerElement(slot.Handler),
-            Children = new Element[] { anchoredContent }};
     }
 
-    static void OnContextMenuPointer(ContextMenuSlot slot, PointerEvent pointerEvent, PointerEventPass pass, Size size)
+    /// <summary>右键菜单（附加式）：菜单挂到内容元素本身（锚 + 检测修饰器），无包装层——
+    /// 等价于 fluent <c>content.ContextMenu(items, enabled, placementMode)</c>，签名保留以兼容既有调用面。</summary>
+    [Composable]
+    public static Element ContextMenu_Render(
+        RenderContext ctx, Element content, IReadOnlyList<Element> items,
+        FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top, bool enabled = true)
     {
-        if (!slot.Enabled || pass != PointerEventPass.Main)
-            return;
-
-        if (pointerEvent.Type == PointerEventType.Press &&
-            pointerEvent.Buttons.HasFlag(PointerButtons.Secondary))
-        {
-            if (slot.Open)
-                slot.SetOpen?.Invoke(false);
-            return;
-        }
-
-        if (pointerEvent.Type == PointerEventType.Release &&
-            pointerEvent.Buttons.HasFlag(PointerButtons.Secondary))
-        {
-            var point = pointerEvent.Position;
-            if (point.X < 0 || point.Y < 0 || point.X >= size.Width || point.Y >= size.Height)
-                return;
-
-            slot.SetPoint?.Invoke(point);
-            slot.SetOpen?.Invoke(true);
-        }
+        _ = ctx;
+        return content.ContextMenu(items, enabled, placementMode);
     }
 
     // ---------------- 通用浮层 ----------------
@@ -7366,11 +7311,8 @@ internal static class ControlRenders
                 .Then(new PaddingElement(TextFieldPadding)),
             Children = childList.ToArray()};
 
-        // 右键菜单归壳层（菜单项集由调用方按形态构建）。壳自对齐 Stretch：
-        // 菜单包装层为自然尺寸时无行为变化，包装层被撑满时壳随之填满（整框可点）。
-        return new Controls.ContextMenu(
-            shell.Align(HorizontalAlignment.Stretch, VerticalAlignment.Stretch),
-            menuItems, FlyoutPlacementMode.Top, enabled);
+        // 右键菜单附加到壳本身（无包装层；菜单项集由调用方按形态构建）。
+        return shell.ContextMenu(menuItems, enabled);
     }
 
     /// <summary>编辑右键菜单项构建：动作经壳宿主子树找到纯输入节点执行（菜单点击时节点必已绘制挂载）。

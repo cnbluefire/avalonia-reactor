@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using Reactor.Core;
 
@@ -431,6 +432,31 @@ public static class ElementFluentExtensions
     /// 元素首次量测时登记一次，配置（索引/对齐）不变不重触发。</summary>
     public static T BringItemIntoView<T>(this T element, int index, ScrollAlignment alignment) where T : Element =>
         With(element, Modifier.Empty.BringItemIntoView(index, alignment));
+
+    /// <summary>右键菜单附加（WinUI <c>ContextFlyout</c> 对等形态）：菜单挂到元素本身（无包装层），
+    /// 次键松开在点击点弹出、菜单项点击后关闭；开关状态住配对锚点节点（见 ContextMenuModifierNode）。
+    /// 对照 Compose 的 ContextMenuArea（内部亦包 Box，此处连那一层也省——同 Modifier 链即附加属性）。</summary>
+    public static T ContextMenu<T>(
+        this T element, IReadOnlyList<Element> items, bool enabled = true,
+        FlyoutPlacementMode placement = FlyoutPlacementMode.Top) where T : Element
+    {
+        var link = new ContextMenuLink();
+        // 渲染期读脉冲建立观察：节点开关（脉冲递增）由此排程重组，协调器再据节点开态同步内容。
+        _ = link.Pulse.Value;
+        var decorated = Controls.ControlRenders.BuildContextMenuSurface(items, link.Close);
+        var anchored = With(element, new PopupAnchorElement
+        {
+            Content = decorated,
+            IsOpen = false,
+            OpenManagedByNode = true,
+            IsLightDismissEnabled = true,
+            OnDismissRequest = link.Close,
+            PlacementMode = placement,
+            DecorationInsets = ThemeShadow.WindowedPopupExtent,
+            EntranceSlide = true,
+        });
+        return With(anchored, new ContextMenuElement { Enabled = enabled, Link = link });
+    }
 
     public static T Transition<T>(this T element, Transition transition, AnimationSpec<float>? animation = null) where T : Element =>
         With(element, new TransitionElement(transition, animation));

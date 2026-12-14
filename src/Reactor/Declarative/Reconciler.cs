@@ -221,6 +221,7 @@ internal sealed class Reconciler
     {
         Element? content = null;
         Element? defaultButton = null;
+        PopupAnchorElement? anchorDescriptor = null;
         var isOpen = false;
         if (element is PopupContainer sugar)
         {
@@ -233,6 +234,7 @@ internal sealed class Reconciler
             content = descriptor.Content;
             defaultButton = descriptor.DefaultButton;
             isOpen = descriptor.IsOpen;
+            anchorDescriptor = descriptor;
         }
         else
         {
@@ -242,6 +244,10 @@ internal sealed class Reconciler
         // 工厂 Update 已先行跑完 Modifiers.Set，modifier 节点必然存在（防御：缺失则等下一趟）。
         if (anchorNode.Modifiers.Find<PopupAnchorModifierNode>() is not { } anchor)
             return;
+
+        // 节点自管开合（右键菜单附加形态）：内容同步以配对锚点的节点开态为准（描述符 IsOpen 恒假只是初始值）。
+        if (anchorDescriptor?.OpenManagedByNode == true)
+            isOpen = anchor.IsOpen;
 
         var contentRoot = anchor.ContentRoot;
         var popupIdentity = new NodeIdentity(anchorIdentity, "$popup");

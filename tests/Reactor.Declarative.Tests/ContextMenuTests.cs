@@ -49,6 +49,58 @@ public sealed class ContextMenuTests
         Assert.Empty(contentRoot.Children);
     }
 
+    /// <summary>附加式（WinUI ContextFlyout 对等）：fluent ContextMenu 直接挂宿主元素（无包装层），
+    /// 次键松开在点击点开菜单（节点自管开合）、点项激活并关菜单。</summary>
+    [Fact]
+    public async Task FluentContextMenu_AttachesToElement_WithoutWrapper()
+    {
+        Activated = null;
+        var clock = new ManualFrameClock();
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new FluentHost(), new FixedTextShaper(), scheduler: scheduler, frameClock: clock);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+
+        // 无包装层：宿主节点本身承载附加+锚修饰（子层只有内容文本，无额外包层）。
+        Node? hostNode = null;
+        void Seek(Node n)
+        {
+            if (hostNode is null && n.Modifiers.Find<ContextMenuModifierNode>() is not null)
+                hostNode = n;
+            foreach (var c in n.Children)
+                Seek(c);
+        }
+
+        Seek(root);
+        Assert.NotNull(hostNode);
+        Assert.NotNull(hostNode!.Modifiers.Find<PopupAnchorModifierNode>());
+        Assert.Single(hostNode.Children);
+
+        var processor = new PointerInputEventProcessor();
+        RightClick(processor, root, new Point(50, 30));
+        scheduler.RunFrame();
+        Layout(root);
+
+        var anchor = FindPopupAnchor(root);
+        Assert.True(anchor.IsOpen);
+        Assert.Equal(new Point(50, 30), anchor.State.AnchorPointLocal);
+        var contentRoot = anchor.ContentRoot!;
+        Assert.Single(contentRoot.Children);
+        LayoutPopup(contentRoot);
+
+        var panel = contentRoot.Children[0];
+        Click(processor, contentRoot, CenterOf(panel.Children[0].Children[0]));
+        scheduler.RunFrame();
+        Assert.Equal("甲", Activated);
+
+        await AdvancePastExit(clock, scheduler);
+        Assert.Empty(contentRoot.Children);
+        Assert.False(anchor.IsOpen);
+    }
+
     [Fact]
     public async Task LeftPress_Does_Not_Open_And_OutsidePress_Closes()
     {
@@ -751,6 +803,19 @@ public sealed class ContextMenuTests
                     Modifier = new SizeElement(200, 100),
                     Children = new Element[] { new Text { Value = "右键此处" } }},
                 new Element[]
+                {
+                    new Controls.DropdownMenuItem(() => Activated = "甲", true, Children: new Element[] { new Text { Value = "甲" } }),
+                    new Controls.DropdownMenuItem(() => Activated = "乙", true, Children: new Element[] { new Text { Value = "乙" } }),
+                });
+    }
+
+    private sealed record FluentHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx) =>
+            new Box {
+                    Modifier = new SizeElement(200, 100),
+                    Children = new Element[] { new Text { Value = "右键此处" } }}
+                .ContextMenu(new Element[]
                 {
                     new Controls.DropdownMenuItem(() => Activated = "甲", true, Children: new Element[] { new Text { Value = "甲" } }),
                     new Controls.DropdownMenuItem(() => Activated = "乙", true, Children: new Element[] { new Text { Value = "乙" } }),

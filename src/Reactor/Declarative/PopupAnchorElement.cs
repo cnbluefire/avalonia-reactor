@@ -21,6 +21,10 @@ public sealed class PopupAnchorElement : ModifierNodeElement<PopupAnchorModifier
     /// <summary>是否打开（关闭时内容不进弹窗树）。</summary>
     public required bool IsOpen { get; init; }
 
+    /// <summary>打开态与锚点归节点自管（右键菜单附加形态）：Update 不回写 <see cref="IsOpen"/> 与锚点落点，
+    /// 由 <see cref="ContextMenuModifierNode"/> 在宿主上直接开关。声明层直管开合的形态保持默认 false。</summary>
+    public bool OpenManagedByNode { get; init; }
+
     /// <summary>放置模式（默认 Top；自定义 <see cref="PlacementStrategy"/> 非空时由策略接管）。</summary>
     public FlyoutPlacementMode PlacementMode { get; init; } = FlyoutPlacementMode.Top;
 
@@ -87,7 +91,12 @@ public sealed class PopupAnchorElement : ModifierNodeElement<PopupAnchorModifier
 
     protected override void Update(PopupAnchorModifierNode node)
     {
-        node.IsOpen = IsOpen;
+        if (!OpenManagedByNode)
+        {
+            node.IsOpen = IsOpen;
+            node.State.AnchorPointLocal = AnchorPoint;
+        }
+
         var state = node.State;
         state.PlacementMode = PlacementMode;
         state.PlacementStrategy = PlacementStrategy;
@@ -96,7 +105,6 @@ public sealed class PopupAnchorElement : ModifierNodeElement<PopupAnchorModifier
         state.CenterItemIndex = CenterItemIndex;
         state.MaxPopupHeight = MaxPopupHeight;
         state.DecorationInsets = DecorationInsets;
-        state.AnchorPointLocal = AnchorPoint;
         state.AnchorToParent = AnchorToParent;
         state.EntranceSlide = EntranceSlide;
         state.IsLightDismissEnabled = IsLightDismissEnabled;
@@ -116,6 +124,7 @@ public sealed class PopupAnchorElement : ModifierNodeElement<PopupAnchorModifier
     public override bool Equals(object? obj) =>
         obj is PopupAnchorElement other &&
         other.IsOpen == IsOpen &&
+        other.OpenManagedByNode == OpenManagedByNode &&
         other.PlacementMode == PlacementMode &&
         other.OffsetX.Equals(OffsetX) &&
         other.OffsetY.Equals(OffsetY) &&
@@ -139,6 +148,7 @@ public sealed class PopupAnchorElement : ModifierNodeElement<PopupAnchorModifier
     {
         var hash = new HashCode();
         hash.Add(IsOpen);
+        hash.Add(OpenManagedByNode);
         hash.Add(PlacementMode);
         hash.Add(OffsetX);
         hash.Add(OffsetY);
