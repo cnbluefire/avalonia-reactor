@@ -312,6 +312,7 @@ public sealed class FakePopupPresenter : IPopupPresenter
     private void TerminateSession(PopupAnchorModifierNode node)
     {
         node.State.HardClosed = true;
+        node.DetachedFromHost = null;
         _openOrder.Remove(node);
 
         node.ForceTeardownContent?.Invoke();
@@ -372,6 +373,7 @@ public sealed class FakePopupPresenter : IPopupPresenter
             return existing;
 
         var state = new FakeState();
+        node.DetachedFromHost = ClosePopup;
         Action<Node, InvalidationPhase> handler = (_, _) => QueueSync(node);
         state.FollowHandler = handler;
         _states[node] = state;

@@ -297,6 +297,20 @@ public sealed class PopupAnchorModifierNode : ModifierNode
         ContentRoot.AnchorModifier = this;
     }
 
+    /// <summary>脱离宿主时的会话收尾钩子（呈现器在会话创建时登记、硬终止时摘除）：
+    /// 锚点修饰器被摘下而宿主节点仍存活时（描述符条件移除），无人再 SyncPopup，窗口会成孤儿常驻——
+    /// 摘除本身即收尾信号，与节点离树（Prune 关窗）互补。</summary>
+    internal Action<PopupAnchorModifierNode>? DetachedFromHost { get; set; }
+
+    protected override void OnDetach()
+    {
+        // 有呈现会话则经钩子硬终止（关窗+硬拆除内容+级联后代）；无会话但有内容时直接硬拆除内容收口。
+        if (DetachedFromHost is { } hook)
+            hook(this);
+        else if (HasContent)
+            ForceTeardownContent?.Invoke();
+    }
+
     /// <summary>当前是否有内容（打开态，含离场保留期间）。</summary>
     internal bool HasContent => ContentRoot.Children.Count > 0;
 

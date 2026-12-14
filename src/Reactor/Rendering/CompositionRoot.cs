@@ -239,6 +239,8 @@ public sealed class CompositionRoot : Control
             {
                 _root.Invalidated -= OnRootInvalidated;
                 _root.IsTreeRoot = false;
+                // 旧根的焦点所有者注册一并摘除（否则注册表残留旧根→所有者条目，弱表项要等旧根被回收才消失）。
+                FocusOwner.Registry.Remove(_root);
             }
 
             root.IsTreeRoot = true;

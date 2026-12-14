@@ -439,6 +439,7 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
             : null;
 
         node.State.HardClosed = true;
+        node.DetachedFromHost = null;
         _openOrder.Remove(node);
         _syncQueued.Remove(node);
 
@@ -588,6 +589,9 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
     {
         if (_states.TryGetValue(node, out var existing))
             return existing;
+
+        // 锚点修饰器被摘下（描述符条件移除、宿主仍存活）即会话硬终止信号，登记钩子等 OnDetach 收口。
+        node.DetachedFromHost = ClosePopup;
 
         var contentRoot = new CompositionRoot(_shaper) { SizeToContent = true };
         // 弹窗树根是配对的内容根实例（锚点节点只作宿主树内的定位元素，不入此树）；

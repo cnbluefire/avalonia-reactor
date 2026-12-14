@@ -25,6 +25,9 @@ internal sealed class CompositionNodeTree
     private readonly Dictionary<Node, CompositionNodeVisual> _visuals = new();
     private readonly HashSet<Node> _visited = new();
 
+    /// <summary>当前正在处理（已消费脏旗、未处理完）的节点：异常趟据此恢复脏位（见 Update catch）。</summary>
+    private Node? _processingNode;
+
     // 节点 → 已绑定的合成引用：引用换绑/节点摘除时解绑（停播并清目标），不留悬挂引用。
     private readonly Dictionary<Node, CompositionRef> _boundRefs = new();
 
@@ -76,21 +79,27 @@ internal sealed class CompositionNodeTree
 
         _collectedAnchors.Clear();
         _collectedAnchorSet.Clear();
+        var completedPass = false;
         try
         {
             UpdateNode(_root);
             SyncCollectedAnchors();
+            completedPass = true;
         }
         catch (Exception ex)
         {
-            // 单节点处理抛错不丢更新：整树重标脏待下趟重试，并留痕（否则脏标记已被入口消费、更新永久丢失）。
-            _root.MarkSubtreeVisualDirty();
+            // 单节点处理抛错不丢更新：把脏标记恢复到抛错节点（其入口消费已清旗、内容录了一半），
+            // 并顺祖先链标到根待下趟重试（只标根不够——抛错节点自身旗位已清，重试趟会被剪枝跳过、内容永不补录）。
+            (_processingNode ?? _root).MarkSubtreeVisualDirty();
             Diag.Visual.LogThrottled(DiagLevel.Warn, "nodetree-ex", 5000,
                 "nodetree sync exception redirtied for retry type={Type}: {Message}", ex.GetType().Name, ex.Message);
         }
         finally
         {
-            Prune();
+            // 异常中途趟的 _visited 不完整：跳过 Prune（否则未访到的存活节点视觉被误删、
+            // 下趟重建的新视觉又因节点自绘仍有效而永不录内容 → 节点变空白）。
+            if (completedPass)
+                Prune();
         }
 
         LastProcessedCount = _processedCount;
@@ -203,12 +212,15 @@ internal sealed class CompositionNodeTree
         // 入口消费脏标记：处理期间再被失效会重新置位，留待下一趟（与 flush 重入循环配合）。
         var subtreeDirty = node.SubtreeVisualDirty;
         node.ClearSubtreeVisualDirty();
+        _processingNode = node;
         if (Diag.Visual.Enabled || CountProcessed)
             _processedCount++;
 
         visual.UpdateVisual();
 
-        if (!node.IsSelfDrawValid)
+        // 新建视觉无内容（节点刚建/跨树迁移/被 Prune 后重建）：即使节点自绘有效也须录一次，
+        // 否则新视觉终生空白（IsSelfDrawValid 是节点侧标记、与视觉对象生死无关）。
+        if (!existed || !node.IsSelfDrawValid)
         {
             if (Diag.Visual.Enabled)
             {
@@ -247,6 +259,8 @@ internal sealed class CompositionNodeTree
         // 滚动动画恒走快照时钟执行器（UI 线程滚动，2026-12-10 起不再绑组合执行器）：
         // 组合执行器“终值先行写视觉偏移”的服务端插值与快照偏移天然错位一拍，
         // 嵌套飞行与虚拟窗口同步都会因此露白/错行，故滚动整条切回时钟驱动、偏移即画面。
+        if (ReferenceEquals(_processingNode, node))
+            _processingNode = null;
     }
 
     /// <summary>把剪枝子树的全部后代补记为已到访（只做存活判定与浮层锚收集，不做任何视觉同步）。</summary>

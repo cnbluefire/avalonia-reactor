@@ -826,6 +826,66 @@ public sealed class CompositionNodeVisualTests
         return node;
     }
 
+    /// <summary>同步异常趟边界：首个子节点绘制抛错中断整趟遍历时，尚未访到的存活兄弟视觉
+    /// 不得被 Prune 误删（随后重建的新视觉会因节点自绘仍有效而永不录内容、终生空白）；
+    /// 重试趟须把抛错节点内容补录齐整且兄弟视觉为同一实例。</summary>
+    [Fact]
+    public void Update_ExceptionMidPass_DoesNotPruneUnvisitedSiblingVisuals()
+    {
+        TestComposition.Run(() => {
+        var thrower = new ContainerNode(new FixedSize(20, 10));
+        var throwModifier = new ThrowOnceModifier();
+        thrower.Modifiers.Add(throwModifier);
+        var sibling = new ContainerNode(new FixedSize(30, 15));
+        var root = new ContainerNode(new ColumnLayout());
+        root.Add(thrower, sibling);
+        root.Measure(Constraints.Tight(100, 50), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var tree = new CompositionNodeTree(TestComposition.Compositor);
+        tree.SetRoot(root);
+
+        // 第一趟正常：两视觉建成、内容录毕。
+        tree.Update();
+        var siblingVisualBefore = tree.GetNodeVisual(sibling);
+        Assert.NotNull(siblingVisualBefore);
+
+        // 第二趟：首个子节点绘制抛错中断整趟遍历（异常被树同步内部吞下并整树重标脏待重试）。
+        throwModifier.Armed = true;
+        thrower.InvalidateDraw();
+        tree.Update();
+
+        // 未访到的存活兄弟视觉必须仍在同一实例（异常趟跳过 Prune；旧行为下此处已被误删）。
+        var siblingVisualAfterError = tree.GetNodeVisual(sibling);
+        Assert.Same(siblingVisualBefore, siblingVisualAfterError);
+
+        // 重试趟：抛错节点内容补录（DrawCount 再增至 3），兄弟视觉同一实例不重建。
+        tree.Update();
+        Assert.Equal(3, throwModifier.DrawCount);
+        Assert.Same(siblingVisualAfterError, tree.GetNodeVisual(sibling));
+        Assert.Equal(2, tree.RootVisual!.Children.Count);
+        });
+    }
+
+    /// <summary>武装后 Draw 抛错一次的修饰器（异常趟回归用；武装前正常计数）。</summary>
+    private sealed class ThrowOnceModifier : ModifierNode
+    {
+        public int DrawCount { get; private set; }
+        public bool Armed { get; set; }
+
+        public override void Draw(DrawScope scope, DrawNext next)
+        {
+            DrawCount++;
+            if (Armed)
+            {
+                Armed = false;
+                throw new InvalidOperationException("boom");
+            }
+
+            next(scope);
+        }
+    }
+
     /// <summary>只统计本节点自身内容被重录的次数，不产生绘制指令。</summary>
     private sealed class CountingModifier : ModifierNode
     {

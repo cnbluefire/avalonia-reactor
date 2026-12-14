@@ -45,6 +45,14 @@ internal sealed class Reconciler
         _sweepDetached = sweepDetached;
     }
 
+    /// <summary>整棵摘除子树在 _lastElements 的登记（后代一并清，防节点身份复用后误判同实例跳过、且防长驻内存）。</summary>
+    void ForgetSubtreeElements(Node node)
+    {
+        _lastElements.Remove(node);
+        foreach (var child in node.Children)
+            ForgetSubtreeElements(child);
+    }
+
     /// <summary>用默认 mutator 协调。测试和不关心变更批次的调用方使用这个重载。</summary>
     public Node Reconcile(Node? root, Element element) =>
         Reconcile(root, element, _defaultMutator);
@@ -55,7 +63,11 @@ internal sealed class Reconciler
         var identity = new NodeIdentity(null, SegmentOf(element, 0));
         var expansion = ResolveExpansion(element, identity);
         if (root is null || !MatchesForExpansion(root, element, identity, expansion))
+        {
+            if (root is not null)
+                ForgetSubtreeElements(root);
             return Create(element, identity, mutator, expansion);
+        }
 
         _factory.Update(root, element);
         root.Identity = identity;
@@ -133,11 +145,21 @@ internal sealed class Reconciler
         var frame = _factory.Frames.GetOrCreate(identity, element);
         frame.LastElement = element;
         // 渲染开始前清脏：组合期状态写须留给下一趟脏帧重渲染（同趟自愈），渲染后清会吞写。
+        // 渲染抛错时恢复脏位：否则该帧永不再重渲（上抛后宿主若兜底续命，子树将冻结在半同步态）。
         frame.Dirty = false;
         frame.Context.BeginRender();
         using var scope = frame.Scope.Begin();
         using var ambient = FrameAmbient.Push(frame.Context);
-        var result = element.Render(frame.Context);
+        Element? result;
+        try
+        {
+            result = element.Render(frame.Context);
+        }
+        catch
+        {
+            frame.Dirty = true;
+            throw;
+        }
         return result switch
         {
             null => new Expansion(ExpansionKind.Empty, null, frame),
@@ -238,6 +260,15 @@ internal sealed class Reconciler
         }
         else
         {
+            // 无声明层锚形态：节点上若残留锚节点（糖形态钉住的锚在元素换型为普通结构元素后，
+            // ModifierChain.Set 不摘钉住节点），它已无人驱动——硬终止会话并摘除、清内容根。
+            // 描述符形态的摘除由修饰器自身的 OnDetach 收尾（走到这里的 Find 必为空，不误伤）。
+            if (anchorNode.Modifiers.Find<PopupAnchorModifierNode>() is { } staleAnchor)
+            {
+                staleAnchor.DetachedFromHost?.Invoke(staleAnchor);
+                anchorNode.Modifiers.Remove(staleAnchor);
+            }
+
             return;
         }
 
@@ -368,9 +399,17 @@ internal sealed class Reconciler
                 else
                 {
                     // 同身份换了类型：旧节点被替换（不走离场保留，与旧行为一致）。
+                    // 旧节点若在离场保留中（字符串段身份可复活）：替换即终止其离场，须当场取消
+                    // 登记（否则引擎的离场续体仍在已脱离树的节点上跑完计时、白等且登记滞留）。
                     node = CreateForExpansion(childElement, expansion);
                     node.Identity = identity;
-                    _lastElements.Remove(keyed);
+                    if (keyed.Exiting)
+                    {
+                        keyed.Exiting = false;
+                        _onNodeExitCancelled?.Invoke(keyed);
+                    }
+
+                    ForgetSubtreeElements(keyed);
                     mutator.ReplaceChild(parent, keyed, node);
                 }
             }
@@ -471,7 +510,7 @@ internal sealed class Reconciler
                 _onNodeExitCancelled?.Invoke(oldNode);
             }
 
-            _lastElements.Remove(oldNode);
+            ForgetSubtreeElements(oldNode);
             mutator.RemoveChild(parent, oldNode);
         }
 

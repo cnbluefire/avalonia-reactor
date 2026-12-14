@@ -136,7 +136,17 @@ internal sealed class ComponentEngine : IDisposable
             record.Context.BeginRender();
             using var scope = record.Scope.Begin();
             using var ambient = FrameAmbient.Push(record.Context);
-            var expanded = element.Render(record.Context);
+            Element? expanded;
+            try
+            {
+                expanded = element.Render(record.Context);
+            }
+            catch
+            {
+                // 渲染抛错不丢脏：恢复脏位等宿主兜底后续趟重试（同 Reconciler.ResolveExpansion 口径）。
+                record.Dirty = true;
+                throw;
+            }
             _reconciler.ReconcileExpansionSubtree(wrapper, element, expanded, record.Identity, commit);
         }
 

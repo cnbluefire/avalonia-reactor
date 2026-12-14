@@ -249,7 +249,7 @@ internal sealed class NodeFactory
     /// 节点被结构元素占用期换过策略时（跨页复用），认领回组合元素须重置为单子透传口径。</summary>
     static void EnsureWrapperPolicy(ContainerNode node)
     {
-        if (node.MeasurePolicy is BoxLayout { HorizontalContentAlignment: HorizontalAlignment.Stretch, VerticalContentAlignment: VerticalAlignment.Stretch })
+        if (node.MeasurePolicy is BoxLayout { HorizontalContentAlignment: HorizontalAlignment.Stretch, VerticalContentAlignment: VerticalAlignment.Stretch, PropagateMinConstraints: false })
             return;
 
         node.MeasurePolicy = new BoxLayout

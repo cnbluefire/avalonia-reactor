@@ -499,6 +499,27 @@ public sealed class FakePopupPresenterTests
         Assert.Same(sentinel, mod.ContentRoot.State.CaptureExternalFocus?.Invoke());
     }
 
+    /// <summary>锚点修饰器被摘下（描述符条件移除、宿主仍在树上）：无人再 SyncPopup 时窗口不得成孤儿——
+    /// OnDetach 经登记钩子硬终止会话（此处宿主为手动建树，无协调器登记 ForceTeardownContent，
+    /// 只断言会话收口：IsOpenFor 变假、HardClosed 置位）。</summary>
+    [Fact]
+    public void AnchorModifier_RemovedFromLiveHost_ClosesSession()
+    {
+        var (root, mod, anchor) = BuildHost();
+        mod.ContentRoot.Add(new FixedNode(new Size(80, 40)));
+        var fake = new FakePopupPresenter();
+
+        fake.SyncPopup(mod);
+        fake.Pump();
+        Assert.True(fake.IsOpenFor(mod));
+
+        // 锚点修饰器从存活的宿主上摘除（声明层条件移除走的就是 ModifierChain.Remove/Clear 的 Detach 路径）。
+        Assert.True(anchor.Modifiers.Remove(mod));
+
+        Assert.False(fake.IsOpenFor(mod));
+        Assert.True(mod.State.HardClosed);
+    }
+
     static void Layout(Node root)
     {
         root.Measure(Constraints.Loose(500, 500), new MeasureContext());

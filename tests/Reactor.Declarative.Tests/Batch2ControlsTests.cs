@@ -509,6 +509,30 @@ public sealed class Batch2ControlsTests
         Assert.Empty(anchor.ContentRoot!.Children);
     }
 
+    /// <summary>锚点修饰器条件移除：声明层撤掉 PopupAnchor 描述符后，宿主不再持有锚节点、
+    /// 内容根被硬拆除清空（此前描述符消失时协调器直接返回、内容根子层与会话双双成孤儿）。</summary>
+    [Fact]
+    public void ConditionalAnchor_Removed_ClearsContentRoot()
+    {
+        var (engine, scheduler) = Mount(new ConditionalAnchorHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var anchor = FindPopupAnchor(root);
+        Assert.Single(anchor.ContentRoot!.Children);
+        LayoutPopup(anchor.ContentRoot);
+        FindText(anchor.ContentRoot, "浮层内容");
+
+        ConditionalAnchorHost.Toggle!();
+        scheduler.RunFrame();
+        Layout(root);
+
+        // 宿主不再持有锚修饰器，内容根被清空调（OnDetach 的 ForceTeardownContent 收口）。
+        Assert.Null(FindText(root, "宿主").Parent!.Modifiers.Find<PopupAnchorModifierNode>());
+        Assert.Empty(anchor.ContentRoot!.Children);
+    }
+
     /// <summary>动态溢出（§7.3 CommandBar）：窄宽下尾部主命令收敛进溢出菜单（次命令在前、溢出主命令在后）。</summary>
     [Fact]
     public void CommandBar_DynamicOverflow_Moves_Trailing_Primary()
@@ -1094,6 +1118,31 @@ public sealed class Batch2ControlsTests
                 }),
                 new MenuBarItem("编辑", new[] { new MenuLeaf("复制") }),
             });
+    }
+
+    /// <summary>条件锚宿主：Render 按开关挂/撤 PopupAnchor 描述符（IsOpen 恒真，撤修饰器即移除锚）。</summary>
+    private sealed record ConditionalAnchorHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public static Action? Toggle;
+
+        public override Element? Render(RenderContext ctx)
+        {
+            var (show, setShow) = ctx.UseState(true);
+            Toggle = () => setShow(false);
+            var box = new Box {
+                Modifier = Modifier.Empty.Then(new SizeElement(80, 32)),
+                Children = new Element[] { new Text { Value = "宿主" } } };
+            return show
+                ? box with
+                {
+                    Modifier = box.Modifier.Then(new PopupAnchorElement
+                    {
+                        Content = new Text { Value = "浮层内容" },
+                        IsOpen = true,
+                    }),
+                }
+                : box;
+        }
     }
 
     private sealed record AutoSuggestHost : Element, IComposableElement, IHasDelegatesElement

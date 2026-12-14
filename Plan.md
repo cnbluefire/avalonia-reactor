@@ -406,3 +406,14 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 - [x] 14. Gallery 文件语义化 + GalleryComponent 生成器化：单控件页按目录分类拆为八个文件（GalleryPagesBasicInput/Collections/DateTime/Dialogs/Layout/Menus/Navigation/Status.cs，50 个方法块逐字比对一致、零改动），共用件 GalleryPages.cs→GalleryShared.cs，GalleryPages2.cs 的布局格子助手并入 GalleryPagesLayout.cs 并删两旧文件；GalleryComponent 手写 Element 子类改为 GalleryShell 内的 [Composable] 渲染体（生成 GalleryComponent 元素、调用面不变）；同步 Gallery AGENTS.md 文件地图并更新目录表三条过时描述。Gallery 相关回归 12 绿。
 - [x] 15. 去掉 `using Controls = ...` 别名：35 个别名文件改直接 `using Reactor.Declarative.Controls;`，全仓 `Controls.X` 调用面（约 500 处，含 Gallery 示例代码串与注释）改裸类型名，Avalonia.Controls 不受影响；三处同名冲突点（Path×2、TextBox×1）以 global:: 全限定消解。全量构建 + 四套测试 1048 绿。
 - [x] 16. Pager 横滑串扰纵向滚动器（代码路径取证）：链式派发三处跨轴泄漏——反向释放前置阶段会把跨轴祖先的回弹存量按本轴增量释放（纵向回弹未消时横滑即改其量）；祖先逻辑结算不分朝向（横向页缘剩余量按数值落到纵向偏移上）；飞行余量链直传最近祖先（横向剩余速度带飞纵向页面）。修复：释放/逻辑结算只认同轴祖先（跨轴祖先仅保留连接后置机会），ChainToParent 与飞行吸收判定改走 NearestSameAxisAncestor。回归三条（回弹存续横滑不动纵向、页缘剩余不滚纵向、飞行余量不带飞纵向），Core 648 绿。
+
+## 7.9 三树联动边界审核（2026-12-14 续）
+
+Element→Node→Composition 同步管线的边界问题排查（协调器/工厂/引擎/呈现器/组合树逐文件审）：
+
+- [x] 锚点修饰器摘除无收尾（真实 bug）：声明层条件撤掉 PopupAnchor 描述符时，修饰器 Detach 无人调 ClosePopup，浮层窗成孤儿常驻、内容根子层不清（协调器无描述符分支直接 return）。修复：PopupAnchorModifierNode.OnDetach 经呈现器登记钩子硬终止（Resp. 真实/假呈现器同步：GetOrCreate 登记、TerminateSession 摘钩），无会话时 ForceTeardownContent 兜底；协调器无描述符分支另清糖形态钉住残留锚（Set 不摘钉住节点）。
+- [x] 同步异常趟误删存活视觉 + 脏位丢失（真实 bug）：CompositionNodeTree 中途抛错后 finally 照常 Prune，未访到的存活节点视觉被删；且只标根脏（MarkSubtreeVisualDirty 只标祖先链），抛错节点自身脏旗已在入口消费、重试被剪枝跳过、内容终生空白。修复：异常趟跳过 Prune；记录当前处理节点，异常时恢复其脏位并顺链标到根；新建视觉强制录内容（!existed）。
+- [x] 渲染抛错丢脏位：ResolveExpansion 与脏帧重渲染在 Render 前清脏，抛错后该帧永不再重渲、子树冻结半同步态。修复：两处入口 catch 恢复 Dirty 后上抛。
+- [x] _lastElements 子树登记泄漏：节点摘除/替换时只删直系条目，后代登记永久残留（内存 + 身份复用误判同实例风险）；替换离场中节点未取消离场登记。修复：ForgetSubtreeElements 整棵清；替换分支先取消离场。
+- [x] 小残留：CompositionRoot 换根时旧根焦点注册表条目不清（弱表项等回收）；EnsureWrapperPolicy 恢复时不重置 PropagateMinConstraints（Box 换型为包装后透传开关残留）。均已修。
+- 已审无问题：ZSorted 缓存（增删/移动/换 Z 均失效）、Commit/NodeMutator 原子性、失效冒泡与剪枝条件、VisualProperties 更新走 Set 的 changed 失效、FrameRegistry 弹窗树连接判定、离场续体对已替换节点的 Parent 守卫、焦点所有者提交时失效目标清理。
