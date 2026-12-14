@@ -400,6 +400,52 @@ public sealed class Batch2ControlsTests
         FindText(anchors[1].ContentRoot!, "复制");
     }
 
+    /// <summary>级联：MenuBar 下拉中带子菜单的项悬停延时展开子菜单，点子叶子回写并整菜单关闭。</summary>
+    [Fact]
+    public async Task MenuBar_Cascade_SubmenuOpens_LeafCloses()
+    {
+        LeafClicks = 0;
+        var clock = new ManualFrameClock();
+        var (engine, scheduler) = Mount(new MenuBarHost(), clock);
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var processor = new PointerInputEventProcessor();
+        Click(processor, root, CenterOf(FindText(root, "文件")));
+        scheduler.RunFrame();
+        Layout(root);
+
+        var anchor = FindPopupAnchor(root);
+        Assert.Single(anchor.ContentRoot!.Children);
+        LayoutPopup(anchor.ContentRoot);
+        FindText(anchor.ContentRoot, "导出方式");
+
+        // 悬停父项：延时未到不展开，到期（200ms）子菜单出现在父项锚的配对内容根里。
+        Send(processor, anchor.ContentRoot, PointerEventType.Move, CenterOf(FindText(anchor.ContentRoot, "导出方式")));
+        scheduler.RunFrame();
+        var subAnchor = FindPopupAnchor(anchor.ContentRoot);
+        Assert.Empty(subAnchor.ContentRoot!.Children);
+
+        for (var i = 0; i < 10; i++)
+        {
+            clock.Advance(50_000_000);
+            scheduler.RunFrame();
+            await Task.Delay(1);
+        }
+
+        Assert.Single(subAnchor.ContentRoot.Children);
+        LayoutPopup(subAnchor.ContentRoot);
+        FindText(subAnchor.ContentRoot, "导出为文本");
+
+        // 点子叶子：回调触发，整条菜单（含顶栏下拉）关闭。
+        Click(processor, subAnchor.ContentRoot, CenterOf(FindText(subAnchor.ContentRoot, "导出为文本")));
+        scheduler.RunFrame();
+        Assert.Equal(1, LeafClicks);
+        Layout(root);
+        Assert.Empty(anchor.ContentRoot!.Children);
+    }
+
     /// <summary>动态溢出（§7.3 CommandBar）：窄宽下尾部主命令收敛进溢出菜单（次命令在前、溢出主命令在后）。</summary>
     [Fact]
     public void CommandBar_DynamicOverflow_Moves_Trailing_Primary()
@@ -895,6 +941,11 @@ public sealed class Batch2ControlsTests
                 new MenuBarItem("文件", new[]
                 {
                     new MenuLeaf("打开", () => LeafClicks++),
+                    new MenuLeaf("导出方式", Submenu: new[]
+                    {
+                        new MenuLeaf("导出为文本", () => LeafClicks++),
+                        new MenuLeaf("导出为 JSON"),
+                    }),
                     new MenuLeaf("退出"),
                 }),
                 new MenuBarItem("编辑", new[] { new MenuLeaf("复制") }),

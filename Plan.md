@@ -395,7 +395,7 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 - [x] 3. Ellipse 绘制效果错误：根因是四段二次贝塞尔误用三次贝塞尔的 kappa 系数（0.5523），45° 处内陷约 0.18·ry 画成怪形状；改为四段三次贝塞尔（kappa 正是其系数）。回归锁定「无 QuadTo + 首段控制点 y=cy−ry·kappa」。
 - [x] 4. Polygon 与 Path 不可见：根因是绘制空间为根坐标、而 Polygon/Polyline/Line/Path 直接拿局部点喂绘制，形状落到窗口左上角被裁；统一在绘制时加 SpaceOrigin 平移（Path 绝对命令平移、相对命令保持、首个相对移动转绝对）。回归断言局部点 (10,25)/(0,30) 落到根坐标 (106,25)/(134,30)。
 - [x] 5. 级联滚动梳理：回弹只归链顶同轴容器（内层到头外层可滚→外层继续逻辑滚动、内层零回弹；内外都到头→外层回弹且续拉只加深外层，全链只有一个回弹）；反向增量新增前置释放阶段（链上唯一回弹存量先释放再逻辑滚动，不再被内层逻辑滚动吃掉而冻结）；飞行剩余速度有父级时只上传不本级吸收（消除内外双回弹）；顺带修复 SpringOverscrollEffect 反向释放消费量正负混加的既有 bug（剩余量错算）。三条旧规则测试（回弹归最内层）改新规则 + 两条级联场景回归（到头交接→外层回弹→反向先释放、内层存量回弹不被喂养）。Core 645 绿。
-- [ ] 6. MenuBar Sample 改为级联（子菜单）示例。
+- [x] 6. MenuBar Sample 改为级联（子菜单）示例：文件→导出方式（文本/JSON）、编辑→字体（放大/缩小）两组级联，页说明同步；展示代码串与实际代码逐字同步。新增 MenuBar_Cascade_SubmenuOpens_LeafCloses 回归（悬停延时展开→点子叶子回写→整菜单关闭）。
 - [ ] 7. CommandBar 项补选中与点击效果（对照 microsoft-ui-xaml CommandBar 模板源）。
 - [ ] 8. NavigationBar 标签入胶囊不全（只有首字在胶囊内）——真机截图定位量测/对齐问题并修。
 - [ ] 9. SelectorBar 默认 Style 选中指示器应为胶囊（补圆角）。
@@ -404,3 +404,4 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 - [ ] 12. AutoSuggestBox 下拉项未沾满框宽（AttachSelectionPopup 面板体水平拉伸修复 + 行宽回归断言）。
 - [ ] 13. 调查虚拟化（LazyList/LazyGrid）性能问题并记录结论/修复。
 - [ ] 14. Gallery 文件命名去草率化（GalleryControlPages2/GalleryPages2 等改语义文件名）+ GalleryComponent 改用生成器（手写 Element 子类改 [Composable] 渲染体）。
+- [ ] 15. 去掉 `using Controls = Reactor.Declarative.Controls;` 别名：全量改直接 `using Reactor.Declarative.Controls;` + `Controls.X` 调用面改裸类型名（注意与 Core 同名类型冲突的消解），Gallery 示例代码串同步改裸名。

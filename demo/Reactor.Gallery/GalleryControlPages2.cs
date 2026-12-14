@@ -606,22 +606,32 @@ public static partial class GalleryPages
                     Children = new Element[]
                     {
                         Txt("MenuBar", 28, bold: true),
-                        Muted("顶栏菜单：点顶层项展开下拉，选叶子回写并关闭。"),
+                        Muted("顶栏菜单（级联）：点顶层项展开下拉，带箭头的项悬停展开子菜单，选叶子回写并关闭。"),
                     }},
                 new Section(null, null,
-            "new Controls.MenuBar(new[]\n    {\n        new MenuBarItem(\"文件\", new[]\n            {\n                new MenuLeaf(\"打开\", () => setMenuChoice(\"打开\")),\n                new MenuLeaf(\"退出\", () => setMenuChoice(\"退出\")),\n        }),\n        new MenuBarItem(\"编辑\", new[]\n            {\n                new MenuLeaf(\"复制\", () => setMenuChoice(\"复制\")),\n                new MenuLeaf(\"粘贴\", () => setMenuChoice(\"粘贴\")),\n        }),\n}),\nMuted($\"菜单选择：{menuChoice}\")",
+            "new Controls.MenuBar(new[]\n    {\n        new MenuBarItem(\"文件\", new[]\n            {\n                new MenuLeaf(\"新建\", () => setMenuChoice(\"新建\")),\n                new MenuLeaf(\"导出方式\", Submenu: new[]\n                    {\n                        new MenuLeaf(\"导出为文本\", () => setMenuChoice(\"导出为文本\")),\n                        new MenuLeaf(\"导出为 JSON\", () => setMenuChoice(\"导出为 JSON\")),\n                    }),\n                new MenuLeaf(\"退出\", () => setMenuChoice(\"退出\")),\n            }),\n        new MenuBarItem(\"编辑\", new[]\n            {\n                new MenuLeaf(\"复制\", () => setMenuChoice(\"复制\")),\n                new MenuLeaf(\"粘贴\", () => setMenuChoice(\"粘贴\")),\n                new MenuLeaf(\"字体\", Submenu: new[]\n                    {\n                        new MenuLeaf(\"放大\", () => setMenuChoice(\"放大\")),\n                        new MenuLeaf(\"缩小\", () => setMenuChoice(\"缩小\")),\n                    }),\n            }),\n}),\nMuted($\"菜单选择：{menuChoice}\")",
             DemoRow(
                 new Controls.MenuBar(new[]
                 {
                     new MenuBarItem("文件", new[]
                     {
-                        new MenuLeaf("打开", () => setMenuChoice("打开")),
+                        new MenuLeaf("新建", () => setMenuChoice("新建")),
+                        new MenuLeaf("导出方式", Submenu: new[]
+                        {
+                            new MenuLeaf("导出为文本", () => setMenuChoice("导出为文本")),
+                            new MenuLeaf("导出为 JSON", () => setMenuChoice("导出为 JSON")),
+                        }),
                         new MenuLeaf("退出", () => setMenuChoice("退出")),
                     }),
                     new MenuBarItem("编辑", new[]
                     {
                         new MenuLeaf("复制", () => setMenuChoice("复制")),
                         new MenuLeaf("粘贴", () => setMenuChoice("粘贴")),
+                        new MenuLeaf("字体", Submenu: new[]
+                        {
+                            new MenuLeaf("放大", () => setMenuChoice("放大")),
+                            new MenuLeaf("缩小", () => setMenuChoice("缩小")),
+                        }),
                     }),
                 }),
                 Muted($"菜单选择：{menuChoice}"))),
