@@ -44,15 +44,3 @@ public static class LocalTextStyle
         }
     }
 }
-
-/// <summary>环境文本样式作用域构建器面：把给定的部分样式压栈，子树文本逐字段继承（更近者胜）。</summary>
-public static partial class Controls
-{
-    [Composable]
-    public static Element TextStyleProvider_Render(
-        RenderContext ctx, TextStyle style, IReadOnlyList<Element> children)
-    {
-        _ = ctx;
-        return new TextStyleScope { Style = style, Children = children };
-    }
-}

@@ -4,6 +4,7 @@ using Avalonia.Automation.Peers;
 using Avalonia.Automation.Provider;
 using Reactor.Core;
 using Reactor.Declarative;
+using Controls = Reactor.Declarative.Controls;
 using Xunit;
 using AvaloniaExpandCollapseState = Avalonia.Automation.ExpandCollapseState;
 using AvaloniaToggleState = Avalonia.Automation.Provider.ToggleState;

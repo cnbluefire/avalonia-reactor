@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Reactor.Core;
 using Reactor.Declarative;
+using Controls = Reactor.Declarative.Controls;
 
 namespace Reactor.AppDemo;
 

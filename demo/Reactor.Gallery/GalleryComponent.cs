@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Reactor.Core;
 using Reactor.Declarative;
+using Controls = Reactor.Declarative.Controls;
 
 namespace Reactor.Gallery;
 
@@ -41,7 +42,7 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool>? 
             if (route.StartsWith(ControlPrefix, StringComparison.Ordinal))
             {
                 var key = route[ControlPrefix.Length..];
-                var control = GalleryPages.Controls.FirstOrDefault(c => c.Key == key);
+                var control = GalleryPages.ControlItems.FirstOrDefault(c => c.Key == key);
                 setRoute(control is not null ? CategoryPrefix + control.CategoryKey : HomeTag);
             }
             else if (route != HomeTag)
@@ -74,7 +75,7 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool>? 
                     setFrameStats(value);
                     onFrameStatsToggle?.Invoke(value);
                 });
-            selectedTag = Controls.NavigationViewSettingsTag;
+            selectedTag = Controls.NavigationViewTags.Settings;
         }
         else if (route.StartsWith(CategoryPrefix, StringComparison.Ordinal))
         {
@@ -102,7 +103,7 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool>? 
                 Icon: GalleryPages.CategoryIcon(ctx, category.Key), Children: children));
         }
 
-        var searchSuggestions = GalleryPages.Controls.Select(c => c.Label)
+        var searchSuggestions = GalleryPages.ControlItems.Select(c => c.Label)
             .Concat(GalleryPages.Categories.Select(c => c.Label))
             .ToArray();
 
@@ -119,7 +120,7 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool>? 
                         searchSuggestions,
                         chosen =>
                         {
-                            var control = GalleryPages.Controls.FirstOrDefault(c => c.Label == chosen);
+                            var control = GalleryPages.ControlItems.FirstOrDefault(c => c.Label == chosen);
                             if (control is not null)
                             {
                                 Navigate(ControlPrefix + control.Key);
@@ -190,7 +191,7 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool>? 
                 {
                     Navigate(HomeTag);
                 }
-                else if (tag == Controls.NavigationViewSettingsTag)
+                else if (tag == Controls.NavigationViewTags.Settings)
                 {
                     Navigate(SettingsRoute);
                 }

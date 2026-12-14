@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Reactor.Core;
 using Reactor.Declarative;
+using Controls = Reactor.Declarative.Controls;
 using Xunit;
 
 namespace Reactor.Core.Tests;
@@ -134,7 +135,7 @@ public sealed class TabTests
 
     static ContainerNode FindTab(Node root)
     {
-        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.TabState)
+        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.ControlRenders.TabState)
             return (ContainerNode)root;
 
         foreach (var child in root.Children)

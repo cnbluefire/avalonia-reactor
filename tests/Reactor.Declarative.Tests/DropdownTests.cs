@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Reactor.Core;
 using Reactor.Declarative;
+using Controls = Reactor.Declarative.Controls;
 using Xunit;
 
 namespace Reactor.Declarative.Tests;
@@ -31,7 +32,7 @@ public sealed class DropdownTests
 
         // 菜单项是组件元素：面板直接子层是组件包装节点，组装根在其下——按子树数菜单项状态持有者。
         static int CountMenuItems(Node node) =>
-            ((node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.DropdownMenuItemSlot) ? 1 : 0) +
+            ((node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.ControlRenders.DropdownMenuItemSlot) ? 1 : 0) +
             node.Children.Sum(CountMenuItems);
 
         Assert.Equal(2, CountMenuItems(panel));
@@ -157,7 +158,7 @@ public sealed class DropdownTests
 
     static Node FindMenuItemHost(Node node)
     {
-        if (node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.DropdownMenuItemSlot)
+        if (node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.ControlRenders.DropdownMenuItemSlot)
             return node;
 
         foreach (var child in node.Children)
@@ -295,7 +296,7 @@ public sealed class DropdownTests
         {
             foreach (var child in subtree.Children)
             {
-                if ((child.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.DropdownMenuItemSlot) &&
+                if ((child.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.ControlRenders.DropdownMenuItemSlot) &&
                     child.Modifiers.Find<Focusable>()!.RequestFocus())
                     return true;
 

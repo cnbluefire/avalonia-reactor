@@ -672,7 +672,7 @@ public sealed class Batch3ControlsTests
         Click(processor, root, CenterOf(FindText(root, "Settings")));
         scheduler.RunFrame();
 
-        Assert.Equal(Controls.NavigationViewSettingsTag, NavInvoked);
+        Assert.Equal(Controls.NavigationViewTags.Settings, NavInvoked);
     }
 
     [Fact]

@@ -9,7 +9,14 @@
     <RootNamespace>Reactor.Gallery</RootNamespace>
     <!-- 发布 AOT：dotnet publish -r win-x64 -->
     <PublishAot>true</PublishAot>
+    <!-- 本工程的 [Composable] 生成类型保持嵌套在容器类内（new GalleryPages.Section 等调用面不变） -->
+    <ReactorGeneratedElementLocation>SameClass</ReactorGeneratedElementLocation>
   </PropertyGroup>
+
+  <ItemGroup>
+    <CompilerVisibleProperty Include="ReactorGeneratedElementLocation" />
+    <CompilerVisibleProperty Include="ReactorGeneratedElementCustomNamespace" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Avalonia" />

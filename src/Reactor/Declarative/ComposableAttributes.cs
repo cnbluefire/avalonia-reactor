@@ -16,6 +16,34 @@ public sealed class ComposableAttribute : System.Attribute;
 [System.AttributeUsage(System.AttributeTargets.Method, AllowMultiple = false, Inherited = false)]
 public sealed class ReactorHookAttribute : System.Attribute;
 
+/// <summary>生成 Element 类型的落点（生成器据此选择生成命名空间/容器）。</summary>
+public enum GeneratedElementLocation
+{
+    /// <summary>与 _Render 方法同命名空间（顶级类型）。默认行为。</summary>
+    SameNamespace = 0,
+
+    /// <summary>嵌套进 _Render 方法所在类（该类须 partial，否则生成器报错）。</summary>
+    SameClass = 1,
+
+    /// <summary>指定自定义命名空间（<see cref="GeneratedElementOptionsAttribute.CustomNamespace"/> 必填且须合法，否则生成器报错）。</summary>
+    CustomNamespace = 2,
+}
+
+/// <summary>
+/// 控制 [Composable] 生成 Element 的落点。优先级：本特性 &gt; csproj 属性
+/// （<c>ReactorGeneratedElementLocation</c> / <c>ReactorGeneratedElementCustomNamespace</c>）&gt; 默认
+/// （<see cref="GeneratedElementLocation.SameNamespace"/>、空命名空间）。
+/// </summary>
+[System.AttributeUsage(System.AttributeTargets.Method, AllowMultiple = false, Inherited = false)]
+public sealed class GeneratedElementOptionsAttribute : System.Attribute
+{
+    /// <summary>生成落点（未写定时按 csproj 属性/默认解析）。</summary>
+    public GeneratedElementLocation Location { get; set; }
+
+    /// <summary>自定义命名空间（仅 <see cref="GeneratedElementLocation.CustomNamespace"/> 时有意义）。</summary>
+    public string? CustomNamespace { get; set; }
+}
+
 /// <summary>
 /// 标记在生成 Element 类型头部的机读链接：值是生成该类型的
 /// <c>[Composable]</c> 函数（用 nameof 引用以便 F12 跳转与编译期校验）。

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Reactor.Core;
 using Reactor.Declarative;
+using Controls = Reactor.Declarative.Controls;
 using Xunit;
 
 namespace Reactor.Core.Tests;
@@ -185,7 +186,7 @@ public sealed class FocusTrapTests
 
     static ContainerNode FindButton(Node root)
     {
-        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.ButtonState)
+        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.ControlRenders.ButtonState)
             return (ContainerNode)root;
 
         foreach (var child in root.Children)
@@ -204,15 +205,15 @@ public sealed class FocusTrapTests
             new Controls.Button(ButtonVariant.Filled, null, true, false, new Element[] { new Box { Modifier = new SizeElement(60, 20) } });
     }
 
-    static Controls.ButtonState StateOf(Node node) =>
-        (Controls.ButtonState)node.Modifiers.Find<KeyActivateModifierNode>()!.Holder!;
+    static Controls.ControlRenders.ButtonState StateOf(Node node) =>
+        (Controls.ControlRenders.ButtonState)node.Modifiers.Find<KeyActivateModifierNode>()!.Holder!;
 
     static PopupDefaultButton DefaultOf(Node node)
     {
         var holder = node.Modifiers.Find<KeyActivateModifierNode>()!.Holder!;
         return holder switch
         {
-            Controls.ButtonState state => new PopupDefaultButton(state.Focusable, state.Activate, state.Enabled),
+            Controls.ControlRenders.ButtonState state => new PopupDefaultButton(state.Focusable, state.Activate, state.Enabled),
             _ => throw new InvalidOperationException("未知按钮持有者类型: " + holder.GetType().Name),
         };
     }

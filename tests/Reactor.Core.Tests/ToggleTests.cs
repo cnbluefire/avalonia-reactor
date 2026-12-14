@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Reactor.Core;
 using Reactor.Declarative;
+using Controls = Reactor.Declarative.Controls;
 using Xunit;
 
 namespace Reactor.Core.Tests;

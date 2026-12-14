@@ -1,6 +1,7 @@
 using System;
 using Reactor.Core;
 using Reactor.Declarative;
+using Controls = Reactor.Declarative.Controls;
 using Xunit;
 
 namespace Reactor.Declarative.Tests;
@@ -241,7 +242,7 @@ public sealed class PopupTests
         {
             switch (current.Modifiers.Find<KeyActivateModifierNode>()?.Holder)
             {
-                case Controls.ButtonState state:
+                case Controls.ControlRenders.ButtonState state:
                     result.Add(new FoundButton(state.Focusable, state.IsDefault));
                     break;
             }

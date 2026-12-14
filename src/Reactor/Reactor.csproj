@@ -13,6 +13,13 @@
     <ProjectReference Include="../Reactor.Generator/Reactor.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
+  <!-- 生成器构建属性通道（ReactorGeneratedElementLocation / ReactorGeneratedElementCustomNamespace）：
+       未赋值时按默认行为（SameNamespace）；本工程属性亦可在此改（[GeneratedElementOptions] 优先级更高）。 -->
+  <ItemGroup>
+    <CompilerVisibleProperty Include="ReactorGeneratedElementLocation" />
+    <CompilerVisibleProperty Include="ReactorGeneratedElementCustomNamespace" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

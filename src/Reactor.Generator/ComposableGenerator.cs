@@ -7,14 +7,20 @@ using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
 
 namespace Reactor.Generator;
 
 /// <summary>
-/// 函数组件生成器：扫描 [Composable] 静态函数, 为每个函数生成同容器内的嵌套 Element 记录类型。
+/// 函数组件生成器：扫描 [Composable] 静态函数, 为每个函数生成 Element 记录类型。
+/// 落点三档（[GeneratedElementOptions] &gt; csproj 属性 ReactorGeneratedElementLocation/
+/// ReactorGeneratedElementCustomNamespace &gt; 默认）：SameNamespace（同命名空间顶级类型，默认）、
+/// SameClass（嵌套进所在类，该类须 partial 否则 GEN004）、CustomNamespace（指定命名空间，
+/// 空/非法时 GEN010；属性值非法 GEN011）。
 /// 约定: 函数名必须以 <c>_Render</c> 结尾(剥后缀即类型名), 是 static、非泛型方法,
-/// 位于 partial 命名类型内, 首参数可为 RenderContext(生成 Render 转发传入), 其余参数变属性。
+/// 位于命名类型内, 首参数可为 RenderContext(生成 Render 转发传入), 其余参数变属性。
+/// 生成代码中除关键字外一切引用/调用均用 global:: 形式。
 /// </summary>
 [Generator(LanguageNames.CSharp)]
 public sealed class ComposableGenerator : IIncrementalGenerator
@@ -28,6 +34,8 @@ public sealed class ComposableGenerator : IIncrementalGenerator
     static readonly DiagnosticDescriptor Gen007 = Desc("REACTOR_GEN007", "Duplicate generated element type name in the same containing type");
     static readonly DiagnosticDescriptor Gen008 = Desc("REACTOR_GEN008", "Unsupported parameter default value shape");
     static readonly DiagnosticDescriptor Gen009 = Desc("REACTOR_GEN009", "Parameter name collides with a reserved member name");
+    static readonly DiagnosticDescriptor Gen010 = Desc("REACTOR_GEN010", "CustomNamespace location requires a valid non-empty custom namespace");
+    static readonly DiagnosticDescriptor Gen011 = Desc("REACTOR_GEN011", "Invalid generated element location value");
 
     static DiagnosticDescriptor Desc(string id, string title) => new(
         id, title, title + ": '{0}'", "Reactor.Generator", DiagnosticSeverity.Error, isEnabledByDefault: true);
@@ -41,8 +49,21 @@ public sealed class ComposableGenerator : IIncrementalGenerator
                 static (ctx, _) => Extract(ctx))
             .Collect();
 
-        context.RegisterSourceOutput(candidates, static (spc, models) => Emit(spc, models));
+        // 生成落点构建属性（csproj ReactorGeneratedElementLocation / ReactorGeneratedElementCustomNamespace）：
+        // 经 CompilerVisibleProperty 透传；未声明该项的工程读不到值，按默认行为解析。
+        var buildOptions = context.AnalyzerConfigOptionsProvider.Select(static (provider, _) => (
+            ReactorGeneratedElementLocation: GetBuildProperty(provider.GlobalOptions, "ReactorGeneratedElementLocation"),
+            ReactorGeneratedElementCustomNamespace: GetBuildProperty(provider.GlobalOptions, "ReactorGeneratedElementCustomNamespace")));
+
+        var combined = candidates.Combine(buildOptions);
+        context.RegisterSourceOutput(combined, static (spc, pair) =>
+            Emit(spc, pair.Left, pair.Right.ReactorGeneratedElementLocation, pair.Right.ReactorGeneratedElementCustomNamespace));
     }
+
+    static string? GetBuildProperty(AnalyzerConfigOptions options, string name) =>
+        options.TryGetValue($"build_property.{name}", out var value) && !string.IsNullOrWhiteSpace(value)
+            ? value
+            : null;
 
     static Candidate Extract(GeneratorAttributeSyntaxContext ctx)
     {
@@ -73,15 +94,38 @@ public sealed class ComposableGenerator : IIncrementalGenerator
         if (method.ContainingType is null)
             return Fail("REACTOR_GEN003", method.Name);
 
-        // GEN004: 容器链 partial
-        for (var t = method.ContainingType; t is not null; t = t.ContainingType)
+        // 容器链 partial：仅 SameClass 落点需要（嵌套生成），此处只记录首个非 partial 类型名，落点解析后判定（GEN004）。
+        string? firstNonPartial = null;
+        for (var t = method.ContainingType; t is not null && firstNonPartial is null; t = t.ContainingType)
         {
             foreach (var syntaxRef in t.DeclaringSyntaxReferences)
             {
                 if (syntaxRef.GetSyntax() is TypeDeclarationSyntax typeDecl &&
                     !typeDecl.Modifiers.Any(SyntaxKind.PartialKeyword))
-                    return Fail("REACTOR_GEN004", t.Name);
+                {
+                    firstNonPartial = t.Name;
+                    break;
+                }
             }
+        }
+
+        // 生成落点特性（[GeneratedElementOptions]）：原始取值先记下，优先级解析在 Emit 阶段（需构建属性）。
+        int? attributeLocation = null;
+        string? attributeCustomNamespace = null;
+        foreach (var attr in method.GetAttributes())
+        {
+            if (attr.AttributeClass?.ToDisplayString() != "Reactor.Declarative.GeneratedElementOptionsAttribute")
+                continue;
+
+            foreach (var named in attr.NamedArguments)
+            {
+                if (named.Key == "Location" && named.Value.Value is int locValue)
+                    attributeLocation = locValue;
+                else if (named.Key == "CustomNamespace")
+                    attributeCustomNamespace = named.Value.Value as string;
+            }
+
+            break;
         }
 
         // GEN005: 返回类型
@@ -149,7 +193,10 @@ public sealed class ComposableGenerator : IIncrementalGenerator
             hasCtx,
             parms.ToImmutable(),
             chain.ToImmutableArray(),
-            hint);
+            hint,
+            attributeLocation,
+            attributeCustomNamespace,
+            firstNonPartial);
         return new Candidate(model, null, ImmutableArray<string>.Empty, decl.GetLocation());
     }
 
@@ -250,7 +297,9 @@ public sealed class ComposableGenerator : IIncrementalGenerator
         _ => "internal",
     };
 
-    static void Emit(SourceProductionContext spc, ImmutableArray<Candidate> candidates)
+    static void Emit(
+        SourceProductionContext spc, ImmutableArray<Candidate> candidates,
+        string? buildLocation, string? buildCustomNamespace)
     {
         var valid = new List<BuilderModel>();
         foreach (var c in candidates)
@@ -259,6 +308,11 @@ public sealed class ComposableGenerator : IIncrementalGenerator
             {
                 spc.ReportDiagnostic(Diagnostic.Create(
                     DescriptorFor(c.ErrorId!), c.Location!, c.ErrorArgs.ToArray()));
+            }
+            else if (ResolveLocation(c.Model, buildLocation, buildCustomNamespace) is { } error)
+            {
+                spc.ReportDiagnostic(Diagnostic.Create(
+                    DescriptorFor(error.Id), c.Location!, error.Arg));
             }
             else
             {
@@ -295,8 +349,67 @@ public sealed class ComposableGenerator : IIncrementalGenerator
         "REACTOR_GEN006" => Gen006,
         "REACTOR_GEN007" => Gen007,
         "REACTOR_GEN009" => Gen009,
+        "REACTOR_GEN010" => Gen010,
+        "REACTOR_GEN011" => Gen011,
         _ => Gen008,
     };
+
+    /// <summary>
+    /// 落点解析（优先级：[GeneratedElementOptions] &gt; csproj 属性 &gt; 默认 SameNamespace）。
+    /// 返回非 null 为诊断（Id+参数）；成功时回填模型有效命名空间与嵌套标志。
+    /// </summary>
+    static (string Id, string Arg)? ResolveLocation(BuilderModel m, string? buildLocation, string? buildCustomNamespace)
+    {
+        int location;
+        if (m.AttributeLocation is { } attrLoc)
+        {
+            if (attrLoc < 0 || attrLoc > 2)
+                return ("REACTOR_GEN011", m.MethodName);
+
+            location = attrLoc;
+        }
+        else if (!string.IsNullOrWhiteSpace(buildLocation))
+        {
+            location = buildLocation.Trim().ToLowerInvariant() switch
+            {
+                "samenamespace" => 0,
+                "sameclass" => 1,
+                "customnamespace" => 2,
+                _ => -1,
+            };
+            if (location < 0)
+                return ("REACTOR_GEN011", m.MethodName);
+        }
+        else
+        {
+            location = 0;
+        }
+
+        var customNamespace = m.AttributeCustomNamespace ?? buildCustomNamespace ?? "";
+        if (location == 2 && !IsValidNamespace(customNamespace))
+            return ("REACTOR_GEN010", m.MethodName);
+
+        if (location == 1 && m.FirstNonPartialTypeName is { } nonPartial)
+            return ("REACTOR_GEN004", nonPartial);
+
+        m.NestedInClass = location == 1;
+        m.EffectiveNamespace = location == 2 ? customNamespace : m.Namespace;
+        return null;
+    }
+
+    static bool IsValidNamespace(string? ns)
+    {
+        if (string.IsNullOrWhiteSpace(ns))
+            return false;
+
+        foreach (var part in ns.Split('.'))
+        {
+            if (!SyntaxFacts.IsValidIdentifier(part))
+                return false;
+        }
+
+        return true;
+    }
 
     static void EmitOne(SourceProductionContext spc, BuilderModel m)
     {
@@ -304,14 +417,16 @@ public sealed class ComposableGenerator : IIncrementalGenerator
         sb.AppendLine("// <auto-generated/>");
         sb.AppendLine("#nullable enable");
         sb.AppendLine();
-        if (m.Namespace.Length > 0)
+        if (m.EffectiveNamespace.Length > 0)
         {
-            sb.AppendLine($"namespace {m.Namespace};");
+            sb.AppendLine($"namespace {m.EffectiveNamespace};");
             sb.AppendLine();
         }
 
+        // SameNamespace/CustomNamespace 为顶级类型（不嵌套容器）；仅 SameClass 嵌套进容器链。
+        var emitChain = m.NestedInClass ? m.Chain : ImmutableArray<ContainingModel>.Empty;
         var indent = "";
-        foreach (var c in m.Chain)
+        foreach (var c in emitChain)
         {
             sb.AppendLine($"{indent}{c.Accessibility}{(c.IsStatic ? " static" : "")} partial {c.KindKeyword} {c.Name}");
             sb.AppendLine($"{indent}{{");
@@ -343,7 +458,8 @@ public sealed class ComposableGenerator : IIncrementalGenerator
             forwardArgs.Add("ctx");
         forwardArgs.AddRange(m.Params.Select(p => p.PropName.TrimStart('@')));
         sb.AppendLine($"{bodyIndent}public override global::Reactor.Declarative.Element? Render(global::Reactor.Declarative.RenderContext ctx)");
-        sb.AppendLine($"{bodyIndent}    => {m.MethodName}({string.Join(", ", forwardArgs)});");
+        // 转发调用一律 global:: 形式（关键字除外）：落点与方法所在类无关均可达。
+        sb.AppendLine($"{bodyIndent}    => {builderPath}({string.Join(", ", forwardArgs)});");
 
         // MatchesInTree: 委托或集合参数存在时发射(无则默认记录相等即可)
         if (m.Params.Any(p => p.IsDelegate || p.IsCollection))
@@ -377,13 +493,16 @@ public sealed class ComposableGenerator : IIncrementalGenerator
         }
 
         sb.AppendLine($"{indent}}}");
-        for (int i = m.Chain.Length - 1; i >= 0; i--)
+        for (int i = emitChain.Length - 1; i >= 0; i--)
         {
             indent = indent.Substring(0, indent.Length - 4);
             sb.AppendLine($"{indent}}}");
         }
 
-        spc.AddSource(m.HintName, sb.ToString());
+        var hintName = (m.EffectiveNamespace.Length > 0 ? m.EffectiveNamespace + "." : "") +
+            (m.NestedInClass ? string.Join(".", m.Chain.Select(c => c.Name)) + "." : "") +
+            m.ComponentName + ".g.cs";
+        spc.AddSource(hintName, sb.ToString());
     }
 
     internal readonly record struct ParamModel(
@@ -397,7 +516,8 @@ public sealed class ComposableGenerator : IIncrementalGenerator
         internal BuilderModel(
             string componentName, string methodName, string ns, string accessibility,
             bool hasCtx, ImmutableArray<ParamModel> parms,
-            ImmutableArray<ContainingModel> chain, string hintName)
+            ImmutableArray<ContainingModel> chain, string hintName,
+            int? attributeLocation, string? attributeCustomNamespace, string? firstNonPartialTypeName)
         {
             ComponentName = componentName;
             MethodName = methodName;
@@ -407,6 +527,9 @@ public sealed class ComposableGenerator : IIncrementalGenerator
             Params = parms;
             Chain = chain;
             HintName = hintName;
+            AttributeLocation = attributeLocation;
+            AttributeCustomNamespace = attributeCustomNamespace;
+            FirstNonPartialTypeName = firstNonPartialTypeName;
         }
 
         public string ComponentName { get; }
@@ -419,8 +542,20 @@ public sealed class ComposableGenerator : IIncrementalGenerator
         public string HintName { get; }
         public Location? Location { get; internal set; }
 
+        public int? AttributeLocation { get; }
+
+        public string? AttributeCustomNamespace { get; }
+
+        public string? FirstNonPartialTypeName { get; }
+
+        /// <summary>落点解析后的有效生成命名空间（Emit 阶段回填）。</summary>
+        public string EffectiveNamespace { get; internal set; } = "";
+
+        /// <summary>是否嵌套进容器类（仅 SameClass 落点；Emit 阶段回填）。</summary>
+        public bool NestedInClass { get; internal set; }
+
         public string GroupKey =>
-            Namespace + "|" + string.Join(".", Chain.Select(c => c.Name)) + "|" + ComponentName;
+            EffectiveNamespace + "|" + (NestedInClass ? string.Join(".", Chain.Select(c => c.Name)) : "") + "|" + ComponentName;
 
         public bool Equals(BuilderModel? other) =>
             other is not null
@@ -431,7 +566,12 @@ public sealed class ComposableGenerator : IIncrementalGenerator
             && HasCtx == other.HasCtx
             && Params.SequenceEqual(other.Params)
             && Chain.SequenceEqual(other.Chain)
-            && HintName == other.HintName;
+            && HintName == other.HintName
+            && AttributeLocation == other.AttributeLocation
+            && AttributeCustomNamespace == other.AttributeCustomNamespace
+            && FirstNonPartialTypeName == other.FirstNonPartialTypeName
+            && EffectiveNamespace == other.EffectiveNamespace
+            && NestedInClass == other.NestedInClass;
 
         public override bool Equals(object? obj) => Equals(obj as BuilderModel);
 
@@ -444,6 +584,11 @@ public sealed class ComposableGenerator : IIncrementalGenerator
                 h = h * 31 + HasCtx.GetHashCode();
                 foreach (var p in Params) h = h * 31 + p.GetHashCode();
                 foreach (var c in Chain) h = h * 31 + c.GetHashCode();
+                h = h * 31 + (AttributeLocation ?? 0).GetHashCode();
+                h = h * 31 + (AttributeCustomNamespace?.GetHashCode() ?? 0);
+                h = h * 31 + (FirstNonPartialTypeName?.GetHashCode() ?? 0);
+                h = h * 31 + EffectiveNamespace.GetHashCode();
+                h = h * 31 + NestedInClass.GetHashCode();
                 return h;
             }
         }

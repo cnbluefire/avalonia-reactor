@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Reactor.Core;
 using Reactor.Declarative;
+using Controls = Reactor.Declarative.Controls;
 
 namespace Reactor.Demo;
 
@@ -107,7 +108,7 @@ public sealed record DemoComponent(
     {
         foreach (var child in subtree.Children)
         {
-            if (child.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.DropdownMenuItemSlot &&
+            if (child.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.ControlRenders.DropdownMenuItemSlot &&
                 child.Modifiers.Find<Focusable>()!.RequestFocus())
                 return true;
 

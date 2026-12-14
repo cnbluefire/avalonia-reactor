@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Reactor.Core;
 using Reactor.Declarative;
+using Controls = Reactor.Declarative.Controls;
 
 namespace Reactor.Gallery;
 
@@ -26,7 +27,7 @@ public static partial class GalleryPages
                         Muted("强调 / 标准 / 微妙三变体，支持默认按钮（回车触发）与键盘空格激活。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.Button(ButtonVariant.Filled, onClick, true, false, new Element[] { Text(\"保存\") })",
+            "new Controls.Button(ButtonVariant.Filled, () => setClicks(clicks + 1), true, false, new Element[] { Txt($\"点我 +1 ({clicks})\") }),\nnew Controls.Button(ButtonVariant.Outlined, () => setClicks(0), true, false, new Element[] { Txt(\"重置\") }),\nnew Controls.Button(ButtonVariant.Text, () => setClicks(clicks + 10), true, false, new Element[] { Txt(\"微妙 +10\") })",
             DemoRow(
                 new Controls.Button(ButtonVariant.Filled, () => setClicks(clicks + 1), true, false, new Element[] { Txt($"点我 +1 ({clicks})") }) ,
                 new Controls.Button(ButtonVariant.Outlined, () => setClicks(0), true, false, new Element[] { Txt("重置") }),
@@ -53,7 +54,7 @@ public static partial class GalleryPages
                         Muted("超链接按钮悬停显示下划线；内联链接带常下划线强调色文本。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.HyperlinkButton(onClick, true, new Element[] { Text(\"帮助\") })",
+            "new Controls.HyperlinkButton(() => setClicks(clicks + 1), true, new Element[] { Txt(\"超链接按钮\") }),\nnew Controls.Hyperlink(\"内联链接\", () => setClicks(clicks + 1))",
             DemoRow(
                 new Controls.HyperlinkButton(() => setClicks(clicks + 1), true, new Element[] { Txt("超链接按钮") }),
                 new Controls.Hyperlink("内联链接", () => setClicks(clicks + 1)))),
@@ -80,11 +81,11 @@ public static partial class GalleryPages
                         Muted("切换按钮保持选中态；重复按钮按住后按延迟+间隔连发。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.ToggleButton(checked, v => setChecked(v), true, new Element[] { Txt(\"已开\") })",
+            "new Controls.ToggleButton(toggleOn, v => setToggleOn(v), true, new Element[] { Txt(toggleOn ? \"已开\" : \"已关\") })",
             DemoRow(
                 new Controls.ToggleButton(toggleOn, v => setToggleOn(v), true, new Element[] { Txt(toggleOn ? "已开" : "已关") }))),
                 new GalleryPages.Section(null, null,
-            "new Controls.RepeatButton(onClick, true, 400, 50, new Element[] { Txt(\"连发\") })",
+            "new Controls.RepeatButton(() => setRepeatCount(repeatCount + 1), true, 400, 50, new Element[] { Txt($\"连发 {repeatCount}\") })",
             DemoRow(
                 new Controls.RepeatButton(() => setRepeatCount(repeatCount + 1), true, 400, 50, new Element[] { Txt($"连发 {repeatCount}") }))),
             }};
@@ -110,7 +111,7 @@ public static partial class GalleryPages
                         Muted("点击展开浮层内容；分离按钮主段执行、箭头段展开（内容选择后由调用方处理）。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.DropDownButton(Text(\"下拉\"), true, null, Children: panel)",
+            "new Controls.DropDownButton(Txt(\"下拉\"), true, null, Children: new Element[] { new Column {\nChildren = new Element[]\n{\n    new Controls.DropdownMenuItem(() => setMenuChoice(\"选项甲\"), true, Children: new Element[] { Txt(\"选项甲\") }),\n    new Controls.DropdownMenuItem(() => setMenuChoice(\"选项乙\"), true, Children: new Element[] { Txt(\"选项乙\") }),\n}} }),\nMuted($\"菜单选择：{menuChoice}\")",
             DemoRow(
                 new Controls.DropDownButton(Txt("下拉"), true, null, Children: new Element[] { new Column {
                     Children = new Element[]
@@ -120,7 +121,7 @@ public static partial class GalleryPages
                     }} }),
                 Muted($"菜单选择：{menuChoice}"))),
                 new GalleryPages.Section(null, null,
-            "new Controls.SplitButton(onClick, Text(\"主操作\"), true, panel)",
+            "new Controls.SplitButton(() => setClicks(clicks + 1), Txt(\"分离菜单内容\"), true, new Element[] { Txt(\"主操作\") }),\nMuted($\"主操作点击：{clicks}\")",
             DemoRow(
                 new Controls.SplitButton(() => setClicks(clicks + 1), Txt("分离菜单内容"), true, new Element[] { Txt("主操作") }),
                 Muted($"主操作点击：{clicks}"))),
@@ -146,7 +147,7 @@ public static partial class GalleryPages
                         Muted("透明底方形图标按钮，悬停/按下显示微妙底色。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.IconButton(onClick, Children: icon)",
+            "new Controls.IconButton(() => setClicks(clicks + 1), true, new Element[] { Txt(\"★\", 18) }),\nnew Controls.IconButton(() => setClicks(clicks + 1), true, new Element[] { Txt(\"♥\", 18) })",
             DemoRow(
                 new Controls.IconButton(() => setClicks(clicks + 1), true, new Element[] { Txt("★", 18) }),
                 new Controls.IconButton(() => setClicks(clicks + 1), true, new Element[] { Txt("♥", 18) }))),
@@ -175,7 +176,7 @@ public static partial class GalleryPages
                         Muted("开关三件套（受控）与单选组（组头 + 纵向排列）。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.Toggle(ToggleKind.Switch, on, false, true, v => ...) / new Controls.Toggle(ToggleKind.Checkbox, ..., false, true, null) / new Controls.RadioButtons(options, sel, cb)",
+            "new Controls.Toggle(ToggleKind.Switch, switchOn, false, true, v => setSwitchOn(v)),\nnew Controls.Toggle(ToggleKind.Checkbox, checkOn, false, true, v => setCheckOn(v)),\nnew Controls.Toggle(ToggleKind.RadioButton, radioSel == 0, false, true, _ => setRadioSel(0)),\nnew Controls.Toggle(ToggleKind.RadioButton, radioSel == 1, false, true, _ => setRadioSel(1)),\nnew Controls.RadioButtons(new[] { \"甲\", \"乙\", \"丙\" }, groupSel, i => setGroupSel(i), Header: \"单选组\")",
             DemoRow(
                 new Controls.Toggle(ToggleKind.Switch, switchOn, false, true, v => setSwitchOn(v)),
                 new Controls.Toggle(ToggleKind.Checkbox, checkOn, false, true, v => setCheckOn(v)),
@@ -207,17 +208,17 @@ public static partial class GalleryPages
                         Muted("滑杆拖动即回写；评分点击星位设分，方向键增减。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.Slider(value, v => ..., Min: 0f, Max: 100f)",
+            "new Controls.Slider(sliderVal, v => setSliderVal(v), Min: 0f, Max: 100f),\nTxt($\"{sliderVal:0}\")",
             DemoRow(new Controls.Slider(sliderVal, v => setSliderVal(v), Min: 0f, Max: 100f), Txt($"{sliderVal:0}"))),
                 new GalleryPages.Section(null, null,
-            "new Controls.RangeSlider(start, end, (a, b) => ..., Min: 0f, Max: 100f)",
+            "new Controls.RangeSlider(rangeStart, rangeEnd, (a, b) =>\n{\n    setRangeStart(a);\n    setRangeEnd(b);\n}, Min: 0f, Max: 100f),\nTxt($\"{rangeStart:0}–{rangeEnd:0}\")",
             DemoRow(new Controls.RangeSlider(rangeStart, rangeEnd, (a, b) =>
             {
                 setRangeStart(a);
                 setRangeEnd(b);
             }, Min: 0f, Max: 100f), Txt($"{rangeStart:0}–{rangeEnd:0}"))),
                 new GalleryPages.Section(null, null,
-            "new Controls.RatingControl(value, v => ...)",
+            "new Controls.RatingControl(ratingVal, v => setRatingVal(v)),\nTxt($\"评分 {ratingVal:0}\")",
             DemoRow(new Controls.RatingControl(ratingVal, v => setRatingVal(v)), Txt($"评分 {ratingVal:0}"))),
             }};
     }
@@ -241,7 +242,7 @@ public static partial class GalleryPages
                         Muted("点选择头展开面板，选中项居中对齐展开；支持键盘方向与打字跳转。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.ComboBox(options, selected, i => ...)",
+            "new Controls.ComboBox(\nnew[] { \"苹果\", \"香蕉\", \"橙子\", \"葡萄\", \"芒果\", \"草莓\" },\ncomboSel, i => setComboSel(i))",
             DemoRow(new Controls.ComboBox(
                 new[] { "苹果", "香蕉", "橙子", "葡萄", "芒果", "草莓" },
                 comboSel, i => setComboSel(i)))),
@@ -270,19 +271,19 @@ public static partial class GalleryPages
                         Muted("样式壳文本字段（边框/占位/密码掩码），Enter 回调经 onDone。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.TextBox(value, v => ..., Placeholder: \"输入…\")",
+            "new Controls.TextBox(textVal, v => setTextVal(v), Placeholder: \"输入文本…\")\n.Size(320, 34)",
             new Controls.TextBox(textVal, v => setTextVal(v), Placeholder: "输入文本…")
                 .Size(320, 34)),
                 new GalleryPages.Section(null, null,
-            "new Controls.PasswordBox(value, v => ..., Placeholder: \"密码…\")",
+            "new Controls.PasswordBox(passVal, v => setPassVal(v), Placeholder: \"密码（掩码显示）\")\n.Size(320, 34)",
             new Controls.PasswordBox(passVal, v => setPassVal(v), Placeholder: "密码（掩码显示）")
                 .Size(320, 34)),
                 new GalleryPages.Section(null, null,
-            "new Controls.TextBox(value, v => ..., Placeholder: \"长文本…\")  // 单行横向溢出内部滚动（无滚动条）",
+            "new Controls.TextBox(longVal, v => setLongVal(v), Placeholder: \"长文本…\")\n.Size(220, 34)",
             new Controls.TextBox(longVal, v => setLongVal(v), Placeholder: "长文本…")
                 .Size(220, 34)),
                 new GalleryPages.Section(null, null,
-            "new Controls.TextBox(value, v => ..., SingleLine: false)  // 多行自动换行 + 右侧按需滚动条",
+            "new Controls.TextBox(multiVal, v => setMultiVal(v), SingleLine: false)\n.Size(320, 120)",
             new Controls.TextBox(multiVal, v => setMultiVal(v), SingleLine: false)
                 .Size(320, 120)),
             }};
@@ -307,7 +308,7 @@ public static partial class GalleryPages
                         Muted("数值框：步进钮三模式（紧凑并排常驻 / 内嵌竖排序时浮现），文本可编辑提交。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.NumberBox(value, v => ..., Header: \"紧凑 Compact\", Width: 200)",
+            "new Column {\nSpacing = 6,\nChildren = new Element[]\n{\n    new Controls.NumberBox(numberVal, v => setNumberVal(v), Header: \"紧凑 Compact\", Width: 200),\n    Muted($\"值：{numberVal:0}\"),\n}}",
             new Column {
                 Spacing = 6,
                 Children = new Element[]
@@ -316,7 +317,7 @@ public static partial class GalleryPages
                     Muted($"值：{numberVal:0}"),
                 }}),
                 new GalleryPages.Section(null, null,
-            "new Controls.NumberBox(value, v => ..., SpinButtonPlacementMode: NumberBoxSpinButtonPlacementMode.Inline, Width: 200)",
+            "new Controls.NumberBox(numberVal, v => setNumberVal(v),\nSpinButtonPlacementMode: NumberBoxSpinButtonPlacementMode.Inline, Width: 200),\nMuted($\"值：{numberVal:0}\")",
             DemoRow(
                 new Controls.NumberBox(numberVal, v => setNumberVal(v),
                     SpinButtonPlacementMode: NumberBoxSpinButtonPlacementMode.Inline, Width: 200),
@@ -344,19 +345,19 @@ public static partial class GalleryPages
                         Muted("筛选芯片切换选中（对勾 + 强调底）；输入芯片带关闭钮，关闭后换恢复钮。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.FilterChip(label, sel, v => ...)",
+            "new Controls.FilterChip(\"筛选\", chipSel, v => setChipSel(v))",
             DemoRow(
                 new Controls.FilterChip("筛选", chipSel, v => setChipSel(v)))),
                 new GalleryPages.Section(null, null,
-            "new Controls.AssistChip(label, onClick)",
+            "new Controls.AssistChip(\"辅助\", () => setChipSel(false))",
             DemoRow(
                 new Controls.AssistChip("辅助", () => setChipSel(false)))),
                 new GalleryPages.Section(null, null,
-            "new Controls.SuggestionChip(label, onClick)",
+            "new Controls.SuggestionChip(\"建议\", () => setChipSel(true))",
             DemoRow(
                 new Controls.SuggestionChip("建议", () => setChipSel(true)))),
                 new GalleryPages.Section(null, null,
-            "new Controls.InputChip(label, OnClose: onClose)",
+            "inputChipText == \"标记已选\"\n? new Controls.InputChip(inputChipText, OnClose: () => setInputChipText(\"已移除\"))\n: new Controls.AssistChip(\"恢复标签\", () => setInputChipText(\"标记已选\"))",
             DemoRow(
                 inputChipText == "标记已选"
                     ? new Controls.InputChip(inputChipText, OnClose: () => setInputChipText("已移除"))
@@ -383,7 +384,7 @@ public static partial class GalleryPages
                         Muted("光谱拖动选饱和/明度 + 色相条 + 通道字段（Hex/R/G/B）同步回写。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.ColorPicker(color, c => ...)",
+            "new Controls.ColorPicker(pickerColor, c => setPickerColor(c)),\nMuted($\"当前：{pickerColor}\")",
             DemoRow(
                 new Controls.ColorPicker(pickerColor, c => setPickerColor(c)),
                 Muted($"当前：{pickerColor}"))),
@@ -407,7 +408,7 @@ public static partial class GalleryPages
                         Muted("作用域内未指定字段逐级继承（Consolas 20)，自身指定胜出。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.TextStyleProvider(new TextStyle(\"Consolas\", 20), children)",
+            "new Controls.TextStyleProvider(new TextStyle(\"Consolas\", 20), new Element[]\n{\n    DemoRow(\n        new Controls.Button(ButtonVariant.Filled, () => { }, true, false, new Element[] { Txt(\"继承字体按钮\") }),\n        Txt(\"本行亦为继承字体字号\")),\n})",
             new Controls.TextStyleProvider(new TextStyle("Consolas", 20), new Element[]
             {
                 DemoRow(
@@ -436,7 +437,7 @@ public static partial class GalleryPages
                         Muted("只物化视口窗口行；任意层级嵌套自动借祖先可视区切片（内嵌模式）。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new LazyList { State = state, ItemCount = () => 1000, ItemFactory = i => Row(i) }\nnew Controls.Scrollbar(state, Visibility: ScrollbarVisibility.Auto)",
+            "new Row {\nModifier = Modifier.Empty.Then(new SizeElement(332, 180)),\nChildren = new Element[]\n{\n    new Box {\n        Modifier = Modifier.Empty.Then(new SizeElement(320, 180)).Then(new ClipElement(radius: CornerRadius.All(8))),\n        Children = new Element[]\n        {\n            new LazyList\n            {\n                State = lazyState,\n                ItemCount = () => 1000,\n                ItemFactory = i => LazyRow($\"虚拟行 {i + 1}\"),\n                KeySelector = i => i,\n            },\n        }},\n    new Controls.Scrollbar(lazyState, Visibility: ScrollbarVisibility.Auto),\n}}",
             new Row {
                 Modifier = Modifier.Empty.Then(new SizeElement(332, 180)),
                 Children = new Element[]
@@ -477,7 +478,7 @@ public static partial class GalleryPages
                         Muted("固定泳道虚拟网格，窗口外不建节点。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new LazyGrid { Cells = GridCells.Fixed(3), ... }\nnew Controls.Scrollbar(state, Visibility: ScrollbarVisibility.Auto)",
+            "new Row {\nModifier = Modifier.Empty.Then(new SizeElement(332, 180)),\nChildren = new Element[]\n{\n    new Box {\n        Modifier = Modifier.Empty.Then(new SizeElement(320, 180)).Then(new ClipElement(radius: CornerRadius.All(8))),\n        Children = new Element[]\n        {\n            new LazyGrid\n            {\n                State = gridState,\n                Cells = GridCells.Fixed(3),\n                ItemCount = () => 1000,\n                ItemFactory = i => LazyRow($\"格 {i + 1}\"),\n                KeySelector = i => i,\n            },\n        }},\n    new Controls.Scrollbar(gridState, Visibility: ScrollbarVisibility.Auto),\n}}",
             new Row {
                 Modifier = Modifier.Empty.Then(new SizeElement(332, 180)),
                 Children = new Element[]
@@ -520,7 +521,7 @@ public static partial class GalleryPages
                         Muted("分页吸附滚动（Fill 页填满 / Fixed 固定页宽多浏览），指示点点击跳页；翻页与轮播统一走 Pager。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Pager { State = pagerState, PageCount = ..., PageContent = ..., PageSize = PageSize.Fixed(180) }\nnew Controls.PipsPager(pagerState, PageCount: 3)",
+            "new Column {\nSpacing = 8,\nChildren = new Element[]\n{\n    new Box {\n        Modifier = Modifier.Empty.Then(new SizeElement(320, 120)).Then(new ClipElement(radius: CornerRadius.All(8))),\n        Children = new Element[]\n        {\n            new Pager\n            {\n                State = pagerState,\n                PageCount = () => 3,\n                PageContent = i => new Box {\n                    HorizontalContentAlignment = HorizontalAlignment.Center,\n                    VerticalContentAlignment = VerticalAlignment.Center,\n                    Children = new Element[] { Txt($\"第 {i + 1} 页\", 18, bold: true) }},\n            },\n        }},\n    new Controls.PipsPager(pagerState, PageCount: 3),\n    new Box {\n        Modifier = Modifier.Empty.Then(new SizeElement(420, 130)).Then(new ClipElement(radius: CornerRadius.All(8))),\n        Children = new Element[]\n        {\n            new Pager\n            {\n                State = fixedPagerState,\n                PageCount = () => 4,\n                PageContent = i => new Box {\n                    HorizontalContentAlignment = HorizontalAlignment.Center,\n                    VerticalContentAlignment = VerticalAlignment.Center,\n                    Children = new Element[] { Txt($\"页 {i + 1}\", 18, bold: true) }},\n                PageSize = PageSize.Fixed(180),\n            },\n        }},\n    new Controls.PipsPager(fixedPagerState, PageCount: 4),\n}}",
             new Column {
                 Spacing = 8,
                 Children = new Element[]
@@ -579,7 +580,7 @@ public static partial class GalleryPages
                         Muted("虚拟网格 + 选中同步与方向键导航（行列按 columns 走）。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.GridView(items, sel, i => ..., Columns: 3)",
+            "new Controls.GridView(new Element[]\n{\n    Txt(\"格一\"), Txt(\"格二\"), Txt(\"格三\"),\n    Txt(\"格四\"), Txt(\"格五\"), Txt(\"格六\"),\n    Txt(\"格七\"), Txt(\"格八\"), Txt(\"格九\"),\n}, gridSel, i => setGridSel(i), Columns: 3).Size(320, 240),\nMuted($\"选中：{gridSel}\")",
             DemoRow(
                 new Controls.GridView(new Element[]
                 {
@@ -610,7 +611,7 @@ public static partial class GalleryPages
                         Muted("虚拟化列表 + 选中行同步与方向键选择（ListView 带行强调条，ListBox 为纯底选中）。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.ListView(items, sel, i => ...)",
+            "new Controls.ListView(new Element[]\n{\n    Txt(\"行甲\"),\n    Txt(\"行乙\"),\n    Txt(\"行丙\"),\n    Txt(\"行丁\"),\n}, listSel, i => setListSel(i)).Size(220, 160),\nMuted($\"选中：{listSel}\")",
             DemoRow(
                 new Controls.ListView(new Element[]
                 {
@@ -621,7 +622,7 @@ public static partial class GalleryPages
                 }, listSel, i => setListSel(i)).Size(220, 160),
                 Muted($"选中：{listSel}"))),
                 new GalleryPages.Section(null, null,
-            "new Controls.ListBox(items, sel, i => ...)",
+            "new Controls.ListBox(new Element[]\n{\n    Txt(\"盒甲\"),\n    Txt(\"盒乙\"),\n    Txt(\"盒丙\"),\n}, listSel, i => setListSel(i)).Size(220, 160),\nMuted($\"选中：{listSel}\")",
             DemoRow(
                 new Controls.ListBox(new Element[]
                 {
@@ -652,16 +653,16 @@ public static partial class GalleryPages
                         Muted("展开/收起子节点与节点选择。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.TreeView(new[] { new Controls.TreeItem(\"根\", new[] { new Controls.TreeItem(\"子项\") }) }, item => ...)",
+            "new Controls.TreeView(new[]\n{\n    new TreeItem(\"根节点\", new[]\n    {\n        new TreeItem(\"子项一\"),\n        new TreeItem(\"子项二\"),\n    }),\n    new TreeItem(\"另一根\"),\n}, item => setTreeHit(item.Header)),\nMuted($\"选中节点：{treeHit}\")",
             DemoRow(
                 new Controls.TreeView(new[]
                 {
-                    new Controls.TreeItem("根节点", new[]
+                    new TreeItem("根节点", new[]
                     {
-                        new Controls.TreeItem("子项一"),
-                        new Controls.TreeItem("子项二"),
+                        new TreeItem("子项一"),
+                        new TreeItem("子项二"),
                     }),
-                    new Controls.TreeItem("另一根"),
+                    new TreeItem("另一根"),
                 }, item => setTreeHit(item.Header)),
                 Muted($"选中节点：{treeHit}"))),
             }};
@@ -687,7 +688,7 @@ public static partial class GalleryPages
                         Muted("点选择头展开月历，点日期回写并关闭；展开后方向键移动、Space 选定。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.DatePicker(selected, open, toggle, onDateSelected, ...)",
+            "new Controls.DatePicker(pickedDate, dateOpen, () => setDateOpen(!dateOpen), date =>\n{\n    setPickedDate(date);\n    setDateOpen(false);\n},\nOnDismissRequest: () => setDateOpen(false),\nPlaceholder: \"选择日期\")",
             new Controls.DatePicker(pickedDate, dateOpen, () => setDateOpen(!dateOpen), date =>
                 {
                     setPickedDate(date);
@@ -718,7 +719,7 @@ public static partial class GalleryPages
                         Muted("日历日期选择：选中即回写并收起浮层。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.CalendarDatePicker(date, open, toggle, onDateSelected, ...)",
+            "new Controls.CalendarDatePicker(calPicked, calOpen, () => setCalOpen(!calOpen),\ndate =>\n{\n    setCalPicked(date);\n    setCalOpen(false);\n},\nOnDismissRequest: () => setCalOpen(false),\nPlaceholder: \"选择日期\")",
             new Controls.CalendarDatePicker(calPicked, calOpen, () => setCalOpen(!calOpen),
                 date =>
                 {
@@ -750,7 +751,7 @@ public static partial class GalleryPages
                         Muted("点选择头展开时分步进面板，步进即回写；展开后方向键按列步进、Space 确认。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.TimePicker(value, open, toggle, onValueChange, MinuteStep: 15)",
+            "new Controls.TimePicker(pickedTime, timeOpen, () => setTimeOpen(!timeOpen), value =>\n{\n    setPickedTime(value);\n    setTimeOpen(false);\n},\nOnDismissRequest: () => setTimeOpen(false),\nMinuteStep: 15)",
             new Controls.TimePicker(pickedTime, timeOpen, () => setTimeOpen(!timeOpen), value =>
                 {
                     setPickedTime(value);
@@ -780,7 +781,7 @@ public static partial class GalleryPages
                         Muted("月历视图元素面：选中日回写，打开行为由宿主（Popup 锚点）承担。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.CalendarView(selected, d => ...)",
+            "new Controls.CalendarView(calSelected, d => setCalSelected(d))",
             DemoRow(new Controls.CalendarView(calSelected, d => setCalSelected(d)))),
             }};
     }

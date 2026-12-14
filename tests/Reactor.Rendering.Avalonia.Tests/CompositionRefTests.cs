@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Avalonia.Rendering.Composition;
 using Reactor.Core;
 using Reactor.Declarative;
+using Controls = Reactor.Declarative.Controls;
 using Xunit;
 using AvaloniaVector = global::Avalonia.Vector;
 

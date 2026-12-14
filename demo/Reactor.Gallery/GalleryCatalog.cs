@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Reactor.Core;
 using Reactor.Declarative;
+using Controls = Reactor.Declarative.Controls;
 
 namespace Reactor.Gallery;
 
@@ -30,7 +31,7 @@ public static partial class GalleryPages
         new("Status", "状态与信息", "Status and Info"),
     };
 
-    public static readonly GalleryControl[] Controls =
+    public static readonly GalleryControl[] ControlItems =
     {
         // Basic Input
         new("button", "Basics", "Button", "强调 / 标准 / 微妙三变体，支持默认按钮（回车触发）与键盘空格激活。"),
@@ -92,7 +93,7 @@ public static partial class GalleryPages
         new("snackbar", "Status", "Snackbar", "轻提示条：4 秒自动关闭，操作钮触发后收起。"),
     };
 
-    public static GalleryControl[] ControlsOf(string categoryKey) => Controls.Where(c => c.CategoryKey == categoryKey).ToArray();
+    public static GalleryControl[] ControlsOf(string categoryKey) => ControlItems.Where(c => c.CategoryKey == categoryKey).ToArray();
 
     public static Element CategoryIcon(RenderContext ctx, string categoryKey, double size = 16) =>
         new Controls.Icon(categoryKey switch
@@ -159,7 +160,7 @@ public static partial class GalleryPages
         foreach (var category in Categories)
         {
             var captured = category;
-            var count = Controls.Count(c => c.CategoryKey == captured.Key);
+            var count = ControlItems.Count(c => c.CategoryKey == captured.Key);
             categoryCards.Add(GalleryCard(
                 new Row {
                     Spacing = 16,
@@ -185,7 +186,7 @@ public static partial class GalleryPages
                 minHeight: 92));
         }
 
-        var recentCards = Controls.Take(8)
+        var recentCards = ControlItems.Take(8)
             .Select(control => ControlCard(control, () => onControlRequested(control.Key)))
             .ToList();
 

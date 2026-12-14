@@ -616,9 +616,9 @@ public sealed class Batch2ControlsTests
         return null;
     }
 
-    static Controls.TextBoxSlot FindTextBoxSlot(Node node)
+    static Controls.ControlRenders.TextBoxSlot FindTextBoxSlot(Node node)
     {
-        if (node.Modifiers.Find<CustomDrawModifierNode>()?.Holder is Controls.TextBoxSlot slot)
+        if (node.Modifiers.Find<CustomDrawModifierNode>()?.Holder is Controls.ControlRenders.TextBoxSlot slot)
             return slot;
 
         foreach (var child in node.Children)
@@ -788,12 +788,12 @@ public sealed class Batch2ControlsTests
         public override Element? Render(RenderContext ctx) =>
             new Controls.TreeView(new[]
             {
-                new Controls.TreeItem("根节点", new[]
+                new TreeItem("根节点", new[]
                 {
-                    new Controls.TreeItem("子项"),
-                    new Controls.TreeItem("子项二"),
+                    new TreeItem("子项"),
+                    new TreeItem("子项二"),
                 }),
-                new Controls.TreeItem("另一根"),
+                new TreeItem("另一根"),
             }, item => PickedHeader = item.Header);
     }
 

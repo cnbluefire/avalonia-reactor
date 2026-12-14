@@ -5,6 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <!-- 生成型宿主保持嵌套生成（GeneratedHosts 私有容器的生成类型须回到类内才可达） -->
+    <ReactorGeneratedElementLocation>SameClass</ReactorGeneratedElementLocation>
   </PropertyGroup>
 
   <ItemGroup>
@@ -26,6 +28,11 @@
     <ProjectReference Include="..\..\src\Reactor\Reactor.csproj" />
     <!-- 生成型组合宿主回归（Gallery 页面结构）需生成器，与 Gallery 同装法 -->
     <ProjectReference Include="..\..\src\Reactor.Generator\Reactor.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <CompilerVisibleProperty Include="ReactorGeneratedElementLocation" />
+    <CompilerVisibleProperty Include="ReactorGeneratedElementCustomNamespace" />
   </ItemGroup>
 
 </Project>

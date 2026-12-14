@@ -1,0 +1,7966 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
+using Reactor.Core;
+
+namespace Reactor.Declarative.Controls;
+
+/// <summary>全部函数组件渲染体（自原 Controls.*.cs 并入本文件）：生成 Element 类型经生成器落到本命名空间
+/// （Reactor.Declarative.Controls.* 顶级类型）；本类 internal 仅作渲染体容器，不对外。</summary>
+/// <summary>NavigationView 设置项标记（框架与 Gallery 外壳约定键）。</summary>
+public static class NavigationViewTags
+{
+    /// <summary>设置项 Tag 值（选中映射用）。</summary>
+    public const string Settings = "__settings";
+}
+
+internal static class ControlRenders
+{
+    [Composable]
+    public static Element AutoSuggestBox_Render(
+        RenderContext ctx, string query, Action<string> onQueryChanged,
+        IReadOnlyList<string> suggestions, Action<string>? onSuggestionChosen = null,
+        string? placeholder = null, bool enabled = true, double width = 320)
+    {
+        var (open, setOpen) = ctx.UseState(false);
+
+        var filtered = new List<Element>();
+        foreach (var suggestion in suggestions)
+        {
+            if (query.Length > 0 && !suggestion.Contains(query, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var captured = suggestion;
+            filtered.Add(new Controls.DropdownMenuItem(
+                () =>
+                {
+                    if (!enabled)
+                        return;
+                    onSuggestionChosen?.Invoke(captured);
+                    onQueryChanged(captured);
+                    setOpen(false);
+                },
+                enabled,
+                Children: new Element[] { new Text { Value = captured } }));
+        }
+
+        var scrollState = ctx.UseMemo(() => new ScrollState());
+        var expanded = open && filtered.Count > 0;
+
+        // 不挂开焦桥接：展开时逻辑焦点保留在文本框（继续输入），不落到首个建议项。
+        var header = new Controls.TextBox(
+            query,
+            value =>
+            {
+                onQueryChanged(value);
+                setOpen(true);
+            },
+            placeholder, default, enabled, true, null, SquareBottomCorners: expanded)
+        {
+            Modifier = Modifier.Empty
+                .Then(new SizeElement(width, null)),
+        };
+
+        // WinUI：建议容器宽恒等于控件宽（原生代码 put_Width(ActualWidth)），列表高封顶
+        // AutoSuggestListMaxHeight 374（容器上下内边距 2+2 另计）；展开时输入框底角与
+        // 面板顶角同去圆角，拼成视觉整块（接缝底边一条直线贯通）。
+        return AttachSelectionPopup(header, scrollState, expanded, filtered,
+            onDismissRequest: () => setOpen(false), onClosed: null,
+            maxPopupHeight: 378, anchorWidthExact: true, squareTopCorners: true);
+    }
+
+    [Composable]
+    public static Element BreadcrumbBar_Render(
+        RenderContext ctx, IReadOnlyList<string> items,
+        Action<int>? onItemClick = null, bool enabled = true)
+    {
+        var theme = ThemeAmbient.Current;
+        var children = new System.Collections.Generic.List<Element>(items.Count * 2);
+        for (var i = 0; i < items.Count; i++)
+        {
+            var index = i;
+            if (i > 0)
+            {
+                children.Add(new Controls.Icon(
+                    IconImages.ChevronRight12, 12, theme.TextFillColorTertiary, enabled));
+            }
+
+            children.Add(new Box {
+                Modifier = Modifier.Empty
+                    .Then(new ClickableElement(() =>
+                    {
+                        if (enabled)
+                            onItemClick?.Invoke(index);
+                    }) { Enabled = enabled })
+                    .Then(new PaddingElement(new Thickness(4, 2, 4, 2))),
+                Children = new Element[]
+                {
+                    new Text
+                    {
+                        Value = items[i],
+                        Style = LocalTextStyle.Current with
+                        {
+                            Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
+                        },
+                    },
+                }});
+        }
+
+        return new Row {
+            Spacing = 4,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Children = children};
+    }
+
+    private sealed class SelectorSlot
+    {
+        public int SelectedIndex { get; set; } = -1;
+        public bool Enabled { get; set; } = true;
+        public Dictionary<int, InteractionState> Interactions { get; } = new();
+
+        /// <summary>perf2026 选中指示 pill 的进度动画（每项一份；选中翻转时在渲染期启停，与模板 Storyboard 同步）。</summary>
+        private readonly Dictionary<int, Animatable<float, AnimationVector1D>> _pillAnims = new();
+        public HashSet<int> PillWasSelected { get; } = new();
+
+        public Animatable<float, AnimationVector1D> PillAnimFor(int index, MonotonicFrameClock? clock)
+        {
+            if (!_pillAnims.TryGetValue(index, out var anim))
+            {
+                anim = new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float, clock);
+                _pillAnims[index] = anim;
+            }
+
+            return anim;
+        }
+
+        public InteractionState For(int index)
+        {
+            if (!Interactions.TryGetValue(index, out var interaction))
+            {
+                var source = new InteractionSource();
+                interaction = new InteractionState(source, new Focusable { InteractionSource = source });
+                Interactions[index] = interaction;
+            }
+
+            return interaction;
+        }
+    }
+
+    [Composable]
+    public static Element SelectorBar_Render(
+        RenderContext ctx, IReadOnlyList<string> items, int selectedIndex,
+        Action<int>? onSelectionChanged, bool enabled = true,
+        SelectorBarStyle style = SelectorBarStyle.SelectorBar, Element? content = null)
+    {
+        var theme = ThemeAmbient.Current;
+        var slot = ctx.UseMemo(() => new SelectorSlot());
+        slot.SelectedIndex = selectedIndex;
+        slot.Enabled = enabled;
+
+        // perf2026 DefaultSelectorBarItemStyle：背景/边框全透明，选中仅底部 pill
+        // （4×3→ScaleX 4=16px 宽、Opacity 0→1，167ms Spline(0,0,0,1)）；前景：常态/选中 Primary、
+        // Hover Secondary、Pressed Tertiary（文本色在元素层定型，悬停/按下不随态变——与框架内其它控件一致，
+        // 仅 pill 与焦点环随态）；内边距 12,10,12,7 + pill 行 3 = 底 10；焦点环内缩 2（FocusVisualMargin=-2）。
+        Element SelectorItem(int index, bool selected)
+        {
+            var interaction = slot.For(index);
+            var pillAnim = slot.PillAnimFor(index, ctx.FrameClock);
+            if (selected && slot.PillWasSelected.Add(index))
+            {
+                pillAnim.SnapTo(0f);
+                _ = RunSelectorPill(pillAnim);
+            }
+            else if (!selected && slot.PillWasSelected.Remove(index))
+            {
+                pillAnim.Stop();
+            }
+
+            var semantics = new SemanticsConfiguration();
+            semantics.Set(SemanticsProperties.Role, SemanticsRole.Tab);
+            semantics.Set(SemanticsProperties.Selected, selected);
+
+            return new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Modifier = Modifier.Empty
+                    .CustomDraw(interaction, scope => DrawSelectorItem(scope, selected, enabled, interaction.Source, pillAnim))
+                    .Then(new ClickableElement(() =>
+                    {
+                        if (enabled)
+                            onSelectionChanged?.Invoke(index);
+                    }) { Enabled = enabled, InteractionSource = interaction.Source })
+                    .Then(new FocusableElement(existingNode: interaction.Focusable))
+                    .Then(new SemanticsElement(semantics))
+                    .Then(new KeyActivateElement(() =>
+                    {
+                        if (enabled)
+                            onSelectionChanged?.Invoke(index);
+                    }) { Enabled = enabled, Holder = interaction })
+                    .Then(new PaddingElement(new Thickness(12, 10, 12, 10))),
+                Children = new Element[]
+                {
+                    new Text
+                    {
+                        Value = items[index],
+                        Style = LocalTextStyle.Current with
+                        {
+                            Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
+                        },
+                    },
+                }};
+        }
+
+        Element SegmentedItem(int index, bool selected)
+        {
+            var interaction = slot.For(index);
+            var radius = new CornerRadius(
+                index == 0 ? 4 : 0,
+                index == items.Count - 1 ? 4 : 0,
+                index == items.Count - 1 ? 4 : 0,
+                index == 0 ? 4 : 0);
+            var semantics = new SemanticsConfiguration();
+            semantics.Set(SemanticsProperties.Role, SemanticsRole.Tab);
+            semantics.Set(SemanticsProperties.Selected, selected);
+
+            return new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Modifier = Modifier.Empty
+                    .CustomDraw(interaction, scope =>
+                    {
+                        var bounds = scope.SpaceBounds;
+                        var state = interaction.Source.CaptureState(theme, enabled);
+                        if (selected)
+                            scope.Fill(bounds, radius, theme.ControlFillColorSecondary);
+                        else if (enabled && state.Pressed)
+                            scope.Fill(bounds, radius, theme.SubtleFillColorTertiary);
+                        else if (enabled && state.Hovered)
+                            scope.Fill(bounds, radius, theme.SubtleFillColorSecondary);
+                        scope.Stroke(bounds, radius, theme.CardStrokeColorDefault, 1);
+                        if (state.KeyboardFocused)
+                        {
+                            var ringRadius = new CornerRadius(
+                                radius.TopLeft + 1, radius.TopRight + 1, radius.BottomRight + 1, radius.BottomLeft + 1);
+                            scope.Stroke(bounds.Inflate(Thickness.All(1)), ringRadius, theme.FocusStrokeColorOuter, 1);
+                            scope.Stroke(bounds, radius, theme.FocusStrokeColorInner, 1);
+                        }
+                    })
+                    .Then(new ClickableElement(() =>
+                    {
+                        if (enabled)
+                            onSelectionChanged?.Invoke(index);
+                    }) { Enabled = enabled, InteractionSource = interaction.Source })
+                    .Then(new FocusableElement(existingNode: interaction.Focusable))
+                    .Then(new SemanticsElement(semantics))
+                    .Then(new KeyActivateElement(() =>
+                    {
+                        if (enabled)
+                            onSelectionChanged?.Invoke(index);
+                    }) { Enabled = enabled, Holder = interaction })
+                    .Then(new MinSizeElement(null, 36))
+                    .Then(new PaddingElement(new Thickness(12, 6, 12, 7))),
+                Children = new Element[]
+                {
+                    new Text
+                    {
+                        Value = items[index],
+                        Style = LocalTextStyle.Current with
+                        {
+                            Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
+                        },
+                    },
+                }};
+        }
+
+        Element TabRowItem(int index, bool selected)
+        {
+            var interaction = slot.For(index);
+            var semantics = new SemanticsConfiguration();
+            semantics.Set(SemanticsProperties.Role, SemanticsRole.Tab);
+            semantics.Set(SemanticsProperties.Selected, selected);
+            return new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Modifier = Modifier.Empty
+                    .CustomDraw(interaction, scope => DrawTab(scope, selected, enabled, interaction.Source))
+                    .Then(new ClickableElement(() =>
+                    {
+                        if (enabled)
+                            onSelectionChanged?.Invoke(index);
+                    }) { Enabled = enabled, InteractionSource = interaction.Source })
+                    .Then(new FocusableElement(existingNode: interaction.Focusable))
+                    .Then(new SemanticsElement(semantics))
+                    .Then(new KeyActivateElement(() =>
+                    {
+                        if (enabled)
+                            onSelectionChanged?.Invoke(index);
+                    }) { Enabled = enabled, Holder = interaction })
+                    .Then(new MinSizeElement(null, 32))
+                    .Then(new PaddingElement(new Thickness(16, 12, 16, 12))),
+                Children = new Element[]
+                {
+                    new Text
+                    {
+                        Value = items[index],
+                        Style = LocalTextStyle.Current with
+                        {
+                            Color = enabled
+                                ? (selected ? theme.TextFillColorPrimary : theme.TextFillColorSecondary)
+                                : theme.TextFillColorDisabled,
+                        },
+                    },
+                }};
+        }
+
+        var children = new System.Collections.Generic.List<Element>(items.Count);
+        for (var i = 0; i < items.Count; i++)
+        {
+            var selected = i == selectedIndex;
+            children.Add(style switch
+            {
+                SelectorBarStyle.Segmented => SegmentedItem(i, selected),
+                SelectorBarStyle.TabRow => TabRowItem(i, selected),
+                _ => SelectorItem(i, selected),
+            });
+        }
+
+        Element bar;
+        if (style == SelectorBarStyle.TabRow)
+        {
+            var semantics = new SemanticsConfiguration();
+            semantics.Set(SemanticsProperties.SelectableGroup, true);
+            bar = new Row {
+                Spacing = 0,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Modifier = new SemanticsElement(semantics),
+                Children = children};
+        }
+        else
+        {
+            var groupSemantics = new SemanticsConfiguration();
+            groupSemantics.Set(SemanticsProperties.SelectableGroup, true);
+            Modifier barModifier = new SemanticsElement(groupSemantics);
+            // perf2026：ItemsView Padding=SelectorBarPadding(0,4)，StackLayout 项间距 0。
+            if (style == SelectorBarStyle.SelectorBar)
+                barModifier = barModifier.Then(new PaddingElement(new Thickness(0, 4, 0, 4)));
+
+            bar = new Row {
+                Spacing = 0,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Modifier = barModifier,
+                Children = children};
+        }
+
+        return content is null
+            ? bar
+            : new Column {
+                Spacing = 8,
+                Children = new Element[] { bar, content }};
+    }
+
+    /// <summary>perf2026 pill Storyboard：167ms（ComboBoxItemScaleAnimationDuration）、Spline(0,0,0,1)。</summary>
+    private static readonly TweenSpec<float> SelectorPillSpec = new(167, easing: EasingFunctions.WinUiFastOutSlowIn);
+
+    private static async Task RunSelectorPill(Animatable<float, AnimationVector1D> anim)
+    {
+        try
+        {
+            await anim.AnimateTo(1f, SelectorPillSpec);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    /// <summary>
+    /// 默认样式项绘制：仅选中 pill（底边居中 4→16 宽 ×3 高，Accent 默认/禁用色，透明度随进度）
+    /// 与内缩 2 的键盘焦点环；背景/边框按模板恒透明。
+    /// </summary>
+    private static void DrawSelectorItem(
+        DrawScope scope, bool selected, bool enabled, InteractionSource source,
+        Animatable<float, AnimationVector1D> pillAnim)
+    {
+        var theme = ThemeAmbient.Current;
+        var state = source.CaptureState(theme, enabled);
+        var bounds = scope.SpaceBounds;
+
+        if (selected)
+        {
+            var progress = Math.Clamp(pillAnim.Value, 0f, 1f);
+            if (progress > 0f)
+            {
+                var width = 4 + 12 * progress;
+                var rect = new Rect(bounds.X + (bounds.Width - width) / 2, bounds.Bottom - 3, width, 3);
+                var fill = (enabled ? theme.AccentFillColorDefault : theme.AccentFillColorDisabled)
+                    .WithAlpha((byte)(255 * progress));
+                scope.Fill(rect, CornerRadius.All(1), fill);
+            }
+        }
+
+        if (state.KeyboardFocused)
+        {
+            var ringRadius = Math.Max(0, UiTheme.ControlCornerRadius - 2);
+            scope.Stroke(bounds.Inflate(Thickness.All(-2)), CornerRadius.All(ringRadius), theme.FocusStrokeColorOuter, 1);
+        }
+    }
+
+    private sealed class NavigationBarSlot
+    {
+        public Dictionary<int, InteractionState> Interactions { get; } = new();
+
+        public InteractionState For(int index)
+        {
+            if (!Interactions.TryGetValue(index, out var interaction))
+            {
+                var source = new InteractionSource();
+                interaction = new InteractionState(source, new Focusable { InteractionSource = source });
+                Interactions[index] = interaction;
+            }
+
+            return interaction;
+        }
+    }
+
+    /// <summary>
+    /// 底部导航栏（对照 Fluent bottom-nav 规范：图标+标签+选中指示胶囊；无 WinUI 源）。
+    /// 选中指示为图标后 56×32 胶囊（Accent 次级色）；未选中悬停/按下给胶囊 subtle 状态层；
+    /// 每项可聚焦（键盘环 + Enter/Space 选中），语义 Tab+Selected、条容器 SelectableGroup。
+    /// 指示胶囊滑动动画与 SelectorBar 胶囊移动一并留待后续（见 Plan §7.3）。
+    /// </summary>
+    [Composable]
+    public static Element NavigationBar_Render(
+        RenderContext ctx, IReadOnlyList<string> labels, IReadOnlyList<Element?>? icons,
+        int selectedIndex, Action<int>? onSelectedChange, bool enabled = true)
+    {
+        var theme = ThemeAmbient.Current;
+        var slot = ctx.UseMemo(() => new NavigationBarSlot());
+
+        var destinations = new System.Collections.Generic.List<Element>(labels.Count);
+        for (var i = 0; i < labels.Count; i++)
+        {
+            var index = i;
+            var selected = i == selectedIndex;
+            var interaction = slot.For(i);
+
+            var textColor = !enabled
+                ? theme.TextFillColorDisabled
+                : selected ? theme.TextFillColorPrimary : theme.TextFillColorSecondary;
+            var icon = icons is not null && i < icons.Count ? icons[i]
+                : new Text
+                {
+                    Value = labels[i].Length > 0 ? labels[i][..1] : "?",
+                    Style = LocalTextStyle.Current with { Color = textColor },
+                };
+
+            var semantics = new SemanticsConfiguration();
+            semantics.Set(SemanticsProperties.Role, SemanticsRole.Tab);
+            semantics.Set(SemanticsProperties.Selected, selected);
+
+            destinations.Add(new Column {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Spacing = 2,
+                Modifier = Modifier.Empty
+                    .CustomDraw(interaction, scope =>
+                    {
+                        var state = interaction.Source.CaptureState(theme, enabled);
+                        if (state.KeyboardFocused)
+                        {
+                            var bounds = scope.SpaceBounds;
+                            scope.Stroke(bounds.Inflate(Thickness.All(1)), CornerRadius.All(6), theme.FocusStrokeColorOuter, 1);
+                        }
+                    })
+                    .Then(new ClickableElement(() =>
+                    {
+                        if (enabled)
+                            onSelectedChange?.Invoke(index);
+                    }) { Enabled = enabled, InteractionSource = interaction.Source })
+                    .Then(new FocusableElement(existingNode: interaction.Focusable))
+                    .Then(new SemanticsElement(semantics))
+                    .Then(new KeyActivateElement(() =>
+                    {
+                        if (enabled)
+                            onSelectedChange?.Invoke(index);
+                    }) { Enabled = enabled, Holder = interaction })
+                    .Then(new PaddingElement(new Thickness(4, 4, 4, 4))),
+                Children = new Element[]
+                {
+                    new Box {
+                        HorizontalContentAlignment = HorizontalAlignment.Center,
+                        VerticalContentAlignment = VerticalAlignment.Center,
+                        Modifier = Modifier.Empty
+                            .CustomDraw(interaction, scope =>
+                            {
+                                if (!enabled)
+                                    return;
+                                var state = interaction.Source.CaptureState(theme, enabled);
+                                var bounds = scope.SpaceBounds;
+                                var pillRadius = CornerRadius.All(bounds.Height / 2);
+                                if (selected)
+                                    scope.Fill(bounds, pillRadius, theme.AccentFillColorSecondary);
+                                else if (state.Pressed)
+                                    scope.Fill(bounds, pillRadius, theme.SubtleFillColorTertiary);
+                                else if (state.Hovered)
+                                    scope.Fill(bounds, pillRadius, theme.SubtleFillColorSecondary);
+                            })
+                            .Then(new SizeElement(56, 32)),
+                        Children = new Element[] { icon! }},
+                    new Text
+                    {
+                        Value = labels[i],
+                        Style = LocalTextStyle.Current with
+                        {
+                            FontSize = 12,
+                            Color = textColor,
+                        },
+                    },
+                }});
+        }
+
+        var groupSemantics = new SemanticsConfiguration();
+        groupSemantics.Set(SemanticsProperties.SelectableGroup, true);
+
+        return new Box {
+            Modifier = Modifier.Empty
+                .Then(new CustomDrawElement(null, scope =>
+                {
+                    var bounds = scope.SpaceBounds;
+                    scope.Fill(bounds, CornerRadius.Zero, theme.SolidBackgroundFillColorBase);
+                    scope.Stroke(
+                        new Rect(bounds.X, bounds.Y, bounds.Width, 1),
+                        CornerRadius.Zero,
+                        theme.DividerStrokeColorDefault,
+                        1);
+                }))
+                .Then(new MinSizeElement(null, 64))
+                .Then(new PaddingElement(new Thickness(8, 4, 8, 6))),
+            Children = new Element[]
+            {
+                new Row {
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    Modifier = new SemanticsElement(groupSemantics),
+                    Children = destinations},
+            }};
+    }
+
+    /// <summary>超链接槽位：共享交互源 + 激活回调；下划线绘制按模式（按钮：悬停/聚焦时下划线；内联链接：常下划线）。</summary>
+    private sealed class HyperlinkSlot
+    {
+        public required InteractionState Interaction { get; init; }
+        public Action? Activate { get; set; }
+        public bool Enabled { get; set; } = true;
+        public bool AlwaysUnderline { get; set; }
+
+        public void Draw(DrawScope scope)
+        {
+            if (!Enabled)
+                return;
+
+            var theme = ThemeAmbient.Current;
+            var state = Interaction.Source.CaptureState(theme, Enabled);
+            if (!AlwaysUnderline && !state.Hovered && !state.KeyboardFocused)
+                return;
+
+            var bounds = scope.SpaceBounds;
+            scope.Fill(
+                new Rect(bounds.X + 1, bounds.Bottom - 1, Math.Max(0, bounds.Width - 2), 1),
+                CornerRadius.Zero,
+                theme.AccentTextFillColorPrimary);
+        }
+    }
+
+    [Composable]
+    public static Element HyperlinkButton_Render(
+        RenderContext ctx, Action? onClick, bool enabled = true,
+        IReadOnlyList<Element>? children = null)
+    {
+        var interaction = ctx.UseInteraction();
+        var slot = ctx.UseMemo(() => new HyperlinkSlot { Interaction = interaction });
+        slot.Enabled = enabled;
+        slot.AlwaysUnderline = false;
+        slot.Activate = () =>
+        {
+            if (enabled)
+                onClick?.Invoke();
+        };
+
+        var semantics = new SemanticsConfiguration();
+        semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
+
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Modifier = Modifier.Empty
+                .CustomDraw(slot, slot.Draw)
+                .Then(new ClickableElement(slot.Activate) { Enabled = enabled, InteractionSource = interaction.Source })
+                .Then(new FocusableElement(existingNode: interaction.Focusable))
+                .Then(new SemanticsElement(semantics))
+                .Then(new KeyActivateElement(slot.Activate) { Enabled = enabled, Holder = slot })
+                .Then(new PaddingElement(new Thickness(0, 2, 0, 2))),
+            Children = children ?? Array.Empty<Element>()};
+    }
+
+    [Composable]
+    public static Element Hyperlink_Render(
+        RenderContext ctx, string text, Action? onClick,
+        bool enabled = true, TextStyle style = default)
+    {
+        var interaction = ctx.UseInteraction();
+        var slot = ctx.UseMemo(() => new HyperlinkSlot { Interaction = interaction });
+        slot.Enabled = enabled;
+        slot.AlwaysUnderline = true;
+        slot.Activate = () =>
+        {
+            if (enabled)
+                onClick?.Invoke();
+        };
+
+        var theme = ThemeAmbient.Current;
+        var effectiveStyle = style.MergeOver(LocalTextStyle.Current);
+        var semantics = new SemanticsConfiguration();
+        semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
+
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Left,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Modifier = Modifier.Empty
+                .CustomDraw(slot, slot.Draw)
+                .Then(new ClickableElement(slot.Activate) { Enabled = enabled, InteractionSource = interaction.Source })
+                .Then(new FocusableElement(existingNode: interaction.Focusable))
+                .Then(new SemanticsElement(semantics))
+                .Then(new KeyActivateElement(slot.Activate) { Enabled = enabled, Holder = slot }),
+            Children = new Element[]
+            {
+                new Text { Value = text, Style = effectiveStyle.WithColor(theme.AccentTextFillColorPrimary) },
+            }};
+    }
+
+    /// <summary>切换按钮槽位（兼作 KeyActivate 持有者）。</summary>
+    private sealed class ToggleButtonSlot
+    {
+        public required InteractionState Interaction { get; init; }
+        public bool IsChecked { get; set; }
+        public bool Enabled { get; set; } = true;
+        public Action? Activate { get; set; }
+    }
+
+    [Composable]
+    public static Element ToggleButton_Render(
+        RenderContext ctx, bool isChecked, Action<bool>? onCheckedChange,
+        bool enabled = true, IReadOnlyList<Element>? children = null)
+    {
+        var interaction = ctx.UseInteraction();
+        var slot = ctx.UseMemo(() => new ToggleButtonSlot { Interaction = interaction });
+        slot.IsChecked = isChecked;
+        slot.Enabled = enabled;
+        slot.Activate = () =>
+        {
+            if (enabled)
+                onCheckedChange?.Invoke(!isChecked);
+        };
+
+        var semantics = new SemanticsConfiguration();
+        semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
+        semantics.Set(
+            SemanticsProperties.ToggleableState,
+            isChecked ? ToggleableState.On : ToggleableState.Off);
+
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Modifier = Modifier.Empty
+                .CustomDraw(slot, scope => DrawButton(scope, isChecked ? ButtonVariant.Filled : ButtonVariant.Outlined, enabled, false, interaction.Source))
+                .Then(new ClickableElement(slot.Activate) { Enabled = enabled, InteractionSource = interaction.Source })
+                .Then(new FocusableElement(existingNode: interaction.Focusable))
+                .Then(new SemanticsElement(semantics))
+                .Then(new KeyActivateElement(slot.Activate) { Enabled = enabled, Holder = slot })
+                .Then(new MinSizeElement(null, ButtonMinHeight))
+                .Then(new PaddingElement(ButtonPadding)),
+            Children = children ?? Array.Empty<Element>()};
+    }
+
+    /// <summary>重复按钮槽位：按住期间按延迟+间隔重复触发（代次防串扰，帧时钟驱动）。</summary>
+    private sealed class RepeatButtonSlot
+    {
+        public required InteractionState Interaction { get; init; }
+        public Animatable<float, AnimationVector1D>? DelayAnimatable { get; set; }
+        public Action? OnClick { get; set; }
+        public bool Enabled { get; set; } = true;
+        public int DelayMillis { get; set; } = 400;
+        public int IntervalMillis { get; set; } = 50;
+        public Node? Host { get; set; }
+        public bool Pressed { get; set; }
+        public int Generation { get; set; }
+
+        public void Draw(DrawScope scope)
+        {
+            Host = scope.Node;
+            var theme = ThemeAmbient.Current;
+            var bounds = scope.SpaceBounds;
+            var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
+            var state = Interaction.Source.CaptureState(theme, Enabled);
+            var pressed = Enabled && Pressed;
+            var background = !Enabled ? theme.ControlFillColorDisabled
+                : pressed ? theme.ControlFillColorTertiary
+                : state.Hovered ? theme.ControlFillColorSecondary
+                : theme.ControlFillColorDefault;
+            scope.Fill(bounds, radius, background);
+            scope.Stroke(bounds, radius, Enabled ? theme.ControlStrokeColorDefault : theme.ControlFillColorDisabled, 1);
+            if (state.KeyboardFocused)
+            {
+                scope.Stroke(bounds.Inflate(Thickness.All(1)), CornerRadius.All(UiTheme.ControlCornerRadius + 1), theme.FocusStrokeColorOuter, 1);
+                scope.Stroke(bounds, radius, theme.FocusStrokeColorInner, 1);
+            }
+        }
+
+        public void OnPointer(PointerEvent pointerEvent, PointerEventPass pass, Size size)
+        {
+            if (pass != PointerEventPass.Main || pointerEvent.Changes.Count == 0)
+                return;
+
+            var change = pointerEvent.Changes[0];
+            switch (pointerEvent.Type)
+            {
+                case PointerEventType.Press:
+                    if (!Enabled || !change.Pressed)
+                        return;
+                    Pressed = true;
+                    var generation = ++Generation;
+                    OnClick?.Invoke();
+                    change.Consume();
+                    _ = RepeatLoopAsync(generation);
+                    Host?.InvalidateDraw();
+                    break;
+                case PointerEventType.Release:
+                case PointerEventType.Cancel:
+                    if (Pressed)
+                    {
+                        Pressed = false;
+                        Generation++;
+                        DelayAnimatable?.Stop();
+                        Host?.InvalidateDraw();
+                    }
+                    break;
+            }
+        }
+
+        async Task RepeatLoopAsync(int generation)
+        {
+            var animatable = DelayAnimatable;
+            if (animatable is null)
+                return;
+
+            try
+            {
+                animatable.SnapTo(0f);
+                await animatable.AnimateTo(1f, new TweenSpec<float>(1, DelayMillis, EasingFunctions.Linear));
+                while (Pressed && Enabled && generation == Generation)
+                {
+                    OnClick?.Invoke();
+                    animatable.SnapTo(0f);
+                    await animatable.AnimateTo(1f, new TweenSpec<float>(1, IntervalMillis, EasingFunctions.Linear));
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+    }
+
+    [Composable]
+    public static Element RepeatButton_Render(
+        RenderContext ctx, Action? onClick, bool enabled = true,
+        int delayMillis = 400, int intervalMillis = 50,
+        IReadOnlyList<Element>? children = null)
+    {
+        var interaction = ctx.UseInteraction();
+        var slot = ctx.UseMemo(() => new RepeatButtonSlot { Interaction = interaction });
+        slot.DelayAnimatable = ctx.UseAnimatable(0f, TwoWayConverters.Float);
+        slot.Enabled = enabled;
+        slot.OnClick = onClick;
+        slot.DelayMillis = delayMillis;
+        slot.IntervalMillis = intervalMillis;
+
+        var semantics = new SemanticsConfiguration();
+        semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
+
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Modifier = Modifier.Empty
+                .CustomDraw(slot, slot.Draw)
+                .Then(new PointerHandlerElement(slot.OnPointer))
+                .Then(new FocusableElement(existingNode: interaction.Focusable))
+                .Then(new SemanticsElement(semantics))
+                .Then(new KeyActivateElement(() =>
+                {
+                    if (enabled)
+                        onClick?.Invoke();
+                }) { Enabled = enabled, Holder = slot })
+                .Then(new MinSizeElement(null, ButtonMinHeight))
+                .Then(new PaddingElement(ButtonPadding)),
+            Children = children ?? Array.Empty<Element>()};
+    }
+
+    /// <summary>下拉按钮槽位（兼作 KeyActivate 持有者）。</summary>
+    private sealed class DropDownButtonSlot
+    {
+        public required InteractionState Interaction { get; init; }
+        public Action? Activate { get; set; }
+    }
+
+    static Container ChevronBox(bool expanded, bool enabled, InteractionSource? source = null,
+        HorizontalAlignment horizontalAlignment = HorizontalAlignment.Left,
+        VerticalAlignment verticalAlignment = VerticalAlignment.Top)
+    {
+        return new Box {
+            HorizontalContentAlignment = horizontalAlignment,
+            VerticalContentAlignment = verticalAlignment,
+            Modifier = new CustomDrawElement(null, scope =>
+            {
+                var theme = ThemeAmbient.Current;
+                var bounds = scope.SpaceBounds;
+                // 箭头段前景（SplitButton 模板）：按下/浮层打开时为三级文本色，其余为二级文本色。
+                var color = !enabled ? theme.TextFillColorDisabled
+                    : source is not null && (expanded || source.CaptureState(theme, enabled).Pressed)
+                        ? theme.TextFillColorTertiary
+                        : theme.TextFillColorSecondary;
+                scope.FillGlyph(
+                    expanded ? IconGlyphs.ChevronUp12 : IconGlyphs.ChevronDown12,
+                    new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2),
+                    color);
+            }).Then(new SizeElement(12, 12))};
+    }
+
+    [Composable]
+    public static Element DropDownButton_Render(
+        RenderContext ctx, Element? content = null, bool enabled = true,
+        Action? onDismissRequest = null, IReadOnlyList<Element>? children = null)
+    {
+        var (open, setOpen) = ctx.UseState(false);
+        var interaction = ctx.UseInteraction();
+        var slot = ctx.UseMemo(() => new DropDownButtonSlot { Interaction = interaction });
+        slot.Activate = () =>
+        {
+            if (enabled)
+                setOpen(!open);
+        };
+
+        var semantics = new SemanticsConfiguration();
+        semantics.Set(SemanticsProperties.Role, SemanticsRole.DropDownList);
+        semantics.Set(SemanticsProperties.Expanded, open);
+
+        var rowChildren = new System.Collections.Generic.List<Element>();
+        if (children is not null)
+            rowChildren.AddRange(children);
+        rowChildren.Add(new Box {
+            Modifier = new SizeElement(4, 1)});
+        rowChildren.Add(ChevronBox(open, enabled));
+
+        var button = new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Modifier = Modifier.Empty
+                .CustomDraw(slot, scope => DrawButton(scope, ButtonVariant.Outlined, enabled, false, interaction.Source))
+                .Then(new ClickableElement(slot.Activate!) { Enabled = enabled, InteractionSource = interaction.Source })
+                .Then(new FocusableElement(existingNode: interaction.Focusable))
+                .Then(new SemanticsElement(semantics))
+                .Then(new KeyActivateElement(slot.Activate!) { Enabled = enabled, Holder = slot })
+                .Then(new MinSizeElement(null, ButtonMinHeight))
+                .Then(new PaddingElement(ButtonPadding)),
+            Children = new Element[]
+            {
+                new Row {
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    Spacing = 4,
+                    Children = rowChildren},
+            }};
+
+        var scrollState = ctx.UseMemo(() => new ScrollState());
+        if (content is null)
+            return button;
+
+        return AttachSelectionPopup(button, scrollState, open, new Element[] { content }, () =>
+        {
+            setOpen(false);
+            onDismissRequest?.Invoke();
+        }, onClosed: null);
+    }
+
+    /// <summary>分离按钮槽位：主段与箭头段各一份交互源。</summary>
+    private sealed class SplitButtonSlot
+    {
+        public required InteractionState Primary { get; init; }
+        public required InteractionState Chevron { get; init; }
+        public Action? OnPrimary { get; set; }
+        public Action? Toggle { get; set; }
+        public bool FlyoutOpen { get; set; }
+        public bool Enabled { get; set; } = true;
+    }
+
+    // SplitButton 模板尺寸（SplitButton_themeresources.xaml）：主段 MinWidth 35、箭头段宽 35、Padding 11,6,11,7、箭头右距 12。
+    private static readonly Thickness SplitButtonPadding = new(11, 6, 11, 7);
+    private const double SplitButtonPrimaryMinWidth = 35;
+    private const double SplitButtonSecondaryWidth = 35;
+
+    /// <summary>
+    /// 分段绘制（对照 SplitButton.xaml 模板）：每段独立背景（ControlFill 状态色）+ 半边框（主段 1,1,0,1 / 箭头段 0,1,1,1，
+    /// 圆角 4,0,0,4 / 0,4,4,0），接缝由 1px 分割列承担。边框色各状态在主题资源中同为 ControlElevationBorder/ControlStrokeColorDefault，
+    /// 按现有按钮口径取 ControlStrokeColorDefault 实色近似。FlyoutOpen 时两段同为按下色。
+    /// </summary>
+    static void DrawSplitSegment(DrawScope scope, VisualState state, bool isPrimary, bool flyoutOpen)
+    {
+        var theme = state.Theme;
+        var bounds = scope.SpaceBounds;
+        var r = UiTheme.ControlCornerRadius;
+        var radius = isPrimary
+            ? new CornerRadius(r, 0, 0, r)
+            : new CornerRadius(0, r, r, 0);
+
+        if (state.Enabled)
+        {
+            var background = state.Pressed || flyoutOpen ? theme.ControlFillColorTertiary
+                : state.Hovered ? theme.ControlFillColorSecondary
+                : theme.ControlFillColorDefault;
+            scope.Fill(bounds, radius, background);
+        }
+
+        // 边框中心线矩形：内缩 0.5 使 1px 描边完整落在段内（接缝侧端点止于分割列前）。
+        var borderRect = new Rect(bounds.X + 0.5, bounds.Y + 0.5, bounds.Width - 1, bounds.Height - 1);
+        StrokeSplitBorder(scope, borderRect, isPrimary, r, theme.ControlStrokeColorDefault);
+
+        if (state.KeyboardFocused)
+        {
+            // 焦点外环只向外侧扩张（接缝侧不越界），内环与边框同矩形。
+            var outerRect = isPrimary
+                ? new Rect(bounds.X - 1, bounds.Y - 1, bounds.Width + 1, bounds.Height + 2)
+                : new Rect(bounds.X, bounds.Y - 1, bounds.Width + 1, bounds.Height + 2);
+            StrokeSplitBorder(scope, outerRect, isPrimary, r + 1, theme.FocusStrokeColorOuter);
+            StrokeSplitBorder(scope, borderRect, isPrimary, r, theme.FocusStrokeColorInner);
+        }
+    }
+
+    /// <summary>描外侧三边（主段左/上/下，箭头段右/上/下），接缝侧开口；rect 为描边中心线矩形。</summary>
+    static void StrokeSplitBorder(DrawScope scope, Rect bounds, bool isPrimary, double radius, Color color)
+    {
+        var x0 = bounds.X;
+        var x1 = bounds.X + bounds.Width;
+        var y0 = bounds.Y;
+        var y1 = bounds.Y + bounds.Height;
+        var r = Math.Min(radius, Math.Min(bounds.Width, bounds.Height) / 2);
+        PathNode[] path = isPrimary
+            ? new PathNode[]
+            {
+                new PathNode.MoveTo(x1, y0),
+                new PathNode.LineTo(x0 + r, y0),
+                new PathNode.QuadTo(x0, y0, x0, y0 + r),
+                new PathNode.LineTo(x0, y1 - r),
+                new PathNode.QuadTo(x0, y1, x0 + r, y1),
+                new PathNode.LineTo(x1, y1),
+            }
+            : new PathNode[]
+            {
+                new PathNode.MoveTo(x0, y0),
+                new PathNode.LineTo(x1 - r, y0),
+                new PathNode.QuadTo(x1, y0, x1, y0 + r),
+                new PathNode.LineTo(x1, y1 - r),
+                new PathNode.QuadTo(x1, y1, x1 - r, y1),
+                new PathNode.LineTo(x0, y1),
+            };
+        scope.StrokePath(path, color, 1);
+    }
+
+    [Composable]
+    public static Element SplitButton_Render(
+        RenderContext ctx, Action? onClick, Element? content = null, bool enabled = true,
+        IReadOnlyList<Element>? children = null)
+    {
+        var (open, setOpen) = ctx.UseState(false);
+        var primaryInteraction = ctx.UseInteraction();
+        var chevronInteraction = ctx.UseInteraction();
+        var slot = ctx.UseMemo(() => new SplitButtonSlot { Primary = primaryInteraction, Chevron = chevronInteraction });
+        slot.Enabled = enabled;
+        slot.FlyoutOpen = open;
+        slot.OnPrimary = () =>
+        {
+            if (enabled)
+                onClick?.Invoke();
+        };
+        slot.Toggle = () =>
+        {
+            if (enabled)
+                setOpen(!open);
+        };
+
+        var primarySemantics = new SemanticsConfiguration();
+        primarySemantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
+        var chevronSemantics = new SemanticsConfiguration();
+        chevronSemantics.Set(SemanticsProperties.Role, SemanticsRole.DropDownList);
+        chevronSemantics.Set(SemanticsProperties.Expanded, open);
+
+        var primary = new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Modifier = Modifier.Empty
+                .CustomDraw(slot, scope => DrawSplitSegment(scope,
+                    slot.Primary.Source.CaptureState(ThemeAmbient.Current, slot.Enabled), true, slot.FlyoutOpen))
+                .Then(new ClickableElement(slot.OnPrimary!) { Enabled = enabled, InteractionSource = primaryInteraction.Source })
+                .Then(new FocusableElement(existingNode: primaryInteraction.Focusable))
+                .Then(new SemanticsElement(primarySemantics))
+                .Then(new KeyActivateElement(slot.OnPrimary!) { Enabled = enabled, Holder = slot })
+                .Then(new MinSizeElement(SplitButtonPrimaryMinWidth, ButtonMinHeight))
+                .Then(new PaddingElement(SplitButtonPadding)),
+            Children = children ?? Array.Empty<Element>()};
+
+        // 分割列（模板 Separator 列宽 1，DividerBackgroundGrid 全高描线）。
+        var divider = new Box {
+            Modifier = Modifier.Empty
+                .CustomDraw(slot, scope =>
+                {
+                    var b = scope.SpaceBounds;
+                    scope.Fill(new Rect(b.X, b.Y, 1, b.Height), CornerRadius.Zero, ThemeAmbient.Current.ControlStrokeColorDefault);
+                })
+                .Then(new SizeElement(1, null))};
+
+        var chevron = new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Right,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Modifier = Modifier.Empty
+                .CustomDraw(slot, scope => DrawSplitSegment(scope,
+                    slot.Chevron.Source.CaptureState(ThemeAmbient.Current, slot.Enabled), false, slot.FlyoutOpen))
+                .Then(new ClickableElement(slot.Toggle!) { Enabled = enabled, InteractionSource = chevronInteraction.Source })
+                .Then(new FocusableElement(existingNode: chevronInteraction.Focusable))
+                .Then(new SemanticsElement(chevronSemantics))
+                .Then(new KeyActivateElement(slot.Toggle!) { Enabled = enabled, Holder = slot })
+                .Then(new SizeElement(SplitButtonSecondaryWidth, null))
+                .Then(new MinSizeElement(null, ButtonMinHeight))
+                .Then(new PaddingElement(new Thickness(0, 0, 12, 0))),
+            Children = new Element[]
+            {
+                ChevronBox(open, enabled, chevronInteraction.Source, HorizontalAlignment.Right, VerticalAlignment.Center),
+            }};
+
+        var row = new Row {
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Children = new Element[] { primary, divider, chevron }};
+
+        var scrollState = ctx.UseMemo(() => new ScrollState());
+        if (content is null)
+            return row;
+
+        return AttachSelectionPopup(row, scrollState, open, new Element[] { content },
+            onDismissRequest: () => setOpen(false), onClosed: null);
+    }
+
+    [Composable]
+    public static Element CalendarView_Render(
+        RenderContext ctx, DateOnly? selectedDate, Action<DateOnly>? onDateSelected = null,
+        DateOnly? today = null, bool enabled = true, TextStyle style = default)
+    {
+        return new CalendarGrid
+        {
+            SelectedDate = selectedDate,
+            Today = today,
+            OnDateSelected = date => onDateSelected?.Invoke(date),
+            Enabled = enabled,
+            Style = style,
+        };
+    }
+
+    /// <summary>芯片槽位（持有关闭钮交互对，供绘制读悬停/按下态）。</summary>
+    private sealed class ChipSlot
+    {
+        public required InteractionState Interaction { get; init; }
+        public InteractionState? CloseInteraction { get; init; }
+        public bool Selected { get; set; }
+        public bool Enabled { get; set; } = true;
+    }
+
+    static Element ChipCore(
+        InteractionState interaction, string label, bool selected, bool selectable, bool enabled,
+        Action? onClick, Element? leading, Action? onClose, InteractionState? closeInteraction)
+    {
+        var theme = ThemeAmbient.Current;
+        var slot = new ChipSlot { Interaction = interaction, CloseInteraction = closeInteraction, Selected = selected, Enabled = enabled };
+
+        // 前导视觉：可选型选中时对勾替换前导图标（Material3 FilterChip/InputChip 语义）。
+        Element? leadVisual = selected && selectable
+            ? new Controls.Icon(IconImages.Check16, 16, theme.TextOnAccentFillColorPrimary, true)
+            : leading;
+        var hasLead = leadVisual is not null;
+
+        var children = new System.Collections.Generic.List<Element>();
+        if (leadVisual is not null)
+            children.Add(leadVisual);
+
+        children.Add(new Text
+        {
+            Value = label,
+            Style = LocalTextStyle.Current with
+            {
+                Color = !enabled ? theme.TextFillColorDisabled
+                    : selected ? theme.TextOnAccentFillColorPrimary
+                    : theme.TextFillColorPrimary,
+            },
+        });
+
+        if (onClose is not null)
+        {
+            var closeSemantics = new SemanticsConfiguration();
+            closeSemantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
+            children.Add(new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Modifier = Modifier.Empty
+                    .CustomDraw(slot, scope =>
+                    {
+                        var b = scope.SpaceBounds;
+                        var st = closeInteraction?.Source.CaptureState(ThemeAmbient.Current, enabled)
+                            ?? new VisualState(false, false, false, enabled, ThemeAmbient.Current);
+                        if (enabled && (st.Hovered || st.Pressed))
+                        {
+                            scope.Fill(
+                                new Rect(b.X, b.Y, b.Width, b.Height),
+                                CornerRadius.All(Math.Min(b.Width, b.Height) / 2),
+                                st.Pressed ? ThemeAmbient.Current.SubtleFillColorTertiary : ThemeAmbient.Current.SubtleFillColorSecondary);
+                        }
+
+                        scope.FillGlyph(
+                            IconGlyphs.Close16,
+                            new Point(b.X + b.Width / 2, b.Y + b.Height / 2),
+                            enabled ? ThemeAmbient.Current.TextFillColorSecondary : ThemeAmbient.Current.TextFillColorDisabled,
+                            0.75);
+                    })
+                    .Then(new ClickableElement(() =>
+                    {
+                        if (enabled)
+                            onClose.Invoke();
+                    }) { Enabled = enabled, InteractionSource = closeInteraction?.Source })
+                    .Then(new SemanticsElement(closeSemantics))
+                    .Then(new SizeElement(24, 24))});
+        }
+
+        Action activate = () =>
+        {
+            if (enabled)
+                onClick?.Invoke();
+        };
+
+        var semantics = new SemanticsConfiguration();
+        semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
+        semantics.Set(SemanticsProperties.Selected, selected);
+
+        // 内边距（Material3）：无前导 16；有前导左 8；带关闭钮右 8。
+        var padding = new Thickness(
+            hasLead ? 8 : 16,
+            5,
+            onClose is not null ? 8 : 16,
+            6);
+
+        Modifier modifier = Modifier.Empty
+            .CustomDraw(slot, scope => DrawChip(scope, slot))
+            .Then(new ClickableElement(activate) { Enabled = enabled, InteractionSource = interaction.Source })
+            .Then(new FocusableElement(existingNode: interaction.Focusable))
+            .Then(new SemanticsElement(semantics))
+            .Then(new KeyActivateElement(activate) { Enabled = enabled })
+            .Then(new MinSizeElement(null, 32))
+            .Then(new PaddingElement(padding));
+
+        return new Row {
+            Spacing = 6,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Modifier = modifier,
+            Children = children};
+    }
+
+    /// <summary>芯片绘制：选中强调底（悬停/按下加深）、未选透明底+描边（悬停/按下应用 Subtle 底），键盘聚焦环。</summary>
+    static void DrawChip(DrawScope scope, ChipSlot slot)
+    {
+        var theme = ThemeAmbient.Current;
+        var state = slot.Interaction.Source.CaptureState(theme, slot.Enabled);
+        var bounds = scope.SpaceBounds;
+        // Material3 芯片圆角 8dp。
+        var radius = CornerRadius.All(8);
+
+        if (slot.Selected)
+        {
+            var fill = !slot.Enabled ? theme.AccentFillColorDisabled
+                : state.Pressed ? theme.AccentFillColorTertiary
+                : state.Hovered ? theme.AccentFillColorSecondary
+                : theme.AccentFillColorDefault;
+            scope.Fill(bounds, radius, fill);
+        }
+        else
+        {
+            if (slot.Enabled && state.Pressed)
+                scope.Fill(bounds, radius, theme.SubtleFillColorTertiary);
+            else if (slot.Enabled && state.Hovered)
+                scope.Fill(bounds, radius, theme.SubtleFillColorSecondary);
+            scope.Stroke(bounds, radius, theme.ControlStrokeColorDefault, 1);
+        }
+
+        if (slot.Enabled && state.KeyboardFocused)
+        {
+            scope.Stroke(bounds.Inflate(Thickness.All(1)), CornerRadius.All(9), theme.FocusStrokeColorOuter, 1);
+            scope.Stroke(bounds, radius, theme.FocusStrokeColorInner, 1);
+        }
+    }
+
+    /// <summary>辅助芯片（Compose AssistChip）：图标 + 标签，无选中态。</summary>
+    [Composable]
+    public static Element AssistChip_Render(
+        RenderContext ctx, string label, Action? onClick = null,
+        Element? leadingIcon = null, bool enabled = true)
+    {
+        var interaction = ctx.UseInteraction();
+        return ChipCore(interaction, label, selected: false, selectable: false, enabled, onClick, leadingIcon, onClose: null, closeInteraction: null);
+    }
+
+    /// <summary>筛选芯片（Compose FilterChip）：点击切换选中（回调收新值），选中带勾且勾替换前导图标。</summary>
+    [Composable]
+    public static Element FilterChip_Render(
+        RenderContext ctx, string label, bool selected, Action<bool>? onSelected = null,
+        Element? leadingIcon = null, bool enabled = true)
+    {
+        var interaction = ctx.UseInteraction();
+        return ChipCore(interaction, label, selected, selectable: true, enabled,
+            () =>
+            {
+                if (enabled)
+                    onSelected?.Invoke(!selected);
+            },
+            leadingIcon, onClose: null, closeInteraction: null);
+    }
+
+    /// <summary>输入芯片（Compose InputChip）：前置元素 + 标签 + 关闭钮（回调与主体点击分离，关闭钮独立交互源与语义）。</summary>
+    [Composable]
+    public static Element InputChip_Render(
+        RenderContext ctx, string label, Action? onClick = null, Action? onClose = null,
+        Element? leadingElement = null, bool enabled = true, bool selected = false)
+    {
+        var interaction = ctx.UseInteraction();
+        var closeInteraction = ctx.UseInteraction();
+        return ChipCore(interaction, label, selected, selectable: true, enabled, onClick, leadingElement, onClose, closeInteraction);
+    }
+
+    /// <summary>建议芯片（Compose SuggestionChip）：纯标签建议项。</summary>
+    [Composable]
+    public static Element SuggestionChip_Render(
+        RenderContext ctx, string label, Action? onClick = null, bool enabled = true)
+    {
+        var interaction = ctx.UseInteraction();
+        return ChipCore(interaction, label, selected: false, selectable: false, enabled, onClick, leading: null, onClose: null, closeInteraction: null);
+    }
+
+    private sealed class ColorPickerSlot
+    {
+        public Color Current;
+        public bool Enabled = true;
+        public Action<Color>? OnValueChange;
+        public Node? Host;
+        public bool DraggingSpectrum;
+        public bool DraggingHue;
+        public int TrackedId;
+        public (double S, double V)? DragSv;
+        public double? DragHue;
+
+        public (double H, double S, double V) EffectiveHsv()
+        {
+            var (h, s, v) = ColorPickerHsv.FromRgb(Current);
+            if (DragHue is { } dh)
+                h = dh;
+            if (DragSv is { } sv)
+                (s, v) = sv;
+            return (h, s, v);
+        }
+
+        void Commit(double h, double s, double v) =>
+            OnValueChange?.Invoke(ColorPickerHsv.ToRgb(h, s, v, Current.A));
+
+        public void OnSpectrumPointer(PointerEvent pointerEvent, PointerEventPass pass, Size size)
+        {
+            if (!Enabled || pass != PointerEventPass.Main || pointerEvent.Changes.Count == 0)
+                return;
+
+            var change = pointerEvent.Changes[0];
+            switch (pointerEvent.Type)
+            {
+                case PointerEventType.Press:
+                    if (change.IsConsumed)
+                        break;
+                    DraggingSpectrum = true;
+                    TrackedId = (int)change.Id;
+                    UpdateSpectrum(change.Position, size);
+                    change.Consume();
+                    break;
+                case PointerEventType.Move:
+                    if (DraggingSpectrum && change.Id == TrackedId)
+                    {
+                        UpdateSpectrum(change.Position, size);
+                        change.Consume();
+                    }
+                    break;
+                case PointerEventType.Release:
+                    if (DraggingSpectrum && change.Id == TrackedId)
+                    {
+                        DraggingSpectrum = false;
+                        DragSv = null;
+                        Host?.InvalidateDraw();
+                        change.Consume();
+                    }
+                    break;
+                case PointerEventType.Cancel:
+                    DraggingSpectrum = false;
+                    DragSv = null;
+                    Host?.InvalidateDraw();
+                    break;
+            }
+        }
+
+        void UpdateSpectrum(Point pos, Size size)
+        {
+            if (size.Width <= 0 || size.Height <= 0)
+                return;
+
+            var h = DragHue ?? ColorPickerHsv.FromRgb(Current).H;
+            var s = Math.Clamp(pos.X / size.Width, 0, 1);
+            var v = Math.Clamp(1 - pos.Y / size.Height, 0, 1);
+            DragSv = (s, v);
+            Commit(h, s, v);
+            Host?.InvalidateDraw();
+        }
+
+        public void OnHuePointer(PointerEvent pointerEvent, PointerEventPass pass, Size size)
+        {
+            if (!Enabled || pass != PointerEventPass.Main || pointerEvent.Changes.Count == 0)
+                return;
+
+            var change = pointerEvent.Changes[0];
+            switch (pointerEvent.Type)
+            {
+                case PointerEventType.Press:
+                    if (change.IsConsumed)
+                        break;
+                    DraggingHue = true;
+                    TrackedId = (int)change.Id;
+                    UpdateHue(change.Position, size);
+                    change.Consume();
+                    break;
+                case PointerEventType.Move:
+                    if (DraggingHue && change.Id == TrackedId)
+                    {
+                        UpdateHue(change.Position, size);
+                        change.Consume();
+                    }
+                    break;
+                case PointerEventType.Release:
+                    if (DraggingHue && change.Id == TrackedId)
+                    {
+                        DraggingHue = false;
+                        DragHue = null;
+                        Host?.InvalidateDraw();
+                        change.Consume();
+                    }
+                    break;
+                case PointerEventType.Cancel:
+                    DraggingHue = false;
+                    DragHue = null;
+                    Host?.InvalidateDraw();
+                    break;
+            }
+        }
+
+        void UpdateHue(Point pos, Size size)
+        {
+            if (size.Width <= 0)
+                return;
+
+            var (_, s, v) = ColorPickerHsv.FromRgb(Current);
+            if (DragSv is { } sv)
+                (s, v) = sv;
+            var h = Math.Clamp(pos.X / size.Width, 0, 1) * 360;
+            DragHue = h;
+            Commit(h, s, v);
+            Host?.InvalidateDraw();
+        }
+
+        public void OnSpectrumCancelled()
+        {
+            DraggingSpectrum = false;
+            DragSv = null;
+            Host?.InvalidateDraw();
+        }
+
+        public void OnHueCancelled()
+        {
+            DraggingHue = false;
+            DragHue = null;
+            Host?.InvalidateDraw();
+        }
+
+        public bool OnSpectrumKey(KeyEvent keyEvent, KeyEventPass pass)
+        {
+            if (!Enabled || pass != KeyEventPass.Main || keyEvent.Type != KeyEventType.KeyDown)
+                return false;
+
+            var (h, s, v) = EffectiveHsv();
+            var step = keyEvent.IsShiftPressed ? 0.1 : 0.02;
+            switch (keyEvent.Key)
+            {
+                case Key.Left: s = Math.Max(0, s - step); break;
+                case Key.Right: s = Math.Min(1, s + step); break;
+                case Key.Up: v = Math.Min(1, v + step); break;
+                case Key.Down: v = Math.Max(0, v - step); break;
+                default: return false;
+            }
+
+            Commit(h, s, v);
+            return true;
+        }
+
+        public void DrawSpectrum(DrawScope scope)
+        {
+            Host = scope.Node;
+            var bounds = scope.SpaceBounds;
+            var (h, s, v) = EffectiveHsv();
+            var radius = CornerRadius.All(4);
+
+            // Core 渐变端点为相对绘制区原点的像素偏移（非分数，见 DrawReplay.RelativePointResolve）。
+            scope.Fill(bounds, radius, new LinearGradientBrush(
+                new[]
+                {
+                    ColorPickerHsv.ToRgb(h, 0, 1, 255),
+                    ColorPickerHsv.ToRgb(h, 0.25, 1, 255),
+                    ColorPickerHsv.ToRgb(h, 0.5, 1, 255),
+                    ColorPickerHsv.ToRgb(h, 0.75, 1, 255),
+                    ColorPickerHsv.ToRgb(h, 1, 1, 255),
+                },
+                stops: null, new Point(0, 0), new Point(bounds.Width, 0)));
+            scope.Fill(bounds, radius, new LinearGradientBrush(
+                new[] { new Color(0, 0, 0, 0), new Color(255, 0, 0, 0) },
+                stops: null, new Point(0, 0), new Point(0, bounds.Height)));
+
+            var thumb = new Rect(
+                bounds.X + s * bounds.Width - 7.5,
+                bounds.Y + (1 - v) * bounds.Height - 7.5, 15, 15);
+            var circle = CornerRadius.All(7.5);
+            scope.Stroke(thumb, circle, Color.FromRgb(0, 0, 0), 3);
+            scope.Stroke(thumb, circle, Color.FromRgb(255, 255, 255), 2);
+        }
+
+        public void DrawHue(DrawScope scope)
+        {
+            Host = scope.Node;
+            var bounds = scope.SpaceBounds;
+            var (h, _, _) = EffectiveHsv();
+            var radius = CornerRadius.All(7);
+
+            scope.Fill(bounds, radius, new LinearGradientBrush(
+                new[]
+                {
+                    ColorPickerHsv.ToRgb(0, 1, 1, 255),
+                    ColorPickerHsv.ToRgb(60, 1, 1, 255),
+                    ColorPickerHsv.ToRgb(120, 1, 1, 255),
+                    ColorPickerHsv.ToRgb(180, 1, 1, 255),
+                    ColorPickerHsv.ToRgb(240, 1, 1, 255),
+                    ColorPickerHsv.ToRgb(300, 1, 1, 255),
+                    ColorPickerHsv.ToRgb(360, 1, 1, 255),
+                },
+                stops: null, new Point(0, 0), new Point(bounds.Width, 0)));
+
+            var x = bounds.X + (h / 360) * bounds.Width;
+            var thumb = new Rect(x - 6, bounds.Y - 2, 12, bounds.Height + 4);
+            scope.Stroke(thumb, CornerRadius.All(6), Color.FromRgb(0, 0, 0), 3);
+            scope.Stroke(thumb, CornerRadius.All(6), Color.FromRgb(255, 255, 255), 2);
+        }
+
+        public void DrawPreview(DrawScope scope)
+        {
+            var theme = ThemeAmbient.Current;
+            var bounds = scope.SpaceBounds;
+            scope.Fill(bounds, CornerRadius.All(4), Current);
+            scope.Stroke(bounds, CornerRadius.All(4), theme.CardStrokeColorDefault, 1);
+        }
+    }
+
+    [Composable]
+    public static Element ColorPicker_Render(
+        RenderContext ctx, Color value, Action<Color>? onValueChange,
+        bool enabled = true, bool showChannelFields = true)
+    {
+        var spectrumInteraction = ctx.UseInteraction();
+        var hueInteraction = ctx.UseInteraction();
+        var (hexOverride, setHexOverride) = ctx.UseState<string?>(null);
+        var slot = ctx.UseMemo(() => new ColorPickerSlot());
+        slot.Current = value;
+        slot.Enabled = enabled;
+        slot.OnValueChange = onValueChange;
+
+        // 外部值变化（光谱拖动/字段提交之外）时收敛 Hex 文本到当前值。
+        ctx.UseEffect(() =>
+        {
+            if (hexOverride is not null &&
+                TryParseHex(hexOverride, out var parsed) &&
+                parsed != value)
+            {
+                setHexOverride(null);
+            }
+        }, value);
+
+        void Commit(Color color)
+        {
+            if (enabled)
+                onValueChange?.Invoke(color);
+        }
+
+        var spectrum = new Box {
+            Modifier = Modifier.Empty
+                .Then(new CustomDrawElement(slot, slot.DrawSpectrum))
+                .Then(new FocusableElement(existingNode: spectrumInteraction.Focusable))
+                .Then(new PointerHandlerElement(slot.OnSpectrumPointer) { Cancelled = slot.OnSpectrumCancelled })
+                .Then(new KeyHandlerElement(slot.OnSpectrumKey))
+                .Then(new SizeElement(256, 160))};
+
+        var hue = new Box {
+            Modifier = Modifier.Empty
+                .Then(new CustomDrawElement(slot, slot.DrawHue))
+                .Then(new FocusableElement(existingNode: hueInteraction.Focusable))
+                .Then(new PointerHandlerElement(slot.OnHuePointer) { Cancelled = slot.OnHueCancelled })
+                .Then(new SizeElement(272, 16))};
+
+        var left = new Column {
+            Spacing = 10,
+            Children = new Element[] { spectrum, hue }};
+
+        if (!showChannelFields)
+            return left;
+
+        var theme = ThemeAmbient.Current;
+        Element ChannelField(string label, float channel, Action<float> setChannel) =>
+            new Row {
+                Spacing = 6,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Children = new Element[]
+                {
+                    new Box {
+                        Modifier = Modifier.Empty.Then(new SizeElement(14, null)),
+                        Children = new Element[]
+                        {
+                            new Text
+                            {
+                                Value = label,
+                                Style = LocalTextStyle.Current with { Color = theme.TextFillColorSecondary },
+                            },
+                        }},
+                    new Controls.NumberBox(
+                        channel, v => setChannel(Math.Clamp(v, 0, 255)),
+                        0, 255, 1, null,
+                        NumberBoxSpinButtonPlacementMode.Hidden, enabled, 92, default),
+                }};
+
+        var hexText = hexOverride ?? $"{value.R:X2}{value.G:X2}{value.B:X2}";
+        var hexRow = new Row {
+            Spacing = 6,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Children = new Element[]
+            {
+                new Text
+                {
+                    Value = "Hex",
+                    Style = LocalTextStyle.Current with { Color = theme.TextFillColorSecondary },
+                },
+                new Controls.TextBox(hexText, text =>
+                {
+                    setHexOverride(text);
+                    if (TryParseHex(text, out var parsed) && parsed != value)
+                        Commit(parsed);
+                }, Enabled: enabled),
+            }};
+
+        var withPreview = new Column {
+            Spacing = 8,
+            Children = new Element[]
+            {
+                new Box {
+                    Modifier = Modifier.Empty
+                        .Then(new CustomDrawElement(slot, slot.DrawPreview))
+                        .Then(new SizeElement(64, 48))},
+                ChannelField("R", value.R, v => Commit(Color.FromArgb(value.A, (byte)Math.Round(v), value.G, value.B))),
+                ChannelField("G", value.G, v => Commit(Color.FromArgb(value.A, value.R, (byte)Math.Round(v), value.B))),
+                ChannelField("B", value.B, v => Commit(Color.FromArgb(value.A, value.R, value.G, (byte)Math.Round(v)))),
+                hexRow,
+            }};
+
+        return new Row {
+            Spacing = 16,
+            VerticalContentAlignment = VerticalAlignment.Top,
+            Children = new Element[] { left, withPreview }};
+    }
+
+    static bool TryParseHex(string text, out Color color)
+    {
+        color = default;
+        var t = text.Trim().TrimStart('#');
+        try
+        {
+            if (t.Length == 6 && uint.TryParse(t, System.Globalization.NumberStyles.HexNumber, null, out var rgb))
+            {
+                color = Color.Hex(rgb);
+                return true;
+            }
+
+            if (t.Length == 8 && uint.TryParse(t, System.Globalization.NumberStyles.HexNumber, null, out var argb))
+            {
+                color = Color.FromArgb(
+                    (byte)((argb >> 24) & 0xFF), (byte)((argb >> 16) & 0xFF),
+                    (byte)((argb >> 8) & 0xFF), (byte)(argb & 0xFF));
+                return true;
+            }
+
+            if (t.Length == 3)
+            {
+                var r = Convert.ToByte($"{t[0]}{t[0]}", 16);
+                var g = Convert.ToByte($"{t[1]}{t[1]}", 16);
+                var b = Convert.ToByte($"{t[2]}{t[2]}", 16);
+                color = Color.FromRgb(r, g, b);
+                return true;
+            }
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+
+        return false;
+    }
+
+    // 模板 OverlayClosingAnimation：ControlFastAnimationDuration(167ms) + FastOutSlowIn(0,0,0,1)。
+    private static readonly TweenSpec<float> ComboBoxExitFadeSpec = new(167);
+
+    /// <summary>ComboBox 的槽位状态（头焦点对、桥、列表状态、展开会话与当前参数镜像）。</summary>
+    private sealed class ComboBoxSlot
+    {
+        public ComboBoxSlot(InteractionState interaction)
+        {
+            HeaderSource = interaction.Source;
+            HeaderFocusable = interaction.Focusable;
+            Toggle = () =>
+            {
+                if (ExpandedState is { } state)
+                    state.Value = !state.Value;
+            };
+            Close = () =>
+            {
+                if (ExpandedState is { } state)
+                    state.Value = false;
+            };
+            HandleClosed = () => SetClosedTick?.Invoke(ClosedTickNow + 1);
+            HeaderDraw = scope => DrawHeader(scope, this);
+            ChevronDraw = scope => DrawChevron(scope, this);
+            EditableChevronDraw = scope => DrawEditableChevron(scope, this);
+            HeaderKeyHandler = (keyEvent, pass) => OnHeaderKey(this, keyEvent, pass);
+            PanelKeyHandler = (keyEvent, pass) => OnPanelKey(this, keyEvent, pass);
+            EditableAnchorKeyHandler = (keyEvent, pass) => OnEditableAnchorKey(this, keyEvent, pass);
+            EditTextHandler = text => OnEditText(this, text);
+            SubmitHandler = () => Submit(this);
+        }
+
+        public LazyListState LazyState { get; } = new();
+        public InteractionSource HeaderSource { get; }
+        public Focusable HeaderFocusable { get; }
+        public ComboBoxPopupBridge Bridge { get; } = new();
+
+        public Action Toggle { get; }
+        public Action Close { get; }
+        public Action HandleClosed { get; }
+
+        public SnapshotState<bool>? ExpandedState { get; set; }
+        public Action<int>? SetClosedTick { get; set; }
+        public int ClosedTickNow { get; set; }
+        public bool WasExpanded { get; set; }
+        public int LastKnownFocusIndex { get; set; } = -1;
+
+        public SplitClipState? SplitState { get; set; }
+        public ShadowFadeState? ShadowFade { get; set; }
+
+        public string DisplayTextNow { get; set; } = string.Empty;
+        public string CurrentText { get; set; } = string.Empty;
+        public IReadOnlyList<string> CurrentDisplay { get; set; } = Array.Empty<string>();
+
+        public Action<DrawScope> HeaderDraw { get; }
+        public Action<DrawScope> ChevronDraw { get; }
+        public Action<DrawScope> EditableChevronDraw { get; }
+        public Func<KeyEvent, KeyEventPass, bool> HeaderKeyHandler { get; }
+        public Func<KeyEvent, KeyEventPass, bool> PanelKeyHandler { get; }
+        public Func<KeyEvent, KeyEventPass, bool> EditableAnchorKeyHandler { get; }
+        public Action<string> EditTextHandler { get; }
+        public Action SubmitHandler { get; }
+
+        // 当前参数镜像(每趟渲染由 Builder 刷新, 供槽内委托与静态助手读)
+        public IReadOnlyList<string> Options { get; set; } = Array.Empty<string>();
+        public int SelectedIndex { get; set; }
+        public Action<int>? OnSelectedIndexChange { get; set; }
+        public bool IsEditable { get; set; }
+        public string? Text { get; set; }
+        public Action<string>? OnTextChange { get; set; }
+        public bool Enabled { get; set; } = true;
+        public double Width { get; set; }
+        public double MaxPopupHeight { get; set; }
+        public int MaxVisibleItems { get; set; }
+        public string? PlaceholderText { get; set; }
+        public TextStyle Style { get; set; }
+    }
+
+    [Composable]
+    public static Element ComboBox_Render(
+        RenderContext ctx,
+        IReadOnlyList<string> options, int selectedIndex, Action<int>? onSelectedIndexChange,
+        bool isEditable = false, string? text = null, Action<string>? onTextChange = null,
+        bool enabled = true, double width = 200,
+        double maxPopupHeight = double.PositiveInfinity, int maxVisibleItems = 0,
+        string? placeholderText = null, TextStyle style = default)
+    {
+        var interaction = ctx.UseInteraction();
+        var slot = ctx.UseMemo(() => new ComboBoxSlot(interaction));
+        slot.Options = options;
+        slot.SelectedIndex = selectedIndex;
+        slot.OnSelectedIndexChange = onSelectedIndexChange;
+        slot.IsEditable = isEditable;
+        slot.Text = text;
+        slot.OnTextChange = onTextChange;
+        slot.Enabled = enabled;
+        slot.Width = width;
+        slot.MaxPopupHeight = maxPopupHeight;
+        slot.MaxVisibleItems = maxVisibleItems;
+        slot.PlaceholderText = placeholderText;
+        slot.Style = style;
+
+        var expandedState = ctx.UseSnapshotState(false);
+        slot.ExpandedState = expandedState;
+        var expanded = expandedState.Value;
+
+        var (closedTick, setClosedTick) = ctx.UseState(0);
+        slot.ClosedTickNow = closedTick;
+        slot.SetClosedTick = setClosedTick;
+
+        var maxHeight = double.IsFinite(maxPopupHeight)
+            ? maxPopupHeight
+            : maxVisibleItems > 0
+                ? maxVisibleItems * 36.0
+                : 504.0;
+        var effectiveStyle = style.MergeOver(LocalTextStyle.Current);
+        var valid = selectedIndex >= 0 && selectedIndex < options.Count;
+
+        int centerIndex;
+        IReadOnlyList<string> displayOptions;
+        if (isEditable)
+        {
+            slot.CurrentText = text ?? (valid ? options[selectedIndex] : string.Empty);
+            slot.DisplayTextNow = slot.CurrentText;
+            var filter = slot.CurrentText;
+            displayOptions = filter.Length == 0
+                ? options
+                : FilterOptions(options, filter);
+            centerIndex = -1;
+        }
+        else
+        {
+            slot.CurrentText = string.Empty;
+            slot.DisplayTextNow = valid ? options[selectedIndex] : (placeholderText ?? string.Empty);
+            displayOptions = options;
+            centerIndex = valid ? selectedIndex : (options.Count > 0 ? 0 : -1);
+        }
+
+        slot.CurrentDisplay = displayOptions;
+
+        ctx.UseEffect(() =>
+        {
+            if (closedTick > 0)
+                expandedState.Value = false;
+        }, closedTick);
+
+        ctx.UseEffect(() =>
+        {
+            if (expanded && !isEditable && centerIndex >= 0)
+                slot.LazyState.BringItemIntoView(centerIndex, ScrollAlignment.Center);
+        }, expanded);
+
+        if (expanded && !slot.WasExpanded)
+        {
+            var clock = ctx.FrameClock;
+            slot.SplitState = !isEditable && centerIndex >= 0 && displayOptions.Count > 0
+                ? new SplitClipState(clock, centerIndex)
+                : null;
+            slot.ShadowFade = slot.SplitState is not null ? new ShadowFadeState(clock) : null;
+            slot.LastKnownFocusIndex = centerIndex;
+            if (isEditable)
+                slot.LazyState.ScrollToItem(0);
+        }
+
+        slot.WasExpanded = expanded;
+
+        var panel = BuildPanel(slot, displayOptions, centerIndex, effectiveStyle);
+        var anchor = new PopupAnchorElement
+        {
+            Content = panel,
+            IsOpen = expanded,
+            PlacementMode = FlyoutPlacementMode.Top,
+            CenterItemIndex = centerIndex,
+            MaxPopupHeight = maxHeight,
+            DecorationInsets = ThemeShadow.MediumExtent,
+            MatchAnchorWidth = true,
+            IsLightDismissEnabled = true,
+            OnDismissRequest = slot.Close,
+            OnClosed = slot.HandleClosed,
+        };
+
+        return isEditable
+            ? BuildEditableHeader(slot, anchor, effectiveStyle)
+            : BuildReadonlyHeader(slot, anchor, expanded, effectiveStyle);
+    }
+
+    static List<string> FilterOptions(IReadOnlyList<string> options, string filter)
+    {
+        var matches = new List<string>();
+        foreach (var option in options)
+        {
+            if (option.Contains(filter, StringComparison.OrdinalIgnoreCase))
+                matches.Add(option);
+        }
+
+        return matches;
+    }
+
+    static void SelectOption(ComboBoxSlot slot, string option)
+    {
+        var options = slot.Options;
+        var index = -1;
+        for (var i = 0; i < options.Count; i++)
+        {
+            if (options[i] == option)
+            {
+                index = i;
+                break;
+            }
+        }
+
+        if (index >= 0)
+            slot.OnSelectedIndexChange?.Invoke(index);
+
+        if (slot.IsEditable)
+            slot.OnTextChange?.Invoke(option);
+
+        slot.Close();
+    }
+
+    static Element BuildPanel(ComboBoxSlot slot, IReadOnlyList<string> displayOptions, int centerIndex, TextStyle style)
+    {
+        var theme = ThemeAmbient.Current;
+
+        Modifier panelModifier = slot.ShadowFade is not null
+            ? new CustomDrawElement(slot.ShadowFade, slot.ShadowFade.SyncAlpha)
+            : Modifier.Empty;
+        panelModifier = panelModifier.Then(new DropShadowElement(
+            CornerRadius.All(8), ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark)));
+        panelModifier = panelModifier
+            .Then(new ClipElement(radius: CornerRadius.All(8)))
+            // 模板 ComboBoxDropDownBackground = AcrylicInAppFillColorDefault，按面板基线口径取 SolidBackgroundFillColorBase。
+            .Then(new BackgroundElement(theme.SolidBackgroundFillColorBase))
+            .Then(new BorderElement(theme.CardStrokeColorDefault, 1));
+        if (slot.SplitState is not null)
+            panelModifier = panelModifier.Then(
+                new TransitionElement(Transition.Exit(Transition.Fade), ComboBoxExitFadeSpec));
+
+        var lazy = new LazyList
+        {
+            State = slot.LazyState,
+            ItemCount = () => displayOptions.Count,
+            ItemFactory = index => ItemElement(slot, index, displayOptions, style),
+            BeyondBoundsItemCount = 4,
+        };
+
+        var pinWidth = slot.Width > 0 ? slot.Width : 200;
+        var panelBody = new Box {
+            PropagateMinConstraints = true,
+            Modifier = panelModifier,
+            Children = new Element[]
+            {
+                new Column {
+                    PropagateMinConstraints = true,
+                    Modifier = new KeyHandlerElement(slot.PanelKeyHandler)
+                        .Then(new ComboBoxPanelWidthPinElement(pinWidth)),
+                    Children = new Element[] { lazy }}.Padding(new Thickness(0, 4, 0, 4)),
+            }};
+
+        return new Box {
+            PropagateMinConstraints = true,
+            Modifier = slot.SplitState is not null
+                ? new CustomDrawElement(slot.SplitState, slot.SplitState.SyncClip)
+                    .Then(new ClipElement(radius: CornerRadius.All(8 + ThemeShadow.MediumExtent.Left)))
+                    .Then(new TransitionElement(Transition.Exit(Transition.Fade), ComboBoxExitFadeSpec))
+                : Modifier.Empty,
+            Children = new Element[] { panelBody }}.Padding(ThemeShadow.MediumExtent);
+    }
+
+    static Element ItemElement(ComboBoxSlot slot, int index, IReadOnlyList<string> displayOptions, TextStyle style)
+    {
+        var option = displayOptions[index];
+        return new Controls.ComboBoxItem(
+            () => SelectOption(slot, option),
+            slot.Enabled,
+            new Element[] { new Text { Value = option, Style = style } },
+            Selected: !slot.IsEditable && index == slot.SelectedIndex);
+    }
+
+    static Element BuildReadonlyHeader(ComboBoxSlot slot, PopupAnchorElement anchor, bool expanded, TextStyle style)
+    {
+        var semantics = new SemanticsConfiguration();
+        semantics.Set(SemanticsProperties.Role, SemanticsRole.DropDownList);
+        semantics.Set(SemanticsProperties.Expanded, expanded);
+        semantics.Set(SemanticsProperties.Text, slot.DisplayTextNow);
+        semantics.Set(SemanticsProperties.OnExpand, (Action)(() =>
+        {
+            if (slot.ExpandedState is { Value: false })
+                slot.ExpandedState.Value = true;
+        }));
+        semantics.Set(SemanticsProperties.OnCollapse, (Action)(() =>
+        {
+            if (slot.ExpandedState is { Value: true })
+                slot.ExpandedState.Value = false;
+        }));
+
+        var chevron = new Box {
+            Modifier = new CustomDrawElement(slot, slot.ChevronDraw)
+                .Then(new SizeElement(12, 12))};
+        var spacer = new Spacer();
+        // 无选中项时显示占位符（模板 PlaceholderTextBlock：ComboBoxPlaceHolderForeground = TextFillColorSecondary）。
+        var textStyle = slot.SelectedIndex >= 0 && slot.SelectedIndex < slot.Options.Count || style.Color.A != 0
+            ? style
+            : style with { Color = ThemeAmbient.Current.TextFillColorSecondary };
+
+        var row = new Row {
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Children = new Element[]
+            {
+                new Text { Value = slot.DisplayTextNow, Style = textStyle },
+                spacer,
+                chevron,
+            }};
+
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Modifier = new ClickableElement(slot.Toggle) { Enabled = slot.Enabled, InteractionSource = slot.HeaderSource }
+                .Then(new FocusableElement(existingNode: slot.HeaderFocusable))
+                .Then(new KeyHandlerElement(slot.HeaderKeyHandler))
+                .Then(new SemanticsElement(semantics))
+                .Then(new ComboBoxPopupModifierElement(slot.Bridge))
+                .Then(anchor)
+                .Then(new SizeElement(slot.Width > 0 ? slot.Width : 200, null))
+                // 模板：MinWidth 64（ComboBoxThemeMinWidth）、MinHeight 32、Padding 12,5,0,7 + 字形右距 14（38 列内 Margin 0,0,14,0）。
+                .Then(new MinSizeElement(64, 32))
+                .Then(new CustomDrawElement(slot, slot.HeaderDraw))
+                .Then(new PaddingElement(new Thickness(12, 5, 14, 7))),
+            Children = new Element[] { row }}.Align(HorizontalAlignment.Stretch);
+    }
+
+    static Element BuildEditableHeader(ComboBoxSlot slot, PopupAnchorElement anchor, TextStyle style)
+    {
+        var expanded = slot.ExpandedState?.Value ?? false;
+        var semantics = new SemanticsConfiguration();
+        semantics.Set(SemanticsProperties.Role, SemanticsRole.DropDownList);
+        semantics.Set(SemanticsProperties.Expanded, expanded);
+        semantics.Set(SemanticsProperties.OnExpand, (Action)(() =>
+        {
+            if (slot.ExpandedState is { Value: false })
+                slot.ExpandedState.Value = true;
+        }));
+        semantics.Set(SemanticsProperties.OnCollapse, (Action)(() =>
+        {
+            if (slot.ExpandedState is { Value: true })
+                slot.ExpandedState.Value = false;
+        }));
+
+        var field = new EditableText
+        {
+            Value = slot.CurrentText,
+            OnValueChange = slot.EditTextHandler,
+            Enabled = slot.Enabled,
+            Style = style,
+            SingleLine = true,
+            OnDone = slot.SubmitHandler,
+        };
+        var fieldBox = new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            // 原字段节点内边距（10,5,6,6）改由盒 PaddingElement 供应，纯输入节点本身零内边距；
+            // 本盒在 Row 内挂 Weight(1) 吃剩余宽（字段填满、箭头贴右缘）。
+            Modifier = new PaddingElement(new Thickness(10, 5, 6, 6)),
+            Children = new Element[] { field }}.Weight(1);
+        var chevron = new Box {
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Modifier = new ClickableElement(slot.Toggle) { Enabled = slot.Enabled }
+                .Then(new CustomDrawElement(slot, slot.EditableChevronDraw))
+                .Then(new SizeElement(26, null))};
+        var row = new Row {
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Children = new Element[] { fieldBox, chevron }};
+
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Modifier = new KeyHandlerElement(slot.EditableAnchorKeyHandler)
+                .Then(new SemanticsElement(semantics))
+                .Then(new ComboBoxPopupModifierElement(slot.Bridge))
+                .Then(anchor)
+                .Then(new SizeElement(slot.Width > 0 ? slot.Width : 200, null))
+                .Then(new MinSizeElement(64, 32))
+                .Then(new ComboBoxEditableShellElement(slot.Enabled))
+                .Then(new PaddingElement(new Thickness(12, 0, 0, 0))),
+            Children = new Element[] { row }}.Align(HorizontalAlignment.Stretch);
+    }
+
+    static void OnEditText(ComboBoxSlot slot, string text)
+    {
+        slot.OnTextChange?.Invoke(text);
+        if (slot.ExpandedState is { } state)
+            state.Value = true;
+        slot.LazyState.ScrollToItem(0);
+    }
+
+    static void Submit(ComboBoxSlot slot)
+    {
+        if (!slot.Enabled)
+            return;
+
+        var filter = slot.CurrentText ?? string.Empty;
+        string? first = null;
+        foreach (var option in slot.Options)
+        {
+            if (option.Contains(filter, StringComparison.OrdinalIgnoreCase))
+            {
+                first = option;
+                break;
+            }
+        }
+
+        SelectOption(slot, first ?? filter);
+    }
+
+    static bool OnHeaderKey(ComboBoxSlot slot, KeyEvent keyEvent, KeyEventPass pass)
+    {
+        if (pass != KeyEventPass.Main ||
+            keyEvent.Type != KeyEventType.KeyDown ||
+            !slot.Enabled)
+        {
+            return false;
+        }
+
+        var expanded = slot.ExpandedState?.Value ?? false;
+        if (!expanded && !slot.IsEditable &&
+            keyEvent.Text is { Length: 1 } typed && !char.IsControl(typed[0]))
+        {
+            var options = slot.Options;
+            if (options.Count == 0)
+                return false;
+
+            var current = -1;
+            for (var i = 0; i < options.Count; i++)
+            {
+                if (options[i] == slot.DisplayTextNow)
+                {
+                    current = i;
+                    break;
+                }
+            }
+
+            for (var step = 1; step <= options.Count; step++)
+            {
+                var index = (current + step) % options.Count;
+                if (options[index].StartsWith(typed, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (index != current)
+                        SelectOption(slot, options[index]);
+
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        switch (keyEvent.Key)
+        {
+            case Key.Space:
+            case Key.Enter:
+                slot.Toggle();
+                return true;
+            case Key.Down when !expanded:
+                if (slot.ExpandedState is { } state)
+                    state.Value = true;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    static bool OnEditableAnchorKey(ComboBoxSlot slot, KeyEvent keyEvent, KeyEventPass pass)
+    {
+        if (!slot.Enabled ||
+            keyEvent.Type != KeyEventType.KeyDown ||
+            pass != KeyEventPass.Initial)
+        {
+            return false;
+        }
+
+        if (keyEvent.Key == Key.Down && !(slot.ExpandedState?.Value ?? false))
+        {
+            if (slot.ExpandedState is { } state)
+                state.Value = true;
+            return true;
+        }
+
+        return false;
+    }
+
+    static bool OnPanelKey(ComboBoxSlot slot, KeyEvent keyEvent, KeyEventPass pass)
+    {
+        if (slot.IsEditable ||
+            pass != KeyEventPass.Main ||
+            keyEvent.Type != KeyEventType.KeyDown ||
+            keyEvent.Text is not { Length: 1 } typed ||
+            char.IsControl(typed[0]))
+        {
+            return false;
+        }
+
+        var display = slot.CurrentDisplay;
+        if (display.Count == 0)
+            return false;
+
+        var from = slot.Bridge.State?.LastFocusedItemIndex ?? slot.LastKnownFocusIndex;
+        for (var step = 1; step <= display.Count; step++)
+        {
+            var index = (from + step) % display.Count;
+            if (!display[index].StartsWith(typed, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if (index != from)
+            {
+                slot.LazyState.ScrollToItem(index, 4f);
+                slot.Bridge.SetPendingFocus(index);
+                slot.LastKnownFocusIndex = index;
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 只读头绘制（ComboBox perf2026 模板）：底 ComboBoxBackground* = ControlFillColorDefault/Secondary(悬停)/Tertiary(按下)，
+    /// 边 ComboBoxBorderBrush* 统一 ControlStrokeColorDefault（elevation 渐变实色近似）；键盘聚焦时 HighlightBackground
+    /// （外扩 4、圆角 7、2px FocusStrokeColorOuter）与左侧 Pill（3×16，Margin 1,0,0,0）现身，按下时 Pill 缩至 0.625。
+    /// </summary>
+    static void DrawHeader(DrawScope scope, ComboBoxSlot slot)
+    {
+        var theme = ThemeAmbient.Current;
+        var bounds = scope.SpaceBounds;
+        var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
+        var state = slot.HeaderSource.CaptureState(theme, slot.Enabled);
+
+        if (slot.Enabled && state.KeyboardFocused)
+        {
+            var highlight = bounds.Inflate(Thickness.All(4));
+            scope.Stroke(highlight, CornerRadius.All(7), theme.FocusStrokeColorOuter, 2);
+        }
+
+        var fill = !slot.Enabled ? theme.ControlFillColorDisabled
+            : state.Pressed ? theme.ControlFillColorTertiary
+            : state.Hovered ? theme.ControlFillColorSecondary
+            : theme.ControlFillColorDefault;
+        scope.Fill(bounds, radius, fill);
+        scope.Stroke(bounds, radius, theme.ControlStrokeColorDefault, 1);
+
+        if (slot.Enabled && state.KeyboardFocused)
+        {
+            var pillHeight = state.Pressed ? 16 * 0.625 : 16;
+            var pill = new Rect(
+                bounds.X + 1,
+                bounds.Y + (bounds.Height - pillHeight) / 2,
+                3,
+                pillHeight);
+            scope.Fill(pill, CornerRadius.All(1.5), theme.AccentFillColorDefault);
+        }
+    }
+
+    static Color ChevronColor(ComboBoxSlot slot, VisualState state)
+    {
+        var theme = state.Theme;
+        if (!slot.Enabled)
+            return theme.TextFillColorDisabled;
+
+        // 模板字形前景：常规/聚焦为二级文本色，聚焦按下为高亮主体色（近似取主文本色）。
+        return state.Pressed && state.KeyboardFocused ? theme.TextFillColorPrimary : theme.TextFillColorSecondary;
+    }
+
+    static void DrawChevron(DrawScope scope, ComboBoxSlot slot)
+    {
+        var theme = ThemeAmbient.Current;
+        var bounds = scope.SpaceBounds;
+        var state = slot.HeaderSource.CaptureState(theme, slot.Enabled);
+        scope.FillGlyph(
+            (slot.ExpandedState?.Value ?? false) ? IconGlyphs.ChevronUp12 : IconGlyphs.ChevronDown12,
+            new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2),
+            ChevronColor(slot, state));
+    }
+
+    static void DrawEditableChevron(DrawScope scope, ComboBoxSlot slot)
+    {
+        var theme = ThemeAmbient.Current;
+        var bounds = scope.SpaceBounds;
+        scope.FillGlyph(
+            (slot.ExpandedState?.Value ?? false) ? IconGlyphs.ChevronUp12 : IconGlyphs.ChevronDown12,
+            new Point(bounds.X + 6, bounds.Y + bounds.Height / 2),
+            slot.Enabled ? theme.TextFillColorSecondary : theme.TextFillColorDisabled);
+    }
+
+    private static readonly Thickness ComboBoxItemPadding = new(16, 7, 16, 9);
+    private const double ComboBoxItemMinHeight = 36;
+
+    [Composable]
+    public static Element ComboBoxItem_Render(
+        RenderContext ctx, Action? onClick, bool enabled,
+        IReadOnlyList<Element> children, bool selected = false)
+    {
+        var interaction = ctx.UseInteraction();
+
+        var semantics = new SemanticsConfiguration();
+        semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
+        semantics.Set(SemanticsProperties.Selected, selected);
+
+        return new Row {
+            // 最小宽穿透到文本：旧 ComboBoxItemComponent 的无条件 override 落点（§6.4 核对）。
+            PropagateMinConstraints = true,
+            Spacing = 8,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Modifier = Modifier.Empty
+                .CustomDraw(interaction.Source, scope => DrawComboBoxItem(scope, selected, enabled, interaction.Source))
+                .Then(new ClickableElement(() =>
+                {
+                    if (enabled)
+                        onClick?.Invoke();
+                }) { Enabled = enabled, InteractionSource = interaction.Source })
+                .Then(new FocusableElement(existingNode: interaction.Focusable))
+                .Then(new SemanticsElement(semantics))
+                .Then(new KeyActivateElement(() =>
+                {
+                    if (enabled)
+                        onClick?.Invoke();
+                }) { Enabled = enabled, Holder = interaction.Source })
+                .Then(new FillMaxWidthElement())
+                .Then(new MinSizeElement(null, ComboBoxItemMinHeight))
+                .Then(new PaddingElement(ComboBoxItemPadding)),
+            Children = children};
+    }
+
+    static void DrawComboBoxItem(DrawScope scope, bool selected, bool enabled, InteractionSource source)
+    {
+        var theme = ThemeAmbient.Current;
+        var state = source.CaptureState(theme, enabled);
+        var bounds = scope.SpaceBounds;
+
+        var fillBounds = new Rect(
+            bounds.X + 5,
+            bounds.Y + 2,
+            Math.Max(0, bounds.Width - 10),
+            Math.Max(0, bounds.Height - 4));
+
+        Color? background;
+        if (selected)
+        {
+            if (!state.Enabled || state.Pressed)
+                background = theme.SubtleFillColorSecondary;
+            else if (state.Hovered)
+                background = theme.SubtleFillColorTertiary;
+            else if (state.Focused)
+                background = theme.SubtleFillColorSecondary;
+            else
+                background = theme.SubtleFillColorTertiary;
+        }
+        else if (!state.Enabled)
+        {
+            background = theme.SubtleFillColorDisabled;
+        }
+        else if (state.Pressed)
+        {
+            background = theme.SubtleFillColorTertiary;
+        }
+        else if (state.Hovered || state.Focused)
+        {
+            background = theme.SubtleFillColorSecondary;
+        }
+        else
+        {
+            background = null;
+        }
+
+        if (background is { } color)
+            scope.Fill(fillBounds, CornerRadius.All(3), color);
+
+        // 模板 FocusVisualMargin=-3：键盘聚焦项在高亮区内描焦点环。
+        if (state.KeyboardFocused)
+        {
+            scope.Stroke(fillBounds, CornerRadius.All(3), theme.FocusStrokeColorOuter, 1);
+            scope.Stroke(fillBounds.Deflate(Thickness.All(1)), CornerRadius.All(2), theme.FocusStrokeColorInner, 1);
+        }
+
+        if (selected)
+        {
+            var pillHeight = state.Pressed ? 16 * 0.625 : 16;
+            var pill = new Rect(
+                fillBounds.X,
+                fillBounds.Y + (fillBounds.Height - pillHeight) / 2,
+                3,
+                pillHeight);
+            scope.Fill(pill, CornerRadius.All(1.5), theme.AccentFillColorDefault);
+        }
+    }
+
+    private sealed class ContentDialogSlot
+    {
+        public Action? OnCloseRequest { get; set; }
+
+        public bool OnKey(KeyEvent keyEvent, KeyEventPass pass)
+        {
+            if (pass != KeyEventPass.Main || keyEvent.Type != KeyEventType.KeyDown || keyEvent.Key != Key.Escape)
+                return false;
+
+            OnCloseRequest?.Invoke();
+            return true;
+        }
+    }
+
+    [Composable]
+    public static Element ContentDialog_Render(
+        RenderContext ctx, bool isOpen, string? title, Element? content,
+        string? primaryText = null, Action? onPrimaryClick = null,
+        string? secondaryText = null, Action? onSecondaryClick = null,
+        string? closeText = "关闭", Action? onCloseClick = null,
+        Action? onCloseRequest = null, Action? onClosed = null,
+        bool isLightDismissEnabled = false, bool enabled = true,
+        Element? anchorContent = null, double maxHeight = 756)
+    {
+        var slot = ctx.UseMemo(() => new ContentDialogSlot());
+        slot.OnCloseRequest = onCloseRequest;
+        var scrollState = ctx.UseMemo(() => new ScrollState());
+        var theme = ThemeAmbient.Current;
+
+        Element? primaryButton = primaryText is null ? null
+            : new Controls.Button(ButtonVariant.Filled, () =>
+            {
+                if (enabled)
+                {
+                    onPrimaryClick?.Invoke();
+                    onCloseRequest?.Invoke();
+                }
+            }, enabled, IsDefault: true, new Element[] { TxtElement(primaryText, theme.TextOnAccentFillColorPrimary) });
+
+        Element? secondaryButton = secondaryText is null ? null
+            : new Controls.Button(ButtonVariant.Outlined, () =>
+            {
+                if (enabled)
+                {
+                    onSecondaryClick?.Invoke();
+                    onCloseRequest?.Invoke();
+                }
+            }, enabled, false, new Element[] { TxtElement(secondaryText, theme.TextFillColorPrimary) });
+
+        Element? closeButton = closeText is null ? null
+            : new Controls.Button(ButtonVariant.Outlined, () =>
+            {
+                if (enabled)
+                {
+                    onCloseClick?.Invoke();
+                    onCloseRequest?.Invoke();
+                }
+            }, enabled, false, new Element[] { TxtElement(closeText, theme.TextFillColorPrimary) });
+
+        // 模板两层（ContentDialog_themeresources）：内容区（TopOverlay 底 + Padding 24 + 底分隔线）
+        // 与命令区（SolidBackground 底 + Padding 24）是两个独立区域，标题下边距 12，按钮星格均分。
+        var contentChildren = new System.Collections.Generic.List<Element>();
+        if (!string.IsNullOrEmpty(title))
+            contentChildren.Add(new Text
+            {
+                Value = title,
+                Style = LocalTextStyle.Current with { FontSize = 20, Weight = FontWeight.SemiBold, Color = theme.TextFillColorPrimary },
+            });
+
+        contentChildren.Add(new Scroll
+        {
+            State = scrollState,
+            FillCrossAxis = false,
+            Children = content is null ? Array.Empty<Element>() : new Element[] { content },
+        });
+
+        var contentArea = new Box {
+            Modifier = Modifier.Empty.Background(theme.LayerFillColorAlt),
+            Children = new Element[]
+            {
+                new Column {
+                    Spacing = 12,
+                    Children = contentChildren},
+            }}.Padding(new Thickness(24, 24, 24, 24))
+            .Align(HorizontalAlignment.Stretch);
+
+        var panelParts = new System.Collections.Generic.List<Element> { contentArea };
+
+        // 命令区按钮网格（模板 ButtonsVisibilityStates）：列 = [Primary*, FirstSpacer, Secondary*, SecondSpacer8, Close*]，
+        // 三钮齐全时三等分星格拉满；缺钮时按状态把在场按钮放到对应星格（单钮在最右星格），FirstSpacer 只在三钮齐全时为 8。
+        var hasPrimary = primaryButton is not null;
+        var hasSecondary = secondaryButton is not null;
+        var hasClose = closeButton is not null;
+        if (hasPrimary || hasSecondary || hasClose)
+        {
+            panelParts.Add(new Box {
+                Modifier = Modifier.Empty
+                    .Then(new BackgroundElement(theme.CardStrokeColorDefault))
+                    .Then(new SizeElement(null, 1))}.Align(HorizontalAlignment.Stretch));
+
+            var allThree = hasPrimary && hasSecondary && hasClose;
+            var columnDefinitions = new[]
+            {
+                GridTrack.Star(1),
+                GridTrack.Pixel(allThree ? 8 : 0),
+                allThree ? GridTrack.Star(1) : GridTrack.Pixel(0),
+                GridTrack.Pixel(8),
+                GridTrack.Star(1),
+            };
+            var commandChildren = new System.Collections.Generic.List<Element>();
+            if (hasPrimary)
+            {
+                var column = hasSecondary && hasClose ? 0 : hasSecondary || hasClose ? 0 : 4;
+                commandChildren.Add(primaryButton!.GridCell(0, column));
+            }
+
+            if (hasSecondary)
+            {
+                var column = allThree ? 2 : hasPrimary || hasClose ? 4 : 4;
+                if (hasClose && !hasPrimary)
+                    column = 0;
+                commandChildren.Add(secondaryButton!.GridCell(0, column));
+            }
+
+            if (hasClose)
+                commandChildren.Add(closeButton!.GridCell(0, 4));
+
+            panelParts.Add((Element)new Grid {
+                RowDefinitions = new[] { GridTrack.Auto },
+                ColumnDefinitions = columnDefinitions,
+                Children = commandChildren}
+                .Background(theme.SolidBackgroundFillColorBase)
+                .Padding(new Thickness(24, 24, 24, 24))
+                .Align(HorizontalAlignment.Stretch));
+        }
+
+        // 模板指标（ContentDialog_themeresources）：MinWidth 320 / MaxWidth 548、MinHeight 184 / MaxHeight 756、
+        // 圆角 OverlayCornerRadius(8)；内容根为全窗 LayoutRoot 两层结构：SmokeLayerBackground 烟雾层打底 +
+        // 对话框本体居中（应用内 Popup 铺满客户区）；进场本体 Scale 1.05→1（250ms FastOutSlowIn）、
+        // 整根 Opacity 0→1（83ms Linear），退场 Scale 1→1.05（167ms）、Opacity→0（83ms）。
+        var panelBody = new Column {
+            Modifier = PanelSurface(theme, 8, new Thickness(0, 0, 0, 0), minWidth: 320, maxWidth: 548, minHeight: 184, maxHeight: maxHeight)
+                .Then(new KeyHandlerElement(slot.OnKey))
+                .Then(new TransitionElement(
+                    Transition.Enter(Transition.Scale(1.05f)), ContentDialogMotion.ScaleEnter))
+                .Then(new TransitionElement(
+                    Transition.Exit(Transition.Scale(1.05f)), ContentDialogMotion.ScaleExit)),
+            Children = panelParts};
+
+        var decoratedPanel = new Box {
+            Children = new Element[] { panelBody }}.Padding(ThemeShadow.MediumExtent)
+            .Align(HorizontalAlignment.Center, VerticalAlignment.Center);
+
+        var smokeLayer = new Box {
+            Modifier = Modifier.Empty.Background(theme.SmokeFillColorDefault)};
+
+        var decorated = new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Modifier = Modifier.Empty
+                .Then(new TransitionElement(
+                    Transition.Enter(Transition.Fade), ContentDialogMotion.Opacity))
+                .Then(new TransitionElement(
+                    Transition.Exit(Transition.Fade), ContentDialogMotion.Opacity)),
+            Children = new Element[] { smokeLayer, decoratedPanel }}.FillMax();
+
+        return new Box {
+            Modifier = new PopupAnchorElement
+            {
+                Content = decorated,
+                IsOpen = isOpen,
+                PlacementMode = FlyoutPlacementMode.Center,
+                FocusTrapping = true,
+                IsLightDismissEnabled = isLightDismissEnabled,
+                OnDismissRequest = onCloseRequest,
+                OnClosed = onClosed,
+                DefaultButton = primaryButton ?? closeButton,
+            },
+            Children = anchorContent is null ? Array.Empty<Element>() : new Element[] { anchorContent }};
+    }
+
+    static Element TxtElement(string value, Color color) =>
+        new Text { Value = value, Style = LocalTextStyle.Current with { Color = color } };
+
+    private sealed class ExpanderSlot
+    {
+        public required InteractionState Interaction { get; init; }
+        public bool Expanded { get; set; }
+        public bool Enabled { get; set; } = true;
+        public Node? Host { get; set; }
+
+        public void DrawChevron(DrawScope scope)
+        {
+            Host = scope.Node;
+            var theme = ThemeAmbient.Current;
+            var bounds = scope.SpaceBounds;
+            scope.FillGlyph(
+                Expanded ? IconGlyphs.ChevronUp12 : IconGlyphs.ChevronDown12,
+                new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2),
+                Enabled ? theme.TextFillColorSecondary : theme.TextFillColorDisabled);
+        }
+    }
+
+    [Composable]
+    public static Element Expander_Render(
+        RenderContext ctx, string header, Element content, bool expanded,
+        Action<bool>? onExpandedChanged, bool enabled = true)
+    {
+        var interaction = ctx.UseInteraction();
+        var slot = ctx.UseMemo(() => new ExpanderSlot { Interaction = interaction });
+        slot.Expanded = expanded;
+        slot.Enabled = enabled;
+
+        var theme = ThemeAmbient.Current;
+        var headerRow = new Row {
+            Spacing = 8,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Modifier = Modifier.Empty
+                .Then(new ClickableElement(() =>
+                {
+                    if (enabled)
+                        onExpandedChanged?.Invoke(!expanded);
+                }) { Enabled = enabled, InteractionSource = interaction.Source })
+                .Then(new FocusableElement(existingNode: interaction.Focusable))
+                .Then(new PaddingElement(new Thickness(8, 6, 8, 6))),
+            Children = new Element[]
+            {
+                new Text
+                {
+                    Value = header,
+                    Style = LocalTextStyle.Current with
+                    {
+                        Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
+                    },
+                },
+                new Spacer(),
+                new Box {
+                    Modifier = Modifier.Empty
+                        .Then(new CustomDrawElement(slot, slot.DrawChevron))
+                        .Then(new SizeElement(12, 12))},
+            }};
+
+        var children = new System.Collections.Generic.List<Element> { headerRow };
+        if (expanded)
+            children.Add(content);
+
+        return new Column {
+            Children = children};
+    }
+
+    private sealed class GridViewItemSlot
+    {
+        public required InteractionState Interaction { get; init; }
+        public bool Selected { get; set; }
+        public bool Enabled { get; set; } = true;
+
+        public void Draw(DrawScope scope)
+        {
+            var theme = ThemeAmbient.Current;
+            var bounds = scope.SpaceBounds;
+            var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
+            var state = Interaction.Source.CaptureState(theme, Enabled);
+
+            if (Selected)
+                scope.Fill(bounds, radius, theme.AccentFillColorSecondary);
+            else if (Enabled && state.Hovered)
+                scope.Fill(bounds, radius, theme.SubtleFillColorTertiary);
+
+            if (Selected)
+                scope.Stroke(bounds, radius, theme.AccentFillColorDefault, 1);
+
+            if (state.KeyboardFocused)
+            {
+                scope.Stroke(bounds.Inflate(Thickness.All(1)), CornerRadius.All(UiTheme.ControlCornerRadius + 1), theme.FocusStrokeColorOuter, 1);
+                scope.Stroke(bounds, radius, theme.FocusStrokeColorInner, 1);
+            }
+        }
+    }
+
+    [Composable]
+    public static Element GridViewItem_Render(
+        RenderContext ctx, bool selected, bool enabled = true,
+        Action? onClick = null, IReadOnlyList<Element>? children = null)
+    {
+        var interaction = ctx.UseInteraction();
+        var slot = ctx.UseMemo(() => new GridViewItemSlot { Interaction = interaction });
+        slot.Selected = selected;
+        slot.Enabled = enabled;
+        Action activate = () =>
+        {
+            if (enabled)
+                onClick?.Invoke();
+        };
+
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Modifier = Modifier.Empty
+                .Then(new CustomDrawElement(slot, slot.Draw))
+                .Then(new ClickableElement(activate) { Enabled = enabled, InteractionSource = interaction.Source })
+                .Then(new FocusableElement(existingNode: interaction.Focusable))
+                .Then(new KeyActivateElement(activate) { Enabled = enabled, Holder = slot })
+                .Then(new PaddingElement(new Thickness(8, 20, 8, 20))),
+            Children = children ?? Array.Empty<Element>()};
+    }
+
+    [Composable]
+    public static Element GridView_Render(
+        RenderContext ctx, IReadOnlyList<Element> items, int selectedIndex,
+        Action<int>? onSelectionChanged, int columns = 3,
+        double spacing = 8, double crossSpacing = 8, bool enabled = true,
+        ScrollOrientation orientation = ScrollOrientation.Vertical)
+    {
+        var state = ctx.UseMemo(() => new LazyGridState());
+
+        ctx.UseEffect(() =>
+        {
+            if (selectedIndex >= 0 && selectedIndex < items.Count)
+                state.ScrollToItem(selectedIndex);
+        }, selectedIndex);
+
+        bool OnKey(KeyEvent keyEvent, KeyEventPass pass)
+        {
+            if (!enabled || pass != KeyEventPass.Main || keyEvent.Type != KeyEventType.KeyDown)
+                return false;
+
+            var delta = orientation == ScrollOrientation.Vertical
+                ? keyEvent.Key switch
+                {
+                    Key.Right => 1,
+                    Key.Left => -1,
+                    Key.Down => Math.Max(1, columns),
+                    Key.Up => -Math.Max(1, columns),
+                    _ => 0,
+                }
+                : keyEvent.Key switch
+                {
+                    Key.Down => 1,
+                    Key.Up => -1,
+                    Key.Right => Math.Max(1, columns),
+                    Key.Left => -Math.Max(1, columns),
+                    _ => 0,
+                };
+            if (delta == 0 || items.Count == 0)
+                return false;
+
+            onSelectionChanged?.Invoke(Math.Clamp(selectedIndex + delta, 0, items.Count - 1));
+            return true;
+        }
+
+        var grid = new LazyGrid
+        {
+            State = state,
+            Cells = GridCells.Fixed(Math.Max(1, columns)),
+            Orientation = orientation,
+            ItemCount = () => items.Count,
+            ItemFactory = i => new Controls.GridViewItem(
+                selectedIndex == i, enabled,
+                () =>
+                {
+                    if (enabled)
+                        onSelectionChanged?.Invoke(i);
+                },
+                new Element[] { items[i] }),
+            KeySelector = i => i,
+            Spacing = spacing,
+            CrossSpacing = crossSpacing,
+        };
+        var scrollbar = new Controls.Scrollbar(state, orientation);
+
+        Element core = orientation == ScrollOrientation.Vertical
+            ? new Row {
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+                Children = new Element[] { grid, scrollbar }}
+            : new Column {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Children = new Element[] { grid, scrollbar }};
+
+        return new Box {
+            Modifier = Modifier.Empty.Then(new KeyHandlerElement(OnKey)),
+            Children = new Element[] { core }};
+    }
+
+    [Composable]
+    public static Element Icon_Render(
+        RenderContext ctx, VectorImage image, double size = 16,
+        Color? tint = null, bool enabled = true, string? contentDescription = null)
+    {
+        _ = ctx;
+        var theme = ThemeAmbient.Current;
+        return new VectorImageElement
+        {
+            Image = image,
+            TintColor = tint ?? (enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled),
+            DesiredSize = new Size(size, size),
+            ContentDescription = contentDescription,
+        };
+    }
+
+    private sealed class InfoBarSlot
+    {
+        public InfoBarSeverity Severity { get; set; }
+
+        public void Draw(DrawScope scope)
+        {
+            var theme = ThemeAmbient.Current;
+            var bounds = scope.SpaceBounds;
+            var accent = SeverityColor(theme, Severity);
+            scope.Fill(bounds, CornerRadius.All(4), accent.WithAlpha(0x2E));
+            scope.Fill(new Rect(bounds.X, bounds.Y, 3, bounds.Height), CornerRadius.Zero, accent);
+        }
+
+        internal static Color SeverityColor(UiTheme theme, InfoBarSeverity severity) => severity switch
+        {
+            InfoBarSeverity.Success => theme.SystemFillColorSuccess,
+            InfoBarSeverity.Warning => theme.SystemFillColorCaution,
+            InfoBarSeverity.Error => theme.SystemFillColorCritical,
+            _ => theme.AccentFillColorDefault,
+        };
+
+        internal static string SeverityGlyph(InfoBarSeverity severity) => severity switch
+        {
+            InfoBarSeverity.Success => "✓",
+            InfoBarSeverity.Warning => "!",
+            InfoBarSeverity.Error => "✕",
+            _ => "i",
+        };
+    }
+
+    [Composable]
+    public static Element InfoBar_Render(
+        RenderContext ctx, InfoBarSeverity severity, string title,
+        string? message = null, bool isOpen = true,
+        Action? onCloseRequest = null, string? actionText = null,
+        Action? onActionClick = null, bool enabled = true)
+    {
+        var slot = ctx.UseMemo(() => new InfoBarSlot());
+        slot.Severity = severity;
+
+        if (!isOpen)
+            return new Box {};
+
+        var theme = ThemeAmbient.Current;
+        var accent = InfoBarSlot.SeverityColor(theme, severity);
+
+        var rowChildren = new System.Collections.Generic.List<Element>
+        {
+            new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Modifier = Modifier.Empty
+                    .Then(new CustomDrawElement(null, scope =>
+                    {
+                        var bounds = scope.SpaceBounds;
+                        scope.Fill(bounds, CornerRadius.All(bounds.Height / 2), accent);
+                    }))
+                    .Then(new SizeElement(20, 20)),
+                Children = new Element[]
+                {
+                    new Text
+                    {
+                        Value = InfoBarSlot.SeverityGlyph(severity),
+                        Style = LocalTextStyle.Current with { FontSize = 12, Color = theme.TextOnAccentFillColorPrimary },
+                    },
+                }},
+        };
+
+        var texts = new System.Collections.Generic.List<Element>
+        {
+            new Text
+            {
+                Value = title,
+                Style = LocalTextStyle.Current with { Weight = FontWeight.SemiBold, Color = theme.TextFillColorPrimary },
+            },
+        };
+        if (!string.IsNullOrEmpty(message))
+        {
+            texts.Add(new Text
+            {
+                Value = message,
+                Style = LocalTextStyle.Current with { Color = theme.TextFillColorSecondary },
+            });
+        }
+
+        rowChildren.Add(new Column { Spacing = 2, Children = texts });
+        rowChildren.Add(new Spacer());
+
+        if (!string.IsNullOrEmpty(actionText))
+        {
+            rowChildren.Add(new Controls.Button(ButtonVariant.Text, onActionClick, enabled, false, new Element[]
+                {
+                    new Text
+                    {
+                        Value = actionText,
+                        Style = LocalTextStyle.Current with { Color = theme.AccentTextFillColorPrimary },
+                    },
+                }));
+        }
+
+        if (onCloseRequest is not null)
+        {
+            var closeSemantics = new SemanticsConfiguration();
+            closeSemantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
+            rowChildren.Add(new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Modifier = Modifier.Empty
+                    .Then(new ClickableElement(() =>
+                    {
+                        if (enabled)
+                            onCloseRequest.Invoke();
+                    }) { Enabled = enabled })
+                    .Then(new SemanticsElement(closeSemantics))
+                    .Then(new SizeElement(32, 32)),
+                Children = new Element[]
+                {
+                    new Text
+                    {
+                        Value = "✕",
+                        Style = LocalTextStyle.Current with { Color = theme.TextFillColorSecondary },
+                    },
+                }});
+        }
+
+        return new Box {
+            Modifier = Modifier.Empty
+                .Then(new CustomDrawElement(slot, slot.Draw))
+                .Then(new PaddingElement(new Thickness(12, 10, 8, 10))),
+            Children = new Element[]
+            {
+                new Row {
+                    Spacing = 10,
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    Children = rowChildren},
+            }};
+    }
+
+    private sealed class ListItemSlot
+    {
+        public required InteractionState Interaction { get; init; }
+        public bool Selected { get; set; }
+        public bool Plain { get; set; }
+        public bool Enabled { get; set; } = true;
+        public Action? Activate { get; set; }
+
+        public void Draw(DrawScope scope)
+        {
+            var theme = ThemeAmbient.Current;
+            var bounds = scope.SpaceBounds;
+            var state = Interaction.Source.CaptureState(theme, Enabled);
+
+            // 模板（ListViewItem perf2026）：底内缩 5,2、圆角 4；状态色 Selected/SelectedPressed=SubtleSecondary、
+            // SelectedPointerOver=Tertiary、PointerOver=Secondary、Pressed=Tertiary。选中指示器为左侧胶囊
+            // （3×16、圆角 1.5、强调色居中），按下时纵向缩至 0.625（Presenter 的 167ms 动画瞬时近似，同 ComboBoxItem）。
+            var fillBounds = new Rect(
+                bounds.X + 5,
+                bounds.Y + 2,
+                Math.Max(0, bounds.Width - 10),
+                Math.Max(0, bounds.Height - 4));
+
+            Color? background = null;
+            if (Enabled)
+            {
+                if (Selected)
+                    background = state.Pressed ? theme.SubtleFillColorSecondary
+                        : state.Hovered ? theme.SubtleFillColorTertiary
+                        : theme.SubtleFillColorSecondary;
+                else if (state.Pressed)
+                    background = theme.SubtleFillColorTertiary;
+                else if (state.Hovered)
+                    background = theme.SubtleFillColorSecondary;
+            }
+
+            if (background is { } color)
+                scope.Fill(fillBounds, CornerRadius.All(4), color);
+
+            if (!Plain && Selected)
+            {
+                var pillHeight = state.Pressed ? 16 * 0.625 : 16;
+                var pill = new Rect(
+                    fillBounds.X,
+                    fillBounds.Y + (fillBounds.Height - pillHeight) / 2,
+                    3,
+                    pillHeight);
+                scope.Fill(pill, CornerRadius.All(1.5),
+                    Enabled ? theme.AccentFillColorDefault : theme.AccentFillColorDisabled);
+            }
+
+            if (state.KeyboardFocused)
+            {
+                scope.Stroke(fillBounds.Inflate(Thickness.All(1)), CornerRadius.All(5), theme.FocusStrokeColorOuter, 1);
+                scope.Stroke(fillBounds, CornerRadius.All(4), theme.FocusStrokeColorInner, 1);
+            }
+        }
+    }
+
+    [Composable]
+    public static Element ListItem_Render(
+        RenderContext ctx, bool selected, bool enabled = true, bool plain = false,
+        Action? onClick = null, IReadOnlyList<Element>? children = null)
+    {
+        var interaction = ctx.UseInteraction();
+        var slot = ctx.UseMemo(() => new ListItemSlot { Interaction = interaction });
+        slot.Selected = selected;
+        slot.Plain = plain;
+        slot.Enabled = enabled;
+        slot.Activate = () =>
+        {
+            if (enabled)
+                onClick?.Invoke();
+        };
+
+        var semantics = new SemanticsConfiguration();
+        semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
+        semantics.Set(SemanticsProperties.Selected, selected);
+
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Modifier = Modifier.Empty
+                .Then(new CustomDrawElement(slot, slot.Draw))
+                .Then(new ClickableElement(slot.Activate!) { Enabled = enabled, InteractionSource = interaction.Source })
+                .Then(new FocusableElement(existingNode: interaction.Focusable))
+                .Then(new SemanticsElement(semantics))
+                .Then(new KeyActivateElement(slot.Activate!) { Enabled = enabled, Holder = slot })
+                .Then(new MinSizeElement(null, 40))
+                .Then(new PaddingElement(new Thickness(12, 8, 12, 9))),
+            Children = children ?? Array.Empty<Element>()};
+    }
+
+    static Element ListCore(
+        LazyListState state, IReadOnlyList<Element> items, int selectedIndex,
+        Action<int>? onSelectionChanged, bool enabled, ScrollOrientation orientation, bool plain)
+    {
+        var list = new LazyList
+        {
+            State = state,
+            Orientation = orientation,
+            ItemCount = () => items.Count,
+            ItemFactory = i => new Controls.ListItem(selectedIndex == i, enabled, plain, () =>
+                {
+                    if (enabled)
+                        onSelectionChanged?.Invoke(i);
+                }, new Element[] { items[i] }),
+            KeySelector = i => i,
+        };
+
+        var scrollbar = new Controls.Scrollbar(state, orientation);
+
+        return orientation == ScrollOrientation.Vertical
+            ? new Row {
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+                Children = new Element[] { list, scrollbar }}
+            : new Column {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Children = new Element[] { list, scrollbar }};
+    }
+
+    static bool ListSelectKey(
+        KeyEvent keyEvent, KeyEventPass pass, ScrollOrientation orientation,
+        int selectedIndex, int count, bool enabled, Action<int>? onSelectionChanged)
+    {
+        if (!enabled || pass != KeyEventPass.Main || keyEvent.Type != KeyEventType.KeyDown)
+            return false;
+
+        var delta = orientation == ScrollOrientation.Vertical
+            ? keyEvent.Key switch { Key.Down => 1, Key.Up => -1, _ => 0 }
+            : keyEvent.Key switch { Key.Right => 1, Key.Left => -1, _ => 0 };
+        if (delta == 0 || count == 0)
+            return false;
+
+        onSelectionChanged?.Invoke(Math.Clamp(selectedIndex + delta, 0, count - 1));
+        return true;
+    }
+
+    [Composable]
+    public static Element ListView_Render(
+        RenderContext ctx, IReadOnlyList<Element> items, int selectedIndex,
+        Action<int>? onSelectionChanged, bool enabled = true,
+        ScrollOrientation orientation = ScrollOrientation.Vertical)
+    {
+        var state = ctx.UseMemo(() => new LazyListState());
+        ctx.UseEffect(() =>
+        {
+            if (selectedIndex >= 0 && selectedIndex < items.Count)
+                state.ScrollToItem(selectedIndex);
+        }, selectedIndex);
+
+        return new Box {
+            Modifier = Modifier.Empty
+                .Then(new KeyHandlerElement((keyEvent, pass) =>
+                    ListSelectKey(keyEvent, pass, orientation, selectedIndex, items.Count, enabled, onSelectionChanged))),
+            Children = new Element[]
+            {
+                ListCore(state, items, selectedIndex, onSelectionChanged, enabled, orientation, plain: false),
+            }};
+    }
+
+    [Composable]
+    public static Element ListBox_Render(
+        RenderContext ctx, IReadOnlyList<Element> items, int selectedIndex,
+        Action<int>? onSelectionChanged, bool enabled = true,
+        ScrollOrientation orientation = ScrollOrientation.Vertical)
+    {
+        var state = ctx.UseMemo(() => new LazyListState());
+        ctx.UseEffect(() =>
+        {
+            if (selectedIndex >= 0 && selectedIndex < items.Count)
+                state.ScrollToItem(selectedIndex);
+        }, selectedIndex);
+
+        return new Box {
+            Modifier = Modifier.Empty
+                .Then(new KeyHandlerElement((keyEvent, pass) =>
+                    ListSelectKey(keyEvent, pass, orientation, selectedIndex, items.Count, enabled, onSelectionChanged))),
+            Children = new Element[]
+            {
+                ListCore(state, items, selectedIndex, onSelectionChanged, enabled, orientation, plain: true),
+            }};
+    }
+
+
+
+    private sealed class TreeSlot
+    {
+        public Dictionary<string, InteractionState> Interactions { get; } = new();
+
+        public InteractionState For(string path)
+        {
+            if (!Interactions.TryGetValue(path, out var interaction))
+            {
+                var source = new InteractionSource();
+                interaction = new InteractionState(source, new Focusable { InteractionSource = source });
+                Interactions[path] = interaction;
+            }
+
+            return interaction;
+        }
+    }
+
+    private sealed record TreeRow(string Label, int Depth, string Path, bool HasChildren, bool IsExpanded, TreeItem Item);
+
+    [Composable]
+    public static Element TreeView_Render(
+        RenderContext ctx, IReadOnlyList<TreeItem> items,
+        Action<TreeItem>? onSelectionChanged = null, bool enabled = true)
+    {
+        var (expanded, setExpanded) = ctx.UseState(new HashSet<string>());
+        var (selectedPath, setSelectedPath) = ctx.UseState<string?>(null);
+        var slot = ctx.UseMemo(() => new TreeSlot());
+        var theme = ThemeAmbient.Current;
+
+        var rows = new List<TreeRow>();
+        void Walk(IReadOnlyList<TreeItem> nodes, string prefix, int depth)
+        {
+            for (var i = 0; i < nodes.Count; i++)
+            {
+                var path = prefix + i;
+                var item = nodes[i];
+                var hasChildren = item.Children is { Count: > 0 };
+                var isExpanded = hasChildren && expanded.Contains(path);
+                rows.Add(new TreeRow(item.Header, depth, path, hasChildren, isExpanded, item));
+                if (isExpanded)
+                    Walk(item.Children!, path + "/", depth + 1);
+            }
+        }
+        Walk(items, "", 0);
+
+        var rowElements = new List<Element>(rows.Count);
+        foreach (var row in rows)
+        {
+            var captured = row;
+            var interaction = slot.For(captured.Path);
+            var selected = selectedPath == captured.Path;
+
+            var chevron = captured.HasChildren
+                ? new Box {
+                    HorizontalContentAlignment = HorizontalAlignment.Center,
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    Modifier = Modifier.Empty
+                        .Then(new CustomDrawElement(null, scope =>
+                        {
+                            var bounds = scope.SpaceBounds;
+                            scope.FillGlyph(
+                                captured.IsExpanded ? IconGlyphs.ChevronDown12 : IconGlyphs.ChevronRight12,
+                                new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2),
+                                enabled ? theme.TextFillColorSecondary : theme.TextFillColorDisabled);
+                        }))
+                        .Then(new ClickableElement(() =>
+                        {
+                            if (!enabled)
+                                return;
+                            var next = new HashSet<string>(expanded);
+                            if (!next.Remove(captured.Path))
+                                next.Add(captured.Path);
+                            setExpanded(next);
+                        }) { Enabled = enabled })
+                        .Then(new SizeElement(20, 20))}
+                : new Box {
+                    Modifier = Modifier.Empty.Then(new SizeElement(20, 20))};
+
+            rowElements.Add(new Row {
+                Spacing = 4,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Modifier = Modifier.Empty
+                    .Then(new BackgroundElement(selected ? theme.SubtleFillColorSecondary : theme.SubtleFillColorTransparent))
+                    .Then(new ClickableElement(() =>
+                    {
+                        if (!enabled)
+                            return;
+                        setSelectedPath(captured.Path);
+                        onSelectionChanged?.Invoke(captured.Item);
+                    }) { Enabled = enabled, InteractionSource = interaction.Source })
+                    .Then(new FocusableElement(existingNode: interaction.Focusable))
+                    .Then(new PaddingElement(new Thickness(12 + captured.Depth * 16, 6, 12, 7))),
+                Children = new Element[]
+                {
+                    chevron,
+                    new Text
+                    {
+                        Value = captured.Label,
+                        Style = LocalTextStyle.Current with
+                        {
+                            Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
+                        },
+                    },
+                }});
+        }
+
+        return new Column {
+            Children = rowElements};
+    }
+
+    // 菜单项模板（MenuFlyoutItem）：Margin 4,2,4,2 + Padding 11,8,11,9（perf2026 themeresources）。
+    // 本框架把外边距折进内边距（15,10,15,11），槽位几何与 WinUI 相同，悬停填充仍按 4/2 内缩（DrawDropdownItem）。
+    private static readonly Thickness DropdownItemPadding = new(15, 10, 15, 11);
+    private const double DropdownItemMinHeight = 36; // 32（MenuFlyoutThemeMinHeight）+ 上下外边距 2+2
+    private const double DropdownMinWidth = 96;      // FlyoutThemeMinWidth（presenter MinWidth）
+    private const double DropdownPanelMinHeight = 32; // MenuFlyoutThemeMinHeight（presenter MinHeight）
+    private const double DropdownPlaceholderWidth = 28;
+    private const int DropdownSubmenuOpenDelayMillis = 200;
+    private const int DropdownSubmenuCloseDelayMillis = 300;
+
+    private static readonly ConditionalWeakTable<PopupAnchorModifierNode, DropdownMenuItemSlot> DropdownAnchorOwners = new();
+
+    internal sealed class DropdownMenuItemSlot
+    {
+        public DropdownMenuItemSlot(InteractionState interaction)
+        {
+            Source = interaction.Source;
+            Focusable = interaction.Focusable;
+            Draw = scope => DrawDropdownItem(scope, this);
+            Activate = () => ActivateItem(this);
+            ItemHandler = (e, p, s) => OnItemPointer(this, e, p, s);
+            PanelHandler = (e, p, s) => OnPanelPointer(this, e, p, s);
+        }
+
+        public InteractionSource Source { get; }
+        public Focusable Focusable { get; }
+        public Action<DrawScope> Draw { get; }
+        public Action Activate { get; }
+        public Action<PointerEvent, PointerEventPass, Size> ItemHandler { get; }
+        public Action<PointerEvent, PointerEventPass, Size> PanelHandler { get; }
+
+        public Action<bool>? SetSubmenuOpen { get; set; }
+        public Animatable<float, AnimationVector1D>? DelayAnimatable { get; set; }
+        public int Generation { get; set; }
+        public bool SubmenuOpen { get; set; }
+        public int HoverCount { get; set; }
+
+        // 当前参数镜像(每趟渲染刷新)
+        public Action? OnClick { get; set; }
+        public bool Enabled { get; set; } = true;
+        public bool? Checked { get; set; }
+        public bool Radio { get; set; }
+        public IReadOnlyList<Element>? SubmenuItems { get; set; }
+
+        public bool HasSubmenuContent => SubmenuItems is { Count: > 0 };
+    }
+
+    [Composable]
+    public static Element DropdownMenuItem_Render(
+        RenderContext ctx, Action? onClick, bool enabled,
+        IReadOnlyList<Element> children, Element? leadingIcon = null,
+        string? shortcutText = null, bool? checkedState = null,
+        bool radio = false, bool hasSubmenu = false,
+        IReadOnlyList<Element>? submenuItems = null)
+    {
+        var interaction = ctx.UseInteraction();
+        var slot = ctx.UseMemo(() => new DropdownMenuItemSlot(interaction));
+        slot.OnClick = onClick;
+        slot.Enabled = enabled;
+        slot.Checked = checkedState;
+        slot.Radio = radio;
+        slot.SubmenuItems = submenuItems;
+
+        var (submenuOpen, setSubmenuOpen) = ctx.UseState(false);
+        slot.SetSubmenuOpen = setSubmenuOpen;
+        slot.SubmenuOpen = submenuOpen;
+        if (!submenuOpen)
+            slot.HoverCount = 0;
+        slot.DelayAnimatable = ctx.UseAnimatable(0f, TwoWayConverters.Float);
+
+        var theme = ThemeAmbient.Current;
+        var hasSubmenuVisual = hasSubmenu || slot.HasSubmenuContent;
+        var semantics = new SemanticsConfiguration();
+        semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
+        if (checkedState is { } checkedValue)
+            semantics.Set(SemanticsProperties.ToggleableState, checkedValue ? ToggleableState.On : ToggleableState.Off);
+        if (radio && checkedState == true)
+            semantics.Set(SemanticsProperties.Selected, true);
+
+        var itemChildren = new List<Element>();
+        if (checkedState is not null || radio)
+        {
+            itemChildren.Add(new Box {
+                Modifier = new MinSizeElement(DropdownPlaceholderWidth, 16)});
+        }
+
+        if (leadingIcon is not null)
+        {
+            itemChildren.Add(new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Modifier = new MinSizeElement(DropdownPlaceholderWidth, 16),
+                Children = new Element[] { leadingIcon }});
+        }
+
+        itemChildren.AddRange(children);
+
+        if (shortcutText is not null || hasSubmenuVisual)
+        {
+            itemChildren.Add(new Spacer());
+            if (shortcutText is not null)
+            {
+                itemChildren.Add(new Box {
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    Modifier = new PaddingElement(new Thickness(24, 0, 0, 0)),
+                    Children = new Element[]
+                    {
+                        new Text
+                        {
+                            Value = shortcutText,
+                            Style = LocalTextStyle.Current with { FontSize = 12, Color = theme.TextFillColorSecondary },
+                        },
+                    }});
+            }
+
+            if (hasSubmenuVisual)
+            {
+                itemChildren.Add(new Box {
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    Modifier = new PaddingElement(new Thickness(24, 0, 0, 0)),
+                    Children = new Element[]
+                    {
+                        new Controls.Icon(IconImages.ChevronRight12, 12, theme.TextFillColorSecondary, enabled),
+                    }});
+            }
+        }
+
+        var item = new Row {
+            // 最小宽须穿透到文本/快捷键：旧 DropdownMenuItemComponent 的无条件 override 落点（§6.4 核对）。
+            PropagateMinConstraints = true,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Modifier = Modifier.Empty.CustomDraw(slot, slot.Draw)
+                .Then(new ClickableElement(slot.Activate) { Enabled = enabled, InteractionSource = interaction.Source })
+                .Then(new FocusableElement(existingNode: interaction.Focusable))
+                .Then(new SemanticsElement(semantics))
+                .Then(new KeyActivateElement(slot.Activate) { Enabled = enabled, Holder = slot })
+                .Then(new MinSizeElement(null, DropdownItemMinHeight))
+                .Then(new PointerHandlerElement(slot.ItemHandler))
+                .Then(new PaddingElement(DropdownItemPadding)),
+            Children = itemChildren};
+
+        if (!slot.HasSubmenuContent)
+            return item;
+
+        var panel = new Column {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Modifier = new DropShadowElement(CornerRadius.All(8), ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark))
+                .Then(new ClipElement(radius: CornerRadius.All(8)))
+                .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary))
+                .Then(new BorderElement(theme.CardStrokeColorDefault, 1))
+                .Then(new MinSizeElement(DropdownMinWidth, DropdownPanelMinHeight)),
+            Children = submenuItems!}.Padding(new Thickness(0, 2, 0, 2));
+        var decorated = new Box {
+            Modifier = new VisualPropertiesElement(
+                    translationXTransition: PopupAnimations.EntranceSlideSpec,
+                    translationYTransition: PopupAnimations.EntranceSlideSpec)
+                .Then(new PointerHandlerElement(slot.PanelHandler)),
+            Children = new Element[] { panel }}.Padding(ThemeShadow.WindowedPopupExtent);
+
+        return item with
+        {
+            Modifier = item.Modifier.Then(new PopupAnchorElement
+            {
+                Content = decorated,
+                IsOpen = submenuOpen,
+                PlacementMode = FlyoutPlacementMode.Left,
+                OffsetX = -4,
+                IsLightDismissEnabled = false,
+                OnDismissRequest = () => setSubmenuOpen(false),
+                DecorationInsets = ThemeShadow.WindowedPopupExtent,
+                EntranceSlide = true,
+                MatchAnchorWidth = true,
+            }),
+        };
+    }
+
+    static void ActivateItem(DropdownMenuItemSlot slot)
+    {
+        LogDropdownDiag(slot, "activate hasSubmenuContent={Has} submenuOpen={Open}", slot.HasSubmenuContent, slot.SubmenuOpen);
+        if (!slot.Enabled)
+            return;
+
+        if (slot.HasSubmenuContent)
+        {
+            BumpDropdownGeneration(slot);
+            slot.SetSubmenuOpen?.Invoke(!slot.SubmenuOpen);
+            return;
+        }
+
+        slot.OnClick?.Invoke();
+    }
+
+    static void BumpDropdownGeneration(DropdownMenuItemSlot slot)
+    {
+        slot.Generation++;
+        slot.DelayAnimatable?.Stop();
+    }
+
+    static void BeginDropdownOpen(DropdownMenuItemSlot slot)
+    {
+        var generation = ++slot.Generation;
+        LogDropdownDiag(slot, "begin-open gen={Gen}", generation);
+        _ = DelayDropdownThen(slot, generation, DropdownSubmenuOpenDelayMillis, () =>
+        {
+            LogDropdownDiag(slot, "open-fire gen={Gen}", generation);
+            slot.SetSubmenuOpen?.Invoke(true);
+        });
+    }
+
+    static void ScheduleDropdownClose(DropdownMenuItemSlot slot)
+    {
+        var generation = ++slot.Generation;
+        LogDropdownDiag(slot, "schedule-close gen={Gen}", generation);
+        _ = DelayDropdownThen(slot, generation, DropdownSubmenuCloseDelayMillis, () =>
+        {
+            if (slot.HoverCount > 0)
+            {
+                LogDropdownDiag(slot, "close-suppressed-by-pointer gen={Gen} hoverCount={Hover}", generation, slot.HoverCount);
+                return;
+            }
+
+            LogDropdownDiag(slot, "close-fire gen={Gen}", generation);
+            slot.SetSubmenuOpen?.Invoke(false);
+        });
+    }
+
+    static PopupAnchorModifierNode? OwnDropdownAnchor(DropdownMenuItemSlot slot) =>
+        slot.Focusable.Host?.Modifiers.Find<PopupAnchorModifierNode>();
+
+    static void ChangeDropdownHover(DropdownMenuItemSlot slot, int delta)
+    {
+        slot.HoverCount += delta;
+        if (OwnDropdownAnchor(slot) is { } own)
+        {
+            DropdownAnchorOwners.GetValue(own, _ => slot);
+            var visited = new HashSet<PopupAnchorModifierNode> { own };
+            var anchor = own;
+            while (anchor.Host is { } host)
+            {
+                Node root = host;
+                while (root.Parent is { } parent)
+                    root = parent;
+
+                if (root is not PopupNode popupNode || popupNode.AnchorModifier is not { } parentAnchor ||
+                    !visited.Add(parentAnchor))
+                    break;
+
+                if (DropdownAnchorOwners.TryGetValue(parentAnchor, out var owner) &&
+                    !ReferenceEquals(owner, slot))
+                {
+                    owner.HoverCount += delta;
+                    if (delta < 0 && owner.HoverCount == 0 && owner.SubmenuOpen)
+                        ScheduleDropdownClose(owner);
+                }
+
+                anchor = parentAnchor;
+            }
+        }
+    }
+
+    static void LogDropdownDiag(DropdownMenuItemSlot slot, string template, params object?[] args)
+    {
+        if (!Diag.Popup.Enabled)
+            return;
+
+        var all = new object?[args.Length + 2];
+        args.CopyTo(all, 0);
+        all[^2] = RuntimeHelpers.GetHashCode(slot);
+        all[^1] = slot.SubmenuOpen;
+        Diag.Popup.LogInfo("diag-submenu " + template + " self={Self} open={Open}", all);
+    }
+
+    static async Task DelayDropdownThen(DropdownMenuItemSlot slot, int generation, int delayMillis, Action action)
+    {
+        var animatable = slot.DelayAnimatable;
+        if (animatable is null)
+        {
+            action();
+            return;
+        }
+
+        animatable.SnapTo(0f);
+        await animatable.AnimateTo(1f, new TweenSpec<float>(1, delayMillis, EasingFunctions.Linear));
+        if (generation == slot.Generation)
+            action();
+    }
+
+    static void OnItemPointer(DropdownMenuItemSlot slot, PointerEvent pointerEvent, PointerEventPass pass, Size size)
+    {
+        if (!slot.Enabled || !slot.HasSubmenuContent || pass != PointerEventPass.Main)
+            return;
+
+        switch (pointerEvent.Type)
+        {
+            case PointerEventType.Enter:
+                ChangeDropdownHover(slot, +1);
+                if (slot.SubmenuOpen)
+                    BumpDropdownGeneration(slot);
+                else
+                    BeginDropdownOpen(slot);
+                break;
+            case PointerEventType.Exit:
+                ChangeDropdownHover(slot, -1);
+                ScheduleDropdownClose(slot);
+                break;
+        }
+    }
+
+    static void OnPanelPointer(DropdownMenuItemSlot slot, PointerEvent pointerEvent, PointerEventPass pass, Size size)
+    {
+        if (pass != PointerEventPass.Main)
+            return;
+
+        switch (pointerEvent.Type)
+        {
+            case PointerEventType.Enter:
+                ChangeDropdownHover(slot, +1);
+                BumpDropdownGeneration(slot);
+                break;
+            case PointerEventType.Exit:
+                ChangeDropdownHover(slot, -1);
+                ScheduleDropdownClose(slot);
+                break;
+            case PointerEventType.Release when pointerEvent.Buttons.HasFlag(PointerButtons.Primary):
+                LogDropdownDiag(slot, "panel-release-close");
+                BumpDropdownGeneration(slot);
+                slot.SetSubmenuOpen?.Invoke(false);
+                break;
+        }
+    }
+
+    static void DrawDropdownItem(DrawScope scope, DropdownMenuItemSlot slot)
+    {
+        var theme = ThemeAmbient.Current;
+        var state = slot.Source.CaptureState(theme, slot.Enabled);
+        var bounds = scope.SpaceBounds;
+
+        var fillBounds = new Rect(
+            bounds.X + 4,
+            bounds.Y + 2,
+            Math.Max(0, bounds.Width - 8),
+            Math.Max(0, bounds.Height - 4));
+
+        var submenuOpened = slot.SubmenuOpen && slot.HasSubmenuContent;
+        Color? background = !state.Enabled ? null
+            : submenuOpened ? theme.SubtleFillColorSecondary
+            : state.Pressed ? theme.SubtleFillColorTertiary
+            : state.Hovered || state.Focused ? theme.SubtleFillColorSecondary
+            : null;
+
+        if (background is { } color)
+            scope.Fill(fillBounds, CornerRadius.All(UiTheme.ControlCornerRadius), color);
+
+        if (slot.Checked == true)
+        {
+            var glyphColor = !state.Enabled ? theme.TextFillColorDisabled
+                : state.Hovered || state.Pressed || submenuOpened ? theme.TextFillColorPrimary
+                : theme.TextFillColorSecondary;
+            var slotX = bounds.X + DropdownItemPadding.Left;
+            var centerY = bounds.Y + bounds.Height / 2;
+            if (slot.Radio)
+            {
+                var dot = new Rect(slotX + 1, centerY - 5, 10, 10);
+                scope.Fill(dot, CornerRadius.All(5), glyphColor);
+            }
+            else
+            {
+                var path = new PathNode[]
+                {
+                    new PathNode.MoveTo(slotX + 1.5, centerY),
+                    new PathNode.LineTo(slotX + 5, centerY + 3.5),
+                    new PathNode.LineTo(slotX + 11, centerY - 4),
+                };
+                scope.StrokePath(path, glyphColor, 1.6, StrokeLineCap.Round, StrokeLineJoin.Round);
+            }
+        }
+    }
+
+    // ---------------- 右键菜单 ----------------
+
+    private sealed class ContextMenuSlot
+    {
+        public Action<bool>? SetOpen { get; set; }
+        public Action<Point>? SetPoint { get; set; }
+        public bool Open { get; set; }
+        public bool Enabled { get; set; } = true;
+        public Action<PointerEvent, PointerEventPass, Size> Handler { get; }
+        public ContextMenuSlot()
+        {
+            Handler = (e, p, s) => OnContextMenuPointer(this, e, p, s);
+        }
+    }
+
+    [Composable]
+    public static Element ContextMenu_Render(
+        RenderContext ctx, Element content, IReadOnlyList<Element> items,
+        FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top, bool enabled = true)
+    {
+        var slot = ctx.UseMemo(() => new ContextMenuSlot());
+        var (open, setOpen) = ctx.UseState(false);
+        var (point, setPoint) = ctx.UseState(Point.Zero);
+        slot.SetOpen = setOpen;
+        slot.SetPoint = setPoint;
+        slot.Open = open;
+        slot.Enabled = enabled;
+
+        var theme = ThemeAmbient.Current;
+
+        Element[] wrappedItems = new Element[items.Count];
+        for (var i = 0; i < items.Count; i++)
+        {
+            var hasSubmenu = items[i] switch
+            {
+                Controls.DropdownMenuItem generated => generated.SubmenuItems is { Count: > 0 },
+                _ => false,
+            };
+            wrappedItems[i] = new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                PropagateMinConstraints = true,
+                Modifier = new PointerHandlerElement((pointerEvent, pass, size) =>
+                {
+                    if (!hasSubmenu &&
+                        pass == PointerEventPass.Final &&
+                        pointerEvent.Type == PointerEventType.Release &&
+                        pointerEvent.Buttons.HasFlag(PointerButtons.Primary))
+                    {
+                        setOpen(false);
+                    }
+                }),
+                Children = new[] { items[i] }};
+        }
+
+        var panel = new Column {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Modifier = new DropShadowElement(CornerRadius.All(8), ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark))
+                .Then(new ClipElement(radius: CornerRadius.All(8)))
+                .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary))
+                .Then(new BorderElement(theme.CardStrokeColorDefault, 1))
+                .Then(new MinSizeElement(DropdownMinWidth, DropdownPanelMinHeight)),
+            Children = wrappedItems}.Padding(new Thickness(0, 2, 0, 2));
+        var decorated = new Box {
+            Modifier = new VisualPropertiesElement(
+                translationX: 0, translationY: 0,
+                translationXTransition: PopupAnimations.EntranceSlideSpec,
+                translationYTransition: PopupAnimations.EntranceSlideSpec),
+            Children = new Element[] { panel }}.Padding(ThemeShadow.WindowedPopupExtent);
+
+        var anchoredContent = content with
+        {
+            Modifier = content.Modifier.Then(new PopupAnchorElement
+            {
+                Content = decorated,
+                IsOpen = open,
+                IsLightDismissEnabled = true,
+                OnDismissRequest = () => setOpen(false),
+                PlacementMode = placementMode,
+                AnchorPoint = point,
+                DecorationInsets = ThemeShadow.WindowedPopupExtent,
+                EntranceSlide = true,
+            }),
+        };
+
+        return new Box {
+            Modifier = new PointerHandlerElement(slot.Handler),
+            Children = new Element[] { anchoredContent }};
+    }
+
+    static void OnContextMenuPointer(ContextMenuSlot slot, PointerEvent pointerEvent, PointerEventPass pass, Size size)
+    {
+        if (!slot.Enabled || pass != PointerEventPass.Main)
+            return;
+
+        if (pointerEvent.Type == PointerEventType.Press &&
+            pointerEvent.Buttons.HasFlag(PointerButtons.Secondary))
+        {
+            if (slot.Open)
+                slot.SetOpen?.Invoke(false);
+            return;
+        }
+
+        if (pointerEvent.Type == PointerEventType.Release &&
+            pointerEvent.Buttons.HasFlag(PointerButtons.Secondary))
+        {
+            var point = pointerEvent.Position;
+            if (point.X < 0 || point.Y < 0 || point.X >= size.Width || point.Y >= size.Height)
+                return;
+
+            slot.SetPoint?.Invoke(point);
+            slot.SetOpen?.Invoke(true);
+        }
+    }
+
+    // ---------------- 通用浮层 ----------------
+
+    private sealed class FlyoutSlot
+    {
+        public Action<bool>? SetOpen { get; set; }
+        public bool OpenState { get; set; }
+        public bool Enabled { get; set; } = true;
+        public Action<PointerEvent, PointerEventPass, Size> ToggleHandler { get; }
+        public FlyoutSlot()
+        {
+            ToggleHandler = (e, p, s) => ObserveAnchorRelease(this, e, p, s);
+        }
+    }
+
+    /// <summary>通用浮层面板面（FlyoutPresenter/ToolTip/ContentDialog 共用基线）：
+    /// Medium 阴影 + 圆角裁剪 + 底色 + 描边 + 可选 Min/Max 宽高 + 内边距，
+    /// Acrylic 底以 SolidBackgroundFillColorBase 等值（既定等价口径）。</summary>
+    internal static Modifier PanelSurface(
+        UiTheme theme, double radius, Thickness padding,
+        double? minWidth = null, double? maxWidth = null, Color? background = null,
+        bool shadow = true, double? minHeight = null, double? maxHeight = null)
+    {
+        var corner = CornerRadius.All(radius);
+        var modifier = Modifier.Empty;
+        if (shadow)
+            modifier = modifier.Then(new DropShadowElement(corner, ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark)));
+        modifier = modifier
+            .Then(new ClipElement(radius: corner))
+            .Then(new BackgroundElement(background ?? theme.SolidBackgroundFillColorBase))
+            .Then(new BorderElement(theme.CardStrokeColorDefault, 1));
+        if (minWidth is not null || minHeight is not null)
+            modifier = modifier.Then(new MinSizeElement(minWidth, minHeight));
+        if (maxWidth is not null || maxHeight is not null)
+            modifier = modifier.Then(new MaxSizeElement(maxWidth, maxHeight));
+        return modifier.Then(new PaddingElement(padding));
+    }
+
+    // 模板通用时长：ControlFasterAnimationDuration(83ms, Linear) / ControlFastAnimationDuration(167ms) 淡入淡出 /
+    // ControlNormalAnimationDuration(250ms)（Common_themeresources_any）。
+    private static readonly TweenSpec<float> PopupFadeFasterSpec = new(83, easing: EasingFunctions.Linear);
+    private static readonly TweenSpec<float> PopupFadeFastSpec = new(167);
+    private static readonly TweenSpec<float> PopupFadeNormalSpec = new(250);
+
+    [Composable]
+    public static Element Flyout_Render(
+        RenderContext ctx, Element anchor, Element content,
+        FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top,
+        double offsetX = 0, double offsetY = 0, bool enabled = true)
+    {
+        var slot = ctx.UseMemo(() => new FlyoutSlot());
+        var (open, setOpen) = ctx.UseState(false);
+        slot.OpenState = open;
+        slot.SetOpen = setOpen;
+        slot.Enabled = enabled;
+        var theme = ThemeAmbient.Current;
+
+        // FlyoutPresenter 面：内容不再裸传（无底色时浮层面板透明不可见）。入场/退场淡入淡出 167ms（Flyout.cpp 的 PopupThemeAnimation 口径）。
+        var presenter = new Box {
+            Modifier = PanelSurface(theme, 8, new Thickness(16, 15, 16, 17))
+                .Then(new TransitionElement(
+                    Transition.Enter(Transition.Fade) | Transition.Exit(Transition.Fade), PopupFadeFastSpec)),
+            Children = new Element[] { content }};
+        var decorated = new Box {
+            Children = new Element[] { presenter }}.Padding(ThemeShadow.WindowedPopupExtent);
+
+        var anchored = anchor with
+        {
+            Modifier = anchor.Modifier.Then(new PopupAnchorElement
+            {
+                Content = decorated,
+                IsOpen = open,
+                IsLightDismissEnabled = true,
+                OnDismissRequest = () => setOpen(false),
+                PlacementMode = placementMode,
+                OffsetX = offsetX,
+                OffsetY = offsetY,
+                DecorationInsets = ThemeShadow.WindowedPopupExtent,
+            }),
+        };
+
+        return new Box {
+            Children = new Element[]
+            {
+                new Box {
+                    Modifier = new PointerHandlerElement(slot.ToggleHandler),
+                    Children = new[] { anchored }},
+            }};
+    }
+
+    static void ObserveAnchorRelease(FlyoutSlot slot, PointerEvent pointerEvent, PointerEventPass pass, Size size)
+    {
+        if (!slot.Enabled ||
+            pass != PointerEventPass.Final ||
+            pointerEvent.Type != PointerEventType.Release ||
+            !pointerEvent.Buttons.HasFlag(PointerButtons.Primary))
+        {
+            return;
+        }
+
+        slot.OpenState = !slot.OpenState;
+        slot.SetOpen?.Invoke(slot.OpenState);
+    }
+
+    // ---------------- 工具提示 ----------------
+
+    private sealed class TooltipSlot
+    {
+        public Action<bool>? SetVisible { get; set; }
+        public Animatable<float, AnimationVector1D>? DelayAnimatable { get; set; }
+        public int Generation { get; set; }
+        public bool Enabled { get; set; } = true;
+        public int InitialDelayMillis { get; set; } = 500;
+        public Action<PointerEvent, PointerEventPass, Size> Handler { get; }
+        public TooltipSlot()
+        {
+            Handler = (e, p, s) => OnTooltipPointer(this, e, p, s);
+        }
+    }
+
+    [Composable]
+    public static Element Tooltip_Render(
+        RenderContext ctx, Element content, string text,
+        int initialDelayMillis = 500,
+        FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top, bool enabled = true)
+    {
+        var slot = ctx.UseMemo(() => new TooltipSlot());
+        var (visible, setVisible) = ctx.UseState(false);
+        slot.SetVisible = setVisible;
+        slot.DelayAnimatable = ctx.UseAnimatable(0f, TwoWayConverters.Float);
+        slot.Enabled = enabled;
+        slot.InitialDelayMillis = initialDelayMillis;
+
+        var theme = ThemeAmbient.Current;
+        var anchoredContent = content with
+        {
+            Modifier = content.Modifier.Then(new PopupAnchorElement
+            {
+                // ToolTip 无阴影无尾巴：装饰边距由内容手填为 0（窗口即面板），不沿用 Medium 边距。
+                Content = new Box {
+                    Children = new Element[]
+                    {
+                        new Box {
+                            // ToolTip themeresources：Padding (9,6,9,8)、MaxWidth 320、ControlCornerRadius、无阴影（模板只有 Acrylic 底+描边），
+                            // 进出场 FadeIn/FadeOutThemeAnimation（167ms）。
+                            Modifier = PanelSurface(
+                                    theme, UiTheme.ControlCornerRadius, new Thickness(9, 6, 9, 8), maxWidth: 320, shadow: false)
+                                .Then(new TransitionElement(
+                                    Transition.Enter(Transition.Fade) | Transition.Exit(Transition.Fade), PopupFadeFastSpec)),
+                            Children = new Element[] { new Text { Value = text } }},
+                    }},
+                IsOpen = visible,
+                IsLightDismissEnabled = false,
+                PlacementMode = placementMode,
+            }),
+        };
+
+        return new Box {
+            Modifier = new PointerHandlerElement(slot.Handler),
+            Children = new Element[] { anchoredContent }};
+    }
+
+    static void OnTooltipPointer(TooltipSlot slot, PointerEvent pointerEvent, PointerEventPass pass, Size size)
+    {
+        if (!slot.Enabled || pass != PointerEventPass.Main)
+            return;
+
+        switch (pointerEvent.Type)
+        {
+            case PointerEventType.Enter:
+                BeginTooltipShow(slot);
+                break;
+            case PointerEventType.Exit:
+            case PointerEventType.Press:
+                CancelTooltipShow(slot);
+                slot.SetVisible?.Invoke(false);
+                break;
+        }
+    }
+
+    static void BeginTooltipShow(TooltipSlot slot)
+    {
+        var generation = ++slot.Generation;
+        _ = ShowTooltipAfterDelay(slot, generation);
+    }
+
+    static void CancelTooltipShow(TooltipSlot slot)
+    {
+        slot.Generation++;
+        slot.DelayAnimatable?.Stop();
+    }
+
+    static async Task ShowTooltipAfterDelay(TooltipSlot slot, int generation)
+    {
+        var animatable = slot.DelayAnimatable;
+        if (animatable is null)
+            return;
+
+        var delay = Math.Max(0, slot.InitialDelayMillis);
+        animatable.SnapTo(0f);
+        await animatable.AnimateTo(1f, new TweenSpec<float>(1, delay, EasingFunctions.Linear));
+
+        if (generation == slot.Generation)
+            slot.SetVisible?.Invoke(true);
+    }
+
+    private sealed class MenuBarSlot
+    {
+        public Dictionary<int, InteractionState> Interactions { get; } = new();
+
+        /// <summary>当前打开索引镜像（供悬停/键盘委托读最新值，不靠渲染闭包）。</summary>
+        public int OpenIndexNow { get; set; } = -1;
+
+        /// <summary>打开索引写入器镜像（UseState 的 setter，渲染期刷新）。</summary>
+        public Action<int>? SetOpenIndex { get; set; }
+
+        public bool[] HasItems { get; set; } = Array.Empty<bool>();
+        public int Count { get; set; }
+        public bool Enabled { get; set; } = true;
+
+        public InteractionState For(int index)
+        {
+            if (!Interactions.TryGetValue(index, out var interaction))
+            {
+                var source = new InteractionSource();
+                interaction = new InteractionState(source, new Focusable { InteractionSource = source });
+                Interactions[index] = interaction;
+            }
+
+            return interaction;
+        }
+    }
+
+    static Element LeafElement(MenuLeaf leaf, Action onPicked)
+    {
+        Element[]? submenu = null;
+        if (leaf.Submenu is { Count: > 0 })
+        {
+            var list = new List<Element>(leaf.Submenu.Count);
+            foreach (var child in leaf.Submenu)
+                list.Add(LeafElement(child, onPicked));
+            submenu = list.ToArray();
+        }
+
+        return new Controls.DropdownMenuItem(
+            () =>
+            {
+                leaf.OnClick?.Invoke();
+                onPicked();
+            },
+            true,
+            Children: new Element[] { new Text { Value = leaf.Header } },
+            SubmenuItems: submenu);
+    }
+
+    [Composable]
+    public static Element MenuBar_Render(
+        RenderContext ctx, IReadOnlyList<MenuBarItem> items, bool enabled = true)
+    {
+        var (openIndex, setOpenIndex) = ctx.UseState(-1);
+        var slot = ctx.UseMemo(() => new MenuBarSlot());
+        var theme = ThemeAmbient.Current;
+        var scrollState = ctx.UseMemo(() => new ScrollState());
+
+        // 镜像最新值供悬停/键盘委托读（闭包捕获的是渲染期值，事件迟到时以槽为准）。
+        slot.OpenIndexNow = openIndex;
+        slot.SetOpenIndex = setOpenIndex;
+        slot.Enabled = enabled;
+        slot.Count = items.Count;
+        slot.HasItems = items.Select(item => item.Items is { Count: > 0 }).ToArray();
+
+        var topItems = new List<Element>(items.Count);
+        for (var i = 0; i < items.Count; i++)
+        {
+            var index = i;
+            var interaction = slot.For(i);
+            var isOpen = openIndex == i;
+            var hasItems = slot.HasItems[i];
+
+            var semantics = new SemanticsConfiguration();
+            semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
+            semantics.Set(SemanticsProperties.Expanded, isOpen);
+
+            var header = new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Modifier = Modifier.Empty
+                    .Then(new CustomDrawElement(null, scope =>
+                    {
+                        var bounds = scope.SpaceBounds;
+                        var state = interaction.Source.CaptureState(theme, enabled);
+                        // MenuBarItem 状态色：Pressed/Selected=Tertiary、PointerOver=Secondary（themeresources）。
+                        if (enabled && state.Pressed)
+                            scope.Fill(bounds, CornerRadius.All(4), theme.SubtleFillColorTertiary);
+                        else if (enabled && isOpen)
+                            scope.Fill(bounds, CornerRadius.All(4), theme.SubtleFillColorTertiary);
+                        else if (enabled && state.Hovered)
+                            scope.Fill(bounds, CornerRadius.All(4), theme.SubtleFillColorSecondary);
+                        if (state.KeyboardFocused)
+                            scope.Stroke(bounds.Inflate(Thickness.All(1)), CornerRadius.All(5), theme.FocusStrokeColorOuter, 1);
+                    }))
+                    .Then(new ClickableElement(() =>
+                    {
+                        if (enabled && hasItems)
+                            setOpenIndex(isOpen ? -1 : index);
+                    }) { Enabled = enabled, InteractionSource = interaction.Source })
+                    .Then(new PointerHandlerElement((pointerEvent, pass, _) =>
+                    {
+                        // hover-switch（MenuBarItem.cpp OnPointerEntered）：任意菜单打开时悬停兄弟顶栏即展开其菜单；
+                        // 无菜单项悬停是空操作（不关当前菜单，与 ShowMenuFlyout 的 Size==0 早退一致）。
+                        if (!enabled || pass != PointerEventPass.Main || pointerEvent.Type != PointerEventType.Enter)
+                            return;
+                        if (slot.OpenIndexNow >= 0 && slot.OpenIndexNow != index && slot.HasItems[index])
+                            slot.SetOpenIndex?.Invoke(index);
+                    }))
+                    .Then(new FocusableElement(existingNode: interaction.Focusable))
+                    .Then(new SemanticsElement(semantics))
+                    .Then(new KeyActivateElement(() =>
+                    {
+                        // Enter/Space 打开（ShowMenuFlyout 语义：只开不关，关由再次点击/外点负责）。
+                        if (enabled && hasItems)
+                            setOpenIndex(index);
+                    }) { Enabled = enabled && hasItems, Holder = interaction.Source })
+                    .Then(new KeyHandlerElement((keyEvent, pass) => OnMenuBarKey(slot, index, keyEvent, pass)))
+                    .Then(new MinSizeElement(null, 32))
+                    .Then(new PaddingElement(new Thickness(12, 5, 12, 6))),
+                Children = new Element[]
+                {
+                    new Text
+                    {
+                        Value = items[i].Header,
+                        Style = LocalTextStyle.Current with
+                        {
+                            Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
+                        },
+                    },
+                }};
+
+            var leaves = items[i].Items;
+            Element attached = leaves is { Count: > 0 }
+                ? AttachSelectionPopup(header, scrollState, isOpen,
+                    BuildLeafElements(leaves, () => setOpenIndex(-1)),
+                    onDismissRequest: () => setOpenIndex(-1), onClosed: null)
+                : header;
+            topItems.Add(attached);
+        }
+
+        return new Row {
+            // MenuBarItemMargin=4,4,4,4：相邻项间距 8；悬停穿透标记保证菜单打开期间顶栏仍是命中目标。
+            Spacing = 8,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Modifier = Modifier.Empty.Then(new HoverPassThroughElement()),
+            Children = topItems};
+    }
+
+    /// <summary>顶栏键盘（MenuBarItem::OnMenuBarItemKeyDown）：Down 开菜单、左右移焦（开菜单时跟随切换，无菜单项则关闭）。</summary>
+    private static bool OnMenuBarKey(MenuBarSlot slot, int index, KeyEvent keyEvent, KeyEventPass pass)
+    {
+        if (!slot.Enabled || pass != KeyEventPass.Main || keyEvent.Type != KeyEventType.KeyDown)
+            return false;
+
+        switch (keyEvent.Key)
+        {
+            case Key.Down:
+                if (slot.HasItems[index])
+                {
+                    slot.SetOpenIndex?.Invoke(index);
+                    return true;
+                }
+
+                return false;
+            case Key.Right:
+                return MoveTopFocus(slot, index, +1);
+            case Key.Left:
+                return MoveTopFocus(slot, index, -1);
+            default:
+                return false;
+        }
+    }
+
+    private static bool MoveTopFocus(MenuBarSlot slot, int from, int dir)
+    {
+        if (slot.Count == 0)
+            return false;
+
+        var wasOpen = slot.OpenIndexNow >= 0;
+        var next = from;
+        for (var step = 0; step < slot.Count; step++)
+        {
+            next = (next + dir + slot.Count) % slot.Count;
+            if (next == from)
+                return wasOpen;
+            if (!slot.For(next).Focusable.RequestFocus())
+                continue;
+            if (wasOpen)
+                slot.SetOpenIndex?.Invoke(slot.HasItems[next] ? next : -1);
+            return true;
+        }
+
+        return wasOpen;
+    }
+
+    static Element[] BuildLeafElements(IReadOnlyList<MenuLeaf> leaves, Action onPicked)
+    {
+        var list = new List<Element>(leaves.Count);
+        foreach (var leaf in leaves)
+            list.Add(LeafElement(leaf, onPicked));
+        return list.ToArray();
+    }
+
+    private sealed class CommandBarSlot
+    {
+        public Dictionary<int, InteractionState> Interactions { get; } = new();
+
+        public InteractionState OverflowInteraction { get; } = CreateInteraction();
+
+        /// <summary>内层行可用宽度（WidthObserver 测量回写）。</summary>
+        public SnapshotState<double> AvailableWidth { get; } = new(0);
+
+        /// <summary>各主命令排列宽（绘制期回写，两趟收敛动态溢出；未量到时按 MinWidth 56 估算）。</summary>
+        public SnapshotState<double>[] ItemWidths { get; set; } = Array.Empty<SnapshotState<double>>();
+
+        public InteractionState For(int index)
+        {
+            if (!Interactions.TryGetValue(index, out var interaction))
+            {
+                var source = new InteractionSource();
+                interaction = new InteractionState(source, new Focusable { InteractionSource = source });
+                Interactions[index] = interaction;
+            }
+
+            return interaction;
+        }
+
+        private static InteractionState CreateInteraction()
+        {
+            var source = new InteractionSource();
+            return new InteractionState(source, new Focusable { InteractionSource = source });
+        }
+    }
+
+    [Composable]
+    public static Element CommandBar_Render(
+        RenderContext ctx, IReadOnlyList<CommandItem> primaryCommands,
+        IReadOnlyList<CommandItem>? secondaryCommands = null, bool enabled = true, Element? content = null)
+    {
+        var (open, setOpen) = ctx.UseState(false);
+        var slot = ctx.UseMemo(() => new CommandBarSlot());
+        var theme = ThemeAmbient.Current;
+        var scrollState = ctx.UseMemo(() => new ScrollState());
+
+        if (slot.ItemWidths.Length != primaryCommands.Count)
+        {
+            slot.ItemWidths = new SnapshotState<double>[primaryCommands.Count];
+            for (var i = 0; i < slot.ItemWidths.Length; i++)
+                slot.ItemWidths[i] = new SnapshotState<double>(0);
+        }
+
+        var hasSecondary = secondaryCommands is { Count: > 0 };
+        var visibleCount = ComputeVisibleCount(slot, primaryCommands.Count, hasSecondary);
+        var showOverflowButton = hasSecondary || visibleCount < primaryCommands.Count;
+
+        var children = new List<Element>(primaryCommands.Count + 3);
+        // 模板：PrimaryItemsControl 靠右、Content 居中、溢出钮最右；闭合态整条透明（CommandBarBackground=Transparent）。
+        children.Add(new Spacer());
+        if (content is not null)
+        {
+            children.Add(content);
+            children.Add(new Spacer());
+        }
+
+        for (var i = 0; i < visibleCount; i++)
+            children.Add(PrimaryCommandElement(slot, primaryCommands[i], i, enabled, theme));
+
+        if (showOverflowButton)
+        {
+            var leaves = new List<Element>();
+            void AddLeaf(CommandItem command)
+            {
+                var captured = command;
+                leaves.Add(new Controls.DropdownMenuItem(
+                    () =>
+                    {
+                        if (enabled)
+                        {
+                            captured.OnClick?.Invoke();
+                            setOpen(false);
+                        }
+                    },
+                    true,
+                    Children: new Element[]
+                    {
+                        captured.Icon is null
+                            ? new Text { Value = captured.Label }
+                            : new Row {
+                                Spacing = 8,
+                                Children = new Element[]
+                                {
+                                    captured.Icon,
+                                    new Text { Value = captured.Label },
+                                }},
+                    }));
+            }
+
+            // 溢出菜单构成：次命令在前、被动态溢出的主命令在后。
+            if (secondaryCommands is not null)
+            {
+                foreach (var command in secondaryCommands)
+                    AddLeaf(command);
+            }
+
+            for (var i = visibleCount; i < primaryCommands.Count; i++)
+                AddLeaf(primaryCommands[i]);
+
+            var overflowInteraction = slot.OverflowInteraction;
+            var overflowSemantics = new SemanticsConfiguration();
+            overflowSemantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
+            overflowSemantics.Set(SemanticsProperties.Expanded, open);
+
+            var overflowButton = new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Modifier = Modifier.Empty
+                    .Then(new CustomDrawElement(null, scope =>
+                    {
+                        if (!enabled)
+                            return;
+                        var bounds = scope.SpaceBounds;
+                        var state = overflowInteraction.Source.CaptureState(theme, enabled);
+                        if (state.Pressed || open)
+                            scope.Fill(bounds, CornerRadius.All(4), theme.SubtleFillColorTertiary);
+                        else if (state.Hovered)
+                            scope.Fill(bounds, CornerRadius.All(4), theme.SubtleFillColorSecondary);
+                    }))
+                    .Then(new ClickableElement(() =>
+                    {
+                        if (enabled)
+                            setOpen(!open);
+                    }) { Enabled = enabled, InteractionSource = overflowInteraction.Source })
+                    .Then(new FocusableElement(existingNode: overflowInteraction.Focusable))
+                    .Then(new SemanticsElement(overflowSemantics))
+                    .Then(new KeyActivateElement(() =>
+                    {
+                        if (enabled)
+                            setOpen(!open);
+                    }) { Enabled = enabled, Holder = overflowInteraction.Source })
+                    .Then(new MinSizeElement(48, 48)),
+                Children = new Element[]
+                {
+                    new Controls.Icon(IconImages.More16, 20,
+                        enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled, enabled),
+                }};
+
+            // 溢出呈现器：MinWidth 160 / MaxHeight 198（CommandBarOverflow* 资源），右缘对齐溢出钮（BottomEdgeAlignedRight 的镜像上方版）。
+            children.Add(AttachSelectionPopup(overflowButton, scrollState, open, leaves,
+                onDismissRequest: () => setOpen(false), onClosed: null,
+                maxPopupHeight: 198, minPopupWidth: 160,
+                placementMode: FlyoutPlacementMode.TopEdgeAlignedRight));
+        }
+
+        return new Box {
+            Modifier = Modifier.Empty
+                .Then(new CustomDrawElement(null, scope =>
+                {
+                    // 打开态才有实底+边框（CommandBarBackgroundOpen/BorderThicknessOpen），闭合透明无边。
+                    if (!open)
+                        return;
+                    var bounds = scope.SpaceBounds;
+                    scope.Fill(bounds, CornerRadius.Zero, theme.SolidBackgroundFillColorBase);
+                    scope.Stroke(bounds, CornerRadius.Zero, theme.CardStrokeColorDefault, 1);
+                }))
+                .Then(new MinSizeElement(null, 48))
+                .Then(new PaddingElement(new Thickness(4, 0, 0, 0))),
+            Children = new Element[]
+            {
+                new Row {
+                    Spacing = 4,
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    Modifier = Modifier.Empty
+                        .Then(new WidthObserverElement(width => slot.AvailableWidth.Value = width)),
+                    Children = children},
+            }};
+    }
+
+    /// <summary>动态溢出可见计数：按已量到的项宽前缀装箱（首趟宽度未知时全显，第二趟收敛）。</summary>
+    private static int ComputeVisibleCount(CommandBarSlot slot, int total, bool hasSecondary)
+    {
+        var available = slot.AvailableWidth.Value;
+        if (available <= 0 || total == 0)
+            return total;
+
+        const double spacing = 4;
+        const double overflowButtonWidth = 48;
+        var acc = 0.0;
+        var visible = 0;
+        for (var i = 0; i < total; i++)
+        {
+            var measured = i < slot.ItemWidths.Length ? slot.ItemWidths[i].Peek() : 0;
+            var itemWidth = measured > 0 ? measured : 56;
+            var needsButton = hasSecondary || i + 1 < total;
+            var reserved = needsButton ? overflowButtonWidth + spacing : 0;
+            if (acc + itemWidth + reserved > available)
+                break;
+            acc += itemWidth + (visible > 0 ? spacing : 0);
+            visible++;
+        }
+
+        return visible;
+    }
+
+    private static Element PrimaryCommandElement(CommandBarSlot slot, CommandItem command, int index, bool enabled, UiTheme theme)
+    {
+        var interaction = slot.For(index);
+        var capturedIndex = index;
+        var semantics = new SemanticsConfiguration();
+        semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
+
+        return new Column {
+            Spacing = 2,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            Modifier = Modifier.Empty
+                // 宽度回写（无绘制）：溢出计算的第二趟输入。
+                .Then(new CustomDrawElement(null, scope =>
+                {
+                    if (capturedIndex < slot.ItemWidths.Length)
+                        slot.ItemWidths[capturedIndex].Value = scope.SpaceBounds.Width;
+                }))
+                .Then(new ClickableElement(() =>
+                {
+                    if (enabled)
+                        command.OnClick?.Invoke();
+                }) { Enabled = enabled, InteractionSource = interaction.Source })
+                .Then(new FocusableElement(existingNode: interaction.Focusable))
+                .Then(new SemanticsElement(semantics))
+                .Then(new KeyActivateElement(() =>
+                {
+                    if (enabled)
+                        command.OnClick?.Invoke();
+                }) { Enabled = enabled, Holder = interaction.Source })
+                .Then(new MinSizeElement(56, 48))
+                .Then(new PaddingElement(new Thickness(8, 6, 8, 4))),
+            Children = new Element[]
+            {
+                command.Icon ?? new Text
+                {
+                    Value = command.Label.Length > 0 ? command.Label[..1] : "?",
+                    Style = LocalTextStyle.Current with { Color = theme.TextFillColorPrimary },
+                },
+                new Text
+                {
+                    Value = command.Label,
+                    Style = LocalTextStyle.Current with
+                    {
+                        FontSize = 12,
+                        Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
+                    },
+                },
+            }};
+    }
+
+    /// <summary>内置设置项的保留 Tag（isSettingsVisible 时脚部生成）。</summary>
+    
+
+    private enum NavDisplayMode
+    {
+        Expanded,
+        Compact,
+        Minimal,
+    }
+
+    private sealed class NavItemDrawState
+    {
+        public required InteractionState Interaction { get; init; }
+        public bool Selected { get; set; }
+        public bool ItemEnabled { get; set; } = true;
+
+        public void Draw(DrawScope scope)
+        {
+            var theme = ThemeAmbient.Current;
+            var bounds = scope.SpaceBounds;
+            // 项按钮边距 (4,2)：底画在内缩矩形上（NavigationViewItemButtonMargin）。
+            var rect = new Rect(bounds.X + 4, bounds.Y + 2,
+                Math.Max(0, bounds.Width - 8), Math.Max(0, bounds.Height - 4));
+            var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
+            var state = Interaction.Source.CaptureState(theme, ItemEnabled);
+
+            // 底色按 themeresources 状态表：常态透明 / 悬停 Secondary / 按下 Tertiary；
+            // 选中：Secondary / 悬停 Tertiary / 按下 Secondary（Checked 与 Selected 同表）。
+            Color? fill = null;
+            if (Selected)
+                fill = !ItemEnabled || state.Pressed ? theme.SubtleFillColorSecondary
+                    : state.Hovered ? theme.SubtleFillColorTertiary
+                    : theme.SubtleFillColorSecondary;
+            else if (ItemEnabled)
+                fill = state.Pressed ? theme.SubtleFillColorTertiary
+                    : state.Hovered ? theme.SubtleFillColorSecondary
+                    : null;
+
+            if (fill is { } color)
+                scope.Fill(rect, radius, color);
+
+            if (state.KeyboardFocused)
+            {
+                scope.Stroke(rect.Inflate(Thickness.All(1)), CornerRadius.All(UiTheme.ControlCornerRadius + 1), theme.FocusStrokeColorOuter, 1);
+                scope.Stroke(rect, radius, theme.FocusStrokeColorInner, 1);
+            }
+        }
+    }
+
+    private sealed class NavigationViewSlot
+    {
+        public Dictionary<string, InteractionState> Interactions { get; } = new();
+        public Dictionary<string, NavItemDrawState> DrawStates { get; } = new();
+        public ScrollState MenuScroll { get; } = new();
+        public SnapshotState<double> Width { get; } = new(0);
+        public NavDisplayMode LastMode { get; set; } = NavDisplayMode.Compact;
+        public bool ModeInitialized { get; set; }
+        public bool ForceClosed { get; set; }
+
+        public InteractionState For(string key)
+        {
+            if (!Interactions.TryGetValue(key, out var interaction))
+            {
+                var source = new InteractionSource();
+                interaction = new InteractionState(source, new Focusable { InteractionSource = source });
+                Interactions[key] = interaction;
+            }
+
+            return interaction;
+        }
+
+        public NavItemDrawState DrawFor(string key)
+        {
+            if (!DrawStates.TryGetValue(key, out var state))
+            {
+                state = new NavItemDrawState { Interaction = For(key) };
+                DrawStates[key] = state;
+            }
+
+            return state;
+        }
+    }
+
+    [Composable]
+    public static Element NavigationView_Render(
+        RenderContext ctx,
+        IReadOnlyList<NavigationItem> menuItems, Element? content,
+        string? selectedTag = null, Action<string?>? onSelectionChanged = null,
+        Action<string?>? onItemInvoked = null,
+        IReadOnlyList<NavigationItem>? footerMenuItems = null,
+        Element? header = null, Element? paneHeader = null, Element? paneFooter = null,
+        Element? paneCustomContent = null, Element? autoSuggestBox = null,
+        string? paneTitle = null,
+        bool isBackButtonVisible = false, bool isBackEnabled = true, Action? onBackRequested = null,
+        bool isPaneToggleButtonVisible = true,
+        bool isPaneOpen = true, Action<bool>? onPaneOpenChanged = null,
+        NavigationViewPaneDisplayMode paneDisplayMode = NavigationViewPaneDisplayMode.Auto,
+        double openPaneLength = 320, double compactPaneLength = 48,
+        double expandedModeThresholdWidth = 1008, double compactModeThresholdWidth = 641,
+        bool isSettingsVisible = false, string? settingsItemLabel = null,
+        bool enabled = true)
+    {
+        var slot = ctx.UseMemo(() => new NavigationViewSlot());
+        var (expandedTags, setExpandedTags) = ctx.UseState(new HashSet<string>());
+        var (flyoutTag, setFlyoutTag) = ctx.UseState<string?>(null);
+        var theme = ThemeAmbient.Current;
+
+        var observedWidth = slot.Width.Value;
+        var mode = paneDisplayMode switch
+        {
+            NavigationViewPaneDisplayMode.Left => NavDisplayMode.Expanded,
+            NavigationViewPaneDisplayMode.LeftCompact => NavDisplayMode.Compact,
+            NavigationViewPaneDisplayMode.LeftMinimal => NavDisplayMode.Minimal,
+            NavigationViewPaneDisplayMode.Auto =>
+                observedWidth >= expandedModeThresholdWidth ? NavDisplayMode.Expanded
+                : observedWidth > 0 && observedWidth < compactModeThresholdWidth ? NavDisplayMode.Minimal
+                : NavDisplayMode.Compact,
+            var other => throw new ArgumentOutOfRangeException(
+                nameof(paneDisplayMode), other, "Top/TopCompact pane modes are not supported (Left family + Auto only)."),
+        };
+
+        // 模式切换的窗格开合（镜像 WinUI UpdatePaneDisplayMode）：进 Compact/Minimal 关窗格；
+        // 回到 Expanded 且曾被强制关时重开。经回调同步受控状态，不本地吞。
+        ctx.UseEffect(() =>
+        {
+            if (!slot.ModeInitialized)
+            {
+                slot.ModeInitialized = true;
+                slot.LastMode = mode;
+                // 首挂即 Compact/Minimal 时 WinUI 同样收起窗格（initial non-forced update）。
+                if (mode != NavDisplayMode.Expanded && isPaneOpen)
+                {
+                    slot.ForceClosed = true;
+                    onPaneOpenChanged?.Invoke(false);
+                }
+
+                return;
+            }
+
+            if (mode == slot.LastMode)
+                return;
+
+            slot.LastMode = mode;
+            if (mode != NavDisplayMode.Expanded && isPaneOpen)
+            {
+                slot.ForceClosed = true;
+                onPaneOpenChanged?.Invoke(false);
+            }
+            else if (mode == NavDisplayMode.Expanded && slot.ForceClosed && !isPaneOpen)
+            {
+                slot.ForceClosed = false;
+                onPaneOpenChanged?.Invoke(true);
+            }
+        }, mode);
+
+        var expandedStyle = mode == NavDisplayMode.Expanded || isPaneOpen;
+        var settingsItem = isSettingsVisible
+            ? new NavigationItem(settingsItemLabel ?? "Settings", Tag: NavigationViewTags.Settings,
+                Icon: new Controls.Icon(IconImages.NavSettings16, 16, theme.TextFillColorPrimary, true))
+            : null;
+
+        void Select(NavigationItem item)
+        {
+            if (!enabled || !item.IsEnabled || item.IsHeader)
+                return;
+
+            var tag = item.EffectiveTag;
+            onItemInvoked?.Invoke(tag);
+            if (!string.Equals(tag, selectedTag, StringComparison.Ordinal))
+                onSelectionChanged?.Invoke(tag);
+        }
+
+        void ToggleGroup(string tag)
+        {
+            var next = new HashSet<string>(expandedTags);
+            if (!next.Remove(tag))
+                next.Add(tag);
+            setExpandedTags(next);
+        }
+
+        // 选中子项的祖先组始终展开（WinUI 语义：选中项必可见）：派生集合不回写状态，
+        // 手动收起在下一次渲染仍被覆盖——与 WinUI 从卡片/搜索直达深层项时自动展开父组一致。
+        var effectiveExpanded = new HashSet<string>(expandedTags);
+        if (selectedTag is not null)
+        {
+            void AddSelectedAncestors(IReadOnlyList<NavigationItem> items)
+            {
+                foreach (var item in items)
+                {
+                    if (item.Children is not { Count: > 0 })
+                        continue;
+                    if (item.Children.Any(c => string.Equals(c.EffectiveTag, selectedTag, StringComparison.Ordinal)))
+                        effectiveExpanded.Add(item.EffectiveTag);
+                    else
+                        AddSelectedAncestors(item.Children);
+                }
+            }
+
+            AddSelectedAncestors(menuItems);
+        }
+
+        // 可见行扁平表（键盘导航/焦点移动）：组头跳过，展开组的子项计入。
+        var flatRows = new List<(NavigationItem Item, string Key, int Depth)>();
+        void Flatten(IReadOnlyList<NavigationItem> items, int depth, string prefix)
+        {
+            for (var i = 0; i < items.Count; i++)
+            {
+                var item = items[i];
+                if (item.IsHeader)
+                    continue;
+
+                var key = prefix + "/" + item.EffectiveTag;
+                flatRows.Add((item, key, depth));
+                if (item.Children is { Count: > 0 } && effectiveExpanded.Contains(item.EffectiveTag))
+                    Flatten(item.Children, depth + 1, key);
+            }
+        }
+
+        Flatten(menuItems, 0, "");
+        if (footerMenuItems is not null)
+            Flatten(footerMenuItems, 0, "footer");
+        if (settingsItem is not null && settingsItem.IsEnabled)
+            flatRows.Add((settingsItem, "/__settings", 0));
+
+        bool OnNavKey(KeyEvent keyEvent, KeyEventPass pass)
+        {
+            if (!enabled || pass != KeyEventPass.Main || keyEvent.Type != KeyEventType.KeyDown)
+                return false;
+
+            var focusedIndex = -1;
+            for (var i = 0; i < flatRows.Count; i++)
+            {
+                if (slot.Interactions.TryGetValue(flatRows[i].Key, out var interaction) &&
+                    interaction.Focusable.IsFocused)
+                {
+                    focusedIndex = i;
+                    break;
+                }
+            }
+
+            switch (keyEvent.Key)
+            {
+                case Key.Down when focusedIndex >= 0 && focusedIndex + 1 < flatRows.Count:
+                    slot.For(flatRows[focusedIndex + 1].Key).Focusable.RequestFocus();
+                    return true;
+                case Key.Up when focusedIndex > 0:
+                    slot.For(flatRows[focusedIndex - 1].Key).Focusable.RequestFocus();
+                    return true;
+                case Key.Right when focusedIndex >= 0:
+                {
+                    var (item, _, _) = flatRows[focusedIndex];
+                    if (item.Children is { Count: > 0 } && !effectiveExpanded.Contains(item.EffectiveTag))
+                    {
+                        ToggleGroup(item.EffectiveTag);
+                        return true;
+                    }
+                    return false;
+                }
+                case Key.Left when focusedIndex >= 0:
+                {
+                    var (item, _, _) = flatRows[focusedIndex];
+                    if (item.Children is { Count: > 0 } && effectiveExpanded.Contains(item.EffectiveTag))
+                    {
+                        ToggleGroup(item.EffectiveTag);
+                        return true;
+                    }
+                    return false;
+                }
+                default:
+                    return false;
+            }
+        }
+
+        Element NavIcon(NavigationItem item) =>
+            item.Icon ?? new Text
+            {
+                Value = item.Label.Length > 0 ? item.Label[..1] : "?",
+                Style = LocalTextStyle.Current with { Color = theme.TextFillColorPrimary },
+            };
+
+        Element BuildItem(NavigationItem item, string key, int depth, bool inFlyout)
+        {
+            var tag = item.EffectiveTag;
+            var hasChildren = item.Children is { Count: > 0 };
+            var isExpandedGroup = hasChildren && effectiveExpanded.Contains(tag);
+            var selected = string.Equals(tag, selectedTag, StringComparison.Ordinal);
+            var itemEnabled = enabled && item.IsEnabled;
+            var drawState = slot.DrawFor(key);
+            drawState.Selected = selected;
+            drawState.ItemEnabled = itemEnabled;
+
+            void OnRowActivate()
+            {
+                if (!itemEnabled)
+                    return;
+
+                if (inFlyout)
+                {
+                    Select(item);
+                    setFlyoutTag(null);
+                    return;
+                }
+
+                if (hasChildren && !expandedStyle)
+                {
+                    // 紧凑列父项：开飞出子菜单（不选中父项）。
+                    setFlyoutTag(tag);
+                    return;
+                }
+
+                if (hasChildren)
+                    ToggleGroup(tag);
+                Select(item);
+            }
+
+            var rowChildren = new List<Element>();
+
+            // 选中指示条占位（常驻 3 宽槽防标签跳动；选中时才涂强调色，矩形圆角 2，视觉右移 4 到底色左缘）。
+            rowChildren.Add(new Box {
+                // Offset 须在链首（最外层）：胶囊背景画在偏移后的内容空间（项根左内缩 4，NavigationViewItemButtonMargin），
+                // 放背景之后会画在未偏移的槽位上贴边。
+                Modifier = Modifier.Empty
+                    .Then(new OffsetElement(new Point(4, 0)))
+                    .Then(new ClipElement(radius: CornerRadius.All(2)))
+                    .Then(new BackgroundElement(selected
+                        ? theme.AccentFillColorDefault
+                        : theme.SubtleFillColorTransparent))
+                    .Then(new SizeElement(3, 16))});
+
+            if (expandedStyle)
+            {
+                if (item.Icon is not null || hasChildren || depth == 0)
+                {
+                    rowChildren.Add(new Box {
+                        HorizontalContentAlignment = HorizontalAlignment.Center,
+                        VerticalContentAlignment = VerticalAlignment.Center,
+                        Modifier = Modifier.Empty.Then(new SizeElement(40, 16)),
+                        Children = new Element[] { NavIcon(item) }});
+                }
+
+                rowChildren.Add(new Text
+                {
+                    Value = item.Label,
+                    Style = LocalTextStyle.Current with
+                    {
+                        Color = itemEnabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
+                    },
+                });
+                rowChildren.Add(new Spacer());
+                if (hasChildren)
+                {
+                    // 对照 WinUI 模板：chevron 居中于 40 宽槽、槽右缘负边距 -14（ExpandChevronMargin 0,0,-14,0）；
+                    // 字形用细 chevron E76C/E70D（12px 画幅），禁用 EDDA 粗箭头。
+                    rowChildren.Add(new Box {
+                        VerticalContentAlignment = VerticalAlignment.Stretch,
+                        Modifier = Modifier.Empty
+                            .Then(new OffsetElement(new Point(14, 0)))
+                            .Then(new SizeElement(40, null)),
+                        Children = new Element[]
+                        {
+                            new Controls.Icon(
+                                isExpandedGroup ? IconImages.ChevronDown12 : IconImages.ChevronRight12,
+                                12, theme.TextFillColorSecondary, enabled),
+                        }});
+                }
+            }
+            else
+            {
+                rowChildren.Add(new Box {
+                    HorizontalContentAlignment = HorizontalAlignment.Center,
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    Modifier = Modifier.Empty.Then(new SizeElement(40, 16)),
+                    Children = new Element[] { NavIcon(item) }});
+            }
+
+            var inner = new Row {
+                Spacing = 8,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Children = rowChildren}.Padding(new Thickness(depth * 36, 0, 8, 0));
+
+            var boxChildren = new List<Element> { inner };
+
+            Element row = new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                // 纵向拉满本行（MinHeight 36）：内层 Row 按自身量测高顶对齐时指示条/图标/文本贴顶非居中。
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+                Modifier = Modifier.Empty
+                    .Then(new CustomDrawElement(drawState, drawState.Draw))
+                    .Then(new ClickableElement(OnRowActivate) { Enabled = itemEnabled, InteractionSource = drawState.Interaction.Source })
+                    .Then(new FocusableElement(existingNode: drawState.Interaction.Focusable))
+                    .Then(new KeyActivateElement(OnRowActivate) { Enabled = itemEnabled, Holder = drawState })
+                    .Then(new MinSizeElement(null, 36)),
+                Children = boxChildren};
+
+            if (hasChildren && !expandedStyle && !inFlyout)
+            {
+                var flyoutChildren = new List<Element>();
+                foreach (var child in item.Children!)
+                    flyoutChildren.Add(BuildItem(child, key + "/" + child.EffectiveTag, 0, inFlyout: true));
+
+                var panel = new Column {
+                    Modifier = Modifier.Empty
+                        .Then(new DropShadowElement(
+                            CornerRadius.All(8),
+                            ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark)))
+                        .Then(new ClipElement(radius: CornerRadius.All(8)))
+                        .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary))
+                        .Then(new BorderElement(theme.CardStrokeColorDefault, 1))
+                        .Then(new PaddingElement(new Thickness(0, 2, 0, 2))),
+                    Children = flyoutChildren};
+                var decorated = new Box {
+                    Children = new Element[] { panel }}.Padding(ThemeShadow.MediumExtent);
+
+                row = row with
+                {
+                    Modifier = row.Modifier.Then(new PopupAnchorElement
+                    {
+                        Content = decorated,
+                        IsOpen = string.Equals(flyoutTag, tag, StringComparison.Ordinal),
+                        PlacementMode = FlyoutPlacementMode.Left,
+                        OffsetX = -4,
+                        IsLightDismissEnabled = true,
+                        DecorationInsets = ThemeShadow.MediumExtent,
+                        OnDismissRequest = () => setFlyoutTag(null),
+                    }),
+                };
+            }
+
+            var result = new List<Element> { row };
+            if (hasChildren && expandedStyle && isExpandedGroup)
+            {
+                foreach (var child in item.Children!)
+                    result.AddRange(BuildItemRows(child, key + "/" + child.EffectiveTag, depth + 1, inFlyout));
+            }
+
+            return new Column {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Children = result};
+        }
+
+        // 一行在集合中的展开形式（行 + 展开时的子行集合）；顶层调用与组内统一此口径。
+        List<Element> BuildItemRows(NavigationItem item, string key, int depth, bool inFlyout)
+        {
+            if (item.IsHeader)
+            {
+                if (item.Label.Length == 0)
+                {
+                    return new List<Element>
+                    {
+                        new Box {
+                            Modifier = Modifier.Empty
+                                .Then(new BackgroundElement(theme.DividerStrokeColorDefault))
+                                .Then(new SizeElement(null, 1)),
+                            Children = Array.Empty<Element>()},
+                    };
+                }
+
+                return new List<Element>
+                {
+                    new Box {
+                        Children = new Element[]
+                        {
+                            new Text
+                            {
+                                Value = item.Label,
+                                Style = LocalTextStyle.Current with { Color = theme.TextFillColorSecondary },
+                            },
+                        }}.Padding(new Thickness(16, 8, 16, 6)),
+                };
+            }
+
+            var built = BuildItem(item, key, depth, inFlyout);
+            // BuildItem 已含展开子行（Column 包裹），集合口径直接取之。
+            return new List<Element> { built };
+        }
+
+        Element ToggleButtonCell()
+        {
+            var interaction = slot.For("__toggle");
+            return new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Modifier = Modifier.Empty
+                    .Then(new CustomDrawElement(null, scope =>
+                    {
+                        var bounds = scope.SpaceBounds;
+                        var state = interaction.Source.CaptureState(theme, enabled);
+                        if (enabled && state.Pressed)
+                            scope.Fill(bounds, CornerRadius.All(UiTheme.ControlCornerRadius), theme.SubtleFillColorTertiary);
+                        else if (enabled && state.Hovered)
+                            scope.Fill(bounds, CornerRadius.All(UiTheme.ControlCornerRadius), theme.SubtleFillColorSecondary);
+                        if (state.KeyboardFocused)
+                            scope.Stroke(bounds, CornerRadius.All(UiTheme.ControlCornerRadius), theme.FocusStrokeColorOuter, 1);
+                    }))
+                    .Then(new ClickableElement(() =>
+                    {
+                        if (enabled)
+                            onPaneOpenChanged?.Invoke(!isPaneOpen);
+                    }) { Enabled = enabled, InteractionSource = interaction.Source })
+                    .Then(new FocusableElement(existingNode: interaction.Focusable))
+                    .Then(new KeyActivateElement(() =>
+                    {
+                        if (enabled)
+                            onPaneOpenChanged?.Invoke(!isPaneOpen);
+                    }) { Enabled = enabled })
+                    .Then(new SizeElement(40, 36)),
+                Children = new Element[]
+                {
+                    new Controls.Icon(IconImages.NavHamburger16, 16,
+                        enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled, enabled),
+                }};
+        }
+
+        Element? BackButtonCell()
+        {
+            if (!isBackButtonVisible)
+                return null;
+
+            return new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Modifier = Modifier.Empty
+                    .Then(new ClickableElement(() =>
+                    {
+                        if (enabled && isBackEnabled)
+                            onBackRequested?.Invoke();
+                    }) { Enabled = enabled && isBackEnabled })
+                    // 返回钮宽 = SmallerPaneToggleButtonWidth 40（模板 TemplateSettings 口径），高随头行 40。
+                    .Then(new SizeElement(40, 40)),
+                Children = new Element[]
+                {
+                    new Controls.Icon(IconImages.NavBack16, 16,
+                        enabled && isBackEnabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
+                        enabled && isBackEnabled),
+                }};
+        }
+
+        Element BuildPane(bool paneExpandedStyle)
+        {
+            var paneChildren = new List<Element>();
+
+            // 窗格头行：返回（48 列）+ 切换钮（40×36）+ 标题 + 窗格头内容。
+            var headerRow = new List<Element>();
+            if (paneExpandedStyle && BackButtonCell() is { } back)
+                headerRow.Add(back);
+            if (isPaneToggleButtonVisible)
+            {
+                headerRow.Add(new Box {
+                    Modifier = Modifier.Empty.Then(new PaddingElement(new Thickness(4, 2, 4, 2))),
+                    Children = new Element[] { ToggleButtonCell() }});
+            }
+
+            if (paneExpandedStyle && !string.IsNullOrEmpty(paneTitle))
+            {
+                headerRow.Add(new Box {
+                    Children = new Element[]
+                    {
+                        new Text
+                        {
+                            Value = paneTitle,
+                            Style = LocalTextStyle.Current with
+                            {
+                                Weight = FontWeight.SemiBold,
+                                Color = theme.TextFillColorPrimary,
+                            },
+                        },
+                    }}.Padding(new Thickness(8, 4, 0, 0)));
+            }
+
+            if (paneExpandedStyle && paneHeader is not null)
+            {
+                headerRow.Add(new Spacer());
+                headerRow.Add(paneHeader);
+            }
+
+            // 模板：头行 MinHeight 40 只在切换钮可见时设定；无任何头内容时整行不存在（不留空白行）。
+            if (headerRow.Count > 0)
+            {
+                paneChildren.Add(new Row {
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    Modifier = isPaneToggleButtonVisible
+                        ? Modifier.Empty.Then(new MinSizeElement(null, 40))
+                        : Modifier.Empty,
+                    Children = headerRow});
+            }
+
+            // 检索行：展开式 ASB（边距 16）/ 紧凑式检索钮（点击开窗格）。
+            if (paneExpandedStyle && autoSuggestBox is not null)
+            {
+                paneChildren.Add(new Box {
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    Modifier = Modifier.Empty
+                        .Then(new MinSizeElement(null, 40))
+                        .Then(new PaddingElement(new Thickness(16, 0, 16, 8))),
+                    Children = new Element[] { autoSuggestBox }});
+            }
+            else if (!paneExpandedStyle && autoSuggestBox is not null)
+            {
+                paneChildren.Add(new Box {
+                    HorizontalContentAlignment = HorizontalAlignment.Center,
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    Modifier = Modifier.Empty
+                        .Then(new ClickableElement(() =>
+                        {
+                            if (enabled)
+                                onPaneOpenChanged?.Invoke(true);
+                        }) { Enabled = enabled })
+                        .Then(new SizeElement(48, 40)),
+                    Children = new Element[]
+                    {
+                        new Controls.Icon(IconImages.NavSearch16, 16, theme.TextFillColorPrimary, enabled),
+                    }});
+            }
+
+            if (paneExpandedStyle && paneCustomContent is not null)
+                paneChildren.Add(paneCustomContent);
+
+            var menuRows = new List<Element>();
+            for (var i = 0; i < menuItems.Count; i++)
+                menuRows.AddRange(BuildItemRows(menuItems[i], "/" + menuItems[i].EffectiveTag, 0, inFlyout: false));
+
+            var itemsColumn = new Column {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Modifier = Modifier.Empty.Then(new KeyHandlerElement(OnNavKey)),
+                Children = menuRows};
+            paneChildren.Add(new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+                Children = new Element[]
+                {
+                    new Scroll
+                    {
+                        State = slot.MenuScroll,
+                        Children = new Element[] { itemsColumn },
+                    },
+                }}.Weight(1));
+
+            if (paneFooter is not null)
+            {
+                paneChildren.Add(new Box {
+                    Children = new Element[] { paneFooter }}.Padding(new Thickness(0, 0, 0, 4)));
+            }
+
+            var footerRows = new List<Element>();
+            if (footerMenuItems is not null)
+            {
+                for (var i = 0; i < footerMenuItems.Count; i++)
+                    footerRows.AddRange(BuildItemRows(footerMenuItems[i], "footer/" + footerMenuItems[i].EffectiveTag, 0, inFlyout: false));
+            }
+
+            if (settingsItem is not null)
+                footerRows.AddRange(BuildItemRows(settingsItem, "/__settings", 0, inFlyout: false));
+
+            if (footerRows.Count > 0)
+            {
+                paneChildren.Add(new Column {
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    Children = footerRows});
+            }
+
+            Modifier paneModifier = Modifier.Empty;
+            if (paneExpandedStyle || mode == NavDisplayMode.Compact)
+            {
+                // 窗格底：Default 态 AcrylicInAppFill——主题无 Acrylic 令牌，以实色底等价（展开态模板为透明，见下）；
+                // Expanded 内嵌窗格透明（透窗口底），Compact/覆盖为实色底（Acrylic 等价面）。
+                if (mode != NavDisplayMode.Expanded || isPaneOpen == false)
+                {
+                    paneModifier = paneModifier.Then(new BackgroundElement(theme.SolidBackgroundFillColorBase));
+                }
+            }
+
+            return new Column {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Modifier = paneModifier
+                    .Then(new SizeElement(
+                        paneExpandedStyle ? openPaneLength : compactPaneLength, null)),
+                Children = paneChildren}.Padding(new Thickness(0, 3, 0, 4));
+        }
+
+        Element BuildContentCard()
+        {
+            var cardChildren = new List<Element>();
+
+            // 收起态内容卡头行：Minimal 与 Expanded 收起都需要（WinUI PaneToggleButtonGrid 覆盖层口径）——
+            // Expanded 收起若无此行，窗格头的切换钮随窗格一起消失、无路重开（#20）。
+            if ((mode == NavDisplayMode.Minimal || mode == NavDisplayMode.Expanded) && !isPaneOpen)
+            {
+                var minimalHeader = new List<Element>();
+                if (BackButtonCell() is { } back)
+                    minimalHeader.Add(back);
+                if (isPaneToggleButtonVisible)
+                {
+                    minimalHeader.Add(new Box {
+                        Modifier = Modifier.Empty.Then(new PaddingElement(new Thickness(4, 2, 4, 2))),
+                        Children = new Element[] { ToggleButtonCell() }});
+                }
+
+                if (!string.IsNullOrEmpty(paneTitle))
+                {
+                    minimalHeader.Add(new Box {
+                        Children = new Element[]
+                        {
+                            new Text
+                            {
+                                Value = paneTitle,
+                                Style = LocalTextStyle.Current with
+                                {
+                                    Weight = FontWeight.SemiBold,
+                                    Color = theme.TextFillColorPrimary,
+                                },
+                            },
+                        }}.Padding(new Thickness(8, 4, 0, 0)));
+                }
+
+                if (paneHeader is not null)
+                {
+                    minimalHeader.Add(new Spacer());
+                    minimalHeader.Add(paneHeader);
+                }
+
+                if (minimalHeader.Count > 0)
+                {
+                    cardChildren.Add(new Row {
+                        VerticalContentAlignment = VerticalAlignment.Center,
+                        Modifier = isPaneToggleButtonVisible
+                            ? Modifier.Empty.Then(new MinSizeElement(null, 40))
+                            : Modifier.Empty,
+                        Children = minimalHeader});
+                }
+            }
+
+            if (header is not null)
+            {
+                cardChildren.Add(new Box {
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    Children = new Element[] { header }}.Padding(mode == NavDisplayMode.Minimal
+                        ? new Thickness(56, 6, 24, 8)
+                        : new Thickness(24, 16, 24, 8)));
+            }
+
+            cardChildren.Add(new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+                Children = content is not null
+                    ? new Element[] { content }
+                    : Array.Empty<Element>()});
+
+            var radius = mode == NavDisplayMode.Minimal
+                ? CornerRadius.Zero
+                : new CornerRadius(8, 0, 0, 0);
+
+            return new Column {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Modifier = Modifier.Empty
+                    .Then(new ClipElement(radius: radius))
+                    .Then(new CustomDrawElement(null, scope =>
+                    {
+                        var bounds = scope.SpaceBounds;
+                        scope.Fill(bounds, radius, theme.LayerFillColorDefault);
+                        // 内容卡边框：仅上 + 左 1px（ContentGridBorderThickness 1,1,0,0）。
+                        if (bounds.Width > 0 && bounds.Height > 0)
+                        {
+                            scope.Stroke(
+                                new Rect(bounds.X, bounds.Y, bounds.Width, 1),
+                                CornerRadius.Zero, theme.CardStrokeColorDefault, 1);
+                            scope.Stroke(
+                                new Rect(bounds.X, bounds.Y, 1, bounds.Height),
+                                CornerRadius.Zero, theme.CardStrokeColorDefault, 1);
+                        }
+                    })),
+                Children = cardChildren};
+        }
+
+        Element root;
+        if (mode == NavDisplayMode.Expanded)
+        {
+            root = isPaneOpen
+                ? new Row {
+                    VerticalContentAlignment = VerticalAlignment.Stretch,
+                    Children = new Element[] { BuildPane(paneExpandedStyle: true), BuildContentCard() }}
+                : BuildContentCard();
+        }
+        else if (mode == NavDisplayMode.Compact && !isPaneOpen)
+        {
+            root = new Row {
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+                Children = new Element[] { BuildPane(paneExpandedStyle: false), BuildContentCard() }};
+        }
+        else if (mode == NavDisplayMode.Minimal && !isPaneOpen)
+        {
+            root = BuildContentCard();
+        }
+        else
+        {
+            // 覆盖形态（Compact/Minimal 开窗格）：内容 + 轻Dismiss 背板 + 窗格覆盖（阴影）。
+            var overlayChildren = new List<Element> { BuildContentCard() };
+            overlayChildren.Add(new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+                Modifier = Modifier.Empty
+                    .Then(new ClickableElement(() =>
+                    {
+                        if (enabled)
+                            onPaneOpenChanged?.Invoke(false);
+                    }) { Enabled = enabled })});
+            var pane = BuildPane(paneExpandedStyle: true);
+            pane = pane with
+            {
+                Modifier = pane.Modifier.Then(new DropShadowElement(
+                    CornerRadius.Zero,
+                    ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark))),
+            };
+            // 单子左对齐包裹：根 Box 的 Stretch 排列只拉宽包裹层，窗格本体按期望宽（320）排列，
+            // 底色/阴影矩形随窗格本体收口（BoxLayout 按容器对齐排列全部子项的既定语义）。
+            overlayChildren.Add(new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+                Children = new Element[] { pane }});
+            root = new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+                Children = overlayChildren};
+        }
+
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Modifier = Modifier.Empty
+                .Then(new WidthObserverElement(width => slot.Width.Value = width)),
+            Children = new Element[] { root }};
+    }
+
+    [Composable]
+    public static Element NumberBox_Render(
+        RenderContext ctx, float value, Action<float>? onValueChange,
+        float min = 0f, float max = 100f, float step = 1f,
+        string? header = null,
+        NumberBoxSpinButtonPlacementMode spinButtonPlacementMode =
+            NumberBoxSpinButtonPlacementMode.Compact,
+        bool enabled = true, double width = 160, TextStyle style = default)
+    {
+        _ = ctx;
+        var input = new NumericUpDown
+        {
+            Value = value,
+            OnValueChange = onValueChange ?? (_ => { }),
+            Min = min,
+            Max = max,
+            Step = step,
+            Enabled = enabled,
+            Width = width,
+            Style = style,
+            SpinButtonPlacementMode = spinButtonPlacementMode,
+        };
+
+        if (string.IsNullOrEmpty(header))
+            return input;
+
+        var theme = ThemeAmbient.Current;
+        return new Column {
+            // 模板头边距 TextBoxTopHeaderMargin = 0,0,0,8。
+            Spacing = 8,
+            Children = new Element[]
+            {
+                new Text
+                {
+                    Value = header,
+                    Style = LocalTextStyle.Current with
+                    {
+                        Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
+                    },
+                },
+                input,
+            }};
+    }
+
+    [Composable]
+    public static Element PasswordBox_Render(
+        RenderContext ctx, string value, Action<string> onValueChange,
+        string? placeholder = null, bool enabled = true, Action? onDone = null)
+    {
+        var interaction = ctx.UseInteraction();
+        var slot = ctx.UseMemo(() => new TextBoxSlot(interaction));
+        var scrollState = ctx.UseMemo(() => new ScrollState());
+
+        // 显示切换（模板 RevealButton）：有文本时帧内眼钮切换掩码，清空即复位。
+        var revealInteraction = ctx.UseInteraction();
+        var (revealed, setRevealed) = ctx.UseState(false);
+        ctx.UseEffect(() =>
+        {
+            if (value.Length == 0 && revealed)
+                setRevealed(false);
+        }, value.Length == 0);
+
+        // 尾随槽恒在（空值时零宽占位）：输入行结构不随首字输入增删，输入节点身份/焦点/光标不丢
+        // （显钮出现换掉整行曾导致首字后失焦）。
+        Element trailing = value.Length > 0
+            ? BuildRevealButton(revealInteraction, enabled, revealed, () => setRevealed(!revealed))
+            : new Box();
+
+        return BuildTextControlShell(
+            slot, scrollState, value, onValueChange, placeholder, default,
+            enabled, singleLine: true, masked: !revealed, onDone,
+            squareBottomCorners: false, trailing,
+            BuildEditMenuItems(slot, passwordOnly: true, enabled));
+    }
+
+    /// <summary>显示/隐藏切换钮（帧内）：32 宽、无边框（模板 Margin 0,4,4,4 的眼钮改由行拉伸给出高度，字形 U+F78D 16px）。</summary>
+    static Element BuildRevealButton(
+        InteractionState revealInteraction, bool enabled, bool revealed, Action toggle)
+    {
+        var revealSemantics = new SemanticsConfiguration();
+        revealSemantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
+        return new Box {
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Modifier = Modifier.Empty
+                .CustomDraw(revealInteraction.Source, scope =>
+                {
+                    var b = scope.SpaceBounds;
+                    var st = revealInteraction.Source.CaptureState(ThemeAmbient.Current, enabled);
+                    if (enabled && (st.Hovered || st.Pressed))
+                    {
+                        scope.Fill(
+                            new Rect(b.X + 2, b.Y + 4, Math.Max(0, b.Width - 6), Math.Max(0, b.Height - 8)),
+                            CornerRadius.All(UiTheme.ControlCornerRadius),
+                            st.Pressed ? ThemeAmbient.Current.SubtleFillColorTertiary : ThemeAmbient.Current.SubtleFillColorSecondary);
+                    }
+
+                    scope.FillGlyph(
+                        IconGlyphs.Eye16,
+                        new Point(b.X + b.Width / 2, b.Y + b.Height / 2),
+                        !enabled ? ThemeAmbient.Current.TextFillColorDisabled
+                            : revealed ? ThemeAmbient.Current.AccentFillColorDefault
+                            : ThemeAmbient.Current.TextFillColorSecondary,
+                        1);
+                })
+                .Then(new ClickableElement(() =>
+                {
+                    if (enabled)
+                        toggle();
+                }) { Enabled = enabled, InteractionSource = revealInteraction.Source })
+                .Then(new SemanticsElement(revealSemantics))
+                .Then(new SizeElement(32, null))};
+    }
+
+    [Composable]
+    public static Element DatePicker_Render(
+        RenderContext ctx, DateOnly? selectedDate, bool expanded,
+        Action onToggleExpand, Action<DateOnly> onDateSelected,
+        Action? onDismissRequest = null, Action? onClosed = null,
+        DateOnly? today = null, string placeholder = "", double width = 200,
+        bool enabled = true, TextStyle style = default)
+    {
+        var interaction = ctx.UseInteraction();
+        var slot = ctx.UseMemo(() => new SelectionHeaderSlot(interaction));
+        slot.Enabled = enabled;
+        slot.Expanded = expanded;
+        slot.OnToggle = onToggleExpand;
+
+        var headerText = selectedDate is { } date
+            ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+            : placeholder;
+
+        var header = SelectionHeader(slot, headerText, expanded, enabled, width, 296, style, FocusSelectedCell);
+        var items = new Element[]
+        {
+            new CalendarGrid
+            {
+                SelectedDate = selectedDate,
+                Today = today,
+                OnDateSelected = onDateSelected,
+                Enabled = enabled,
+                Style = style,
+            },
+        };
+        var scrollState = ctx.UseMemo(() => new ScrollState());
+        return AttachSelectionPopup(header, scrollState, expanded, items, onDismissRequest, onClosed);
+    }
+
+    [Composable]
+    public static Element TimePicker_Render(
+        RenderContext ctx, TimeOnly value, bool expanded,
+        Action onToggleExpand, Action<TimeOnly> onValueChange,
+        Action? onDismissRequest = null, Action? onClosed = null,
+        int minuteStep = 1, double width = 200,
+        bool enabled = true, TextStyle style = default)
+    {
+        var interaction = ctx.UseInteraction();
+        var slot = ctx.UseMemo(() => new SelectionHeaderSlot(interaction));
+        slot.Enabled = enabled;
+        slot.Expanded = expanded;
+        slot.OnToggle = onToggleExpand;
+
+        var headerText = value.ToString("HH:mm", CultureInfo.InvariantCulture);
+
+        var header = SelectionHeader(slot, headerText, expanded, enabled, width, 242, style, FocusFirstColumn);
+        var items = new Element[]
+        {
+            new TimePickerPanel
+            {
+                Value = value,
+                OnValueChange = onValueChange,
+                MinuteStep = minuteStep,
+                Enabled = enabled,
+                Style = style,
+            },
+        };
+        var scrollState = ctx.UseMemo(() => new ScrollState());
+        return AttachSelectionPopup(header, scrollState, expanded, items, onDismissRequest, onClosed);
+    }
+
+    /// <summary>日历日期选择器（函数组件，对应 WinUI <c>CalendarDatePicker</c>）：选择头 + 月历浮层面板；
+    /// 选中默认收起（WinUI 语义，closeOnSelect 可关）。与 DatePicker 的差别只在头占位与选中收起。</summary>
+    [Composable]
+    public static Element CalendarDatePicker_Render(
+        RenderContext ctx, DateOnly? date, bool expanded,
+        Action onToggleExpand, Action<DateOnly> onDateSelected,
+        Action? onDismissRequest = null, Action? onClosed = null,
+        DateOnly? today = null, string placeholder = "", double width = 200,
+        bool enabled = true, bool closeOnSelect = true, TextStyle style = default)
+    {
+        var interaction = ctx.UseInteraction();
+        var slot = ctx.UseMemo(() => new SelectionHeaderSlot(interaction));
+        slot.Enabled = enabled;
+        slot.Expanded = expanded;
+        slot.OnToggle = onToggleExpand;
+
+        var headerText = date is { } selected
+            ? selected.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+            : placeholder;
+
+        var header = SelectionHeader(slot, headerText, expanded, enabled, width, null, style, FocusSelectedCell);
+        var items = new Element[]
+        {
+            new CalendarGrid
+            {
+                SelectedDate = date,
+                Today = today,
+                OnDateSelected = picked =>
+                {
+                    onDateSelected(picked);
+                    if (closeOnSelect && expanded)
+                        onToggleExpand();
+                },
+                Enabled = enabled,
+                Style = style,
+            },
+        };
+        var scrollState = ctx.UseMemo(() => new ScrollState());
+        return AttachSelectionPopup(header, scrollState, expanded, items, onDismissRequest, onClosed);
+    }
+
+    /// <summary>选择头合成（与 ComboBox 只读头同形）：文本+箭头行 + 点击/聚焦/键盘/语义件 +
+    /// 开焦桥接（排在浮层修饰器之前）。头样式按 WinUI 选择头口径（SolidBackground 按钮样底、
+    /// 聚焦下边框 Accent、箭头字形居中距右 16）。</summary>
+    static Element SelectionHeader(
+        SelectionHeaderSlot slot, string text, bool expanded, bool enabled, double width, double? minWidth, TextStyle style,
+        Func<Node, bool> focusOnOpen)
+    {
+        var semantics = new SemanticsConfiguration();
+        semantics.Set(SemanticsProperties.Role, SemanticsRole.DropDownList);
+        semantics.Set(SemanticsProperties.Expanded, expanded);
+        semantics.Set(SemanticsProperties.Text, text);
+        semantics.Set(SemanticsProperties.OnExpand, (Action)(() =>
+        {
+            if (!expanded)
+                slot.OnToggle?.Invoke();
+        }));
+        semantics.Set(SemanticsProperties.OnCollapse, (Action)(() =>
+        {
+            if (expanded)
+                slot.OnToggle?.Invoke();
+        }));
+
+        var chevron = new Box {
+            Modifier = new CustomDrawElement(slot, slot.DrawChevron)
+                .Then(new SizeElement(12, 12))};
+        var spacer = new Spacer();
+        var row = new Row {
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Children = new Element[]
+            {
+                new Text { Value = text, Style = style },
+                spacer,
+                chevron,
+            }};
+
+        // 宽度口径（对齐 WinUI FlyoutButton：Stretch + MinWidth/MaxWidth 钳制，WinUI 无 Width 定值）：
+        // 本框架以 width 参数作期望宽（Size 定宽量测）+ 模板 MinWidth 作下限（MinSize 排在 Size 外层，
+        // 下限超过期望宽时按模板下限量测；布局更窄时按布局宽收缩）+ Align Stretch 拉满槽位。
+        Modifier headerModifier = new ClickableElement(slot.OnToggle!) { Enabled = enabled, InteractionSource = slot.Interaction.Source }
+            .Then(new FocusableElement(interactionSource: slot.Interaction.Source, existingNode: slot.Interaction.Focusable))
+            .Then(new KeyHandlerElement(slot.OnKey))
+            .Then(new SemanticsElement(semantics))
+            .Then(new PopupFocusBridgeElement(focusOnOpen))
+            .Then(new MinSizeElement(minWidth, 32))
+            .Then(new SizeElement(width > 0 ? width : 200, null))
+            .Then(new CustomDrawElement(slot, slot.DrawHeader))
+            .Then(new PaddingElement(new Thickness(12, 8, 10, 8)));
+
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Modifier = headerModifier,
+            Children = new Element[] { row }}.Align(HorizontalAlignment.Stretch);
+    }
+
+    /// <summary>浮层组装：锚点 + 模态浮层面板（竖排、阴影/圆角裁剪、装饰边距归内容），
+    /// 面板本体实色底（独立弹窗窗背后是桌面，半透明会透出底色发灰）。</summary>
+    static Element AttachSelectionPopup(
+        Element anchor, ScrollState scrollState, bool expanded, IReadOnlyList<Element> items,
+        Action? onDismissRequest, Action? onClosed,
+        double maxPopupHeight = double.PositiveInfinity, double minPopupWidth = 0,
+        FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top, bool matchAnchorWidth = false,
+        bool anchorWidthExact = false, bool squareTopCorners = false)
+    {
+        var theme = ThemeAmbient.Current;
+
+        // 与锚点拼成整块（AutoSuggestBox 展开）：面板顶角直角，与输入框底角直角以同一接缝相接。
+        var panelCorner = squareTopCorners
+            ? new CornerRadius(0, 0, 8, 8)
+            : CornerRadius.All(8);
+        Modifier panelModifier = Modifier.Empty;
+        panelModifier = panelModifier.Then(new DropShadowElement(
+            panelCorner, ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark)));
+        panelModifier = panelModifier
+            .Then(new ClipElement(radius: panelCorner))
+            .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary, panelCorner))
+            .Then(new BorderElement(theme.CardStrokeColorDefault, 1, panelCorner));
+        if (minPopupWidth > 0)
+            panelModifier = panelModifier.Then(new MinSizeElement(minPopupWidth, null));
+
+        var panelBody = new Box {
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Modifier = panelModifier,
+            Children = new Element[]
+            {
+                new Scroll
+                {
+                    State = scrollState,
+                    FillCrossAxis = false,
+                    Children = new Element[]
+                    {
+                        new Column {
+                            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                            Children = items}.Padding(new Thickness(4, 4, 4, 4)),
+                    },
+                },
+                // 覆盖式竖滚动条（Auto 空时折叠）：压在内容右缘之上，不占面板宽（WinUI ScrollView 浮条口径）。
+                new Controls.Scrollbar(scrollState, ScrollOrientation.Vertical, 12, null, null, ScrollbarVisibility.Auto)
+                    .AlignRight(),
+            }};
+        // Stretch：精确锚宽（AutoSuggest）时面板须按装饰层排列宽收口（短项不缩窄、长项不溢出）；
+        // 其余形态装饰层量测宽即面板固有宽，Stretch 与固有宽同值、无行为变化。
+        var decorated = new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Modifier = Modifier.Empty,
+            Children = new Element[] { panelBody }}.Padding(ThemeShadow.MediumExtent);
+
+        return anchor with
+        {
+            Modifier = anchor.Modifier.Then(new PopupAnchorElement
+            {
+                Content = decorated,
+                IsOpen = expanded,
+                IsLightDismissEnabled = true,
+                OnDismissRequest = onDismissRequest,
+                OnClosed = onClosed,
+                PlacementMode = placementMode,
+                CenterItemIndex = -1,
+                MaxPopupHeight = maxPopupHeight,
+                DecorationInsets = ThemeShadow.MediumExtent,
+                MatchAnchorWidth = matchAnchorWidth || anchorWidthExact,
+                AnchorWidthExact = anchorWidthExact,
+            }),
+        };
+    }
+
+    /// <summary>开浮层落焦：选中日格优先，其次今天格，其次首格。</summary>
+    static bool FocusSelectedCell(Node subtree)
+    {
+        CalendarGridNode.CalendarDayCellNode? first = null;
+        CalendarGridNode.CalendarDayCellNode? todayCell = null;
+        CalendarGridNode.CalendarDayCellNode? selectedCell = null;
+        CollectCells(subtree);
+
+        void CollectCells(Node node)
+        {
+            foreach (var child in node.Children)
+            {
+                if (child is CalendarGridNode.CalendarDayCellNode cell)
+                {
+                    first ??= cell;
+                    if (cell.IsToday)
+                        todayCell = cell;
+                    if (cell.Selected)
+                        selectedCell = cell;
+                }
+
+                CollectCells(child);
+            }
+        }
+
+        var target = selectedCell ?? todayCell ?? first;
+        return target is not null && target.Focusable.RequestFocus();
+    }
+
+    /// <summary>开浮层落焦：首列。</summary>
+    static bool FocusFirstColumn(Node subtree)
+    {
+        foreach (var child in subtree.Children)
+        {
+            if (child is TimePickerPanelNode.TimeColumnNode column)
+                return column.Focusable.RequestFocus();
+
+            if (FocusFirstColumn(child))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>选择头槽位：交互对跨渲染稳定；开关回调/展开态/启用态每渲染刷新，绘制与键盘委托稳定。</summary>
+    internal sealed class SelectionHeaderSlot
+    {
+        internal SelectionHeaderSlot(InteractionState interaction) => Interaction = interaction;
+
+        internal InteractionState Interaction { get; }
+
+        internal bool Enabled { get; set; } = true;
+
+        internal bool Expanded { get; set; }
+
+        internal Action? OnToggle { get; set; }
+
+        internal bool OnKey(KeyEvent keyEvent, KeyEventPass pass)
+        {
+            if (!Enabled || pass != KeyEventPass.Main || keyEvent.Type != KeyEventType.KeyDown)
+                return false;
+
+            switch (keyEvent.Key)
+            {
+                case Key.Space:
+                case Key.Enter:
+                    OnToggle?.Invoke();
+                    return true;
+                case Key.Down when !Expanded:
+                    OnToggle?.Invoke();
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        internal void DrawHeader(DrawScope scope)
+        {
+            var theme = ThemeAmbient.Current;
+            var bounds = scope.SpaceBounds;
+            var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
+            var state = Interaction.Source.CaptureState(theme, Enabled);
+            var fill = !Enabled ? theme.ControlFillColorDisabled
+                : state.Pressed ? theme.SolidBackgroundFillColorSecondary
+                : state.Hovered ? theme.SolidBackgroundFillColorTertiary
+                : theme.SolidBackgroundFillColorBase;
+            scope.Fill(bounds, radius, fill);
+            scope.Stroke(
+                bounds,
+                radius,
+                Enabled ? theme.ControlStrokeColorDefault : theme.ControlFillColorDisabled,
+                1);
+            if (Enabled && state.KeyboardFocused)
+            {
+                // 聚焦底边随圆角弧收尾（同 TextBox 壳：裁底条描内缩圆角路径）。
+                var accentRadius = new CornerRadius(
+                    Math.Max(0, radius.TopLeft - 1),
+                    Math.Max(0, radius.TopRight - 1),
+                    Math.Max(0, radius.BottomRight - 1),
+                    Math.Max(0, radius.BottomLeft - 1));
+                scope.PushClip(new Rect(bounds.X, bounds.Bottom - 2, bounds.Width, 2), CornerRadius.Zero);
+                try
+                {
+                    scope.Stroke(bounds.Inflate(Thickness.All(-1)), accentRadius, theme.AccentFillColorDefault, 2);
+                }
+                finally
+                {
+                    scope.Pop();
+                }
+            }
+        }
+
+        internal void DrawChevron(DrawScope scope)
+        {
+            var theme = ThemeAmbient.Current;
+            var bounds = scope.SpaceBounds;
+            scope.FillGlyph(
+                Expanded ? IconGlyphs.ChevronUp12 : IconGlyphs.ChevronDown12,
+                new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2),
+                Enabled ? theme.TextFillColorSecondary : theme.TextFillColorDisabled);
+        }
+    }
+
+    [Composable]
+    public static Element PipsPager_Render(
+        RenderContext ctx, PagerState state, int pageCount,
+        double dotSize = 6, double spacing = 5, bool enabled = true)
+    {
+        _ = state.Offset;
+        var current = state.CurrentPage;
+        var theme = ThemeAmbient.Current;
+
+        var dots = new System.Collections.Generic.List<Element>(pageCount);
+        for (var i = 0; i < pageCount; i++)
+        {
+            var index = i;
+            var selected = i == current;
+            var w = selected ? dotSize * 2.4 : dotSize;
+            dots.Add(new Box {
+                Modifier = Modifier.Empty
+                    .Then(new CustomDrawElement(null, scope =>
+                    {
+                        var bounds = scope.SpaceBounds;
+                        scope.Fill(
+                            bounds,
+                            CornerRadius.All(bounds.Height / 2),
+                            selected ? theme.AccentFillColorDefault : theme.ControlStrongStrokeColorDefault);
+                    }))
+                    .Then(new ClickableElement(() =>
+                    {
+                        if (enabled)
+                            state.ScrollToItem(index);
+                    }) { Enabled = enabled })
+                    .Then(new SizeElement(w, dotSize))});
+        }
+
+        return new Row {
+            Spacing = spacing,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Children = dots};
+    }
+
+    /// <summary>进度指示器的槽位状态（ProgressState 本体 + 绘制委托 + 宿主节点）。</summary>
+    private sealed class ProgressSlot
+    {
+        public required ProgressState State { get; init; }
+        public Node? Host { get; set; }
+        public Action<DrawScope> Draw { get; set; } = _ => { };
+        public Action<DrawScope> IndicatorDraw { get; set; } = _ => { };
+    }
+
+    [Composable]
+    public static Element Progress_Render(RenderContext ctx, ProgressKind progressKind, float? fraction)
+    {
+        var slot = ctx.UseMemo(() =>
+        {
+            var state = new ProgressState(progressKind, fraction);
+            var s = new ProgressSlot { State = state };
+            s.Draw = scope =>
+            {
+                s.Host = scope.Node;
+                state.Draw(scope);
+            };
+            s.IndicatorDraw = scope =>
+            {
+                if (!state.IndicatorsActive)
+                    return;
+
+                var bounds = scope.SpaceBounds;
+                scope.Fill(
+                    bounds,
+                    CornerRadius.All(bounds.Height / 2),
+                    ThemeAmbient.Current.AccentFillColorDefault);
+            };
+            state.InvalidateDraw = () => s.Host?.InvalidateDraw();
+
+            if (state.Kind == ProgressKind.Linear)
+            {
+                state.Indicator1Ref = new CompositionRef();
+                state.Indicator2Ref = new CompositionRef();
+            }
+            else
+            {
+                state.ForegroundRef = new CompositionRef(change =>
+                {
+                    if (change.Type == CompositionRefUpdateType.Unmounted)
+                    {
+                        if (change.OldVisual is { } old)
+                            state.StopRotation(old);
+                    }
+                    else if (change.NewVisual is { } visual)
+                    {
+                        state.StartRotation(visual);
+                    }
+                });
+            }
+
+            return s;
+        });
+        var state = slot.State;
+        state.Progress = fraction;
+
+        var semantics = new SemanticsConfiguration();
+        if (state.Progress is { } value)
+            semantics.Set(SemanticsProperties.ProgressBarRangeInfo, new ProgressBarRangeInfo(value, 0f, 1f));
+
+        Modifier chain = new SemanticsElement(semantics);
+        if (state.Kind == ProgressKind.Linear)
+            chain = chain.Then(new ClipElement());
+
+        chain = chain.CustomDraw(state, slot.Draw, state.Measure);
+
+        Element[] children = state.Kind == ProgressKind.Linear
+            ? new Element[]
+            {
+                Indicator(slot, ProgressState.LinearIndicator1WidthFraction, state.Indicator1Ref!),
+                Indicator(slot, ProgressState.LinearIndicator2WidthFraction, state.Indicator2Ref!),
+            }
+            : new Element[]
+            {
+                new Box {
+                    Modifier = Modifier.Empty.CustomDraw(state, state.DrawForegroundArc, MeasureForeground)
+                        .Then(new CompositionRefElement(state.ForegroundRef!))},
+            };
+
+        return new Box {
+            Modifier = chain,
+            Children = children};
+    }
+
+    static Box Indicator(ProgressSlot slot, double widthFraction, CompositionRef reference) => new()
+    {
+        Modifier = Modifier.Empty.CustomDraw(
+                slot.State, slot.IndicatorDraw,
+                (scope, content, constraints) => MeasureIndicator(scope, constraints, widthFraction))
+            .Then(new CompositionRefElement(reference)),
+    };
+
+    static MeasureResult MeasureIndicator(MeasureScope scope, Constraints constraints, double widthFraction)
+    {
+        var width = double.IsFinite(constraints.MaxWidth)
+            ? constraints.MaxWidth * widthFraction
+            : 200 * widthFraction;
+        var height = double.IsFinite(constraints.MaxHeight)
+            ? Math.Min(3.0, constraints.MaxHeight)
+            : 3.0;
+        var size = constraints.Constrain(new Size(width, height));
+        return scope.Layout(size.Width, size.Height, _ => { });
+    }
+
+    static MeasureResult MeasureForeground(MeasureScope scope, Measurable content, Constraints constraints)
+    {
+        var width = double.IsFinite(constraints.MaxWidth) ? constraints.MaxWidth : 40;
+        var height = double.IsFinite(constraints.MaxHeight) ? constraints.MaxHeight : 40;
+        var size = constraints.Constrain(new Size(width, height));
+        return scope.Layout(size.Width, size.Height, _ => { });
+    }
+
+    [Composable]
+    public static Element RadioButtons_Render(
+        RenderContext ctx, IReadOnlyList<string> options, int selectedIndex,
+        Action<int>? onSelectionChanged, string? header = null,
+        bool enabled = true, bool vertical = true)
+    {
+        var theme = ThemeAmbient.Current;
+
+        var items = new System.Collections.Generic.List<Element>(options.Count);
+        for (var i = 0; i < options.Count; i++)
+        {
+            var index = i;
+            items.Add(new Row {
+                Spacing = 8,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                // 整行可点选（标签区亦命中；单选钮自身先消费，不重复触发）。
+                Modifier = new ClickableElement(() =>
+                {
+                    if (enabled)
+                        onSelectionChanged?.Invoke(index);
+                }) { Enabled = enabled },
+                Children = new Element[]
+                {
+                    new Controls.Toggle(
+                        ToggleKind.RadioButton, selectedIndex == i, false, enabled,
+                        _ => onSelectionChanged?.Invoke(index)),
+                    new Text
+                    {
+                        Value = options[i],
+                        Style = LocalTextStyle.Current with
+                        {
+                            Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
+                        },
+                    },
+                }});
+        }
+
+        Element group = vertical
+            ? new Column {
+                Spacing = 8,
+                Children = items}
+            : new Row {
+                Spacing = 16,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Children = items};
+
+        if (string.IsNullOrEmpty(header))
+            return group;
+
+        return new Column {
+            Spacing = 6,
+            Children = new Element[]
+            {
+                new Text
+                {
+                    Value = header,
+                    Style = LocalTextStyle.Current with { Color = theme.TextFillColorPrimary },
+                },
+                group,
+            }};
+    }
+
+    private sealed class RatingSlot
+    {
+        public required InteractionState Interaction { get; init; }
+        public float Value { get; set; }
+        public bool Enabled { get; set; } = true;
+        public int StarCount { get; set; } = 5;
+        public double StarSize { get; set; } = 24;
+        public double Spacing { get; set; } = 4;
+        public Action<float>? OnValueChange { get; set; }
+        public Node? Host { get; set; }
+        public float Hover { get; set; } = -1;
+        public bool Dragging { get; set; }
+
+        public double TotalWidth => StarCount * StarSize + (StarCount - 1) * Spacing;
+
+        static float ClampValue(float v, int count) => Math.Clamp(v, 0, count);
+
+        float IndexFromX(double x)
+        {
+            var step = StarSize + Spacing;
+            var idx = (int)Math.Floor(x / step) + 1;
+            return Math.Clamp(idx, 1, StarCount);
+        }
+
+        public void OnPointer(PointerEvent pointerEvent, PointerEventPass pass, Size size)
+        {
+            if (pass != PointerEventPass.Main || pointerEvent.Changes.Count == 0 || !Enabled)
+                return;
+
+            var change = pointerEvent.Changes[0];
+            switch (pointerEvent.Type)
+            {
+                case PointerEventType.Press:
+                    Dragging = true;
+                    Hover = IndexFromX(change.Position.X);
+                    OnValueChange?.Invoke(Hover);
+                    change.Consume();
+                    Host?.InvalidateDraw();
+                    break;
+                case PointerEventType.Move:
+                    if (Dragging)
+                    {
+                        var next = IndexFromX(change.Position.X);
+                        if (next != Hover)
+                        {
+                            Hover = next;
+                            OnValueChange?.Invoke(next);
+                            Host?.InvalidateDraw();
+                        }
+                        change.Consume();
+                    }
+                    break;
+                case PointerEventType.Release:
+                case PointerEventType.Cancel:
+                    Dragging = false;
+                    Hover = -1;
+                    Host?.InvalidateDraw();
+                    break;
+                case PointerEventType.Enter:
+                    Hover = IndexFromX(change.Position.X);
+                    Host?.InvalidateDraw();
+                    break;
+                case PointerEventType.Exit:
+                    if (!Dragging)
+                    {
+                        Hover = -1;
+                        Host?.InvalidateDraw();
+                    }
+                    break;
+            }
+        }
+
+        public bool OnKey(KeyEvent keyEvent, KeyEventPass pass)
+        {
+            if (!Enabled || pass != KeyEventPass.Main || keyEvent.Type != KeyEventType.KeyDown)
+                return false;
+
+            var delta = keyEvent.Key switch
+            {
+                Key.Right or Key.Up => 1f,
+                Key.Left or Key.Down => -1f,
+                _ => 0f,
+            };
+            if (delta == 0)
+                return false;
+
+            OnValueChange?.Invoke(ClampValue(Value + delta, StarCount));
+            return true;
+        }
+
+        public void Draw(DrawScope scope)
+        {
+            Host = scope.Node;
+            var theme = ThemeAmbient.Current;
+            var bounds = scope.SpaceBounds;
+            var shown = Hover >= 0 ? Hover : Value;
+            for (var i = 0; i < StarCount; i++)
+            {
+                var center = new Point(
+                    bounds.X + i * (StarSize + Spacing) + StarSize / 2,
+                    bounds.Y + bounds.Height / 2);
+                var filled = i + 1 <= shown;
+                scope.FillGlyph(
+                    StarPath,
+                    center,
+                    filled ? theme.AccentFillColorDefault : theme.TextFillColorTertiary,
+                    StarSize / 24.0);
+            }
+        }
+
+        // 单位星形轮廓（中心原点、外径 12）：20 个交替顶点多边形。
+        static PathNode[] BuildStar()
+        {
+            var nodes = new PathNode[21];
+            for (var i = 0; i < 10; i++)
+            {
+                var radius = i % 2 == 0 ? 12.0 : 5.2;
+                var angle = -Math.PI / 2 + i * Math.PI / 5;
+                var x = radius * Math.Cos(angle);
+                var y = radius * Math.Sin(angle);
+                nodes[i] = i == 0 ? new PathNode.MoveTo(x, y) : new PathNode.LineTo(x, y);
+            }
+            nodes[10] = PathNode.Close.Instance;
+            Array.Resize(ref nodes, 11);
+            return nodes;
+        }
+
+        static readonly PathNode[] StarPath = BuildStar();
+    }
+
+    [Composable]
+    public static Element RatingControl_Render(
+        RenderContext ctx, float value, Action<float>? onValueChange = null,
+        bool enabled = true, int starCount = 5, double starSize = 24, double spacing = 4)
+    {
+        var interaction = ctx.UseInteraction();
+        var slot = ctx.UseMemo(() => new RatingSlot { Interaction = interaction });
+        slot.Value = value;
+        slot.Enabled = enabled;
+        slot.StarCount = starCount;
+        slot.StarSize = starSize;
+        slot.Spacing = spacing;
+        slot.OnValueChange = onValueChange;
+
+        var semantics = new SemanticsConfiguration();
+        semantics.Set(SemanticsProperties.Role, SemanticsRole.Slider);
+
+        return new Box {
+            Modifier = Modifier.Empty
+                .Then(new CustomDrawElement(slot, slot.Draw))
+                .Then(new PointerHandlerElement(slot.OnPointer))
+                .Then(new FocusableElement(existingNode: interaction.Focusable))
+                .Then(new KeyHandlerElement(slot.OnKey))
+                .Then(new SemanticsElement(semantics))
+                .Then(new SizeElement(slot.TotalWidth, starSize))};
+    }
+
+    private sealed class ScrollbarSlot
+    {
+        public required ScrollbarState State { get; init; }
+        public Node? Host { get; set; }
+        public Action<DrawScope> Draw { get; set; } = _ => { };
+        public Func<MeasureScope, Measurable, Constraints, MeasureResult> Measure { get; set; } =
+            static (scope, content, constraints) => scope.Layout(0, 0, _ => { });
+    }
+
+    [Composable]
+    public static Element Scrollbar_Render(
+        RenderContext ctx, ScrollState state, ScrollOrientation orientation = ScrollOrientation.Vertical,
+        double thickness = 12, Color? thumbColor = null, Color? trackColor = null,
+        ScrollbarVisibility visibility = ScrollbarVisibility.Visible)
+    {
+        var slot = ctx.UseMemo(() =>
+        {
+            var s = new ScrollbarSlot
+            {
+                State = new ScrollbarState(
+                    state, orientation, ctx.FrameClock, thickness, thumbColor, trackColor, visibility),
+            };
+            s.Draw = scope =>
+            {
+                s.Host = scope.Node;
+                s.State.Draw(scope);
+            };
+            s.Measure = s.State.Measure;
+            s.State.InvalidateDraw = () => s.Host?.InvalidateDraw();
+            s.State.InvalidateMeasure = () => s.Host?.InvalidateMeasure();
+            return s;
+        });
+
+        slot.State.ApplyConfig(state, orientation, thickness, thumbColor, trackColor, visibility);
+
+        return new Box {
+            Modifier = Modifier.Empty.CustomDraw(slot.State, slot.Draw, slot.Measure)
+                .Then(new PointerHandlerElement(slot.State.OnPointer) { Cancelled = slot.State.OnPointerCancelled })};
+    }
+
+    static PathNode[] EllipsePath(Rect bounds)
+    {
+        const double kappa = 0.5522848;
+        var cx = bounds.X + bounds.Width / 2;
+        var cy = bounds.Y + bounds.Height / 2;
+        var rx = bounds.Width / 2;
+        var ry = bounds.Height / 2;
+        return new PathNode[]
+        {
+            new PathNode.MoveTo(cx - rx, cy),
+            new PathNode.QuadTo(cx - rx, cy - ry * kappa, cx, cy - ry),
+            new PathNode.QuadTo(cx + rx * kappa, cy - ry, cx + rx, cy),
+            new PathNode.QuadTo(cx + rx, cy + ry * kappa, cx, cy + ry),
+            new PathNode.QuadTo(cx - rx * kappa, cy + ry, cx - rx, cy),
+            PathNode.Close.Instance,
+        };
+    }
+
+    static PathNode[] PolyPath(IReadOnlyList<Point> points, bool close)
+    {
+        var nodes = new System.Collections.Generic.List<PathNode>(points.Count + 1);
+        for (var i = 0; i < points.Count; i++)
+            nodes.Add(i == 0
+                ? new PathNode.MoveTo(points[i].X, points[i].Y)
+                : new PathNode.LineTo(points[i].X, points[i].Y));
+        if (close)
+            nodes.Add(PathNode.Close.Instance);
+        return nodes.ToArray();
+    }
+
+    static (double Width, double Height) PointsSize(IReadOnlyList<Point> points)
+    {
+        var w = 1.0;
+        var h = 1.0;
+        foreach (var p in points)
+        {
+            w = Math.Max(w, p.X);
+            h = Math.Max(h, p.Y);
+        }
+        return (w, h);
+    }
+
+    [Composable]
+    public static Element Rectangle_Render(
+        RenderContext ctx, double width = 100, double height = 100,
+        Color? fill = null, Color? stroke = null, double strokeWidth = 1, double cornerRadius = 0)
+    {
+        return new Box {
+            Modifier = Modifier.Empty
+                .Then(new CustomDrawElement(null, scope =>
+                {
+                    var bounds = scope.SpaceBounds;
+                    var radius = CornerRadius.All(cornerRadius);
+                    if (fill is { } f)
+                        scope.Fill(bounds, radius, f);
+                    if (stroke is { } s)
+                        scope.Stroke(bounds, radius, s, strokeWidth);
+                }))
+                .Then(new SizeElement(width, height))};
+    }
+
+    [Composable]
+    public static Element Ellipse_Render(
+        RenderContext ctx, double width = 100, double height = 100,
+        Color? fill = null, Color? stroke = null, double strokeWidth = 1)
+    {
+        return new Box {
+            Modifier = Modifier.Empty
+                .Then(new CustomDrawElement(null, scope =>
+                {
+                    var path = EllipsePath(scope.SpaceBounds);
+                    if (fill is { } f)
+                        scope.FillPath(path, f);
+                    if (stroke is { } s)
+                        scope.StrokePath(path, s, strokeWidth);
+                }))
+                .Then(new SizeElement(width, height))};
+    }
+
+    [Composable]
+    public static Element Line_Render(
+        RenderContext ctx, Point start, Point end,
+        Color? stroke = null, double strokeWidth = 1)
+    {
+        var (w, h) = PointsSize(new[] { start, end });
+        return new Box {
+            Modifier = Modifier.Empty
+                .Then(new CustomDrawElement(null, scope =>
+                {
+                    var theme = ThemeAmbient.Current;
+                    var path = PolyPath(new[] { start, end }, close: false);
+                    scope.StrokePath(path, stroke ?? theme.TextFillColorPrimary, strokeWidth);
+                }))
+                .Then(new SizeElement(w, h))};
+    }
+
+    [Composable]
+    public static Element Polyline_Render(
+        RenderContext ctx, IReadOnlyList<Point> points,
+        Color? stroke = null, double strokeWidth = 1)
+    {
+        var (w, h) = PointsSize(points);
+        return new Box {
+            Modifier = Modifier.Empty
+                .Then(new CustomDrawElement(null, scope =>
+                {
+                    var theme = ThemeAmbient.Current;
+                    scope.StrokePath(PolyPath(points, close: false), stroke ?? theme.TextFillColorPrimary, strokeWidth);
+                }))
+                .Then(new SizeElement(w, h))};
+    }
+
+    [Composable]
+    public static Element Polygon_Render(
+        RenderContext ctx, IReadOnlyList<Point> points,
+        Color? fill = null, Color? stroke = null, double strokeWidth = 1)
+    {
+        var (w, h) = PointsSize(points);
+        return new Box {
+            Modifier = Modifier.Empty
+                .Then(new CustomDrawElement(null, scope =>
+                {
+                    var path = PolyPath(points, close: true);
+                    if (fill is { } f)
+                        scope.FillPath(path, f);
+                    if (stroke is { } s)
+                        scope.StrokePath(path, s, strokeWidth);
+                }))
+                .Then(new SizeElement(w, h))};
+    }
+
+    private sealed class ShapePathSlot
+    {
+        public string? DataText { get; set; }
+        public System.Collections.Generic.IReadOnlyList<PathNode>? Data { get; set; }
+    }
+
+    [Composable]
+    public static Element Path_Render(
+        RenderContext ctx, string data, double width, double height,
+        Color? fill = null, Color? stroke = null, double strokeWidth = 1)
+    {
+        var slot = ctx.UseMemo(() => new ShapePathSlot());
+        if (!string.Equals(slot.DataText, data, StringComparison.Ordinal))
+        {
+            slot.DataText = data;
+            slot.Data = PathParser.Parse(data);
+        }
+
+        var pathData = slot.Data!;
+        return new Box {
+            Modifier = Modifier.Empty
+                .Then(new CustomDrawElement(slot, scope =>
+                {
+                    if (fill is { } f)
+                        scope.FillPath(pathData, f);
+                    if (stroke is { } s)
+                        scope.StrokePath(pathData, s, strokeWidth);
+                }))
+                .Then(new SizeElement(width, height))};
+    }
+
+    [Composable]
+    public static Element Divider_Render(
+        RenderContext ctx, bool vertical = false, double thickness = 1, Color? color = null)
+    {
+        var theme = ThemeAmbient.Current;
+        var resolved = color ?? theme.DividerStrokeColorDefault;
+        return new Box {
+            Modifier = Modifier.Empty
+                .Then(new SizeElement(vertical ? thickness : null, vertical ? null : thickness))
+                .Then(new BackgroundElement(resolved))};
+    }
+
+    /// <summary>卡片槽位：交互源 + 启用态（无点击时仅静态绘制）。</summary>
+    private sealed class CardSlot
+    {
+        public required InteractionState Interaction { get; init; }
+        public bool Enabled { get; set; } = true;
+    }
+
+    [Composable]
+    public static Element Card_Render(
+        RenderContext ctx, CardVariant variant, Action? onClick = null,
+        bool enabled = true, double padding = 16, IReadOnlyList<Element>? children = null)
+    {
+        var interaction = ctx.UseInteraction();
+        var slot = ctx.UseMemo(() => new CardSlot { Interaction = interaction });
+        slot.Enabled = enabled;
+
+        var modifier = Modifier.Empty;
+        if (variant == CardVariant.Elevated)
+        {
+            var theme = ThemeAmbient.Current;
+            modifier = modifier.Then(new DropShadowElement(
+                CornerRadius.All(8), ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark)));
+        }
+
+        modifier = modifier
+            .Then(new CustomDrawElement(slot, scope => DrawCard(scope, variant, enabled, interaction.Source)))
+            .Then(new ClipElement(radius: CornerRadius.All(8)));
+
+        if (onClick is not null)
+        {
+            modifier = modifier
+                .Then(new ClickableElement(() =>
+                {
+                    if (enabled)
+                        onClick.Invoke();
+                }) { Enabled = enabled, InteractionSource = interaction.Source })
+                .Then(new FocusableElement(existingNode: interaction.Focusable))
+                .Then(new KeyActivateElement(() =>
+                {
+                    if (enabled)
+                        onClick.Invoke();
+                }) { Enabled = enabled, Holder = slot });
+        }
+
+        modifier = modifier.Then(new PaddingElement(new Thickness(padding, padding, padding, padding)));
+
+        return new Box {
+            Modifier = modifier,
+            Children = children ?? Array.Empty<Element>()};
+    }
+
+    static void DrawCard(DrawScope scope, CardVariant variant, bool enabled, InteractionSource source)
+    {
+        var theme = ThemeAmbient.Current;
+        var bounds = scope.SpaceBounds;
+        var radius = CornerRadius.All(8);
+        var state = source.CaptureState(theme, enabled);
+
+        var fill = variant switch
+        {
+            CardVariant.Filled => enabled ? theme.ControlFillColorDefault : theme.ControlFillColorDisabled,
+            CardVariant.Outlined => enabled ? theme.CardBackgroundFillColorDefault : theme.ControlFillColorDisabled,
+            _ => enabled ? theme.SolidBackgroundFillColorBase : theme.ControlFillColorDisabled,
+        };
+        if (enabled && state.Pressed)
+            fill = theme.SubtleFillColorTertiary;
+        else if (enabled && state.Hovered)
+            fill = theme.SubtleFillColorSecondary;
+
+        scope.Fill(bounds, radius, fill);
+        if (variant == CardVariant.Outlined)
+            scope.Stroke(bounds, radius, theme.CardStrokeColorDefault, 1);
+
+        if (state.KeyboardFocused)
+        {
+            scope.Stroke(bounds.Inflate(Thickness.All(1)), CornerRadius.All(9), theme.FocusStrokeColorOuter, 1);
+            scope.Stroke(bounds, radius, theme.FocusStrokeColorInner, 1);
+        }
+    }
+
+    /// <summary>图标按钮槽位（兼作 KeyActivate 持有者）。</summary>
+    private sealed class IconButtonSlot
+    {
+        public required InteractionState Interaction { get; init; }
+        public Action? Activate { get; set; }
+    }
+
+    [Composable]
+    public static Element IconButton_Render(
+        RenderContext ctx, Action? onClick, bool enabled = true,
+        IReadOnlyList<Element>? children = null)
+    {
+        var interaction = ctx.UseInteraction();
+        var slot = ctx.UseMemo(() => new IconButtonSlot { Interaction = interaction });
+        slot.Activate = () =>
+        {
+            if (enabled)
+                onClick?.Invoke();
+        };
+
+        var semantics = new SemanticsConfiguration();
+        semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
+
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Modifier = Modifier.Empty
+                .CustomDraw(slot, scope => DrawIconButton(scope, enabled, interaction.Source))
+                .Then(new ClickableElement(slot.Activate!) { Enabled = enabled, InteractionSource = interaction.Source })
+                .Then(new FocusableElement(existingNode: interaction.Focusable))
+                .Then(new SemanticsElement(semantics))
+                .Then(new KeyActivateElement(slot.Activate!) { Enabled = enabled, Holder = slot })
+                .Then(new MinSizeElement(40, 40))
+                .Then(new PaddingElement(new Thickness(8, 8, 8, 8))),
+            Children = children ?? Array.Empty<Element>()};
+    }
+
+    static void DrawIconButton(DrawScope scope, bool enabled, InteractionSource source)
+    {
+        var theme = ThemeAmbient.Current;
+        var bounds = scope.SpaceBounds;
+        var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
+        var state = source.CaptureState(theme, enabled);
+        if (enabled && state.Pressed)
+            scope.Fill(bounds, radius, theme.SubtleFillColorTertiary);
+        else if (enabled && state.Hovered)
+            scope.Fill(bounds, radius, theme.SubtleFillColorSecondary);
+
+        if (state.KeyboardFocused)
+        {
+            scope.Stroke(bounds.Inflate(Thickness.All(1)), CornerRadius.All(UiTheme.ControlCornerRadius + 1), theme.FocusStrokeColorOuter, 1);
+            scope.Stroke(bounds, radius, theme.FocusStrokeColorInner, 1);
+        }
+    }
+
+    [Composable]
+    public static Element Badge_Render(
+        RenderContext ctx, string? content = null, Color? background = null,
+        Color? foreground = null, double dotSize = 8)
+    {
+        var theme = ThemeAmbient.Current;
+        var fill = background ?? theme.SystemFillColorCritical;
+
+        if (string.IsNullOrEmpty(content))
+        {
+            return new Box {
+                Modifier = Modifier.Empty
+                    .Then(new CustomDrawElement(null, scope =>
+                    {
+                        var bounds = scope.SpaceBounds;
+                        scope.Fill(bounds, CornerRadius.All(bounds.Height / 2), fill);
+                    }))
+                    .Then(new SizeElement(dotSize, dotSize))};
+        }
+
+        var textColor = foreground ?? theme.TextOnAccentFillColorPrimary;
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Modifier = Modifier.Empty
+                .Then(new CustomDrawElement(null, scope =>
+                {
+                    var bounds = scope.SpaceBounds;
+                    scope.Fill(bounds, CornerRadius.All(bounds.Height / 2), fill);
+                }))
+                .Then(new MinSizeElement(18, 18))
+                .Then(new PaddingElement(new Thickness(6, 1, 6, 1))),
+            Children = new Element[]
+            {
+                new Text
+                {
+                    Value = content,
+                    Style = LocalTextStyle.Current with { FontSize = 11, Color = textColor },
+                },
+            }};
+    }
+
+    [Composable]
+    public static Element PersonPicture_Render(
+        RenderContext ctx, string? initials = null, double size = 40, Color? background = null)
+    {
+        var theme = ThemeAmbient.Current;
+        var fill = background ?? theme.AccentFillColorDefault;
+        var label = string.IsNullOrWhiteSpace(initials) ? "?" : initials.Trim()[..1].ToUpperInvariant();
+
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Modifier = Modifier.Empty
+                .Then(new CustomDrawElement(null, scope =>
+                {
+                    var bounds = scope.SpaceBounds;
+                    scope.Fill(bounds, CornerRadius.All(bounds.Height / 2), fill);
+                }))
+                .Then(new SizeElement(size, size)),
+            Children = new Element[]
+            {
+                new Text
+                {
+                    Value = label,
+                    Style = LocalTextStyle.Current with { FontSize = size * 0.42, Color = theme.TextOnAccentFillColorPrimary },
+                },
+            }};
+    }
+
+    // 内点缩放规格两档（模板时长：常态/禁用 Fast 167ms，悬停/按下 Normal 250ms；缓动同为 FastOutSlowIn）。
+    private static readonly TweenSpec<float> SliderInnerFastSpec = new(167, easing: EasingFunctions.FastOutSlowIn);
+    private static readonly TweenSpec<float> SliderInnerNormalSpec = new(250, easing: EasingFunctions.FastOutSlowIn);
+
+    private sealed class SliderSlot
+    {
+        public required SliderState State { get; init; }
+        public required Focusable Focusable { get; init; }
+        public required Semantics Semantics { get; init; }
+        public Node? Host { get; set; }
+        public Action<DrawScope> Draw { get; set; } = _ => { };
+        public Action<DrawScope> DotDraw { get; set; } = _ => { };
+    }
+
+    [Composable]
+    public static Element Slider_Render(
+        RenderContext ctx, float value, Action<float>? onValueChange,
+        float min = 0f, float max = 1f, int steps = 0,
+        Action? onValueChangeFinished = null, bool enabled = true)
+    {
+        var slot = ctx.UseMemo(() =>
+        {
+            var focusable = new Focusable();
+            var semantics = new Semantics();
+            var state = new SliderState(
+                value, onValueChange, min, max, steps,
+                onValueChangeFinished, enabled, focusable, semantics);
+            var s = new SliderSlot { State = state, Focusable = focusable, Semantics = semantics };
+            s.Draw = scope =>
+            {
+                s.Host = scope.Node;
+                state.Draw(scope);
+            };
+            s.DotDraw = state.DrawDot;
+            state.InvalidateDraw = () => s.Host?.InvalidateDraw();
+            return s;
+        });
+        var state = slot.State;
+        state.Min = min;
+        state.Max = max;
+        state.Steps = steps;
+        state.OnValueChange = onValueChange;
+        state.OnValueChangeFinished = onValueChangeFinished;
+        state.Enabled = enabled;
+        state.Value = value;
+
+        var range = max - min;
+        var fraction = range > 0 ? (state.Value - min) / range : 0f;
+        var dotOffsetX = 11 + 178 * fraction - 6;
+        var innerSpec = state.InnerThumbFast ? SliderInnerFastSpec : SliderInnerNormalSpec;
+
+        return new Box {
+            Children = new Element[]
+            {
+                new Box {
+                    Modifier = Modifier.Empty.CustomDraw(state, slot.Draw)
+                        .Then(new FocusableElement(existingNode: slot.Focusable))
+                        .Then(new PointerHandlerElement(state.OnPointer) { Cancelled = state.OnPointerCancelled })
+                        .Then(new KeyHandlerElement(state.OnKey))
+                        .Then(new SemanticsElement(new SemanticsConfiguration(), slot.Semantics))
+                        .Then(new SizeElement(200, 24))},
+                new Box {
+                    Modifier = new OffsetElement(new Point(dotOffsetX, 6)),
+                    Children = new Element[]
+                    {
+                        new Box {
+                            Modifier = new VisualPropertiesElement(
+                                    scaleX: state.InnerThumbScale,
+                                    scaleY: state.InnerThumbScale,
+                                    scaleXTransition: innerSpec,
+                                    scaleYTransition: innerSpec,
+                                    translationXTransition: innerSpec,
+                                    translationYTransition: innerSpec)
+                                .Then(new CustomDrawElement(state, slot.DotDraw))
+                                .Then(new SizeElement(12, 12))},
+                    }},
+            }};
+    }
+
+    private sealed class RangeSliderSlot
+    {
+        public required RangeSliderState State { get; init; }
+        public required Focusable StartFocusable { get; init; }
+        public required Focusable EndFocusable { get; init; }
+        public required Semantics StartSemantics { get; init; }
+        public required Semantics EndSemantics { get; init; }
+        public required Func<KeyEvent, KeyEventPass, bool> StartThumbKey { get; init; }
+        public required Func<KeyEvent, KeyEventPass, bool> EndThumbKey { get; init; }
+        public Node? Host { get; set; }
+        public Action<DrawScope> Draw { get; set; } = _ => { };
+        public Action<DrawScope> StartDotDraw { get; set; } = _ => { };
+        public Action<DrawScope> EndDotDraw { get; set; } = _ => { };
+        public Func<MeasureScope, Measurable, Constraints, MeasureResult> Measure { get; set; } =
+            static (scope, content, constraints) => scope.Layout(0, 0, _ => { });
+    }
+
+    [Composable]
+    public static Element RangeSlider_Render(
+        RenderContext ctx, float startValue, float endValue, Action<float, float>? onValueChange,
+        float min = 0f, float max = 1f, int steps = 0,
+        Action? onValueChangeFinished = null, bool enabled = true)
+    {
+        var slot = ctx.UseMemo(() =>
+        {
+            var startFocusable = new Focusable();
+            var endFocusable = new Focusable();
+            var startSemantics = new Semantics();
+            var endSemantics = new Semantics();
+            var state = new RangeSliderState(
+                startValue, endValue, onValueChange, min, max, steps,
+                onValueChangeFinished, enabled,
+                startFocusable, endFocusable, startSemantics, endSemantics);
+            var s = new RangeSliderSlot
+            {
+                State = state,
+                StartFocusable = startFocusable,
+                EndFocusable = endFocusable,
+                StartSemantics = startSemantics,
+                EndSemantics = endSemantics,
+                StartThumbKey = (keyEvent, pass) => state.OnThumbKey(isEnd: false, keyEvent, pass),
+                EndThumbKey = (keyEvent, pass) => state.OnThumbKey(isEnd: true, keyEvent, pass),
+            };
+            s.Draw = scope =>
+            {
+                s.Host = scope.Node;
+                state.Draw(scope);
+            };
+            s.StartDotDraw = scope => state.DrawDot(scope, 0);
+            s.EndDotDraw = scope => state.DrawDot(scope, 1);
+            s.Measure = MeasureRange;
+            state.InvalidateDraw = () => s.Host?.InvalidateDraw();
+            return s;
+
+            MeasureResult MeasureRange(MeasureScope scope, Measurable content, Constraints constraints)
+            {
+                const double thumbDiameter = 22;
+                var size = constraints.Constrain(new Size(200, 24));
+                return scope.Layout(size.Width, size.Height, place =>
+                {
+                    var childConstraints = Constraints.Tight(thumbDiameter, thumbDiameter);
+                    var startPlaceable = scope.Measure(place.Owner.Children[0], childConstraints);
+                    var endPlaceable = scope.Measure(place.Owner.Children[1], childConstraints);
+                    var startCenter = state.ThumbCenterX(state.StartValue, 0, size.Width);
+                    var endCenter = state.ThumbCenterX(state.EndValue, 0, size.Width);
+                    place.Arrange(startPlaceable, startCenter - thumbDiameter / 2, (size.Height - thumbDiameter) / 2, startPlaceable.MeasuredSize);
+                    place.Arrange(endPlaceable, endCenter - thumbDiameter / 2, (size.Height - thumbDiameter) / 2, endPlaceable.MeasuredSize);
+                    var dotConstraints = Constraints.Tight(12, 12);
+                    var startDot = scope.Measure(place.Owner.Children[2], dotConstraints);
+                    var endDot = scope.Measure(place.Owner.Children[3], dotConstraints);
+                    place.Arrange(startDot, startCenter - 6, (size.Height - 12) / 2, startDot.MeasuredSize);
+                    place.Arrange(endDot, endCenter - 6, (size.Height - 12) / 2, endDot.MeasuredSize);
+                });
+            }
+        });
+        var state = slot.State;
+        state.Min = min;
+        state.Max = max;
+        state.Steps = steps;
+        state.OnValueChange = onValueChange;
+        state.OnValueChangeFinished = onValueChangeFinished;
+        state.Enabled = enabled;
+        state.StartValue = startValue;
+        state.EndValue = endValue;
+
+        return new Box {
+            Modifier = new PointerHandlerElement(state.OnPointer) { Cancelled = state.OnPointerCancelled }
+                .CustomDraw(state, slot.Draw, slot.Measure)
+                .Then(new FocusRingElement { FocusedProbe = () => slot.StartFocusable.IsKeyboardFocused || slot.EndFocusable.IsKeyboardFocused }),
+            Children = new Element[]
+            {
+                Thumb(slot.StartFocusable, slot.StartThumbKey, slot.StartSemantics),
+                Thumb(slot.EndFocusable, slot.EndThumbKey, slot.EndSemantics),
+                Dot(slot, 0, slot.StartDotDraw),
+                Dot(slot, 1, slot.EndDotDraw),
+            }};
+    }
+
+    static Box Thumb(Focusable focusable, Func<KeyEvent, KeyEventPass, bool> keyHandler, Semantics semantics) => new()
+    {
+        Modifier = new FocusableElement(existingNode: focusable)
+            .Then(new KeyHandlerElement(keyHandler))
+            .Then(new SemanticsElement(new SemanticsConfiguration(), semantics)),
+    };
+
+    static Container Dot(RangeSliderSlot slot, int thumb, Action<DrawScope> draw)
+    {
+        var state = slot.State;
+        var spec = state.InnerFastFor(thumb) ? SliderInnerFastSpec : SliderInnerNormalSpec;
+        var scale = state.InnerScaleFor(thumb);
+        return new Box {
+            Modifier = new VisualPropertiesElement(
+                    scaleX: scale, scaleY: scale,
+                    scaleXTransition: spec, scaleYTransition: spec,
+                    translationXTransition: spec, translationYTransition: spec)
+                .Then(new CustomDrawElement(state, draw))
+                .Then(new SizeElement(12, 12))};
+    }
+
+    private sealed class SnackbarSlot
+    {
+        public Animatable<float, AnimationVector1D>? DelayAnimatable { get; set; }
+        public Action? OnDismissRequest { get; set; }
+        public int Generation { get; set; }
+        public bool IsOpenNow { get; set; }
+
+        public void ScheduleAutoClose(int durationMillis)
+        {
+            var generation = ++Generation;
+            _ = AutoCloseAsync(generation, durationMillis);
+        }
+
+        async Task AutoCloseAsync(int generation, int durationMillis)
+        {
+            var animatable = DelayAnimatable;
+            if (animatable is null || durationMillis <= 0)
+                return;
+
+            try
+            {
+                animatable.SnapTo(0f);
+                await animatable.AnimateTo(1f, new TweenSpec<float>(1, durationMillis, EasingFunctions.Linear));
+                if (generation == Generation && IsOpenNow)
+                    OnDismissRequest?.Invoke();
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+
+        public void Cancel()
+        {
+            Generation++;
+            DelayAnimatable?.Stop();
+        }
+    }
+
+    [Composable]
+    public static Element Snackbar_Render(
+        RenderContext ctx, string message, bool isOpen,
+        Action? onDismissRequest = null, string? actionText = null,
+        Action? onActionClick = null, int durationMillis = 4000, bool enabled = true)
+    {
+        var slot = ctx.UseMemo(() => new SnackbarSlot());
+        slot.DelayAnimatable = ctx.UseAnimatable(0f, TwoWayConverters.Float);
+        slot.OnDismissRequest = onDismissRequest;
+        slot.IsOpenNow = isOpen;
+
+        ctx.UseEffect(() =>
+        {
+            if (isOpen)
+                slot.ScheduleAutoClose(durationMillis);
+            else
+                slot.Cancel();
+        }, isOpen);
+
+        if (!isOpen)
+            return new Box {};
+
+        var theme = ThemeAmbient.Current;
+
+        var children = new System.Collections.Generic.List<Element>
+        {
+            new Text
+            {
+                Value = message,
+                Style = LocalTextStyle.Current with { Color = theme.TextFillColorPrimary },
+            },
+            new Spacer(),
+        };
+
+        if (actionText is not null)
+        {
+            children.Add(new Controls.Button(ButtonVariant.Text, () =>
+                {
+                    if (enabled)
+                    {
+                        onActionClick?.Invoke();
+                        onDismissRequest?.Invoke();
+                    }
+                }, enabled, false, new Element[]
+                {
+                    new Text
+                    {
+                        Value = actionText,
+                        Style = LocalTextStyle.Current with { Color = theme.AccentTextFillColorPrimary },
+                    },
+                }));
+        }
+
+        if (onDismissRequest is not null)
+        {
+            children.Add(new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Modifier = Modifier.Empty
+                    .Then(new ClickableElement(() =>
+                    {
+                        if (enabled)
+                            onDismissRequest.Invoke();
+                    }) { Enabled = enabled })
+                    .Then(new SizeElement(28, 28)),
+                Children = new Element[]
+                {
+                    new Text
+                    {
+                        Value = "✕",
+                        Style = LocalTextStyle.Current with { Color = theme.TextFillColorSecondary },
+                    },
+                }});
+        }
+
+        return new Row {
+            Spacing = 10,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Modifier = Modifier.Empty
+                .Then(new DropShadowElement(CornerRadius.All(8), ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark)))
+                .Then(new ClipElement(radius: CornerRadius.All(8)))
+                .Then(new BackgroundElement(theme.SolidBackgroundFillColorSecondary))
+                .Then(new MinSizeElement(null, 48))
+                .Then(new PaddingElement(new Thickness(16, 8, 8, 8))),
+            Children = children};
+    }
+
+    [Composable]
+    public static Element SplitView_Render(
+        RenderContext ctx, Element paneContent, Element content, bool isPaneOpen,
+        double paneLength = 320, double compactPaneLength = 48,
+        SplitViewDisplayMode displayMode = SplitViewDisplayMode.Inline, bool enabled = true)
+    {
+        _ = ctx;
+        _ = enabled;
+        var theme = ThemeAmbient.Current;
+
+        Element Pane(double width, bool shadow)
+        {
+            Modifier modifier = Modifier.Empty
+                .Then(new SizeElement(width, null));
+            if (shadow)
+            {
+                modifier = modifier.Then(new DropShadowElement(
+                    CornerRadius.Zero,
+                    ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark)));
+            }
+
+            // 内层本体承担尺寸/阴影，外层单子左对齐包裹：根 Box 的 Stretch 只拉宽包裹层，
+            // 本体按期望宽排列（覆盖形态下阴影矩形随窗格宽收口）。
+            return new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+                Children = new Element[]
+                {
+                    new Box {
+                        HorizontalContentAlignment = HorizontalAlignment.Left,
+                        VerticalContentAlignment = VerticalAlignment.Stretch,
+                        Modifier = modifier,
+                        Children = new Element[] { paneContent }},
+                }};
+        }
+
+        Element stretchedContent = new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Children = new Element[] { content }};
+
+        return displayMode switch
+        {
+            SplitViewDisplayMode.Overlay => new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+                Children = isPaneOpen
+                    ? new Element[] { stretchedContent, Pane(paneLength, shadow: true) }
+                    : new Element[] { stretchedContent }},
+            SplitViewDisplayMode.CompactInline => new Row {
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+                Children = new Element[]
+                {
+                    Pane(isPaneOpen ? paneLength : compactPaneLength, shadow: false),
+                    stretchedContent,
+                }},
+            SplitViewDisplayMode.CompactOverlay => isPaneOpen
+                ? new Box {
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    VerticalContentAlignment = VerticalAlignment.Stretch,
+                    Children = new Element[] { stretchedContent, Pane(paneLength, shadow: true) }}
+                : new Row {
+                    VerticalContentAlignment = VerticalAlignment.Stretch,
+                    Children = new Element[] { Pane(compactPaneLength, shadow: false), stretchedContent }},
+            _ => new Row {
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+                Children = isPaneOpen
+                    ? new Element[] { Pane(paneLength, shadow: false), stretchedContent }
+                    : new Element[] { stretchedContent }},
+        };
+    }
+
+    private static readonly Thickness TabPadding = new(16, 12, 16, 12);
+    private const double TabMinHeight = 32;
+    private const double TabIndicatorHeight = 3;
+
+    /// <summary>Tab 的槽位状态（焦点目标 + 当前激活委托，键盘激活持有人）。</summary>
+    internal sealed class TabState
+    {
+        public required Focusable Focusable { get; init; }
+        public Action Activate { get; set; } = () => { };
+        public bool Enabled { get; set; }
+    }
+
+    [Composable]
+    public static Element Tab_Render(
+        RenderContext ctx, bool selected, Action? onClick, bool enabled,
+        IReadOnlyList<Element> children)
+    {
+        var interaction = ctx.UseInteraction();
+        var state = ctx.UseMemo(() => new TabState { Focusable = interaction.Focusable });
+        state.Enabled = enabled;
+        state.Activate = () =>
+        {
+            if (enabled)
+                onClick?.Invoke();
+        };
+
+        var semantics = new SemanticsConfiguration();
+        semantics.Set(SemanticsProperties.Role, SemanticsRole.Tab);
+        semantics.Set(SemanticsProperties.Selected, selected);
+
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Modifier = Modifier.Empty
+                .CustomDraw(state, scope => DrawTab(scope, selected, enabled, interaction.Source))
+                .Then(new ClickableElement(() =>
+                {
+                    if (enabled)
+                        onClick?.Invoke();
+                }) { Enabled = enabled, InteractionSource = interaction.Source })
+                .Then(new FocusableElement(existingNode: interaction.Focusable))
+                .Then(new SemanticsElement(semantics))
+                .Then(new KeyActivateElement(() => state.Activate()) { Enabled = enabled, Holder = state })
+                .Then(new MinSizeElement(null, TabMinHeight))
+                .Then(new PaddingElement(TabPadding)),
+            Children = children};
+    }
+
+    static void DrawTab(DrawScope scope, bool selected, bool enabled, InteractionSource source)
+    {
+        var theme = ThemeAmbient.Current;
+        var state = source.CaptureState(theme, enabled);
+        var bounds = scope.SpaceBounds;
+        var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
+
+        Color? background = !state.Enabled ? null
+            : state.Pressed ? theme.SubtleFillColorTertiary
+            : state.Hovered ? theme.SubtleFillColorSecondary
+            : null;
+        if (background is { } color)
+            scope.Fill(bounds, radius, color);
+
+        if (selected)
+        {
+            var indicator = new Rect(bounds.X, bounds.Bottom - TabIndicatorHeight, bounds.Width, TabIndicatorHeight);
+            scope.Fill(
+                indicator,
+                CornerRadius.All(TabIndicatorHeight / 2),
+                state.Enabled ? theme.AccentFillColorDefault : theme.AccentFillColorDisabled);
+        }
+
+        if (state.KeyboardFocused)
+        {
+            scope.Stroke(bounds.Inflate(Thickness.All(1)), CornerRadius.All(UiTheme.ControlCornerRadius + 1), theme.FocusStrokeColorOuter, 1);
+            scope.Stroke(bounds, radius, theme.FocusStrokeColorInner, 1);
+        }
+    }
+
+    private sealed class TabViewSlot
+    {
+        public Dictionary<int, InteractionState> Interactions { get; } = new();
+
+        public InteractionState For(int index)
+        {
+            if (!Interactions.TryGetValue(index, out var interaction))
+            {
+                var source = new InteractionSource();
+                interaction = new InteractionState(source, new Focusable { InteractionSource = source });
+                Interactions[index] = interaction;
+            }
+
+            return interaction;
+        }
+    }
+
+    [Composable]
+    public static Element TabView_Render(
+        RenderContext ctx, IReadOnlyList<TabData> tabs, int selectedIndex,
+        Action<int>? onSelectionChanged, Action? onAddTab = null,
+        Action<int>? onCloseTab = null, bool enabled = true)
+    {
+        var slot = ctx.UseMemo(() => new TabViewSlot());
+        var theme = ThemeAmbient.Current;
+
+        var headers = new List<Element>(tabs.Count + 1);
+        for (var i = 0; i < tabs.Count; i++)
+        {
+            var index = i;
+            var selected = i == selectedIndex;
+            var interaction = slot.For(i);
+            var tab = tabs[i];
+
+            var headerChildren = new List<Element>
+            {
+                new Text
+                {
+                    Value = tab.Header,
+                    Style = LocalTextStyle.Current with
+                    {
+                        Color = enabled
+                            ? (selected ? theme.TextFillColorPrimary : theme.TextFillColorSecondary)
+                            : theme.TextFillColorDisabled,
+                    },
+                },
+            };
+            if (tab.Closable && onCloseTab is not null)
+            {
+                headerChildren.Add(new Box {
+                    HorizontalContentAlignment = HorizontalAlignment.Center,
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    Modifier = Modifier.Empty
+                        .Then(new ClickableElement(() =>
+                        {
+                            if (enabled)
+                                onCloseTab.Invoke(index);
+                        }) { Enabled = enabled })
+                        .Then(new SizeElement(18, 18)),
+                    Children = new Element[]
+                    {
+                        new Text
+                        {
+                            Value = "✕",
+                            Style = LocalTextStyle.Current with { FontSize = 10, Color = theme.TextFillColorSecondary },
+                        },
+                    }});
+            }
+
+            headers.Add(new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Modifier = Modifier.Empty
+                    .Then(new CustomDrawElement(null, scope =>
+                    {
+                        var bounds = scope.SpaceBounds;
+                        var state = interaction.Source.CaptureState(theme, enabled);
+                        if (selected)
+                            scope.Fill(bounds, CornerRadius.Zero, theme.SolidBackgroundFillColorBase);
+                        else if (enabled && state.Hovered)
+                            scope.Fill(bounds, CornerRadius.Zero, theme.SubtleFillColorTertiary);
+                        if (selected)
+                        {
+                            scope.Fill(
+                                new Rect(bounds.X, bounds.Y, bounds.Width, 2),
+                                CornerRadius.Zero,
+                                theme.AccentFillColorDefault);
+                        }
+                    }))
+                    .Then(new ClickableElement(() =>
+                    {
+                        if (enabled)
+                            onSelectionChanged?.Invoke(index);
+                    }) { Enabled = enabled, InteractionSource = interaction.Source })
+                    .Then(new FocusableElement(existingNode: interaction.Focusable))
+                    .Then(new MinSizeElement(null, 36))
+                    .Then(new PaddingElement(new Thickness(12, 6, 12, 7))),
+                Children = new Element[]
+                {
+                    new Row {
+                        Spacing = 6,
+                        VerticalContentAlignment = VerticalAlignment.Center,
+                        Children = headerChildren},
+                }});
+        }
+
+        if (onAddTab is not null)
+        {
+            headers.Add(new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Modifier = Modifier.Empty
+                    .Then(new ClickableElement(() =>
+                    {
+                        if (enabled)
+                            onAddTab.Invoke();
+                    }) { Enabled = enabled })
+                    .Then(new SizeElement(28, 28)),
+                Children = new Element[]
+                {
+                    new Text
+                    {
+                        Value = "+",
+                        Style = LocalTextStyle.Current with { Color = theme.TextFillColorSecondary },
+                    },
+                }});
+        }
+
+        var content = selectedIndex >= 0 && selectedIndex < tabs.Count
+            ? tabs[selectedIndex].Content
+            : new Box {};
+
+        return new Column {
+            Spacing = 10,
+            Children = new Element[]
+            {
+                new Row {
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    Children = headers},
+                new Box {
+                    Modifier = Modifier.Empty
+                        .Then(new CustomDrawElement(null, scope =>
+                        {
+                            var bounds = scope.SpaceBounds;
+                            scope.Stroke(
+                                new Rect(bounds.X, bounds.Y, bounds.Width, 1),
+                                CornerRadius.Zero,
+                                theme.DividerStrokeColorDefault,
+                                1);
+                        }))},
+                content,
+            }};
+    }
+
+    [Composable]
+    public static Element TeachingTip_Render(
+        RenderContext ctx, Element anchor, string? title, string? subtitle,
+        Element? content, bool isOpen, Action? onCloseRequest = null,
+        string? actionText = null, Action? onActionClick = null,
+        FlyoutPlacementMode placement = FlyoutPlacementMode.Top, bool enabled = true)
+    {
+        var theme = ThemeAmbient.Current;
+
+        var cardChildren = new System.Collections.Generic.List<Element>();
+        if (!string.IsNullOrEmpty(title))
+        {
+            cardChildren.Add(new Text
+            {
+                Value = title,
+                Style = LocalTextStyle.Current with { FontSize = 16, Weight = FontWeight.SemiBold, Color = theme.TextFillColorPrimary },
+            });
+        }
+
+        if (!string.IsNullOrEmpty(subtitle))
+        {
+            cardChildren.Add(new Text
+            {
+                Value = subtitle,
+                Style = LocalTextStyle.Current with { Color = theme.TextFillColorSecondary },
+            });
+        }
+
+        if (content is not null)
+            cardChildren.Add(content);
+
+        if (actionText is not null || onCloseRequest is not null)
+        {
+            var actions = new System.Collections.Generic.List<Element>
+            {
+                new Spacer(),
+            };
+            if (actionText is not null)
+            {
+                actions.Add(new Controls.Button(ButtonVariant.Filled, onActionClick, enabled, false, new Element[] { TxtElement(actionText, theme.TextOnAccentFillColorPrimary) }));
+            }
+
+            if (onCloseRequest is not null)
+            {
+                actions.Add(new Controls.Button(ButtonVariant.Outlined, () =>
+                    {
+                        if (enabled)
+                            onCloseRequest.Invoke();
+                    }, enabled, false, new Element[] { TxtElement("关闭", theme.TextFillColorPrimary) }));
+            }
+
+            cardChildren.Add(new Row {
+                Spacing = 8,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Children = actions});
+        }
+
+        // 模板指标（TeachingTip_themeresources）：MinWidth 320 / MaxWidth 336、内容边距 12、圆角 OverlayCornerRadius(8)；
+        // 尾巴为卡片朝锚一侧的三角（20×10，居中），装饰边距在尾侧加出尾巴空间。
+        var baseInsets = ThemeShadow.MediumExtent;
+        var insets = placement switch
+        {
+            FlyoutPlacementMode.Top => new Thickness(baseInsets.Left, baseInsets.Top + 10, baseInsets.Right, baseInsets.Bottom),
+            FlyoutPlacementMode.Bottom => new Thickness(baseInsets.Left, baseInsets.Top, baseInsets.Right, baseInsets.Bottom + 10),
+            FlyoutPlacementMode.Left => new Thickness(baseInsets.Left + 10, baseInsets.Top, baseInsets.Right, baseInsets.Bottom),
+            FlyoutPlacementMode.Right => new Thickness(baseInsets.Left, baseInsets.Top, baseInsets.Right + 10, baseInsets.Bottom),
+            _ => baseInsets,
+        };
+
+        var card = new Column {
+            Spacing = 6,
+            Modifier = PanelSurface(theme, 8, new Thickness(12, 12, 12, 12), minWidth: 320, maxWidth: 336)
+                .Then(new TransitionElement(
+                    Transition.Enter(Transition.Fade) | Transition.Exit(Transition.Fade), PopupFadeFastSpec)),
+            Children = cardChildren};
+
+        var decorated = new Box {
+            Modifier = new CustomDrawElement(null, scope => DrawTeachingTipTail(scope, insets, placement, theme)),
+            Children = new Element[] { card }}.Padding(insets);
+
+        return new Box {
+            Children = new Element[]
+            {
+                anchor,
+                new PopupContainer
+                {
+                    IsOpen = isOpen,
+                    Content = decorated,
+                    PlacementMode = placement,
+                    PlacementStrategy = TeachingTipPlacement,
+                    IsLightDismissEnabled = false,
+                    OnDismissRequest = onCloseRequest,
+                    DecorationInsets = insets,
+                },
+            }};
+    }
+
+    /// <summary>TeachingTip 摆放策略：卡片主轴居中于锚（模板行为），尾巴朝锚；钳进界矩形（入坐标系为面板口径）。</summary>
+    static Point TeachingTipPlacement(PopupPlacementContext c)
+    {
+        var w = c.DesiredSize.Width;
+        var h = c.DesiredSize.Height;
+        var a = c.AnchorRect;
+        var b = c.Bounds;
+        double x, y;
+        switch (c.Mode)
+        {
+            case FlyoutPlacementMode.Bottom:
+                x = a.X + a.Width / 2 - w / 2;
+                y = a.Y - h - 2;
+                break;
+            case FlyoutPlacementMode.Left:
+                x = a.Right + 2;
+                y = a.Y + a.Height / 2 - h / 2;
+                break;
+            case FlyoutPlacementMode.Right:
+                x = a.X - w - 2;
+                y = a.Y + a.Height / 2 - h / 2;
+                break;
+            case FlyoutPlacementMode.Center:
+                x = a.X + a.Width / 2 - w / 2;
+                y = a.Y + a.Height / 2 - h / 2;
+                break;
+            default:
+                x = a.X + a.Width / 2 - w / 2;
+                y = a.Bottom + 2;
+                break;
+        }
+
+        x = w >= b.Width ? b.X : Math.Clamp(x, b.X, b.Right - w);
+        y = h >= b.Height ? b.Y : Math.Clamp(y, b.Y, b.Bottom - h);
+        return new Point(x + c.OffsetX, y + c.OffsetY);
+    }
+
+    /// <summary>TeachingTip 尾巴（模板 TailPolygon 20×10）：朝锚侧卡片边缘居中，底边与卡边重合，斜边描边同卡描边色。</summary>
+    static void DrawTeachingTipTail(DrawScope scope, Thickness insets, FlyoutPlacementMode placement, UiTheme theme)
+    {
+        var b = scope.SpaceBounds;
+        var card = new Rect(
+            b.X + insets.Left, b.Y + insets.Top,
+            Math.Max(0, b.Width - insets.Left - insets.Right),
+            Math.Max(0, b.Height - insets.Top - insets.Bottom));
+
+        Point tip, base1, base2;
+        switch (placement)
+        {
+            case FlyoutPlacementMode.Bottom:
+            {
+                var cx = card.X + card.Width / 2;
+                tip = new Point(cx, card.Bottom + 10);
+                base1 = new Point(cx - 10, card.Bottom);
+                base2 = new Point(cx + 10, card.Bottom);
+                break;
+            }
+            case FlyoutPlacementMode.Left:
+            {
+                var cy = card.Y + card.Height / 2;
+                tip = new Point(card.X - 10, cy);
+                base1 = new Point(card.X, cy - 10);
+                base2 = new Point(card.X, cy + 10);
+                break;
+            }
+            case FlyoutPlacementMode.Right:
+            {
+                var cy = card.Y + card.Height / 2;
+                tip = new Point(card.Right + 10, cy);
+                base1 = new Point(card.Right, cy + 10);
+                base2 = new Point(card.Right, cy - 10);
+                break;
+            }
+            case FlyoutPlacementMode.Top:
+            case FlyoutPlacementMode.TopEdgeAlignedRight:
+            case FlyoutPlacementMode.BottomEdgeAlignedRight:
+            {
+                var cx = card.X + card.Width / 2;
+                tip = new Point(cx, card.Y - 10);
+                base1 = new Point(cx - 10, card.Y);
+                base2 = new Point(cx + 10, card.Y);
+                break;
+            }
+            default:
+                return;
+        }
+
+        scope.FillPath(new PathNode[]
+        {
+            new PathNode.MoveTo(base1.X, base1.Y),
+            new PathNode.LineTo(tip.X, tip.Y),
+            new PathNode.LineTo(base2.X, base2.Y),
+            PathNode.Close.Instance,
+        }, theme.SolidBackgroundFillColorBase);
+        scope.StrokePath(new PathNode[]
+        {
+            new PathNode.MoveTo(base1.X, base1.Y),
+            new PathNode.LineTo(tip.X, tip.Y),
+            new PathNode.LineTo(base2.X, base2.Y),
+        }, theme.CardStrokeColorDefault, 1);
+    }
+
+    // WinUI TextControlThemePadding / TextControlThemeMinHeight（原 TextFieldNode 内置几何，拆分后归壳层）。
+    private static readonly Thickness TextFieldPadding = new(10, 5, 6, 6);
+    private const double TextFieldMinHeight = 32;
+
+    [Composable]
+    public static Element TextBox_Render(
+        RenderContext ctx, string value, Action<string> onValueChange,
+        string? placeholder = null, TextStyle style = default,
+        bool enabled = true, bool singleLine = true,
+        Action? onDone = null, bool squareBottomCorners = false)
+    {
+        var interaction = ctx.UseInteraction();
+        var slot = ctx.UseMemo(() => new TextBoxSlot(interaction));
+        // 滚动状态归壳持有：纯输入 EditableText 只消费偏移，壳据此挂滚动条
+        // （单行永不显示、多行按需竖条；无壳直用 EditableText 时节点内部自持）。
+        var scrollState = ctx.UseMemo(() => new ScrollState());
+
+        return BuildTextControlShell(
+            slot, scrollState, value, onValueChange, placeholder, style,
+            enabled, singleLine, masked: false, onDone, squareBottomCorners,
+            trailing: null, BuildEditMenuItems(slot, passwordOnly: false, enabled));
+    }
+
+    /// <summary>文本控件共用壳组装（TextBox/PasswordBox 共用）：边框槽 + 圆角裁剪 + 内边距、
+    /// 纯输入 <see cref="EditableText"/>、占位符、多行滚动条与右键菜单挂载。
+    /// 形态差异（掩码、尾随钮、菜单项集）由调用方传入，本件不感知明文/密码概念。
+    /// <paramref name="trailing"/> 非空时输入行包 Row（尾随元素恒在：密码框空值传零宽占位保结构恒定）。</summary>
+    internal static Element BuildTextControlShell(
+        TextBoxSlot slot, ScrollState scrollState,
+        string value, Action<string> onValueChange, string? placeholder,
+        TextStyle style, bool enabled, bool singleLine, bool masked,
+        Action? onDone, bool squareBottomCorners,
+        Element? trailing, IReadOnlyList<Element> menuItems)
+    {
+        slot.Enabled = enabled;
+        if (slot.SquareBottomCorners != squareBottomCorners)
+        {
+            slot.SquareBottomCorners = squareBottomCorners;
+            // 角半径变了必须失效绘制（仅改字段不重绘会留住上次的直角/圆角填充缓存）。
+            slot.Host?.InvalidateDraw();
+        }
+
+        var theme = ThemeAmbient.Current;
+        var effectiveStyle = style.MergeOver(LocalTextStyle.Current);
+
+        var input = new EditableText
+        {
+            Value = value,
+            OnValueChange = onValueChange,
+            Style = effectiveStyle,
+            Enabled = enabled,
+            SingleLine = singleLine,
+            Password = masked,
+            OnDone = onDone,
+            InteractionSource = slot.Interaction.Source,
+            ScrollState = scrollState,
+        };
+
+        Element content = input;
+        if (trailing is not null)
+        {
+            // 输入槽占满剩余宽（Weight 1）：显示钮恒贴最右侧（WinUI RevealButton 右内边距布局），不跟文本走位。
+            var inputSlot = new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+                Children = new Element[] { input }}.Weight(1);
+            content = new Row {
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+                Children = new Element[] { inputSlot, trailing }};
+        }
+
+        var childList = new List<Element> { content };
+        if (value.Length == 0 && placeholder is not null)
+        {
+            childList.Add(new Text { Value = placeholder, Style = effectiveStyle.WithColor(theme.TextFillColorSecondary) });
+        }
+
+        // 滚动条（WinUI TextBox 口径）：单行模式永不显示（横向溢出仅内部滚动跟随光标）；
+        // 多行模式按需显示右侧竖滚动条（Auto 空时折叠、覆盖式压边不占位）。
+        if (!singleLine)
+        {
+            var scrollbar = new Controls.Scrollbar(
+                scrollState, ScrollOrientation.Vertical, 12, null, null, ScrollbarVisibility.Auto);
+            childList.Add(scrollbar.AlignRight());
+        }
+
+        // 内容裁剪到边框圆角内（溢出文本/滚动条不画出框外，与边框绘制同半径口径）。
+        var shellCorner = squareBottomCorners
+            ? new CornerRadius(UiTheme.ControlCornerRadius, UiTheme.ControlCornerRadius, 0, 0)
+            : CornerRadius.All(UiTheme.ControlCornerRadius);
+        Element shell = new Box {
+            // Stretch 排列：输入子层填满内容区（bounds 为整框、空白处点击亦聚焦），量测仍取自然尺寸；
+            // 文本纵向居中由 TextInputNode 内部承担（拉高时居中、空文本亦占一行命中区）。
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Modifier = Modifier.Empty
+                .CustomDraw(slot, slot.Draw)
+                .Then(new PointerHandlerElement((pointerEvent, pass, size) =>
+                {
+                    // 边框/内边距区点击转发（整框可点，对照 WinUI 模板整控件命中）：落在内容区内由
+                    // 输入节点自己处理（不在此重复落点，避免点击链双计）；区外转发落点并就近钳制。
+                    // 主键判定用按下标记（右键按下时 Pressed 为假、只带 Secondary 位）。
+                    if (pass != PointerEventPass.Main ||
+                        pointerEvent.Type != PointerEventType.Press ||
+                        pointerEvent.Changes.Count == 0 ||
+                        !pointerEvent.Changes[0].Pressed)
+                    {
+                        return;
+                    }
+
+                    var change = pointerEvent.Changes[0];
+                    var innerX = change.Position.X - TextFieldPadding.Left;
+                    var innerY = change.Position.Y - TextFieldPadding.Top;
+                    var contentWidth = Math.Max(0, size.Width - TextFieldPadding.Left - TextFieldPadding.Right);
+                    var contentHeight = Math.Max(0, size.Height - TextFieldPadding.Top - TextFieldPadding.Bottom);
+                    if (innerX >= 0 && innerY >= 0 && innerX < contentWidth && innerY < contentHeight)
+                        return;
+
+                    var input = FindInputNode(slot.Host);
+                    if (input is null || !input.Enabled)
+                        return;
+
+                    input.OnPointerPress(new Point(
+                        Math.Clamp(innerX, 0, contentWidth),
+                        Math.Clamp(innerY, 0, contentHeight)));
+                    change.Consume();
+                }))
+                .Then(new ClipElement(radius: shellCorner))
+                .Then(new MinSizeElement(null, TextFieldMinHeight))
+                .Then(new PaddingElement(TextFieldPadding)),
+            Children = childList.ToArray()};
+
+        // 右键菜单归壳层（菜单项集由调用方按形态构建）。壳自对齐 Stretch：
+        // 菜单包装层为自然尺寸时无行为变化，包装层被撑满时壳随之填满（整框可点）。
+        return new Controls.ContextMenu(
+            shell.Align(HorizontalAlignment.Stretch, VerticalAlignment.Stretch),
+            menuItems, FlyoutPlacementMode.Top, enabled);
+    }
+
+    /// <summary>编辑右键菜单项构建：动作经壳宿主子树找到纯输入节点执行（菜单点击时节点必已绘制挂载）。
+    /// passwordOnly 时仅粘贴/全选（PasswordBox 口径，剪切/复制在结构上不存在）；否则剪切/复制/粘贴/全选。</summary>
+    internal static Element[] BuildEditMenuItems(TextBoxSlot slot, bool passwordOnly, bool enabled)
+    {
+        Element Item(string text, string? shortcut, Action action) =>
+            new Controls.DropdownMenuItem(action, enabled,
+                Children: new Element[] { new Text { Value = text } }, ShortcutText: shortcut);
+
+        if (passwordOnly)
+        {
+            return new Element[]
+            {
+                Item("粘贴", "Ctrl+V", () => { _ = FindInputNode(slot.Host)?.PasteAsync(); }),
+                Item("全选", "Ctrl+A", () => FindInputNode(slot.Host)?.SelectAll()),
+            };
+        }
+
+        return new Element[]
+        {
+            Item("剪切", "Ctrl+X", () => FindInputNode(slot.Host)?.CutSelection()),
+            Item("复制", "Ctrl+C", () => FindInputNode(slot.Host)?.CopySelection()),
+            Item("粘贴", "Ctrl+V", () => { _ = FindInputNode(slot.Host)?.PasteAsync(); }),
+            Item("全选", "Ctrl+A", () => FindInputNode(slot.Host)?.SelectAll()),
+        };
+    }
+
+    /// <summary>在壳子树中找纯输入节点（深搜；显钮行等包装层不影响）。</summary>
+    static TextInputNode? FindInputNode(Node? root)
+    {
+        if (root is null)
+            return null;
+
+        if (root is TextInputNode input)
+            return input;
+
+        foreach (var child in root.Children)
+        {
+            if (FindInputNode(child) is { } found)
+                return found;
+        }
+
+        return null;
+    }
+
+    /// <summary>样式壳槽位：交互源跨渲染稳定，边框绘制读其快照（聚焦/悬停/禁用）。</summary>
+    internal sealed class TextBoxSlot
+    {
+        internal TextBoxSlot(InteractionState interaction) => Interaction = interaction;
+
+        internal InteractionState Interaction { get; }
+
+        internal bool Enabled { get; set; } = true;
+
+        /// <summary>底角直角（AutoSuggestBox 展开与建议面板拼成整块时，由组装层置位）。</summary>
+        internal bool SquareBottomCorners { get; set; }
+
+        /// <summary>绘制宿主节点（状态变化时失效绘制用，绘制期回填）。</summary>
+        internal Node? Host { get; set; }
+
+        internal void Draw(DrawScope scope)
+        {
+            Host = scope.Node;
+            // 边框/底色/聚焦下边：自原 TextFieldNode chrome 绘制逐条移植（WinUI TextBox 模板令牌）。
+            var theme = ThemeAmbient.Current;
+            var bounds = scope.SpaceBounds;
+            var radius = SquareBottomCorners
+                ? new CornerRadius(UiTheme.ControlCornerRadius, UiTheme.ControlCornerRadius, 0, 0)
+                : CornerRadius.All(UiTheme.ControlCornerRadius);
+            var state = Interaction.Source.CaptureState(theme, Enabled);
+            // TextControl 状态底（perf2026）：常态 Default / 悬停 Secondary / 聚焦 InputActive / 禁用 Disabled。
+            var fill = !Enabled ? theme.ControlFillColorDisabled
+                : state.Focused ? theme.ControlFillColorInputActive
+                : state.Hovered ? theme.ControlFillColorSecondary
+                : theme.ControlFillColorDefault;
+            scope.Fill(bounds, radius, fill);
+            scope.Stroke(bounds, radius, theme.ControlStrokeColorDefault, 1);
+            if (state.Focused && Enabled)
+            {
+                // 聚焦底边加粗为 Accent（对照 WinUI BorderElement：同一圆角边框、聚焦只加厚底边 2px，
+                // 底边随圆角弧收尾）：裁底部 2px 条 + 内缩圆角路径描边随弧收尾，弧段自然跟随底角；
+                // 方角拼接态底半径为 0，条带内底边贯通贴边。
+                var accentRadius = new CornerRadius(
+                    Math.Max(0, radius.TopLeft - 1),
+                    Math.Max(0, radius.TopRight - 1),
+                    Math.Max(0, radius.BottomRight - 1),
+                    Math.Max(0, radius.BottomLeft - 1));
+                scope.PushClip(
+                    new Rect(bounds.X, bounds.Bottom - 2, bounds.Width, 2),
+                    CornerRadius.Zero);
+                try
+                {
+                    scope.Stroke(bounds.Inflate(Thickness.All(-1)), accentRadius, theme.AccentFillColorDefault, 2);
+                }
+                finally
+                {
+                    scope.Pop();
+                }
+            }
+        }
+    }
+
+    [Composable]
+    public static Element TitleBar_Render(
+        RenderContext ctx, string? title = null, string? subtitle = null,
+        Element? icon = null, Element? headerContent = null,
+        bool isBackButtonVisible = false, bool isBackEnabled = true, Action? onBackRequested = null,
+        bool isPaneToggleButtonVisible = false, bool isPaneToggleEnabled = true, Action? onPaneToggleRequested = null,
+        bool showCaptionButtons = false, Action? onMinimize = null, Action? onMaximize = null,
+        Action? onClose = null, double height = 48, bool enabled = true)
+    {
+        var theme = ThemeAmbient.Current;
+        // 标题栏按钮的交互态无条件登记（钩子纪律），未显示时闲置。
+        var paneToggleInteraction = ctx.UseInteraction();
+        var minInteraction = ctx.UseInteraction();
+        var maxInteraction = ctx.UseInteraction();
+        var closeInteraction = ctx.UseInteraction();
+
+        Element CaptionButton(string glyph, Action? action, bool isClose, InteractionState interaction)
+        {
+            return new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Modifier = Modifier.Empty
+                    .Then(new CustomDrawElement(null, scope =>
+                    {
+                        var bounds = scope.SpaceBounds;
+                        var state = interaction.Source.CaptureState(theme, enabled);
+                        // 标题栏按钮底：常态透明；悬停灰、关闭悬停系统红 #E81123 / 按下 #F1707A（WinUI 模板口径）。
+                        if (enabled && state.Pressed)
+                        {
+                            scope.Fill(bounds, CornerRadius.Zero,
+                                isClose ? Color.FromRgb(241, 112, 122) : theme.SubtleFillColorTertiary);
+                        }
+                        else if (enabled && state.Hovered)
+                        {
+                            scope.Fill(bounds, CornerRadius.Zero,
+                                isClose ? Color.FromRgb(232, 17, 35) : theme.SubtleFillColorSecondary);
+                        }
+                    }))
+                    .Then(new ClickableElement(() =>
+                    {
+                        if (enabled)
+                            action?.Invoke();
+                    }) { Enabled = enabled, InteractionSource = interaction.Source })
+                    .Then(new SizeElement(46, height)),
+                Children = new Element[]
+                {
+                    new Text
+                    {
+                        Value = glyph,
+                        Style = LocalTextStyle.Current with
+                        {
+                            FontSize = 11,
+                            Color = theme.TextFillColorPrimary,
+                        },
+                    },
+                }};
+        }
+
+        var children = new List<Element>();
+
+        if (isBackButtonVisible)
+        {
+            // 返回钮：宽 40（TitleBarBackButtonWidth）、Margin 2、纵向拉伸满栏高（模板口径）。
+            children.Add(new Box {
+                Modifier = Modifier.Empty.Then(new PaddingElement(new Thickness(2, 2, 2, 2))),
+                Children = new Element[]
+                {
+                    new Box {
+                        HorizontalContentAlignment = HorizontalAlignment.Center,
+                        VerticalContentAlignment = VerticalAlignment.Center,
+                        Modifier = Modifier.Empty
+                            .Then(new ClickableElement(() =>
+                            {
+                                if (enabled && isBackEnabled)
+                                    onBackRequested?.Invoke();
+                            }) { Enabled = enabled && isBackEnabled })
+                            .Then(new SizeElement(40, height - 4)),
+                        Children = new Element[]
+                        {
+                            new Controls.Icon(IconImages.NavBack16, 16,
+                                enabled && isBackEnabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
+                                enabled && isBackEnabled),
+                        }},
+                }});
+        }
+
+        if (isPaneToggleButtonVisible)
+        {
+            // 窗格切换钮：宽 40（TitleBarPaneToggleButtonWidth）、Margin 2、纵向拉伸满栏高。
+            children.Add(new Box {
+                Modifier = Modifier.Empty.Then(new PaddingElement(new Thickness(2, 2, 2, 2))),
+                Children = new Element[]
+                {
+                    new Box {
+                        HorizontalContentAlignment = HorizontalAlignment.Center,
+                        VerticalContentAlignment = VerticalAlignment.Center,
+                        Modifier = Modifier.Empty
+                            .Then(new CustomDrawElement(null, scope =>
+                            {
+                                var bounds = scope.SpaceBounds;
+                                var state = paneToggleInteraction.Source.CaptureState(theme, enabled && isPaneToggleEnabled);
+                                if (enabled && isPaneToggleEnabled && state.Pressed)
+                                    scope.Fill(bounds, CornerRadius.All(UiTheme.ControlCornerRadius), theme.SubtleFillColorTertiary);
+                                else if (enabled && isPaneToggleEnabled && state.Hovered)
+                                    scope.Fill(bounds, CornerRadius.All(UiTheme.ControlCornerRadius), theme.SubtleFillColorSecondary);
+                                if (state.KeyboardFocused)
+                                    scope.Stroke(bounds, CornerRadius.All(UiTheme.ControlCornerRadius), theme.FocusStrokeColorOuter, 1);
+                            }))
+                            .Then(new ClickableElement(() =>
+                            {
+                                if (enabled && isPaneToggleEnabled)
+                                    onPaneToggleRequested?.Invoke();
+                            }) { Enabled = enabled && isPaneToggleEnabled, InteractionSource = paneToggleInteraction.Source })
+                            .Then(new FocusableElement(existingNode: paneToggleInteraction.Focusable))
+                            .Then(new KeyActivateElement(() =>
+                            {
+                                if (enabled && isPaneToggleEnabled)
+                                    onPaneToggleRequested?.Invoke();
+                            }) { Enabled = enabled && isPaneToggleEnabled })
+                            .Then(new SizeElement(40, height - 4)),
+                        Children = new Element[]
+                        {
+                            new Controls.Icon(IconImages.NavHamburger16, 16,
+                                enabled && isPaneToggleEnabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
+                                enabled && isPaneToggleEnabled),
+                        }},
+                }});
+        }
+
+        if (icon is not null)
+            children.Add(icon);
+
+        if (title is not null || subtitle is not null)
+        {
+            var textChildren = new List<Element>();
+            if (!string.IsNullOrEmpty(title))
+            {
+                textChildren.Add(new Text
+                {
+                    Value = title,
+                    Style = LocalTextStyle.Current with
+                    {
+                        Weight = FontWeight.SemiBold,
+                        Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
+                    },
+                });
+            }
+
+            if (!string.IsNullOrEmpty(subtitle))
+            {
+                textChildren.Add(new Text
+                {
+                    Value = subtitle,
+                    Style = LocalTextStyle.Current with
+                    {
+                        FontSize = 12,
+                        Color = enabled ? theme.TextFillColorSecondary : theme.TextFillColorDisabled,
+                    },
+                });
+            }
+
+            children.Add(new Column {
+                Spacing = 1,
+                Children = textChildren});
+        }
+
+        children.Add(new Spacer());
+
+        if (headerContent is not null)
+            children.Add(headerContent);
+
+        if (showCaptionButtons)
+        {
+            children.Add(CaptionButton("─", onMinimize, isClose: false, minInteraction));
+            children.Add(CaptionButton("▢", onMaximize, isClose: false, maxInteraction));
+            children.Add(CaptionButton("✕", onClose, isClose: true, closeInteraction));
+        }
+
+        return new Row {
+            Spacing = 8,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Modifier = Modifier.Empty
+                .Then(new MinSizeElement(null, height))
+                .Then(new PaddingElement(new Thickness(12, 0, 0, 0))),
+            Children = children};
+    }
+
+    /// <summary>开关三件套的槽位状态（ToggleState 本体 + 绘制委托 + 宿主节点）。</summary>
+    private sealed class ToggleSlot
+    {
+        public required ToggleState State { get; init; }
+        public Node? Host { get; set; }
+        public Action<DrawScope> Draw { get; set; } = _ => { };
+        public Action<DrawScope> RadioDotDraw { get; set; } = _ => { };
+        public Action<DrawScope> PressedDotDraw { get; set; } = _ => { };
+        public Action<DrawScope> CheckDraw { get; set; } = _ => { };
+        public Action<DrawScope> DashDraw { get; set; } = _ => { };
+        public Action Activate { get; set; } = () => { };
+    }
+
+    [Composable]
+    public static Element Toggle_Render(
+        RenderContext ctx, ToggleKind toggleKind, bool isChecked, bool indeterminate,
+        bool enabled, Action<bool>? onCheckedChange)
+    {
+        var interaction = ctx.UseInteraction();
+        var slot = ctx.UseMemo(() =>
+        {
+            var state = new ToggleState(toggleKind, isChecked, indeterminate, enabled, ctx.FrameClock, interaction.Source);
+            var s = new ToggleSlot { State = state };
+            s.Draw = scope =>
+            {
+                s.Host = scope.Node;
+                state.SyncInteraction();
+                state.Draw(scope);
+            };
+            s.RadioDotDraw = state.DrawRadioDot;
+            s.PressedDotDraw = state.DrawPressedDot;
+            s.CheckDraw = state.DrawCheckGlyph;
+            s.DashDraw = state.DrawIndeterminateDash;
+            s.Activate = () => ToggleControl.Activate(state);
+            state.InvalidateDraw = () => s.Host?.InvalidateDraw();
+            return s;
+        });
+        var state = slot.State;
+        state.Kind = toggleKind;
+        state.Checked = isChecked;
+        state.Indeterminate = indeterminate;
+        state.Enabled = enabled;
+        state.OnCheckedChange = onCheckedChange;
+        state.RefreshState();
+
+        var semantics = new SemanticsConfiguration();
+        semantics.Set(SemanticsProperties.Role, ToggleControl.Role(toggleKind));
+        semantics.Set(
+            SemanticsProperties.ToggleableState,
+            ToggleControl.State(toggleKind, isChecked, indeterminate));
+
+        return new Box {
+            Modifier = new SizeElement(ToggleControl.Width(toggleKind), ToggleControl.Height(toggleKind))
+                .CustomDraw(state, slot.Draw)
+                .Then(new ClickableElement(slot.Activate) { Enabled = enabled, InteractionSource = interaction.Source })
+                .Then(new FocusableElement(interaction.Source))
+                .Then(new SemanticsElement(semantics))
+                .Then(new KeyActivateElement(slot.Activate) { Enabled = enabled, Holder = state })
+                .Then(new FocusRingElement { Source = interaction.Source }),
+            Children = toggleKind switch
+            {
+                ToggleKind.RadioButton => new Element[] { RadioDot(slot), PressedDot(slot) },
+                ToggleKind.Checkbox => new Element[] { CheckGlyph(slot), Dash(slot) },
+                _ => Array.Empty<Element>(),
+            }};
+    }
+
+    static Container RadioDot(ToggleSlot slot)
+    {
+        var state = slot.State;
+        var glyphSpec = state.GlyphFast ? ToggleState.GlyphFastSpec : ToggleState.GlyphNormalSpec;
+        var scale = state.GlyphScaleTarget;
+        return new Box {
+            Modifier = new OffsetElement(new Point(4, 4)),
+            Children = new Element[]
+            {
+                new Box {
+                    Modifier = new VisualPropertiesElement(
+                            scaleX: scale, scaleY: scale,
+                            scaleXTransition: glyphSpec, scaleYTransition: glyphSpec,
+                            translationXTransition: glyphSpec, translationYTransition: glyphSpec,
+                            opacity: state.DotOpacityTarget,
+                            opacityTransition: ToggleState.DotFadeSpec)
+                        .Then(new CustomDrawElement(state, slot.RadioDotDraw))
+                        .Then(new SizeElement(12, 12))},
+            }};
+    }
+
+    static Container PressedDot(ToggleSlot slot)
+    {
+        var state = slot.State;
+        var scale = state.PressedDotScaleTarget;
+        return new Box {
+            Modifier = new OffsetElement(new Point(5, 5)),
+            Children = new Element[]
+            {
+                new Box {
+                    Modifier = new VisualPropertiesElement(
+                            scaleX: scale, scaleY: scale,
+                            scaleXTransition: ToggleState.PressedGlyphSpec,
+                            scaleYTransition: ToggleState.PressedGlyphSpec,
+                            translationXTransition: ToggleState.PressedGlyphSpec,
+                            translationYTransition: ToggleState.PressedGlyphSpec)
+                        .Then(new CustomDrawElement(state, slot.PressedDotDraw))
+                        .Then(new SizeElement(10, 10))},
+            }};
+    }
+
+    static Container CheckGlyph(ToggleSlot slot)
+    {
+        var state = slot.State;
+        return new Box {
+            Modifier = new VisualPropertiesElement(
+                    opacity: state.CheckOpacityTarget,
+                    opacityTransition: ToggleState.CheckFadeSpec)
+                .Then(new CustomDrawElement(state, slot.CheckDraw))
+                .Then(new SizeElement(20, 20))};
+    }
+
+    static Container Dash(ToggleSlot slot)
+    {
+        var state = slot.State;
+        return new Box {
+            Modifier = new VisualPropertiesElement(opacity: state.DashOpacityTarget)
+                .Then(new CustomDrawElement(state, slot.DashDraw))
+                .Then(new SizeElement(20, 20))};
+    }
+
+    [Composable]
+    public static Element UniformGrid_Render(
+        RenderContext ctx, IReadOnlyList<Element> children,
+        int columns = 0, int rows = 0, double spacing = 0,
+        double? width = null, double? height = null)
+    {
+        _ = ctx;
+        var count = children.Count;
+        var cols = columns > 0 ? columns
+            : count > 0 ? (int)Math.Ceiling(Math.Sqrt(count))
+            : 1;
+        var rowCount = rows > 0 ? rows
+            : count > 0 ? (int)Math.Ceiling(count / (double)cols)
+            : 1;
+
+        var colTracks = new GridTrack[cols];
+        for (var c = 0; c < cols; c++)
+            colTracks[c] = GridTrack.Star(1);
+        var rowTracks = new GridTrack[rowCount];
+        for (var r = 0; r < rowCount; r++)
+            rowTracks[r] = GridTrack.Star(1);
+
+        var cells = new List<Element>(count);
+        for (var i = 0; i < count; i++)
+        {
+            var row = i / cols;
+            var col = i % cols;
+            cells.Add(new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+                Modifier = new GridCellElement(row: row, column: col),
+                Children = new Element[] { children[i] }});
+        }
+
+        Modifier modifier = Modifier.Empty;
+        if (width is not null || height is not null)
+            modifier = modifier.Then(new SizeElement(width, height));
+
+        return new Grid {
+            ColumnDefinitions = colTracks,
+            RowDefinitions = rowTracks,
+            RowSpacing = spacing,
+            ColumnSpacing = spacing,
+            Modifier = modifier,
+            Children = cells};
+    }
+
+    private static readonly Thickness ButtonPadding = new(11, 5, 11, 6);
+    private const double ButtonMinHeight = 32;
+
+    /// <summary>新 Button 的槽位状态（弹窗默认按钮解析与键盘激活用）。</summary>
+    internal sealed class ButtonState
+    {
+        public required Focusable Focusable { get; init; }
+        public Action Activate { get; set; } = () => { };
+        public bool Enabled { get; set; }
+        public bool IsDefault { get; set; }
+    }
+
+    [Composable]
+    public static Element Button_Render(
+        RenderContext ctx, ButtonVariant variant, Action? onClick,
+        bool enabled, bool isDefault, IReadOnlyList<Element> children)
+    {
+        var interaction = ctx.UseInteraction();
+        var state = ctx.UseMemo(() => new ButtonState { Focusable = interaction.Focusable });
+        state.Enabled = enabled;
+        state.IsDefault = isDefault;
+        state.Activate = () =>
+        {
+            if (enabled)
+                onClick?.Invoke();
+        };
+
+        var semantics = new SemanticsConfiguration();
+        semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
+
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Modifier = Modifier.Empty
+                .CustomDraw(state, scope => DrawButton(scope, variant, enabled, isDefault, interaction.Source))
+                .Then(new ClickableElement(() =>
+                {
+                    if (enabled)
+                        onClick?.Invoke();
+                }) { Enabled = enabled, InteractionSource = interaction.Source })
+                .Then(new FocusableElement(existingNode: interaction.Focusable))
+                .Then(new SemanticsElement(semantics))
+                .Then(new KeyActivateElement(() => state.Activate()) { Enabled = enabled, Holder = state })
+                .Then(new MinSizeElement(null, ButtonMinHeight))
+                .Then(new PaddingElement(ButtonPadding)),
+            Children = children};
+    }
+
+    static void DrawButton(
+        DrawScope scope, ButtonVariant variant, bool enabled, bool isDefault, InteractionSource source)
+    {
+        var theme = ThemeAmbient.Current;
+        var state = source.CaptureState(theme, enabled);
+        var bounds = scope.SpaceBounds;
+        var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
+
+        if (ResolveButtonBackground(variant, state) is { } background)
+            scope.Fill(bounds, radius, background);
+
+        if (ResolveButtonBorder(variant, state) is { } border)
+            scope.Stroke(bounds, radius, border, 1);
+
+        if (isDefault)
+        {
+            var inner = bounds.Deflate(new Thickness(2, 2, 2, 2));
+            scope.Stroke(
+                inner,
+                CornerRadius.All(Math.Max(0, UiTheme.ControlCornerRadius - 2)),
+                theme.AccentFillColorDefault,
+                1);
+        }
+
+        if (state.KeyboardFocused)
+        {
+            scope.Stroke(bounds.Inflate(Thickness.All(1)), CornerRadius.All(UiTheme.ControlCornerRadius + 1), theme.FocusStrokeColorOuter, 1);
+            scope.Stroke(bounds, radius, theme.FocusStrokeColorInner, 1);
+        }
+    }
+
+    static Color? ResolveButtonBackground(ButtonVariant variant, VisualState state)
+    {
+        var theme = state.Theme;
+        var hovered = state.Enabled && state.Hovered;
+        var pressed = state.Enabled && state.Pressed;
+        if (!state.Enabled)
+        {
+            return variant switch
+            {
+                ButtonVariant.Filled => theme.AccentFillColorDisabled,
+                ButtonVariant.Outlined => theme.ControlFillColorDisabled,
+                _ => null,
+            };
+        }
+
+        return variant switch
+        {
+            ButtonVariant.Filled => pressed ? theme.AccentFillColorTertiary
+                : hovered ? theme.AccentFillColorSecondary
+                : theme.AccentFillColorDefault,
+            ButtonVariant.Outlined => pressed ? theme.ControlFillColorTertiary
+                : hovered ? theme.ControlFillColorSecondary
+                : theme.ControlFillColorDefault,
+            _ => pressed ? theme.SubtleFillColorTertiary
+                : hovered ? theme.SubtleFillColorSecondary
+                : null,
+        };
+    }
+
+    static Color? ResolveButtonBorder(ButtonVariant variant, VisualState state)
+    {
+        var theme = state.Theme;
+        var pressed = state.Enabled && state.Pressed;
+        return variant switch
+        {
+            ButtonVariant.Filled => pressed || !state.Enabled ? null : theme.ControlStrokeColorOnAccentDefault,
+            ButtonVariant.Outlined => theme.ControlStrokeColorDefault,
+            _ => null,
+        };
+    }
+
+    [Composable]
+    public static Element TextStyleProvider_Render(
+        RenderContext ctx, TextStyle style, IReadOnlyList<Element> children)
+    {
+        _ = ctx;
+        return new TextStyleScope { Style = style, Children = children };
+    }
+}
