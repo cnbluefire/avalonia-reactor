@@ -21,18 +21,23 @@ public sealed class NumericUpDownTests
         }, min: 0f, max: 6f, step: 2f);
         Layout(node, 160, 32);
         var processor = new PointerInputEventProcessor();
+        // Compact 竖排钮仅悬停/聚焦浮现：先聚焦字段使钮浮现（WinUI SpinButtonsPopup 口径）。
+        var owner = new FocusOwner(node);
+        Assert.True(owner.RequestFocus(node.Field.Modifiers.Find<Focusable>()!));
 
-        // 上箭头（Compact 并排左钮，中心 x≈104）：5+2 钳到 6。
-        Click(processor, node, new Point(104, 16));
+        // 上箭头（Compact 竖排上钮，中心 (144,8)）：5+2 钳到 6。
+        Send(processor, node, PointerEventType.Move, new Point(144, 8));
+        Click(processor, node, new Point(144, 8));
         Assert.Equal(6f, captured);
         Assert.Equal(6f, node.Value);
 
         // 再点上箭头：已到上限，不上报。
-        Click(processor, node, new Point(104, 16));
+        Click(processor, node, new Point(144, 8));
         Assert.Equal(1, changes);
 
-        // 下箭头（并排右钮，中心 x≈140）：6-2=4。
-        Click(processor, node, new Point(140, 16));
+        // 下箭头（竖排下钮，中心 (144,24)）：6-2=4。
+        Send(processor, node, PointerEventType.Move, new Point(144, 24));
+        Click(processor, node, new Point(144, 24));
         Assert.Equal(4f, captured);
         Assert.Equal(2, changes);
     }
@@ -46,8 +51,8 @@ public sealed class NumericUpDownTests
         Layout(node, 200, 32);
 
         var field = node.Field;
-        // Compact 钮区 76：字段自 PaddingX(12) 起宽 200-12-76=112。
-        Assert.Equal(112, field.Size.Width, 1);
+        // Compact 竖排钮区 32：字段自 PaddingX(12) 起宽 200-12-32=156。
+        Assert.Equal(156, field.Size.Width, 1);
         Assert.Equal(12, field.Position.X, 1);
 
         var owner = new FocusOwner(node);
