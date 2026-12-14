@@ -25,7 +25,7 @@ public static partial class GalleryPages
                         Muted("通用浮层：面板在锚点下方展开，外点关闭。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.Flyout(\nnew Controls.Button(ButtonVariant.Outlined, () => { }, true, false, new Element[] { Txt(\"浮层锚点\") }),\nnew Box {\n    Children = new Element[] { Txt(\"Flyout 面板内容\") }}.Padding(new Thickness(14, 12, 14, 12)))",
+            "new Controls.Flyout(\n    new Controls.Button(ButtonVariant.Outlined, () => { }, true, false, new Element[] { Txt(\"浮层锚点\") }),\n    new Box {\n        Children = new Element[] { Txt(\"Flyout 面板内容\") }}.Padding(new Thickness(14, 12, 14, 12)))",
             new Controls.Flyout(
                 new Controls.Button(ButtonVariant.Outlined, () => { }, true, false, new Element[] { Txt("浮层锚点") }),
                 new Box {
@@ -50,7 +50,7 @@ public static partial class GalleryPages
                         Muted("悬停约半秒显示提示，移出即隐。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.Tooltip(\nnew Box {\n    Modifier = Modifier.Empty\n        .Then(new SizeElement(160, 36))\n        .Then(new BackgroundElement(ThemeAmbient.Peek.SubtleFillColorSecondary))\n        .Then(new PaddingElement(new Thickness(12, 10, 12, 10))),\n    Children = new Element[] { Txt(\"悬停此处\") }},\n\"这是一个工具提示\")",
+            "new Controls.Tooltip(\n    new Box {\n        Modifier = Modifier.Empty\n            .Then(new SizeElement(160, 36))\n            .Then(new BackgroundElement(ThemeAmbient.Peek.SubtleFillColorSecondary))\n            .Then(new PaddingElement(new Thickness(12, 10, 12, 10))),\n        Children = new Element[] { Txt(\"悬停此处\") }},\n    \"这是一个工具提示\")",
             new Controls.Tooltip(
                 new Box {
                     Modifier = Modifier.Empty
@@ -81,7 +81,7 @@ public static partial class GalleryPages
                         Muted("糖形态浮层：零尺寸占位锚在父级矩形，须置于 Box 包裹容器中与锚点内容同级。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Box {\nChildren = new Element[]\n{\n    new Controls.Button(ButtonVariant.Outlined, () => setPopupOpen(!popupOpen), true, false, new Element[] { Txt(popupOpen ? \"关闭浮层\" : \"打开浮层\") }),\n    new PopupContainer\n    {\n        IsOpen = popupOpen,\n        Content = new Box {\n            Children = new Element[] { Txt(\"PopupContainer 面板\") }}.Padding(new Thickness(14, 12, 14, 12)),\n        OnDismissRequest = () => setPopupOpen(false),\n    },\n}}",
+            "new Box {\n    Children = new Element[]\n    {\n        new Controls.Button(ButtonVariant.Outlined, () => setPopupOpen(!popupOpen), true, false, new Element[] { Txt(popupOpen ? \"关闭浮层\" : \"打开浮层\") }),\n        new PopupContainer\n        {\n            IsOpen = popupOpen,\n            Content = new Box {\n                Children = new Element[] { Txt(\"PopupContainer 面板\") }}.Padding(new Thickness(14, 12, 14, 12)),\n            OnDismissRequest = () => setPopupOpen(false),\n        },\n}}",
             new Box {
                 Children = new Element[]
                 {
@@ -117,7 +117,7 @@ public static partial class GalleryPages
                         Muted("模态对话框：居中、焦点陷阱、主按钮为默认按钮（Enter 触发）、Esc 关闭。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.Button(ButtonVariant.Filled, () => setDialogOpen(true), true, false, new Element[] { Txt(\"打开对话框\") }),\nMuted($\"结果：{dialogResult}\"),\nnew Controls.ContentDialog(\nIsOpen: dialogOpen,\nTitle: \"确认操作\",\nContent: Txt(\"内容区文本：是否继续此操作？\"),\nPrimaryText: \"确定\",\nOnPrimaryClick: () => setDialogResult(\"已确认\"),\nSecondaryText: \"取消\",\nOnSecondaryClick: () => setDialogResult(\"已取消\"),\nCloseText: \"关闭\",\nOnCloseRequest: () => setDialogOpen(false),\nAnchorContent: Txt(\"\"))",
+            "new Controls.Button(ButtonVariant.Filled, () => setDialogOpen(true), true, false, new Element[] { Txt(\"打开对话框\") }),\nMuted($\"结果：{dialogResult}\"),\nnew Controls.ContentDialog(\n    IsOpen: dialogOpen,\n    Title: \"确认操作\",\n    Content: Txt(\"内容区文本：是否继续此操作？\"),\n    PrimaryText: \"确定\",\n    OnPrimaryClick: () => setDialogResult(\"已确认\"),\n    SecondaryText: \"取消\",\n    OnSecondaryClick: () => setDialogResult(\"已取消\"),\n    CloseText: \"关闭\",\n    OnCloseRequest: () => setDialogOpen(false),\n    AnchorContent: Txt(\"\"))",
             DemoRow(
                 new Controls.Button(ButtonVariant.Filled, () => setDialogOpen(true), true, false, new Element[] { Txt("打开对话框") }),
                 Muted($"结果：{dialogResult}"),
@@ -154,7 +154,7 @@ public static partial class GalleryPages
                         Muted("锚点教学卡片：标题/副标题/内容/操作钮，关闭钮请求收起。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.TeachingTip(\nnew Controls.Button(ButtonVariant.Outlined, () => setTipOpen(!tipOpen), true, false, new Element[] { Txt(\"锚点按钮\") }),\n\"教学提示\", \"副标题说明\", Txt(\"这里是提示内容。\"),\nIsOpen: tipOpen, OnCloseRequest: () => setTipOpen(false),\nActionText: \"知道了\", OnActionClick: () => setTipOpen(false))",
+            "new Controls.TeachingTip(\n    new Controls.Button(ButtonVariant.Outlined, () => setTipOpen(!tipOpen), true, false, new Element[] { Txt(\"锚点按钮\") }),\n    \"教学提示\", \"副标题说明\", Txt(\"这里是提示内容。\"),\n    IsOpen: tipOpen, OnCloseRequest: () => setTipOpen(false),\n    ActionText: \"知道了\", OnActionClick: () => setTipOpen(false))",
             new Controls.TeachingTip(
                 new Controls.Button(ButtonVariant.Outlined, () => setTipOpen(!tipOpen), true, false, new Element[] { Txt("锚点按钮") }),
                 "教学提示", "副标题说明", Txt("这里是提示内容。"),
@@ -241,7 +241,7 @@ public static partial class GalleryPages
                         Muted("等分行列的均匀格子（列数可定，行自动均分）。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.UniformGrid(new Element[]\n{\n    Txt(\"一\"), Txt(\"二\"), Txt(\"三\"), Txt(\"四\"), Txt(\"五\"), Txt(\"六\"),\n}, Columns: 3, Spacing: 6, Width: 420, Height: 120)",
+            "new Controls.UniformGrid(new Element[]\n    {\n        Txt(\"一\"), Txt(\"二\"), Txt(\"三\"), Txt(\"四\"), Txt(\"五\"), Txt(\"六\"),\n    }, Columns: 3, Spacing: 6, Width: 420, Height: 120)",
             new Controls.UniformGrid(new Element[]
             {
                 Txt("一"), Txt("二"), Txt("三"), Txt("四"), Txt("五"), Txt("六"),
@@ -272,7 +272,7 @@ public static partial class GalleryPages
                         Muted("窗格 + 内容拆分：紧凑内嵌（关时 48 推挤、开时全宽）；窗格内钮切换开合。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.SplitView(\nnew Column {\n    Spacing = 8,\n    Children = new Element[]\n    {\n        Txt(\"窗格内容\", bold: true),\n        new Controls.Button(ButtonVariant.Outlined, () => setSplitOpen(!splitOpen), true, false, new Element[] { Txt(splitOpen ? \"收起窗格\" : \"展开窗格\") }),\n    }}.Padding(new Thickness(16, 16, 16, 16)),\nTxt(\"内容区（窗格开合时宽度变化）\"),\nsplitOpen,\nPaneLength: 200, CompactPaneLength: 64,\nDisplayMode: SplitViewDisplayMode.CompactInline).Size(560, 170)",
+            "new Controls.SplitView(\n    new Column {\n        Spacing = 8,\n        Children = new Element[]\n        {\n            Txt(\"窗格内容\", bold: true),\n            new Controls.Button(ButtonVariant.Outlined, () => setSplitOpen(!splitOpen), true, false, new Element[] { Txt(splitOpen ? \"收起窗格\" : \"展开窗格\") }),\n    }}.Padding(new Thickness(16, 16, 16, 16)),\n    Txt(\"内容区（窗格开合时宽度变化）\"),\n    splitOpen,\n    PaneLength: 200, CompactPaneLength: 64,\n    DisplayMode: SplitViewDisplayMode.CompactInline).Size(560, 170)",
             new Controls.SplitView(
                 new Column {
                     Spacing = 8,
@@ -309,7 +309,7 @@ public static partial class GalleryPages
                         Muted("标题栏：窗格切换/返回钮 + 图标标题副标题 + 头内容 + 标题栏按钮（回调面）。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.TitleBar(\"示例应用\", \"副标题说明\",\nIsBackButtonVisible: true,\nIsPaneToggleButtonVisible: true,\nShowCaptionButtons: true).Size(560, 48)",
+            "new Controls.TitleBar(\"示例应用\", \"副标题说明\",\n    IsBackButtonVisible: true,\n    IsPaneToggleButtonVisible: true,\n    ShowCaptionButtons: true).Size(560, 48)",
             new Controls.TitleBar("示例应用", "副标题说明",
                 IsBackButtonVisible: true,
                 IsPaneToggleButtonVisible: true,
@@ -338,7 +338,7 @@ public static partial class GalleryPages
                         Muted("水平/垂直分割线（主题分隔色）。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Column {\nSpacing = 4,\nChildren = new Element[]\n{\n    Txt(\"上方\"),\n    new Controls.Divider(),\n    Txt(\"下方\"),\n}}",
+            "new Column {\n    Spacing = 4,\n    Children = new Element[]\n    {\n        Txt(\"上方\"),\n        new Controls.Divider(),\n        Txt(\"下方\"),\n}}",
             new Column {
                 Spacing = 4,
                 Children = new Element[]
@@ -379,13 +379,13 @@ public static partial class GalleryPages
             DemoRow(
                 new Controls.Ellipse(72, 48, Fill: Color.Hex(0x1565C0)))),
                 new GalleryPages.Section(null, null,
-            "new Controls.Polygon(\nnew Point[] { new(20, 44), new(40, 6), new(60, 44) },\nStroke: Color.Hex(0xEF6C00), StrokeWidth: 2)",
+            "new Controls.Polygon(\n    new Point[] { new(20, 44), new(40, 6), new(60, 44) },\n    Stroke: Color.Hex(0xEF6C00), StrokeWidth: 2)",
             DemoRow(
                 new Controls.Polygon(
                     new Point[] { new(20, 44), new(40, 6), new(60, 44) },
                     Stroke: Color.Hex(0xEF6C00), StrokeWidth: 2))),
                 new GalleryPages.Section(null, null,
-            "new Controls.Path(\"M4,44 L28,8 L52,44 L76,8\", 80, 48,\nStroke: Color.Hex(0x8E24AA), StrokeWidth: 2)",
+            "new Controls.Path(\"M4,44 L28,8 L52,44 L76,8\", 80, 48,\n    Stroke: Color.Hex(0x8E24AA), StrokeWidth: 2)",
             DemoRow(
                 new Controls.Path("M4,44 L28,8 L52,44 L76,8", 80, 48,
                     Stroke: Color.Hex(0x8E24AA), StrokeWidth: 2))),
@@ -447,7 +447,7 @@ public static partial class GalleryPages
                         Muted("可滚动视口与越界回弹，内容纵向排列。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Box {\nModifier = Modifier.Empty.Then(new SizeElement(220, 120)).Then(new ClipElement(radius: CornerRadius.All(8))),\nChildren = new Element[]\n{\n    new Scroll\n    {\n        State = scrollState,\n        Children = new Element[]\n        {\n            new Column {\n                Spacing = 6,\n                Children = scrollTexts},\n        },\n    },\n}}",
+            "new Box {\n    Modifier = Modifier.Empty.Then(new SizeElement(220, 120)).Then(new ClipElement(radius: CornerRadius.All(8))),\n    Children = new Element[]\n    {\n        new Scroll\n        {\n            State = scrollState,\n            Children = new Element[]\n            {\n                new Column {\n                    Spacing = 6,\n                    Children = scrollTexts},\n            },\n        },\n}}",
             new Box {
                 Modifier = Modifier.Empty.Then(new SizeElement(220, 120)).Then(new ClipElement(radius: CornerRadius.All(8))),
                 Children = new Element[]
@@ -487,7 +487,7 @@ public static partial class GalleryPages
                         Muted("Grid 轨道（Auto/Star/Pixel）与 Flex 增长权重、Canvas 绝对定位。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Column {\nSpacing = 8,\nChildren = new Element[]\n{\n    new Grid {\n        ColumnDefinitions = new[] { GridTrack.Auto, GridTrack.Star(1), GridTrack.Star(2) },\n        RowDefinitions = new[] { GridTrack.Pixel(28), GridTrack.Pixel(28) },\n        Modifier = Modifier.Empty.Then(new SizeElement(360, 56)),\n        Children = new Element[]\n        {\n            GridCellBox(\"A\", 0, 0), GridCellBox(\"B\", 0, 1), GridCellBox(\"C\", 0, 2),\n            GridCellBox(\"D\", 1, 0), GridCellBox(\"E\", 1, 1), GridCellBox(\"F\", 1, 2),\n        }},\n    new FlexBox {\n        FlexDirection = FlexDirection.Row,\n        Modifier = Modifier.Empty.Then(new SizeElement(360, 32)),\n        Children = new Element[]\n        {\n            FlexCellBox(\"Grow=1\", 1),\n            FlexCellBox(\"固定\", 0),\n            FlexCellBox(\"Grow=2\", 2),\n        }},\n}}",
+            "new Column {\n    Spacing = 8,\n    Children = new Element[]\n    {\n        new Grid {\n            ColumnDefinitions = new[] { GridTrack.Auto, GridTrack.Star(1), GridTrack.Star(2) },\n            RowDefinitions = new[] { GridTrack.Pixel(28), GridTrack.Pixel(28) },\n            Modifier = Modifier.Empty.Then(new SizeElement(360, 56)),\n            Children = new Element[]\n            {\n                GridCellBox(\"A\", 0, 0), GridCellBox(\"B\", 0, 1), GridCellBox(\"C\", 0, 2),\n                GridCellBox(\"D\", 1, 0), GridCellBox(\"E\", 1, 1), GridCellBox(\"F\", 1, 2),\n        }},\n        new FlexBox {\n            FlexDirection = FlexDirection.Row,\n            Modifier = Modifier.Empty.Then(new SizeElement(360, 32)),\n            Children = new Element[]\n            {\n                FlexCellBox(\"Grow=1\", 1),\n                FlexCellBox(\"固定\", 0),\n                FlexCellBox(\"Grow=2\", 2),\n        }},\n}}",
             new Column {
                 Spacing = 8,
                 Children = new Element[]
@@ -533,7 +533,7 @@ public static partial class GalleryPages
                         Muted("框内右键（松手）在点击点展开；级联子菜单悬停展开，深层项点击回写并整链关闭。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.ContextMenu(\nnew Box {\n    HorizontalContentAlignment = HorizontalAlignment.Center,\n    VerticalContentAlignment = VerticalAlignment.Center,\n    Modifier = Modifier.Empty\n        .Then(new SizeElement(200, 100))\n        .Then(new BackgroundElement(ThemeAmbient.Peek.SubtleFillColorSecondary))\n        .Then(new ClipElement(radius: CornerRadius.All(6))),\n    Children = new Element[] { Txt(\"右键此处\") }},\nnew Element[]\n{\n    new Controls.DropdownMenuItem(() => setCtxClicks(ctxClicks + 1), true, Children: new Element[] { Txt(\"计数 +1\") }, ShortcutText: \"Ctrl+1\"),\n    new Controls.DropdownMenuItem(() => setCtxClicks(0), true, Children: new Element[] { Txt(\"清零\") }, ShortcutText: \"Ctrl+0\"),\n    new Controls.DropdownMenuItem(null, true, Children: new Element[] { Txt(\"级联菜单\") }, SubmenuItems: new Element[]\n    {\n        new Controls.DropdownMenuItem(() => setCtxClicks(ctxClicks + 10), true, Children: new Element[] { Txt(\"计数 +10\") }),\n        new Controls.DropdownMenuItem(() => setCtxClicks(ctxClicks + 100), true, Children: new Element[] { Txt(\"计数 +100\") }),\n        new Controls.DropdownMenuItem(() => setCtxClicks(0), true, Children: new Element[] { Txt(\"清零（深层）\") }),\n    }),\n}),\nMuted($\"已点 {ctxClicks} 次\")",
+            "new Controls.ContextMenu(\n    new Box {\n        HorizontalContentAlignment = HorizontalAlignment.Center,\n        VerticalContentAlignment = VerticalAlignment.Center,\n        Modifier = Modifier.Empty\n            .Then(new SizeElement(200, 100))\n            .Then(new BackgroundElement(ThemeAmbient.Peek.SubtleFillColorSecondary))\n            .Then(new ClipElement(radius: CornerRadius.All(6))),\n        Children = new Element[] { Txt(\"右键此处\") }},\n    new Element[]\n    {\n        new Controls.DropdownMenuItem(() => setCtxClicks(ctxClicks + 1), true, Children: new Element[] { Txt(\"计数 +1\") }, ShortcutText: \"Ctrl+1\"),\n        new Controls.DropdownMenuItem(() => setCtxClicks(0), true, Children: new Element[] { Txt(\"清零\") }, ShortcutText: \"Ctrl+0\"),\n        new Controls.DropdownMenuItem(null, true, Children: new Element[] { Txt(\"级联菜单\") }, SubmenuItems: new Element[]\n            {\n                new Controls.DropdownMenuItem(() => setCtxClicks(ctxClicks + 10), true, Children: new Element[] { Txt(\"计数 +10\") }),\n                new Controls.DropdownMenuItem(() => setCtxClicks(ctxClicks + 100), true, Children: new Element[] { Txt(\"计数 +100\") }),\n                new Controls.DropdownMenuItem(() => setCtxClicks(0), true, Children: new Element[] { Txt(\"清零（深层）\") }),\n        }),\n}),\nMuted($\"已点 {ctxClicks} 次\")",
             DemoRow(
                 new Controls.ContextMenu(
                     new Box {
@@ -578,7 +578,7 @@ public static partial class GalleryPages
                         Muted("按钮展开菜单面板，选一项关闭；方向键/Space 可键盘选。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.DropDownButton(Txt(\"打开菜单\"), true, null, Children: new Element[] { new Column {\nChildren = new Element[]\n{\n    new Controls.DropdownMenuItem(() => setMenuChoice(\"选项甲\"), true, Children: new Element[] { Txt(\"选项甲\") }),\n    new Controls.DropdownMenuItem(() => setMenuChoice(\"选项乙\"), true, Children: new Element[] { Txt(\"选项乙\") }),\n}} }),\nMuted($\"选择：{menuChoice}\")",
+            "new Controls.DropDownButton(Txt(\"打开菜单\"), true, null, Children: new Element[] { new Column {\n            Children = new Element[]\n            {\n                new Controls.DropdownMenuItem(() => setMenuChoice(\"选项甲\"), true, Children: new Element[] { Txt(\"选项甲\") }),\n                new Controls.DropdownMenuItem(() => setMenuChoice(\"选项乙\"), true, Children: new Element[] { Txt(\"选项乙\") }),\n        }} }),\nMuted($\"选择：{menuChoice}\")",
             DemoRow(
                 new Controls.DropDownButton(Txt("打开菜单"), true, null, Children: new Element[] { new Column {
                     Children = new Element[]
@@ -609,7 +609,7 @@ public static partial class GalleryPages
                         Muted("顶栏菜单：点顶层项展开下拉，选叶子回写并关闭。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.MenuBar(new[]\n{\n    new MenuBarItem(\"文件\", new[]\n    {\n        new MenuLeaf(\"打开\", () => setMenuChoice(\"打开\")),\n        new MenuLeaf(\"退出\", () => setMenuChoice(\"退出\")),\n    }),\n    new MenuBarItem(\"编辑\", new[]\n    {\n        new MenuLeaf(\"复制\", () => setMenuChoice(\"复制\")),\n        new MenuLeaf(\"粘贴\", () => setMenuChoice(\"粘贴\")),\n    }),\n}),\nMuted($\"菜单选择：{menuChoice}\")",
+            "new Controls.MenuBar(new[]\n    {\n        new MenuBarItem(\"文件\", new[]\n            {\n                new MenuLeaf(\"打开\", () => setMenuChoice(\"打开\")),\n                new MenuLeaf(\"退出\", () => setMenuChoice(\"退出\")),\n        }),\n        new MenuBarItem(\"编辑\", new[]\n            {\n                new MenuLeaf(\"复制\", () => setMenuChoice(\"复制\")),\n                new MenuLeaf(\"粘贴\", () => setMenuChoice(\"粘贴\")),\n        }),\n}),\nMuted($\"菜单选择：{menuChoice}\")",
             DemoRow(
                 new Controls.MenuBar(new[]
                 {
@@ -647,7 +647,7 @@ public static partial class GalleryPages
                         Muted("命令栏：主命令（图标+标签）与次命令溢出菜单。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.CommandBar(\nnew[]\n{\n    new CommandItem(\"新建\", Txt(\"＋\", 16), () => setMenuChoice(\"新建\")),\n    new CommandItem(\"打开\", Txt(\"○\", 16), () => setMenuChoice(\"打开\")),\n    new CommandItem(\"保存\", Txt(\"●\", 16), () => setMenuChoice(\"保存\")),\n},\nnew[]\n{\n    new CommandItem(\"另存为\", OnClick: () => setMenuChoice(\"另存为\")),\n    new CommandItem(\"打印\", OnClick: () => setMenuChoice(\"打印\")),\n})",
+            "new Controls.CommandBar(\n    new[]\n    {\n        new CommandItem(\"新建\", Txt(\"＋\", 16), () => setMenuChoice(\"新建\")),\n        new CommandItem(\"打开\", Txt(\"○\", 16), () => setMenuChoice(\"打开\")),\n        new CommandItem(\"保存\", Txt(\"●\", 16), () => setMenuChoice(\"保存\")),\n    },\n    new[]\n    {\n        new CommandItem(\"另存为\", OnClick: () => setMenuChoice(\"另存为\")),\n        new CommandItem(\"打印\", OnClick: () => setMenuChoice(\"打印\")),\n})",
             new Controls.CommandBar(
                 new[]
                 {
@@ -684,7 +684,7 @@ public static partial class GalleryPages
                         Muted("底部导航：目标项图标胶囊 + 标签，选中态点亮。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.NavigationBar(new[] { \"第一\", \"第二\", \"第三\" }, Icons: null, navSel,\ni => setNavSel(i))",
+            "new Controls.NavigationBar(new[] { \"第一\", \"第二\", \"第三\" }, Icons: null, navSel,\n    i => setNavSel(i))",
             new Controls.NavigationBar(new[] { "第一", "第二", "第三" }, Icons: null, navSel,
                 i => setNavSel(i))),
             }};
@@ -741,7 +741,7 @@ public static partial class GalleryPages
                         Muted("同一控件三种视觉样式：胶囊（默认）/ 连体段（Segmented）/ 下划线标签行（TabRow，内容区随选中切换）。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Column {\nSpacing = 8,\nChildren = new Element[]\n{\n    new Controls.SelectorBar(new[] { \"一\", \"二\", \"三\" }, selectorSel, i => setSelectorSel(i)),\n    new Controls.SelectorBar(new[] { \"段A\", \"段B\", \"段C\" }, segmentSel, i => setSegmentSel(i), Style: SelectorBarStyle.Segmented),\n    new Controls.SelectorBar(new[] { \"甲\", \"乙\", \"丙\" }, tabSel, i => setTabSel(i),\n        Style: SelectorBarStyle.TabRow, Content: Txt(tabContents[tabSel])),\n}}",
+            "new Column {\n    Spacing = 8,\n    Children = new Element[]\n    {\n        new Controls.SelectorBar(new[] { \"一\", \"二\", \"三\" }, selectorSel, i => setSelectorSel(i)),\n        new Controls.SelectorBar(new[] { \"段A\", \"段B\", \"段C\" }, segmentSel, i => setSegmentSel(i), Style: SelectorBarStyle.Segmented),\n        new Controls.SelectorBar(new[] { \"甲\", \"乙\", \"丙\" }, tabSel, i => setTabSel(i),\n            Style: SelectorBarStyle.TabRow, Content: Txt(tabContents[tabSel])),\n}}",
             new Column {
                 Spacing = 8,
                 Children = new Element[]
@@ -776,7 +776,7 @@ public static partial class GalleryPages
                         Muted("可关闭标签页 + 新增按钮，内容随选中切换。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Column {\nSpacing = 8,\nChildren = new Element[]\n{\n    new Controls.TabView(new[]\n    {\n        new TabData(\"文档一\", Txt(\"文档一内容\")),\n        new TabData(\"文档二\", Txt(\"文档二内容\")),\n        new TabData(\"固定页\", Txt(\"固定页内容\"), Closable: false),\n    }, tabSel, i => setTabSel(i),\n        OnAddTab: () => setCrumbHit(-99),\n        OnCloseTab: _ => setCrumbHit(-98)),\n    Muted(crumbHit == -99 ? \"已点新增\" : crumbHit == -98 ? \"已点关闭\" : \"标签操作记录中\"),\n}}",
+            "new Column {\n    Spacing = 8,\n    Children = new Element[]\n    {\n        new Controls.TabView(new[]\n            {\n                new TabData(\"文档一\", Txt(\"文档一内容\")),\n                new TabData(\"文档二\", Txt(\"文档二内容\")),\n                new TabData(\"固定页\", Txt(\"固定页内容\"), Closable: false),\n            }, tabSel, i => setTabSel(i),\n            OnAddTab: () => setCrumbHit(-99),\n            OnCloseTab: _ => setCrumbHit(-98)),\n        Muted(crumbHit == -99 ? \"已点新增\" : crumbHit == -98 ? \"已点关闭\" : \"标签操作记录中\"),\n}}",
             new Column {
                 Spacing = 8,
                 Children = new Element[]
@@ -816,7 +816,7 @@ public static partial class GalleryPages
                         Muted("导航窗格（展开/紧凑/极简按宽自动）+ 内容切换，窗格脚可放版本与脚项。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.NavigationView(new[]\n{\n    new NavigationItem(\"主页\", Tag: \"home\", Icon: new Controls.Icon(IconImages.NavHome16)),\n    new NavigationItem(\"设置\", Tag: \"settings\", Icon: new Controls.Icon(IconImages.NavSettings16)),\n    new NavigationItem(\"关于\", Tag: \"about\", Icon: new Controls.Icon(IconImages.CatStatus16)),\n},\nnavViewTag switch\n{\n    \"settings\" => Txt(\"设置内容\"),\n    \"about\" => Txt(\"关于内容\"),\n    _ => Txt(\"主页内容\"),\n},\nSelectedTag: navViewTag,\nOnSelectionChanged: tag =>\n{\n    if (tag is not null)\n        setNavViewTag(tag);\n},\nPaneFooter: Muted(\"v1.0\"),\nPaneDisplayMode: NavigationViewPaneDisplayMode.Left,\nIsPaneOpen: paneOpen, OnPaneOpenChanged: v => setPaneOpen(v),\nIsBackButtonVisible: true, OnBackRequested: () => setNavViewTag(\"home\"))",
+            "new Controls.NavigationView(new[]\n    {\n        new NavigationItem(\"主页\", Tag: \"home\", Icon: new Controls.Icon(IconImages.NavHome16)),\n        new NavigationItem(\"设置\", Tag: \"settings\", Icon: new Controls.Icon(IconImages.NavSettings16)),\n        new NavigationItem(\"关于\", Tag: \"about\", Icon: new Controls.Icon(IconImages.CatStatus16)),\n    },\n    navViewTag switch\n    {\n        \"settings\" => Txt(\"设置内容\"),\n        \"about\" => Txt(\"关于内容\"),\n        _ => Txt(\"主页内容\"),\n    },\n    SelectedTag: navViewTag,\n    OnSelectionChanged: tag =>\n    {\n        if (tag is not null)\n        setNavViewTag(tag);\n    },\n    PaneFooter: Muted(\"v1.0\"),\n    PaneDisplayMode: NavigationViewPaneDisplayMode.Left,\n    IsPaneOpen: paneOpen, OnPaneOpenChanged: v => setPaneOpen(v),\n    IsBackButtonVisible: true, OnBackRequested: () => setNavViewTag(\"home\"))",
             new Controls.NavigationView(new[]
             {
                 new NavigationItem("主页", Tag: "home", Icon: new Controls.Icon(IconImages.NavHome16)),
@@ -863,7 +863,7 @@ public static partial class GalleryPages
                         Muted("确定型按值填充；不确定型（null）自动播放。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Column {\nSpacing = 10,\nChildren = new Element[]\n{\n    new Controls.Progress(ProgressKind.Linear, 0.6f),\n    new Controls.Progress(ProgressKind.Linear, null),\n    DemoRow(\n        new Controls.Progress(ProgressKind.Circular, 0.4f),\n        new Controls.Progress(ProgressKind.Circular, null),\n        Muted(\"确定 40% / 不确定旋转\")),\n}}",
+            "new Column {\n    Spacing = 10,\n    Children = new Element[]\n    {\n        new Controls.Progress(ProgressKind.Linear, 0.6f),\n        new Controls.Progress(ProgressKind.Linear, null),\n        DemoRow(\n            new Controls.Progress(ProgressKind.Circular, 0.4f),\n            new Controls.Progress(ProgressKind.Circular, null),\n            Muted(\"确定 40% / 不确定旋转\")),\n}}",
             new Column {
                 Spacing = 10,
                 Children = new Element[]
@@ -901,7 +901,7 @@ public static partial class GalleryPages
                         Muted("四种严重程度：关闭按钮收起，可用按钮重新打开。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Column {\nSpacing = 8,\nChildren = new Element[]\n{\n    new Controls.InfoBar(InfoBarSeverity.Informational, \"提示\",\n        Message: \"这是一条普通信息提示。\",\n        IsOpen: (infoOpen & 1) == 0,\n        OnCloseRequest: () => setInfoOpen(infoOpen | 1)),\n    new Controls.InfoBar(InfoBarSeverity.Success, \"保存成功\",\n        Message: \"更改已同步到云端。\",\n        IsOpen: (infoOpen & 2) == 0,\n        OnCloseRequest: () => setInfoOpen(infoOpen | 2),\n        ActionText: \"查看\",\n        OnActionClick: () => setInfoOpen(0)),\n    new Controls.InfoBar(InfoBarSeverity.Warning, \"注意\",\n        Message: \"磁盘空间不足。\",\n        IsOpen: (infoOpen & 4) == 0,\n        OnCloseRequest: () => setInfoOpen(infoOpen | 4)),\n    new Controls.InfoBar(InfoBarSeverity.Error, \"同步失败\",\n        Message: \"网络不可达，请稍后重试。\",\n        IsOpen: (infoOpen & 8) == 0,\n        OnCloseRequest: () => setInfoOpen(infoOpen | 8)),\n    new Controls.Button(ButtonVariant.Outlined, () => setInfoOpen(0), true, false, new Element[] { Txt(\"重新显示全部\") }),\n}}",
+            "new Column {\n    Spacing = 8,\n    Children = new Element[]\n    {\n        new Controls.InfoBar(InfoBarSeverity.Informational, \"提示\",\n            Message: \"这是一条普通信息提示。\",\n            IsOpen: (infoOpen & 1) == 0,\n            OnCloseRequest: () => setInfoOpen(infoOpen | 1)),\n        new Controls.InfoBar(InfoBarSeverity.Success, \"保存成功\",\n            Message: \"更改已同步到云端。\",\n            IsOpen: (infoOpen & 2) == 0,\n            OnCloseRequest: () => setInfoOpen(infoOpen | 2),\n            ActionText: \"查看\",\n            OnActionClick: () => setInfoOpen(0)),\n        new Controls.InfoBar(InfoBarSeverity.Warning, \"注意\",\n            Message: \"磁盘空间不足。\",\n            IsOpen: (infoOpen & 4) == 0,\n            OnCloseRequest: () => setInfoOpen(infoOpen | 4)),\n        new Controls.InfoBar(InfoBarSeverity.Error, \"同步失败\",\n            Message: \"网络不可达，请稍后重试。\",\n            IsOpen: (infoOpen & 8) == 0,\n            OnCloseRequest: () => setInfoOpen(infoOpen | 8)),\n        new Controls.Button(ButtonVariant.Outlined, () => setInfoOpen(0), true, false, new Element[] { Txt(\"重新显示全部\") }),\n}}",
             new Column {
                 Spacing = 8,
                 Children = new Element[]
@@ -952,7 +952,7 @@ public static partial class GalleryPages
                         Muted("轻提示条：4 秒自动关闭，操作钮触发后收起。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Column {\nSpacing = 8,\nChildren = new Element[]\n{\n    new Controls.Button(ButtonVariant.Outlined, () => setSnackOpen(true), true, false, new Element[] { Txt(\"显示 Snackbar\") }),\n    new Controls.Snackbar(\"已保存到云端\", snackOpen,\n        OnDismissRequest: () => setSnackOpen(false),\n        ActionText: \"撤销\",\n        OnActionClick: () => setSnackOpen(false)),\n}}",
+            "new Column {\n    Spacing = 8,\n    Children = new Element[]\n    {\n        new Controls.Button(ButtonVariant.Outlined, () => setSnackOpen(true), true, false, new Element[] { Txt(\"显示 Snackbar\") }),\n        new Controls.Snackbar(\"已保存到云端\", snackOpen,\n            OnDismissRequest: () => setSnackOpen(false),\n            ActionText: \"撤销\",\n            OnActionClick: () => setSnackOpen(false)),\n}}",
             new Column {
                 Spacing = 8,
                 Children = new Element[]
