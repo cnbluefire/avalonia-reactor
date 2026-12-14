@@ -14,10 +14,10 @@ public sealed class CalendarGridTests
     public void Measure_Builds_42_Cells_Week_Monday_First()
     {
         var grid = new CalendarGridNode(new FixedTextShaper(), new DateOnly(2026, 12, 15), Today);
-        Layout(grid, 252, 272);
+        Layout(grid, 284, 337);
 
-        Assert.Equal(252, grid.Size.Width);
-        Assert.Equal(272, grid.Size.Height);
+        Assert.Equal(284, grid.Size.Width);
+        Assert.Equal(337, grid.Size.Height);
         Assert.Equal(42, grid.Children.Count);
 
         // 2026-12-01 为周二：首格应为 2026-11-30（周一）。
@@ -37,11 +37,11 @@ public sealed class CalendarGridTests
         DateOnly? picked = null;
         var grid = new CalendarGridNode(new FixedTextShaper(), new DateOnly(2026, 12, 15), Today,
             d => picked = d);
-        Layout(grid, 252, 272);
+        Layout(grid, 284, 337);
         var processor = new PointerInputEventProcessor();
 
-        // 2026-12-20 在第 3 行第 7 列（列 6）：中心 x=6*36+18=234，y=56+2*36+18=146。
-        Click(processor, grid, new Point(234, 146));
+        // 2026-12-20 在第 3 行第 7 列（列 6）：中心 x=2+6*40+20=262，y=95+2*40+20=195。
+        Click(processor, grid, new Point(262, 195));
         Assert.Equal(new DateOnly(2026, 12, 20), picked);
     }
 
@@ -49,16 +49,16 @@ public sealed class CalendarGridTests
     public void Month_Nav_Buttons_Shift_Month()
     {
         var grid = new CalendarGridNode(new FixedTextShaper(), new DateOnly(2026, 12, 15), Today);
-        Layout(grid, 252, 272);
+        Layout(grid, 284, 337);
         var processor = new PointerInputEventProcessor();
 
-        // 右翻月钮（标题行右端）：x≈236, y=14。
-        Click(processor, grid, new Point(236, 14));
+        // 右翻月钮（标题行右端 Next 槽）：视觉矩形 x=245..277、y=6..41，中心 (261,24)。
+        Click(processor, grid, new Point(261, 24));
         Assert.Equal(2027, grid.DisplayYear);
         Assert.Equal(1, grid.DisplayMonth);
 
-        // 左翻月钮回到上月。
-        Click(processor, grid, new Point(16, 14));
+        // 左翻月钮（Prev 槽）回到上月：视觉矩形 x=207..239、中心 (223,24)。
+        Click(processor, grid, new Point(223, 24));
         Assert.Equal(2026, grid.DisplayYear);
         Assert.Equal(12, grid.DisplayMonth);
     }
@@ -67,7 +67,7 @@ public sealed class CalendarGridTests
     public void Arrow_Keys_Move_And_Cross_Months()
     {
         var grid = new CalendarGridNode(new FixedTextShaper(), new DateOnly(2026, 12, 31), Today);
-        Layout(grid, 252, 272);
+        Layout(grid, 284, 337);
         var owner = new FocusOwner(grid);
         var cells = grid.Children.Cast<CalendarGridNode.CalendarDayCellNode>().ToArray();
         var dec31 = cells.Single(c => c.Date == new DateOnly(2026, 12, 31));
@@ -76,7 +76,7 @@ public sealed class CalendarGridTests
         Assert.True(owner.DispatchKeyEvent(new KeyEvent(Key.Right, KeyEventType.KeyDown)));
 
         // 跨月：宿主在事件后重新布局，延迟落位在此完成。
-        Layout(grid, 252, 272);
+        Layout(grid, 284, 337);
 
         // 跨到 2027-01-01：翻月并聚焦该格。
         Assert.Equal(2027, grid.DisplayYear);
@@ -99,7 +99,7 @@ public sealed class CalendarGridTests
         DateOnly? picked = null;
         var grid = new CalendarGridNode(new FixedTextShaper(), new DateOnly(2026, 12, 15), Today,
             d => picked = d);
-        Layout(grid, 252, 272);
+        Layout(grid, 284, 337);
         var owner = new FocusOwner(grid);
         var cells = grid.Children.Cast<CalendarGridNode.CalendarDayCellNode>().ToArray();
 
@@ -114,10 +114,10 @@ public sealed class CalendarGridTests
         var picks = 0;
         var grid = new CalendarGridNode(new FixedTextShaper(), new DateOnly(2026, 12, 15), Today,
             _ => picks++, enabled: false);
-        Layout(grid, 252, 272);
+        Layout(grid, 284, 337);
         var processor = new PointerInputEventProcessor();
 
-        Click(processor, grid, new Point(234, 146));
+        Click(processor, grid, new Point(262, 195));
         Assert.Equal(0, picks);
 
         var owner = new FocusOwner(grid);
@@ -131,7 +131,7 @@ public sealed class CalendarGridTests
     public void Semantics_Collection_And_Selected()
     {
         var grid = new CalendarGridNode(new FixedTextShaper(), new DateOnly(2026, 12, 15), Today);
-        Layout(grid, 252, 272);
+        Layout(grid, 284, 337);
 
         var semantics = grid.Modifiers.Find<Semantics>()!;
         Assert.Equal(new CollectionInfo(6, 7), semantics.CollectionInfo);

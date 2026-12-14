@@ -232,6 +232,15 @@ public static class IconImages
     /// <summary>U+E8BB Close（关闭，16px）。</summary>
     public static VectorImage Close16 { get; } = FromGlyph("Close", IconGlyphs.Close16, 16);
 
+    /// <summary>U+E787 Calendar（CalendarDatePicker 头字形，12px）。</summary>
+    public static VectorImage Calendar12 { get; } = FromGlyph("Calendar", IconGlyphs.Calendar12, 12);
+
+    /// <summary>U+E8FB Accept（Date/Time 双钮接受勾，16px）。</summary>
+    public static VectorImage Accept16 { get; } = FromGlyph("Accept", IconGlyphs.Accept16, 16);
+
+    /// <summary>U+E711 Cancel（Date/Time 双钮取消叉，16px）。</summary>
+    public static VectorImage Cancel16 { get; } = FromGlyph("Cancel", IconGlyphs.Cancel16, 16);
+
     /// <summary>U+E712 More（溢出钮横向省略号，16px）。</summary>
     public static VectorImage More16 { get; } = FromGlyph("More", IconGlyphs.More16, 16);
 
@@ -556,6 +565,142 @@ public static class IconGlyphs
         new PathNode.QuadTo(-3.91, -1.563, -3.955, -1.699), new PathNode.QuadTo(-4, -1.836, -4, -2),
         PathNode.Close.Instance,
     };
+
+/// <summary>U+E787锛圕alendar12锛孎ontSize 12锛夈€?/summary>
+public static PathNode[] Calendar12 { get; } =
+{
+    new PathNode.MoveTo(3.047, -5.25), new PathNode.QuadTo(3.486, -5.25, 3.888, -5.071),
+    new PathNode.QuadTo(4.289, -4.893, 4.591, -4.591),
+    new PathNode.QuadTo(4.893, -4.289, 5.071, -3.888),
+    new PathNode.QuadTo(5.25, -3.486, 5.25, -3.047), new PathNode.LineTo(5.25, 3.047),
+    new PathNode.QuadTo(5.25, 3.486, 5.071, 3.888),
+    new PathNode.QuadTo(4.893, 4.289, 4.591, 4.591),
+    new PathNode.QuadTo(4.289, 4.893, 3.888, 5.071), new PathNode.QuadTo(3.486, 5.25, 3.047, 5.25),
+    new PathNode.LineTo(-3.047, 5.25), new PathNode.QuadTo(-3.486, 5.25, -3.888, 5.071),
+    new PathNode.QuadTo(-4.289, 4.893, -4.591, 4.591),
+    new PathNode.QuadTo(-4.893, 4.289, -5.071, 3.888),
+    new PathNode.QuadTo(-5.25, 3.486, -5.25, 3.047), new PathNode.LineTo(-5.25, -3.047),
+    new PathNode.QuadTo(-5.25, -3.486, -5.071, -3.888),
+    new PathNode.QuadTo(-4.893, -4.289, -4.591, -4.591),
+    new PathNode.QuadTo(-4.289, -4.893, -3.888, -5.071),
+    new PathNode.QuadTo(-3.486, -5.25, -3.047, -5.25), PathNode.Close.Instance,
+    new PathNode.MoveTo(-3.029, -4.5), new PathNode.QuadTo(-3.328, -4.5, -3.598, -4.377),
+    new PathNode.QuadTo(-3.867, -4.254, -4.066, -4.049),
+    new PathNode.QuadTo(-4.266, -3.844, -4.383, -3.571),
+    new PathNode.QuadTo(-4.5, -3.299, -4.5, -3.0), new PathNode.LineTo(4.5, -3.0),
+    new PathNode.LineTo(4.5, -3.029), new PathNode.QuadTo(4.5, -3.322, 4.38, -3.589),
+    new PathNode.QuadTo(4.26, -3.855, 4.058, -4.058),
+    new PathNode.QuadTo(3.855, -4.26, 3.589, -4.38), new PathNode.QuadTo(3.322, -4.5, 3.029, -4.5),
+    PathNode.Close.Instance, new PathNode.MoveTo(3.029, 4.5),
+    new PathNode.QuadTo(3.322, 4.5, 3.589, 4.38), new PathNode.QuadTo(3.855, 4.26, 4.058, 4.058),
+    new PathNode.QuadTo(4.26, 3.855, 4.38, 3.589), new PathNode.QuadTo(4.5, 3.322, 4.5, 3.029),
+    new PathNode.LineTo(4.5, -2.25), new PathNode.LineTo(-4.5, -2.25),
+    new PathNode.LineTo(-4.5, 3.029), new PathNode.QuadTo(-4.5, 3.322, -4.38, 3.589),
+    new PathNode.QuadTo(-4.26, 3.855, -4.058, 4.058),
+    new PathNode.QuadTo(-3.855, 4.26, -3.589, 4.38), new PathNode.QuadTo(-3.322, 4.5, -3.029, 4.5),
+    PathNode.Close.Instance, new PathNode.MoveTo(-3.0, -0.0),
+    new PathNode.QuadTo(-3.0, -0.158, -2.941, -0.293),
+    new PathNode.QuadTo(-2.883, -0.428, -2.78, -0.53),
+    new PathNode.QuadTo(-2.678, -0.633, -2.54, -0.691),
+    new PathNode.QuadTo(-2.402, -0.75, -2.244, -0.75),
+    new PathNode.QuadTo(-2.086, -0.75, -1.951, -0.691),
+    new PathNode.QuadTo(-1.816, -0.633, -1.717, -0.533),
+    new PathNode.QuadTo(-1.617, -0.434, -1.559, -0.299),
+    new PathNode.QuadTo(-1.5, -0.164, -1.5, -0.006),
+    new PathNode.QuadTo(-1.5, 0.152, -1.559, 0.29),
+    new PathNode.QuadTo(-1.617, 0.428, -1.72, 0.53),
+    new PathNode.QuadTo(-1.822, 0.633, -1.957, 0.691),
+    new PathNode.QuadTo(-2.092, 0.75, -2.25, 0.75),
+    new PathNode.QuadTo(-2.408, 0.75, -2.546, 0.691),
+    new PathNode.QuadTo(-2.684, 0.633, -2.783, 0.533),
+    new PathNode.QuadTo(-2.883, 0.434, -2.941, 0.296),
+    new PathNode.QuadTo(-3.0, 0.158, -3.0, -0.0), PathNode.Close.Instance,
+    new PathNode.MoveTo(-0.75, -0.0), new PathNode.QuadTo(-0.75, -0.158, -0.691, -0.293),
+    new PathNode.QuadTo(-0.633, -0.428, -0.53, -0.53),
+    new PathNode.QuadTo(-0.428, -0.633, -0.29, -0.691),
+    new PathNode.QuadTo(-0.152, -0.75, 0.006, -0.75),
+    new PathNode.QuadTo(0.164, -0.75, 0.299, -0.691),
+    new PathNode.QuadTo(0.434, -0.633, 0.533, -0.533),
+    new PathNode.QuadTo(0.633, -0.434, 0.691, -0.299),
+    new PathNode.QuadTo(0.75, -0.164, 0.75, -0.006), new PathNode.QuadTo(0.75, 0.152, 0.691, 0.29),
+    new PathNode.QuadTo(0.633, 0.428, 0.53, 0.53), new PathNode.QuadTo(0.428, 0.633, 0.293, 0.691),
+    new PathNode.QuadTo(0.158, 0.75, 0.0, 0.75), new PathNode.QuadTo(-0.158, 0.75, -0.296, 0.691),
+    new PathNode.QuadTo(-0.434, 0.633, -0.533, 0.533),
+    new PathNode.QuadTo(-0.633, 0.434, -0.691, 0.296),
+    new PathNode.QuadTo(-0.75, 0.158, -0.75, -0.0), PathNode.Close.Instance,
+    new PathNode.MoveTo(3.0, -0.006), new PathNode.QuadTo(3.0, 0.152, 2.941, 0.29),
+    new PathNode.QuadTo(2.883, 0.428, 2.78, 0.53), new PathNode.QuadTo(2.678, 0.633, 2.543, 0.691),
+    new PathNode.QuadTo(2.408, 0.75, 2.25, 0.75), new PathNode.QuadTo(2.092, 0.75, 1.954, 0.691),
+    new PathNode.QuadTo(1.816, 0.633, 1.717, 0.533),
+    new PathNode.QuadTo(1.617, 0.434, 1.559, 0.296), new PathNode.QuadTo(1.5, 0.158, 1.5, -0.0),
+    new PathNode.QuadTo(1.5, -0.158, 1.559, -0.293),
+    new PathNode.QuadTo(1.617, -0.428, 1.72, -0.53),
+    new PathNode.QuadTo(1.822, -0.633, 1.96, -0.691),
+    new PathNode.QuadTo(2.098, -0.75, 2.256, -0.75),
+    new PathNode.QuadTo(2.414, -0.75, 2.549, -0.691),
+    new PathNode.QuadTo(2.684, -0.633, 2.783, -0.533),
+    new PathNode.QuadTo(2.883, -0.434, 2.941, -0.299),
+    new PathNode.QuadTo(3.0, -0.164, 3.0, -0.006), PathNode.Close.Instance,
+    new PathNode.MoveTo(-1.5, 2.25), new PathNode.QuadTo(-1.5, 2.408, -1.559, 2.543),
+    new PathNode.QuadTo(-1.617, 2.678, -1.72, 2.78),
+    new PathNode.QuadTo(-1.822, 2.883, -1.96, 2.941),
+    new PathNode.QuadTo(-2.098, 3.0, -2.256, 3.0), new PathNode.QuadTo(-2.414, 3.0, -2.549, 2.941),
+    new PathNode.QuadTo(-2.684, 2.883, -2.783, 2.783),
+    new PathNode.QuadTo(-2.883, 2.684, -2.941, 2.549),
+    new PathNode.QuadTo(-3.0, 2.414, -3.0, 2.256), new PathNode.QuadTo(-3.0, 2.098, -2.941, 1.96),
+    new PathNode.QuadTo(-2.883, 1.822, -2.78, 1.72),
+    new PathNode.QuadTo(-2.678, 1.617, -2.543, 1.559),
+    new PathNode.QuadTo(-2.408, 1.5, -2.25, 1.5), new PathNode.QuadTo(-2.092, 1.5, -1.954, 1.559),
+    new PathNode.QuadTo(-1.816, 1.617, -1.717, 1.717),
+    new PathNode.QuadTo(-1.617, 1.816, -1.559, 1.954),
+    new PathNode.QuadTo(-1.5, 2.092, -1.5, 2.25), PathNode.Close.Instance,
+    new PathNode.MoveTo(0.75, 2.25), new PathNode.QuadTo(0.75, 2.408, 0.691, 2.543),
+    new PathNode.QuadTo(0.633, 2.678, 0.53, 2.78), new PathNode.QuadTo(0.428, 2.883, 0.29, 2.941),
+    new PathNode.QuadTo(0.152, 3.0, -0.006, 3.0), new PathNode.QuadTo(-0.164, 3.0, -0.299, 2.941),
+    new PathNode.QuadTo(-0.434, 2.883, -0.533, 2.783),
+    new PathNode.QuadTo(-0.633, 2.684, -0.691, 2.549),
+    new PathNode.QuadTo(-0.75, 2.414, -0.75, 2.256),
+    new PathNode.QuadTo(-0.75, 2.098, -0.691, 1.96),
+    new PathNode.QuadTo(-0.633, 1.822, -0.53, 1.72),
+    new PathNode.QuadTo(-0.428, 1.617, -0.293, 1.559), new PathNode.QuadTo(-0.158, 1.5, 0.0, 1.5),
+    new PathNode.QuadTo(0.158, 1.5, 0.296, 1.559), new PathNode.QuadTo(0.434, 1.617, 0.533, 1.717),
+    new PathNode.QuadTo(0.633, 1.816, 0.691, 1.954), new PathNode.QuadTo(0.75, 2.092, 0.75, 2.25),
+    PathNode.Close.Instance,
+};
+
+/// <summary>U+E8FB锛圓ccept16锛孎ontSize 16锛夈€?/summary>
+public static PathNode[] Accept16 { get; } =
+{
+    new PathNode.MoveTo(-8.0, -0.0), new PathNode.QuadTo(-8.0, -0.203, -7.852, -0.352),
+    new PathNode.QuadTo(-7.703, -0.5, -7.5, -0.5),
+    new PathNode.QuadTo(-7.297, -0.5, -7.148, -0.352), new PathNode.LineTo(-2.5, 4.289),
+    new PathNode.LineTo(7.148, -5.352), new PathNode.QuadTo(7.297, -5.5, 7.5, -5.5),
+    new PathNode.QuadTo(7.703, -5.5, 7.852, -5.352), new PathNode.QuadTo(8.0, -5.203, 8.0, -5.0),
+    new PathNode.QuadTo(8.0, -4.797, 7.852, -4.648), new PathNode.LineTo(-2.148, 5.352),
+    new PathNode.QuadTo(-2.297, 5.5, -2.5, 5.5), new PathNode.QuadTo(-2.703, 5.5, -2.852, 5.352),
+    new PathNode.LineTo(-7.852, 0.352), new PathNode.QuadTo(-8.0, 0.203, -8.0, -0.0),
+    PathNode.Close.Instance,
+};
+
+/// <summary>U+E711锛圕ancel16锛孎ontSize 16锛夈€?/summary>
+public static PathNode[] Cancel16 { get; } =
+{
+    new PathNode.MoveTo(0.703, -0.0), new PathNode.LineTo(5.352, 4.648),
+    new PathNode.QuadTo(5.5, 4.797, 5.5, 5.0), new PathNode.QuadTo(5.5, 5.203, 5.352, 5.352),
+    new PathNode.QuadTo(5.203, 5.5, 5.0, 5.5), new PathNode.QuadTo(4.797, 5.5, 4.648, 5.352),
+    new PathNode.LineTo(0.0, 0.703), new PathNode.LineTo(-4.648, 5.352),
+    new PathNode.QuadTo(-4.797, 5.5, -5.0, 5.5), new PathNode.QuadTo(-5.203, 5.5, -5.352, 5.352),
+    new PathNode.QuadTo(-5.5, 5.203, -5.5, 5.0), new PathNode.QuadTo(-5.5, 4.797, -5.352, 4.648),
+    new PathNode.LineTo(-0.703, -0.0), new PathNode.LineTo(-5.352, -4.648),
+    new PathNode.QuadTo(-5.5, -4.797, -5.5, -5.0),
+    new PathNode.QuadTo(-5.5, -5.203, -5.352, -5.352),
+    new PathNode.QuadTo(-5.203, -5.5, -5.0, -5.5),
+    new PathNode.QuadTo(-4.797, -5.5, -4.648, -5.352), new PathNode.LineTo(0.0, -0.703),
+    new PathNode.LineTo(4.648, -5.352), new PathNode.QuadTo(4.797, -5.5, 5.0, -5.5),
+    new PathNode.QuadTo(5.203, -5.5, 5.352, -5.352), new PathNode.QuadTo(5.5, -5.203, 5.5, -5.0),
+    new PathNode.QuadTo(5.5, -4.797, 5.352, -4.648), PathNode.Close.Instance,
+};
+
 
     /// <summary>U+EDD9 左箭头（ScrollBar HorizontalDecrement，FontSize 8）。</summary>
     public static PathNode[] ChevronLeft8 { get; } =

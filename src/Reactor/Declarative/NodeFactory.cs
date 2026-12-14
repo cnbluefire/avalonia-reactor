@@ -57,7 +57,7 @@ internal sealed class NodeFactory
                 DesiredSize = vector.DesiredSize,
             },
             NumericUpDown numeric => new NumericUpDownNode(_textShaper, numeric.Value, numeric.OnValueChange, numeric.Min, numeric.Max, numeric.Step, numeric.Enabled, numeric.Width, Inherited(numeric.Style), numeric.SpinButtonPlacementMode),
-            TimePickerPanel panel => new TimePickerPanelNode(_textShaper, panel.Value, panel.OnValueChange, panel.MinuteStep, panel.Enabled, Inherited(panel.Style)),
+            DateTimePickerFlyoutPanel flyout => CreateFlyoutPanel(flyout),
             CalendarGrid calendar => new CalendarGridNode(_textShaper, calendar.SelectedDate, calendar.Today ?? DateOnly.FromDateTime(DateTime.Today), calendar.OnDateSelected, calendar.Enabled, Inherited(calendar.Style)),
             Scroll scroll => new ScrollNode(scroll.State, scroll.Orientation, _frameClock, scroll.OverscrollEffect, scroll.NestedScrollConnection)
             {
@@ -129,6 +129,27 @@ internal sealed class NodeFactory
         node.Modifiers.Set(element.Modifier);
         return node;
     }
+
+    /// <summary>Date/Time 双钮飞层面节点组装（初始配置经 ApplyConfig 落入）。</summary>
+    private DateTimeFlyoutPanelNode CreateFlyoutPanel(DateTimePickerFlyoutPanel flyout)
+    {
+        var node = new DateTimeFlyoutPanelNode(_textShaper, _frameClock);
+        ApplyFlyoutConfig(node, flyout);
+        return node;
+    }
+
+    void ApplyFlyoutConfig(DateTimeFlyoutPanelNode node, DateTimePickerFlyoutPanel flyout) =>
+        node.ApplyConfig(
+            flyout.IsDate,
+            flyout.DateValue,
+            flyout.Today ?? DateOnly.FromDateTime(DateTime.Today),
+            flyout.TimeValue,
+            flyout.MinuteStep,
+            flyout.Enabled,
+            Inherited(flyout.Style),
+            flyout.OnDateAccepted,
+            flyout.OnTimeAccepted,
+            flyout.OnDismissed);
 
     /// <summary>
     /// 糖形态浮层：零尺寸占位容器节点 + 钉住的 popup anchor modifier 节点（锚回落父级）；
@@ -208,7 +229,7 @@ internal sealed class NodeFactory
         VectorImageElement => typeof(VectorImageNode),
         NumericUpDown => typeof(NumericUpDownNode),
         CalendarGrid => typeof(CalendarGridNode),
-        TimePickerPanel => typeof(TimePickerPanelNode),
+        DateTimePickerFlyoutPanel => typeof(DateTimeFlyoutPanelNode),
         Scroll => typeof(ScrollNode),
         LazyList => typeof(LazyListNode),
         LazyGrid => typeof(LazyGridNode),
@@ -343,13 +364,10 @@ internal sealed class NodeFactory
                 calendarNode.InvalidateMeasure();
                 break;
 
-            case TimePickerPanel panel when node is TimePickerPanelNode panelNode:
-                panelNode.MinuteStep = panel.MinuteStep;
-                panelNode.OnValueChange = panel.OnValueChange;
-                panelNode.Enabled = panel.Enabled;
-                panelNode.Style = Inherited(panel.Style);
-                panelNode.Value = panel.Value;
+            case DateTimePickerFlyoutPanel flyout when node is DateTimeFlyoutPanelNode flyoutNode:
+                ApplyFlyoutConfig(flyoutNode, flyout);
                 break;
+
 
             case Scroll scroll when node is ScrollNode scrollNode:
                 if (!ReferenceEquals(scrollNode.State, scroll.State) || scrollNode.Orientation != scroll.Orientation)

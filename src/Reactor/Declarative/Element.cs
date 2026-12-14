@@ -355,20 +355,35 @@ public sealed record CalendarGrid : Element
 
 
 /// <summary>
-/// 时间步进面板元素（对应 WinUI <c>TimePicker</c> 展开面板）：时分两列由节点自持生成，
-/// 协调器跳过其子层；一般经 <see cref="TimePicker"/> 的 Popup 内容使用。
+/// Date/Time 双钮飞层面元素（对应 WinUI <c>DatePickerFlyoutPresenter</c>/<c>TimePickerFlyoutPresenter</c>）：
+/// 三列回绕轮选 + Accept/Dismiss 行；滚动只改待选值，Accept 才提交、Dismiss 只关闭。
+/// 列子层由节点自持，协调器跳过其子层；一般经 <see cref="DatePicker"/>/<see cref="TimePicker"/> 的 Popup 内容使用。
 /// </summary>
-public sealed record TimePickerPanel : Element
+public sealed record DateTimePickerFlyoutPanel : Element
 {
+    /// <summary>日期模式（ true：日/月/年三轮；false：时/分/AM-PM 三轮）。</summary>
+    public required bool IsDate { get; init; }
 
-    /// <summary>当前值（受控）。</summary>
-    public required TimeOnly Value { get; init; }
+    /// <summary>日期模式初始待选日期（null 时取 <see cref="Today"/> 或系统当天）。</summary>
+    public DateOnly? DateValue { get; init; }
 
-    /// <summary>值变化回调（参数为期望的新值）。</summary>
-    public required Action<TimeOnly> OnValueChange { get; init; }
+    /// <summary>日期模式的「今天」参照（默认取系统当天）。</summary>
+    public DateOnly? Today { get; init; }
+
+    /// <summary>时间模式初始待选时刻。</summary>
+    public TimeOnly TimeValue { get; init; }
 
     /// <summary>分钟步长（默认 1；须为正且整除 60）。</summary>
     public int MinuteStep { get; init; } = 1;
+
+    /// <summary>Accept 提交回调（日期模式，参数为待选日期；时间模式忽略）。</summary>
+    public required Action<DateOnly> OnDateAccepted { get; init; }
+
+    /// <summary>Accept 提交回调（时间模式，参数为待选时刻；日期模式忽略）。</summary>
+    public required Action<TimeOnly> OnTimeAccepted { get; init; }
+
+    /// <summary>Dismiss 回调（只关闭、不提交）。</summary>
+    public required Action OnDismissed { get; init; }
 
     /// <summary>是否可操作（默认是）。</summary>
     public bool Enabled { get; init; } = true;

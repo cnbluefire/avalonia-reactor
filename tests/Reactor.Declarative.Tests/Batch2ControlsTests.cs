@@ -533,6 +533,62 @@ public sealed class Batch2ControlsTests
         Assert.Empty(anchor.ContentRoot!.Children);
     }
 
+    /// <summary>溢出菜单项撑满面板宽：面板 MinWidth 160 顶宽时，项行须横向填满视口槽宽
+    /// （此前 FillCrossAxis=false 使项只裹文本宽、悬停胶囊只包半截——与 AutoSuggest 同根）。</summary>
+    [Fact]
+    public void CommandBar_OverflowItems_FillPanelWidth()
+    {
+        var (engine, scheduler) = Mount(new CommandBarOverflowHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+        scheduler.RunFrame();
+        Layout(root);
+        scheduler.RunFrame();
+        Layout(root);
+
+        var processor = new PointerInputEventProcessor();
+        Node? overflowButton = null;
+        void WalkButton(Node node)
+        {
+            if (Math.Abs(node.ArrangedSize.Width - 48) < 0.5 && Math.Abs(node.ArrangedSize.Height - 48) < 0.5 &&
+                (overflowButton is null || node.Position.X > overflowButton.Position.X))
+                overflowButton = node;
+            foreach (var child in node.Children)
+                WalkButton(child);
+        }
+
+        WalkButton(root);
+        Assert.NotNull(overflowButton);
+        Click(processor, root, CenterOf(overflowButton!));
+        scheduler.RunFrame();
+        Layout(root);
+
+        var anchors = AllPopupAnchors(root);
+        var openAnchors = anchors.Where(a => a.ContentRoot is { Children.Count: > 0 }).ToList();
+        Assert.Single(openAnchors);
+        var contentRoot = openAnchors[0].ContentRoot!;
+        LayoutPopup(contentRoot);
+
+        // decorated → 面板本体（边框/底色层）。
+        var panel = contentRoot.Children[0].Children[0];
+        Assert.Equal(160, panel.ArrangedSize.Width, 1);
+
+        var rows = new List<Node>();
+        void CollectRows(Node node)
+        {
+            if (node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ControlRenders.DropdownMenuItemSlot)
+                rows.Add(node);
+            foreach (var child in node.Children)
+                CollectRows(child);
+        }
+
+        CollectRows(contentRoot);
+        Assert.Equal(2, rows.Count);
+        foreach (var row in rows)
+            Assert.Equal(panel.ArrangedSize.Width, row.ArrangedSize.Width, 1);
+    }
+
     /// <summary>动态溢出（§7.3 CommandBar）：窄宽下尾部主命令收敛进溢出菜单（次命令在前、溢出主命令在后）。</summary>
     [Fact]
     public void CommandBar_DynamicOverflow_Moves_Trailing_Primary()

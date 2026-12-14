@@ -4149,7 +4149,9 @@ internal static class ControlRenders
             Element attached = leaves is { Count: > 0 }
                 ? AttachSelectionPopup(header, scrollState, isOpen,
                     BuildLeafElements(leaves, () => setOpenIndex(-1)),
-                    onDismissRequest: () => setOpenIndex(-1), onClosed: null)
+                    onDismissRequest: () => setOpenIndex(-1), onClosed: null,
+                    minPopupWidth: DropdownMinWidth,
+                    panelPadding: new Thickness(0, 2, 0, 2))
                 : header;
             topItems.Add(attached);
         }
@@ -4370,7 +4372,8 @@ internal static class ControlRenders
             children.Add(AttachSelectionPopup(overflowButton, scrollState, open, leaves,
                 onDismissRequest: () => setOpen(false), onClosed: null,
                 maxPopupHeight: 198, minPopupWidth: 160,
-                placementMode: FlyoutPlacementMode.TopEdgeAlignedRight));
+                placementMode: FlyoutPlacementMode.TopEdgeAlignedRight,
+                panelPadding: new Thickness(0, 2, 0, 2)));
         }
 
         return new Box {
@@ -5500,20 +5503,51 @@ internal static class ControlRenders
             ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
             : placeholder;
 
-        var header = SelectionHeader(slot, headerText, expanded, enabled, width, 296, style, FocusSelectedCell);
+        // 分段头（DatePicker 模板 FlyoutButton）：Day 78* / Month 132* / Year 78* + 1px 分隔，
+        // 无日期时三段显示 Day/Month/Year 占位词（HasNoDate 前景转次级色）。
+        var theme = ThemeAmbient.Current;
+        var (dayText, monthText, yearText, segColor) = selectedDate is { } sel
+            ? (sel.Day.ToString(CultureInfo.InvariantCulture),
+               sel.ToString("MMMM", CultureInfo.InvariantCulture),
+               sel.Year.ToString(CultureInfo.InvariantCulture),
+               enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled)
+            : ("Day", "Month", "Year",
+               enabled ? theme.TextFillColorSecondary : theme.TextFillColorDisabled);
+        var headerContent = new Row {
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Children = new Element[]
+            {
+                PickerSegment(dayText, 78, false, segColor, style),
+                PickerSegmentSpacer(theme),
+                PickerSegment(monthText, 132, true, segColor, style),
+                PickerSegmentSpacer(theme),
+                PickerSegment(yearText, 78, false, segColor, style),
+            }};
+        var header = SelectionHeader(slot, headerText, expanded, enabled, width, 296, style, FocusSelectedCell, headerContent);
+        // 飞层（DatePickerFlyoutPresenter）：Day/Month/Year 三轮 + Accept/Dismiss——
+        // 滚动只改待选值，Accept 才经 onDateSelected 提交并关闭（WinUI 语义，非点选即定）。
         var items = new Element[]
         {
-            new CalendarGrid
+            new DateTimePickerFlyoutPanel
             {
-                SelectedDate = selectedDate,
+                IsDate = true,
+                DateValue = selectedDate,
                 Today = today,
-                OnDateSelected = onDateSelected,
+                OnDateAccepted = date =>
+                {
+                    onDateSelected(date);
+                    onToggleExpand();
+                },
+                OnTimeAccepted = _ => { },
+                OnDismissed = () => onToggleExpand(),
                 Enabled = enabled,
                 Style = style,
             },
         };
         var scrollState = ctx.UseMemo(() => new ScrollState());
-        return AttachSelectionPopup(header, scrollState, expanded, items, onDismissRequest, onClosed);
+        return AttachSelectionPopup(header, scrollState, expanded, items, onDismissRequest, onClosed,
+            maxPopupHeight: 398, panelPadding: new Thickness(0, 0, 0, 0), panelCornerRadius: 4,
+            entranceSlide: true);
     }
 
     [Composable]
@@ -5532,20 +5566,46 @@ internal static class ControlRenders
 
         var headerText = value.ToString("HH:mm", CultureInfo.InvariantCulture);
 
-        var header = SelectionHeader(slot, headerText, expanded, enabled, width, 242, style, FocusFirstColumn);
+        // 分段头（TimePicker 模板）：Hour/Minute/Period 三等分 + 1px 分隔，12 小时制显示
+        // （模板 ThirdTextBlockColumn 恒在，ClockIdentifier 默认 TwelveHour）。
+        var theme = ThemeAmbient.Current;
+        var segColor = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled;
+        var hour12 = value.Hour % 12 == 0 ? 12 : value.Hour % 12;
+        var headerContent = new Row {
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Children = new Element[]
+            {
+                PickerSegment(hour12.ToString(CultureInfo.InvariantCulture), 1, false, segColor, style),
+                PickerSegmentSpacer(theme),
+                PickerSegment(value.Minute.ToString("00", CultureInfo.InvariantCulture), 1, false, segColor, style),
+                PickerSegmentSpacer(theme),
+                PickerSegment(value.Hour < 12 ? "AM" : "PM", 1, false, segColor, style),
+            }};
+        var header = SelectionHeader(slot, headerText, expanded, enabled, width, 242, style, FocusFirstColumn, headerContent);
+        // 飞层（TimePickerFlyoutPresenter）：时/分/AM-PM 三轮 + Accept/Dismiss——
+        // 连续滚动不关闭，Accept 才经 onValueChange 提交（修复点一下箭头即消失）。
         var items = new Element[]
         {
-            new TimePickerPanel
+            new DateTimePickerFlyoutPanel
             {
-                Value = value,
-                OnValueChange = onValueChange,
+                IsDate = false,
+                TimeValue = value,
                 MinuteStep = minuteStep,
+                OnDateAccepted = _ => { },
+                OnTimeAccepted = picked =>
+                {
+                    onValueChange(picked);
+                    onToggleExpand();
+                },
+                OnDismissed = () => onToggleExpand(),
                 Enabled = enabled,
                 Style = style,
             },
         };
         var scrollState = ctx.UseMemo(() => new ScrollState());
-        return AttachSelectionPopup(header, scrollState, expanded, items, onDismissRequest, onClosed);
+        return AttachSelectionPopup(header, scrollState, expanded, items, onDismissRequest, onClosed,
+            maxPopupHeight: 398, panelPadding: new Thickness(0, 0, 0, 0), panelCornerRadius: 4,
+            entranceSlide: true);
     }
 
     /// <summary>日历日期选择器（函数组件，对应 WinUI <c>CalendarDatePicker</c>）：选择头 + 月历浮层面板；
@@ -5568,7 +5628,36 @@ internal static class ControlRenders
             ? selected.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
             : placeholder;
 
-        var header = SelectionHeader(slot, headerText, expanded, enabled, width, null, style, FocusSelectedCell);
+        // CalendarDatePicker 头（模板）：文本左（内边距 12,0,0,2）+ 右 32 列日历字形 E787（12px）。
+        var theme = ThemeAmbient.Current;
+        var headerContent = new Row {
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Children = new Element[]
+            {
+                new Box {
+                    HorizontalContentAlignment = HorizontalAlignment.Left,
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    Modifier = Modifier.Empty.Then(new PaddingElement(new Thickness(12, 0, 0, 2))),
+                    Children = new Element[]
+                    {
+                        new Text
+                        {
+                            Value = headerText,
+                            Style = style with { Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled },
+                        },
+                    }},
+                new Spacer(),
+                new Box {
+                    HorizontalContentAlignment = HorizontalAlignment.Center,
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    Modifier = Modifier.Empty.Then(new SizeElement(32, null)),
+                    Children = new Element[]
+                    {
+                        new Icon(IconImages.Calendar12, 12,
+                            enabled ? theme.TextFillColorSecondary : theme.TextFillColorDisabled, enabled),
+                    }},
+            }};
+        var header = SelectionHeader(slot, headerText, expanded, enabled, width, null, style, FocusSelectedCell, headerContent);
         var items = new Element[]
         {
             new CalendarGrid
@@ -5586,15 +5675,34 @@ internal static class ControlRenders
             },
         };
         var scrollState = ctx.UseMemo(() => new ScrollState());
-        return AttachSelectionPopup(header, scrollState, expanded, items, onDismissRequest, onClosed);
+        return AttachSelectionPopup(header, scrollState, expanded, items, onDismissRequest, onClosed,
+            panelPadding: new Thickness(0, 0, 0, 0), entranceSlide: true);
     }
 
-    /// <summary>选择头合成（与 ComboBox 只读头同形）：文本+箭头行 + 点击/聚焦/键盘/语义件 +
-    /// 开焦桥接（排在浮层修饰器之前）。头样式按 WinUI 选择头口径（SolidBackground 按钮样底、
-    /// 聚焦下边框 Accent、箭头字形居中距右 16）。</summary>
+    /// <summary>Date/Time 选择头分段（模板 FlyoutButtonContentGrid）：分段内边距 HostPadding(0,3,0,6)、
+    /// 月段 MonthPadding(9,3,0,6)+左外边距 1；权重按模板星比（Date：78/132/78，Time 三等分）。</summary>
+    static Element PickerSegment(string text, float weight, bool leftAligned, Color color, TextStyle style) =>
+        new Box {
+            HorizontalContentAlignment = leftAligned ? HorizontalAlignment.Left : HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Modifier = Modifier.Empty.Then(new PaddingElement(new Thickness(leftAligned ? 10 : 0, 3, 0, 6))),
+            Children = new Element[] { new Text { Value = text, Style = style with { Color = color } } },
+        }.Weight(weight);
+
+    /// <summary>分段间 1px 竖分隔线（SpacerFill = ControlStrokeColorDefault，拉满行高）。</summary>
+    static Element PickerSegmentSpacer(UiTheme theme) => new Box {
+        VerticalContentAlignment = VerticalAlignment.Stretch,
+        Modifier = Modifier.Empty
+            .Then(new BackgroundElement(theme.ControlStrokeColorDefault))
+            .Then(new SizeElement(1, null)) };
+
+    /// <summary>选择头合成：内容行由各选择器按模板自建（Date/Time 分段行、CalendarDatePicker 文本+日历字形），
+    /// 本函数只叠点击/聚焦/键盘/语义件 + 开焦桥接（排在浮层修饰器之前）。
+    /// 头样式按 WinUI FlyoutButton 口径（ControlFill 底色族 + Elevation 边框 + FocusVisualMargin −3 全环，
+    /// 见 SelectionHeaderSlot.DrawHeader）；外层不再加内边距（各分段自带模板内边距）。</summary>
     static Element SelectionHeader(
         SelectionHeaderSlot slot, string text, bool expanded, bool enabled, double width, double? minWidth, TextStyle style,
-        Func<Node, bool> focusOnOpen)
+        Func<Node, bool> focusOnOpen, Element headerContent)
     {
         var semantics = new SemanticsConfiguration();
         semantics.Set(SemanticsProperties.Role, SemanticsRole.DropDownList);
@@ -5611,19 +5719,6 @@ internal static class ControlRenders
                 slot.OnToggle?.Invoke();
         }));
 
-        var chevron = new Box {
-            Modifier = new CustomDrawElement(slot, slot.DrawChevron)
-                .Then(new SizeElement(12, 12))};
-        var spacer = new Spacer();
-        var row = new Row {
-            VerticalContentAlignment = VerticalAlignment.Center,
-            Children = new Element[]
-            {
-                new Text { Value = text, Style = style },
-                spacer,
-                chevron,
-            }};
-
         // 宽度口径（对齐 WinUI FlyoutButton：Stretch + MinWidth/MaxWidth 钳制，WinUI 无 Width 定值）：
         // 本框架以 width 参数作期望宽（Size 定宽量测）+ 模板 MinWidth 作下限（MinSize 排在 Size 外层，
         // 下限超过期望宽时按模板下限量测；布局更窄时按布局宽收缩）+ Align Stretch 拉满槽位。
@@ -5634,14 +5729,13 @@ internal static class ControlRenders
             .Then(new PopupFocusBridgeElement(focusOnOpen))
             .Then(new MinSizeElement(minWidth, 32))
             .Then(new SizeElement(width > 0 ? width : 200, null))
-            .Then(new CustomDrawElement(slot, slot.DrawHeader))
-            .Then(new PaddingElement(new Thickness(12, 8, 10, 8)));
+            .Then(new CustomDrawElement(slot, slot.DrawHeader));
 
         return new Box {
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             VerticalContentAlignment = VerticalAlignment.Stretch,
             Modifier = headerModifier,
-            Children = new Element[] { row }}.Align(HorizontalAlignment.Stretch);
+            Children = new Element[] { headerContent }}.Align(HorizontalAlignment.Stretch);
     }
 
     /// <summary>浮层组装：锚点 + 模态浮层面板（竖排、阴影/圆角裁剪、装饰边距归内容），
@@ -5651,14 +5745,15 @@ internal static class ControlRenders
         Action? onDismissRequest, Action? onClosed,
         double maxPopupHeight = double.PositiveInfinity, double minPopupWidth = 0,
         FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top, bool matchAnchorWidth = false,
-        bool anchorWidthExact = false, bool squareTopCorners = false)
+        bool anchorWidthExact = false, bool squareTopCorners = false,
+        Thickness? panelPadding = null, double panelCornerRadius = 8, bool entranceSlide = false)
     {
         var theme = ThemeAmbient.Current;
 
         // 与锚点拼成整块（AutoSuggestBox 展开）：面板顶角直角，与输入框底角直角以同一接缝相接。
         var panelCorner = squareTopCorners
-            ? new CornerRadius(0, 0, 8, 8)
-            : CornerRadius.All(8);
+            ? new CornerRadius(0, 0, panelCornerRadius, panelCornerRadius)
+            : CornerRadius.All(panelCornerRadius);
         Modifier panelModifier = Modifier.Empty;
         panelModifier = panelModifier.Then(new DropShadowElement(
             panelCorner, ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark)));
@@ -5670,6 +5765,9 @@ internal static class ControlRenders
             panelModifier = panelModifier.Then(new MinSizeElement(minPopupWidth, null));
 
         var panelBody = new Box {
+            // 水平 Stretch 必填：MinWidth 顶宽（160 等）时 Scroll 须按面板槽宽排列、内容列据此横向填满；
+            // 缺省左对齐会让 Scroll 按固有宽（最宽项）停住、项不沾满面板宽（CommandBar 溢出实测）。
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
             VerticalContentAlignment = VerticalAlignment.Stretch,
             Modifier = panelModifier,
             Children = new Element[]
@@ -5677,15 +5775,16 @@ internal static class ControlRenders
                 new Scroll
                 {
                     State = scrollState,
-                    // 精确/跟随锚宽（AutoSuggest）：面板宽被锚宽顶死，内容列必须横向填满视口槽宽，
-                    // 否则项只按最宽项排列、右边留空（此前「下拉项没沾满框宽」即源于此）；
-                    // 内容自适应形态（菜单等）保持 false，面板宽即最宽项、项自然沾满。
-                    FillCrossAxis = anchorWidthExact || matchAnchorWidth,
+                    // 面板宽可能大于内容固有宽：精确/跟随锚宽（AutoSuggest）、或 MinWidth 顶宽
+                    //（CommandBar 溢出 160、MenuBar 96）时内容列必须横向填满视口槽宽，
+                    // 否则项只按最宽项排列、右边留空（「下拉项没沾满框宽」两例同源）；
+                    // 纯内容自适应形态保持 false（无界量测下视口回落固有宽，行为不变）。
+                    FillCrossAxis = anchorWidthExact || matchAnchorWidth || minPopupWidth > 0,
                     Children = new Element[]
                     {
                         new Column {
                             HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                            Children = items}.Padding(new Thickness(4, 4, 4, 4)),
+                            Children = items}.Padding(panelPadding ?? new Thickness(4, 4, 4, 4)),
                     },
                 },
                 // 覆盖式竖滚动条（Auto 空时折叠）：压在内容右缘之上，不占面板宽（WinUI ScrollView 浮条口径）。
@@ -5694,9 +5793,15 @@ internal static class ControlRenders
             }};
         // Stretch：精确锚宽（AutoSuggest）时面板须按装饰层排列宽收口（短项不缩窄、长项不溢出）；
         // 其余形态装饰层量测宽即面板固有宽，Stretch 与固有宽同值、无行为变化。
+        // 入场滑动（WinUI Flyout PopupThemeTransition）：装饰层挂 VisualProperties 平移通道（呈现器驱动写值）。
+        var decoratedModifier = entranceSlide
+            ? new VisualPropertiesElement(
+                translationXTransition: PopupAnimations.EntranceSlideSpec,
+                translationYTransition: PopupAnimations.EntranceSlideSpec)
+            : Modifier.Empty;
         var decorated = new Box {
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Modifier = Modifier.Empty,
+            Modifier = decoratedModifier,
             Children = new Element[] { panelBody }}.Padding(ThemeShadow.MediumExtent);
 
         return anchor with
@@ -5712,6 +5817,7 @@ internal static class ControlRenders
                 CenterItemIndex = -1,
                 MaxPopupHeight = maxPopupHeight,
                 DecorationInsets = ThemeShadow.MediumExtent,
+                EntranceSlide = entranceSlide,
                 MatchAnchorWidth = matchAnchorWidth || anchorWidthExact,
                 AnchorWidthExact = anchorWidthExact,
             }),
@@ -5747,14 +5853,14 @@ internal static class ControlRenders
         return target is not null && target.Focusable.RequestFocus();
     }
 
-    /// <summary>开浮层落焦：首列。</summary>
+    /// <summary>开浮层落焦：TimePicker 轮选面板本身（单焦点、默认首列）。</summary>
     static bool FocusFirstColumn(Node subtree)
     {
+        if (subtree is DateTimeFlyoutPanelNode panel)
+            return panel.TryFocus();
+
         foreach (var child in subtree.Children)
         {
-            if (child is TimePickerPanelNode.TimeColumnNode column)
-                return column.Focusable.RequestFocus();
-
             if (FocusFirstColumn(child))
                 return true;
         }
@@ -5796,48 +5902,25 @@ internal static class ControlRenders
 
         internal void DrawHeader(DrawScope scope)
         {
+            // WinUI FlyoutButton 口径（Date/Time/CalendarDatePicker 三头同刷表）：
+            // 底 ControlFillColorDefault/Hover Secondary/Pressed Tertiary/Disabled Disabled；
+            // 边框常态 Elevation（本框架以 ControlStrokeColorDefault 同值代用）、Pressed/Disabled StrokeDefault；
+            // 焦点全环（FocusVisualMargin=-3：外环外扩 3 描 2px FocusStrokeColorOuter、内环贴边 1px Inner）。
             var theme = ThemeAmbient.Current;
             var bounds = scope.SpaceBounds;
             var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
             var state = Interaction.Source.CaptureState(theme, Enabled);
             var fill = !Enabled ? theme.ControlFillColorDisabled
-                : state.Pressed ? theme.SolidBackgroundFillColorSecondary
-                : state.Hovered ? theme.SolidBackgroundFillColorTertiary
-                : theme.SolidBackgroundFillColorBase;
+                : state.Pressed ? theme.ControlFillColorTertiary
+                : state.Hovered ? theme.ControlFillColorSecondary
+                : theme.ControlFillColorDefault;
             scope.Fill(bounds, radius, fill);
-            scope.Stroke(
-                bounds,
-                radius,
-                Enabled ? theme.ControlStrokeColorDefault : theme.ControlFillColorDisabled,
-                1);
+            scope.Stroke(bounds, radius, theme.ControlStrokeColorDefault, 1);
             if (Enabled && state.KeyboardFocused)
             {
-                // 聚焦底边随圆角弧收尾（同 TextBox 壳：裁底条描内缩圆角路径）。
-                var accentRadius = new CornerRadius(
-                    Math.Max(0, radius.TopLeft - 1),
-                    Math.Max(0, radius.TopRight - 1),
-                    Math.Max(0, radius.BottomRight - 1),
-                    Math.Max(0, radius.BottomLeft - 1));
-                scope.PushClip(new Rect(bounds.X, bounds.Bottom - 2, bounds.Width, 2), CornerRadius.Zero);
-                try
-                {
-                    scope.Stroke(bounds.Inflate(Thickness.All(-1)), accentRadius, theme.AccentFillColorDefault, 2);
-                }
-                finally
-                {
-                    scope.Pop();
-                }
+                scope.Stroke(bounds.Inflate(Thickness.All(3)), CornerRadius.All(UiTheme.ControlCornerRadius + 3), theme.FocusStrokeColorOuter, 2);
+                scope.Stroke(bounds, radius, theme.FocusStrokeColorInner, 1);
             }
-        }
-
-        internal void DrawChevron(DrawScope scope)
-        {
-            var theme = ThemeAmbient.Current;
-            var bounds = scope.SpaceBounds;
-            scope.FillGlyph(
-                Expanded ? IconGlyphs.ChevronUp12 : IconGlyphs.ChevronDown12,
-                new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2),
-                Enabled ? theme.TextFillColorSecondary : theme.TextFillColorDisabled);
         }
     }
 

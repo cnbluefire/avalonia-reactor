@@ -5,17 +5,33 @@ using System.Globalization;
 namespace Reactor.Core;
 
 /// <summary>
-/// 月历网格节点（对应 WinUI <c>CalendarView</c> 的单月视图 / Compose Material3 DatePicker 的日期网格）：
-/// 7 列（周一起）、上下月补位格灰显、今天圆点标记、选中填充；‹ › 翻月按钮；
-/// 每格为独立子节点（焦点与语义各自持有），方向键在格间移动（跨月自动翻页并选中）。
+/// 月历网格节点（对应 WinUI <c>CalendarView</c> 的 Month 视图，perf2026 口径）：
+/// 7 列（周一起）、40px 日格、标题钮 + 右端翻月钮、1px 分隔线、星期行（SemiBold 12px）；
+/// 选中为强调边框、今日为强调填充；每格为独立子节点（焦点与语义各自持有），
+/// 方向键在格间移动（跨月自动翻页并选中）。年/十年视图（CalendarView DisplayMode）不在本节点范围。
 /// 本节点不持有「已选日期」真值——选中态经 <see cref="SelectedDate"/> 受控注入，
 /// 点击/键盘选定经 <see cref="OnDateSelected"/> 上报（调用方回写 SelectedDate，通常同时关闭浮层）。
 /// </summary>
 internal sealed class CalendarGridNode : Node
 {
-    private const double CellSize = 36;
-    private const double HeaderHeight = 28;
-    private const double NavButtonWidth = 32;
+    // CalendarView（Month 模式）模板口径：日格 40×40（Item Margin 1 + DayItemMargin 上 3），
+    // 标题行 48（HeaderButton Margin 7,6,3,7 + Padding 8,7,8,8 + 14px 文本）+ 1px 分隔线，
+    // 星期行 42（WeekDay Margin 1 + Padding 12 + 12px 行高），内容区四周 Margin 2。
+    private const double CellSize = 40;
+    private const double HeaderRowHeight = 48;
+    private const double DividerHeight = 1;
+    private const double WeekdayRowHeight = 42;
+    private const double ContentMargin = 2;
+    private const double GridTop = HeaderRowHeight + DividerHeight + ContentMargin + WeekdayRowHeight + ContentMargin;
+    private const double ViewWidth = ContentMargin * 2 + CellSize * 7;
+    private const double ViewHeight = GridTop + CellSize * 6 + ContentMargin;
+
+    // 翻月钮（模板 NavigationButton：Padding 12,11.5、字形 8px）：Prev 槽宽 38（Margin 3,6,3,7）、
+    // Next 槽宽 42（Margin 3,6,7,7），视觉矩形高 35（行高 48 − 上下 Margin 6+7）。
+    private const double PrevButtonSlotWidth = 38;
+    private const double NextButtonSlotWidth = 42;
+    private const double NavButtonTop = 6;
+    private const double NavButtonHeight = HeaderRowHeight - 6 - 7;
 
     // 配色全部走 ThemeAmbient 语义色（见 CalendarDayCellNode.DrawCore 与本类 DrawCore）。
 
@@ -38,7 +54,7 @@ internal sealed class CalendarGridNode : Node
     private Focusable? _pendingFocusOwnerSource;
 
     private ITextLayout? _titleLayout;
-    private ITextLayout? _weekdayLayout;
+    private ITextLayout?[] _weekdayLayouts = Array.Empty<ITextLayout?>();
 
     public CalendarGridNode(
         AvaloniaTextShaper shaper,
@@ -79,6 +95,11 @@ internal sealed class CalendarGridNode : Node
     private long _navTrackedId;
     private bool _navFired;
 
+    // 标题行悬停态（翻月钮/标题钮底色）：-1/0/+1 翻月方向与标题钮悬停，指针本地坐标供按下态绘制。
+    private int _navHoverDelta;
+    private bool _navHoverHeader;
+    private Point _navPointerLocal;
+
     /// <summary>翻月指针处理（Initial 趟消费）：标题行两端按钮区按下/抬起翻月，避免落到下层。</summary>
     internal void OnNavPointer(PointerEvent pointerEvent, PointerEventPass pass, Size size)
     {
@@ -87,6 +108,21 @@ internal sealed class CalendarGridNode : Node
 
         var change = pointerEvent.Changes[0];
         var inNav = TryNavAt(change.Position, out var delta);
+
+        // 悬停跟踪（标题行底色）：移动时刷新悬停区，变化即重绘。
+        if (pointerEvent.Type is PointerEventType.Move or PointerEventType.Press or PointerEventType.Release or PointerEventType.Exit)
+        {
+            _navPointerLocal = change.Position;
+            var headerRect = HeaderButtonRect(new Rect(0, 0, Size.Width, Size.Height));
+            var newHoverHeader = Enabled && headerRect.Contains(change.Position);
+            var newHoverDelta = Enabled && inNav ? delta : 0;
+            if (newHoverHeader != _navHoverHeader || newHoverDelta != _navHoverDelta)
+            {
+                _navHoverHeader = newHoverHeader;
+                _navHoverDelta = newHoverDelta;
+                InvalidateDraw();
+            }
+        }
 
         switch (pointerEvent.Type)
         {
@@ -253,23 +289,31 @@ internal sealed class CalendarGridNode : Node
         }
     }
 
-    string TitleText => string.Create(CultureInfo.InvariantCulture, $"{_displayYear}年{_displayMonth}月");
+    // 模板 HeaderText（Month 模式）：MMMM yyyy（不变量文化，与既有 yyyy-MM-dd 头文本同文化基线）。
+    string TitleText => new DateOnly(_displayYear, _displayMonth, 1)
+        .ToString("MMMM yyyy", CultureInfo.InvariantCulture);
+
+    /// <summary>星期行样式（WeekDayNameStyle：Caption 12px + SemiBold，在当前 Style 上覆盖）。</summary>
+    TextStyle WeekdayStyle => Style with { FontSize = 12, Weight = FontWeight.SemiBold };
 
     protected override MeasureResult MeasureCore(Constraints constraints, MeasureScope scope)
     {
         if (_cells.Count == 0)
             SyncCellStates();
 
+        // HeaderNavigationButton：14px SemiBold（HeaderNavigationFontWeight）。
         _titleLayout = _measurer.Measure(
-            new AnnotatedString(TitleText), Style, double.PositiveInfinity, scope.LayoutDirection).Layout;
-        _weekdayLayout = _measurer.Measure(
-            new AnnotatedString(string.Join(" ", WeekdayNames)), Style, double.PositiveInfinity, scope.LayoutDirection).Layout;
-        // 翻月箭头为图标字形轮廓（EDD9/EDDA，见 IconGlyphs），不再量测文本。
+            new AnnotatedString(TitleText), Style with { Weight = FontWeight.SemiBold },
+            double.PositiveInfinity, scope.LayoutDirection).Layout;
+        _weekdayLayouts = new ITextLayout?[WeekdayNames.Length];
+        for (var i = 0; i < WeekdayNames.Length; i++)
+        {
+            _weekdayLayouts[i] = _measurer.Measure(
+                new AnnotatedString(WeekdayNames[i]), WeekdayStyle,
+                double.PositiveInfinity, scope.LayoutDirection).Layout;
+        }
 
-        var gridWidth = CellSize * 7;
-        var width = gridWidth;
-        var height = HeaderHeight * 2 + CellSize * 6;
-        var size = constraints.Constrain(new Size(width, height));
+        var size = constraints.Constrain(new Size(ViewWidth, ViewHeight));
 
         var placeables = new List<Placeable>(_cells.Count);
         foreach (var cell in _cells)
@@ -284,8 +328,8 @@ internal sealed class CalendarGridNode : Node
                 var col = i % 7;
                 s.Arrange(
                     placeables[i],
-                    col * CellSize,
-                    HeaderHeight * 2 + row * CellSize,
+                    ContentMargin + col * CellSize,
+                    GridTop + row * CellSize,
                     placeables[i].MeasuredSize);
             }
 
@@ -326,73 +370,115 @@ internal sealed class CalendarGridNode : Node
             target.Focusable.RequestFocus();
     }
 
+    /// <summary>标题行视觉矩形（HeaderButton：Margin 7,6,3,7，宽至翻月钮槽前）。</summary>
+    Rect HeaderButtonRect(Rect bounds) => new(
+        bounds.X + 7, bounds.Y + 6,
+        Math.Max(0, bounds.Width - PrevButtonSlotWidth - NextButtonSlotWidth - 7 - 3),
+        NavButtonHeight);
+
+    /// <summary>翻月钮视觉矩形：Prev 槽宽 38（Margin 3,6,3,7）、Next 槽宽 42（Margin 3,6,7,7），
+    /// 视觉高 35（行高 48 − 上下 Margin 6+7），字形 8px 居中（EDDB 上箭头=上一月、EDDC 下箭头=下一月，
+    /// CalendarView 月份纵向滚动口径）。</summary>
+    Rect NavButtonRect(Rect bounds, bool isPrev)
+    {
+        var slotX = isPrev
+            ? bounds.Right - PrevButtonSlotWidth - NextButtonSlotWidth
+            : bounds.Right - NextButtonSlotWidth;
+        return new Rect(slotX + 3, bounds.Y + NavButtonTop, 32, NavButtonHeight);
+    }
+
     protected override void DrawCore(DrawScope scope)
     {
         var theme = ThemeAmbient.Current;
         var bounds = scope.SpaceBounds;
 
-        // 标题行：左翻月钮 + 标题 + 右翻月钮。
+        // 标题行（模板）：HeaderButton（MonthYear 文本左对齐，悬停/按下态底）+ 右端 Prev/Next 翻月钮。
+        var headerRect = HeaderButtonRect(bounds);
+        var headerHovered = _navHoverHeader;
+        var headerPressed = _navPressedDelta == 0 && headerRect.Contains(_navPointerLocal);
+        if (_enabled && (headerHovered || headerPressed))
+        {
+            scope.Fill(headerRect, CornerRadius.All(UiTheme.ControlCornerRadius),
+                headerPressed ? theme.SubtleFillColorTertiary : theme.SubtleFillColorSecondary);
+        }
+
         var textColor = _enabled ? theme.TextColorFor(Style) : theme.TextFillColorDisabled;
         if (_titleLayout is not null)
         {
+            // HeaderButton Margin 7 + Padding 8 → 文本左缘 15；垂直居中于行高。
             var titleOrigin = new Point(
-                bounds.X + NavButtonWidth,
-                bounds.Y + (HeaderHeight - _titleLayout.Size.Height) / 2);
-            scope.Text(_titleLayout, titleOrigin, textColor);
+                bounds.X + 15,
+                bounds.Y + (HeaderRowHeight - _titleLayout.Size.Height) / 2);
+            var titleColor = !_enabled ? theme.TextFillColorDisabled
+                : headerPressed ? theme.TextFillColorSecondary
+                : textColor;
+            scope.Text(_titleLayout, titleOrigin, titleColor);
         }
 
-        DrawNavGlyph(scope, bounds, isPrev: true);
-        DrawNavGlyph(scope, bounds, isPrev: false);
+        DrawNavButton(scope, bounds, isPrev: true);
+        DrawNavButton(scope, bounds, isPrev: false);
 
-        // 星期行。
-        if (_weekdayLayout is not null)
+        // 分隔线（模板 Border 1px，BorderBrush = ControlStrokeColorDefault）。
+        scope.Fill(
+            new Rect(bounds.X, bounds.Y + HeaderRowHeight, bounds.Width, DividerHeight),
+            CornerRadius.Zero,
+            theme.ControlStrokeColorDefault);
+
+        // 星期行（WeekDayNames：SemiBold 12px、CalendarItemForeground 主色、列中心对齐）。
+        var weekdayTop = bounds.Y + HeaderRowHeight + DividerHeight + ContentMargin;
+        var weekdayColor = _enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled;
+        for (var i = 0; i < 7; i++)
         {
-            var weekdayOrigin = new Point(
-                bounds.X,
-                bounds.Y + HeaderHeight + (HeaderHeight - _weekdayLayout.Size.Height) / 2);
-            // 七个星期名按格宽均布：逐字绘制以对齐列中心。
-            for (var i = 0; i < 7; i++)
-            {
-                var cellCenterX = bounds.X + CellSize * i + CellSize / 2;
-                var ch = WeekdayNames[i];
-                var layout = _measurer.Measure(
-                    new AnnotatedString(ch), Style, double.PositiveInfinity, LayoutDirection.Ltr).Layout;
-                scope.Text(
-                    layout,
-                    new Point(cellCenterX - layout.Size.Width / 2, weekdayOrigin.Y),
-                    _enabled ? theme.TextFillColorSecondary : theme.TextFillColorDisabled);
-            }
+            var layout = _weekdayLayouts.Length > i ? _weekdayLayouts[i] : null;
+            if (layout is null)
+                continue;
+
+            var cellCenterX = bounds.X + ContentMargin + CellSize * i + CellSize / 2;
+            scope.Text(
+                layout,
+                new Point(
+                    cellCenterX - layout.Size.Width / 2,
+                    weekdayTop + (WeekdayRowHeight - layout.Size.Height) / 2),
+                weekdayColor);
         }
     }
 
-    void DrawNavGlyph(DrawScope scope, Rect bounds, bool isPrev)
+    void DrawNavButton(DrawScope scope, Rect bounds, bool isPrev)
     {
         var theme = ThemeAmbient.Peek;
-        var x = isPrev ? bounds.X : bounds.Right - NavButtonWidth;
-        var center = new Point(
-            x + (NavButtonWidth / 2),
-            bounds.Y + (HeaderHeight / 2));
+        var rect = NavButtonRect(bounds, isPrev);
+        var delta = isPrev ? -1 : 1;
+        var hovered = _navHoverDelta == delta;
+        var pressed = _navPressedDelta == delta;
+        if (_enabled && (hovered || pressed))
+        {
+            scope.Fill(rect, CornerRadius.All(UiTheme.ControlCornerRadius),
+                pressed ? theme.SubtleFillColorTertiary : theme.SubtleFillColorSecondary);
+        }
+
+        var center = new Point(rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
         scope.FillGlyph(
-            isPrev ? IconGlyphs.ChevronLeft8 : IconGlyphs.ChevronRight8,
+            isPrev ? IconGlyphs.ChevronUp8 : IconGlyphs.ChevronDown8,
             center,
-            _enabled ? theme.TextColorFor(Style) : theme.TextFillColorDisabled);
+            _enabled ? theme.ControlStrongFillColorDefault : theme.ControlStrongFillColorDisabled);
     }
 
-    /// <summary>翻月钮命中（标题行两端）。</summary>
+    /// <summary>翻月钮命中（标题行右端两槽）。</summary>
     internal bool TryNavAt(Point local, out int delta)
     {
         delta = 0;
-        if (local.Y < 0 || local.Y >= HeaderHeight * 2)
+        if (local.Y < 0 || local.Y >= HeaderRowHeight)
             return false;
 
-        if (local.X < NavButtonWidth)
+        var prevRect = NavButtonRect(new Rect(0, 0, Size.Width, Size.Height), isPrev: true);
+        if (prevRect.Contains(local))
         {
             delta = -1;
             return true;
         }
 
-        var right = Size.Width - NavButtonWidth;
-        if (local.X >= right)
+        var nextRect = NavButtonRect(new Rect(0, 0, Size.Width, Size.Height), isPrev: false);
+        if (nextRect.Contains(local))
         {
             delta = 1;
             return true;
@@ -401,12 +487,14 @@ internal sealed class CalendarGridNode : Node
         return false;
     }
 
-    /// <summary>单日格节点：独立焦点/语义，绘制日期数字、选中填充、今天圆点与聚焦描边。</summary>
+    /// <summary>单日格节点（CalendarViewDayItem）：独立焦点/语义；选中为强调边框、今日为强调填充
+    /// （同为时填充+内白边），悬停/按下子态底色，焦点外扩环（FocusVisualMargin −3）。</summary>
     internal sealed class CalendarDayCellNode : Node
     {
         private readonly CalendarGridNode _owner;
         private readonly TextMeasurer _measurer;
         private readonly Semantics _semantics = new();
+        private readonly InteractionSource _interaction = new();
         private bool _selected;
         private bool _enabled = true;
 
@@ -432,8 +520,8 @@ internal sealed class CalendarGridNode : Node
             Column = column;
             Row = row;
 
-            Focusable = new Focusable();
-            var clickable = new Clickable { Enabled = enabled, OnClick = Activate };
+            Focusable = new Focusable { InteractionSource = _interaction };
+            var clickable = new Clickable { Enabled = enabled, OnClick = Activate, InteractionSource = _interaction };
             _semantics.Configuration.Set(SemanticsProperties.Selected, selected);
             _semantics.Configuration.Set(SemanticsProperties.Text, date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
             _semantics.Configuration.Set(SemanticsProperties.CollectionItemInfo,
@@ -549,52 +637,70 @@ internal sealed class CalendarGridNode : Node
 
         protected override void DrawCore(DrawScope scope)
         {
+            // CalendarViewDayItem 口径（perf2026）：视觉矩形 = 格 bounds 内缩 Margin 1 + DayItemMargin 上 3；
+            // 今日 AccentFill 填充（Hover Secondary/Pressed Tertiary/Disabled Disabled）；
+            // 选中非今日只描 1px Accent 边（Hover AccentSecondary 边、Pressed Tertiary 边）；
+            // 今日+选中在填充内再描 1px 白内边（TodaySelectedInnerBorder）；
+            // 文本：今日白、选中强调字、越界次级（Hover 主色/Pressed 次次级）、常态主色、禁用灰。
             var theme = ThemeAmbient.Current;
             var bounds = scope.SpaceBounds;
-            var center = new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
+            var visual = new Rect(bounds.X + 1, bounds.Y + 4, Math.Max(0, bounds.Width - 2), Math.Max(0, bounds.Height - 5));
             var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
+            var state = _interaction.CaptureState(theme, _enabled);
 
-            if (_selected)
+            Color textColor;
+            if (IsToday)
             {
-                scope.Fill(
-                    bounds,
-                    radius,
-                    _enabled ? theme.AccentFillColorDefault : theme.AccentFillColorDisabled);
+                var fill = !_enabled ? theme.AccentFillColorDisabled
+                    : state.Pressed ? theme.AccentFillColorTertiary
+                    : state.Hovered ? theme.AccentFillColorSecondary
+                    : theme.AccentFillColorDefault;
+                scope.Fill(visual, radius, fill);
+                if (_selected)
+                    scope.Stroke(visual.Inflate(Thickness.All(-1)), CornerRadius.All(Math.Max(0, UiTheme.ControlCornerRadius - 1)), theme.TextOnAccentFillColorPrimary, 1);
+                textColor = _enabled ? theme.TextOnAccentFillColorPrimary : theme.TextFillColorDisabled;
             }
-            else if (Focusable.IsKeyboardFocused)
+            else if (_selected)
             {
-                // WinUI 焦点视觉：外圈 FocusStrokeColorOuter + 内圈 FocusStrokeColorInner。
-                scope.Stroke(bounds.Inflate(Thickness.All(1)), CornerRadius.All(UiTheme.ControlCornerRadius + 1), theme.FocusStrokeColorOuter, 1);
-                scope.Stroke(bounds, radius, theme.FocusStrokeColorInner, 1);
+                var border = !_enabled ? theme.AccentFillColorDisabled
+                    : state.Pressed ? theme.SubtleFillColorTertiary
+                    : state.Hovered ? theme.AccentFillColorSecondary
+                    : theme.AccentFillColorDefault;
+                scope.Stroke(visual, radius, border, 1);
+                textColor = !_enabled ? theme.AccentTextFillColorDisabled
+                    : state.Pressed ? theme.AccentTextFillColorTertiary
+                    : theme.AccentTextFillColorPrimary;
+            }
+            else
+            {
+                if (_enabled && state.Pressed)
+                    scope.Fill(visual, radius, theme.SubtleFillColorTertiary);
+                else if (_enabled && state.Hovered)
+                    scope.Fill(visual, radius, theme.SubtleFillColorSecondary);
+
+                textColor = !_enabled ? theme.TextFillColorDisabled
+                    : !IsInMonth
+                        ? state.Pressed ? theme.AccentTextFillColorTertiary
+                        : state.Hovered ? theme.TextFillColorPrimary
+                        : theme.TextFillColorSecondary
+                    : state.Pressed ? theme.TextFillColorSecondary
+                    : theme.TextColorFor(_owner.Style);
             }
 
             if (_dayLayout is not null)
             {
-                Color textColor;
-                if (_selected)
-                    textColor = _enabled ? theme.TextOnAccentFillColorPrimary : theme.TextOnAccentFillColorDisabled;
-                else if (!_enabled)
-                    textColor = theme.TextFillColorDisabled;
-                else if (!IsInMonth)
-                    textColor = theme.TextFillColorTertiary;
-                else if (IsToday)
-                    textColor = theme.AccentTextFillColorPrimary;
-                else
-                    textColor = theme.TextColorFor(_owner.Style);
-
+                // DayItem Padding 0,0,0,4：文本在视觉矩形内上移 2。
                 var origin = new Point(
-                    center.X - _dayLayout.Size.Width / 2,
-                    center.Y - _dayLayout.Size.Height / 2);
+                    bounds.X + bounds.Width / 2 - _dayLayout.Size.Width / 2,
+                    visual.Y + visual.Height / 2 - _dayLayout.Size.Height / 2 - 2);
                 scope.Text(_dayLayout, origin, textColor);
             }
 
-            if (IsToday && !_selected)
+            if (Focusable.IsKeyboardFocused)
             {
-                var dotRadius = 2.5;
-                scope.Fill(
-                    new Rect(center.X - dotRadius, bounds.Bottom - 7, dotRadius * 2, dotRadius * 2),
-                    CornerRadius.All(dotRadius),
-                    _enabled ? theme.AccentTextFillColorPrimary : theme.TextFillColorDisabled);
+                // FocusVisualMargin=-3：外环外扩 3 描 2px 主刷、内环贴视觉边 1px 次刷。
+                scope.Stroke(visual.Inflate(Thickness.All(3)), CornerRadius.All(UiTheme.ControlCornerRadius + 3), theme.FocusStrokeColorOuter, 2);
+                scope.Stroke(visual, radius, theme.FocusStrokeColorInner, 1);
             }
         }
     }

@@ -25,7 +25,7 @@ public static partial class GalleryPages
                     Children = new Element[]
                     {
                         Txt("DatePicker（CalendarDatePicker）", 28, bold: true),
-                        Muted("点选择头展开月历，点日期回写并关闭；展开后方向键移动、Space 选定。"),
+                        Muted("点选择头展开日/月/年滚轮飞层：滚动只改待选，Accept（勾）提交并关闭、Dismiss（叉）取消。"),
                     }},
                 new Section(null, null,
             "new DatePicker(pickedDate, dateOpen, () => setDateOpen(!dateOpen), date =>\n    {\n        setPickedDate(date);\n        setDateOpen(false);\n    },\n    OnDismissRequest: () => setDateOpen(false),\n    Placeholder: \"选择日期\")",
@@ -86,7 +86,7 @@ public static partial class GalleryPages
                     Children = new Element[]
                     {
                         Txt("TimePicker", 28, bold: true),
-                        Muted("点选择头展开时分步进面板，步进即回写；展开后方向键按列步进、Space 确认。"),
+                        Muted("点选择头展开时/分/AM-PM 滚轮：连续滚动不关闭，Accept（勾）提交并关闭；方向键按列步进、Enter 确认。"),
                     }},
                 new Section(null, null,
             "new TimePicker(pickedTime, timeOpen, () => setTimeOpen(!timeOpen), value =>\n    {\n        setPickedTime(value);\n        setTimeOpen(false);\n    },\n    OnDismissRequest: () => setTimeOpen(false),\n    MinuteStep: 15)",

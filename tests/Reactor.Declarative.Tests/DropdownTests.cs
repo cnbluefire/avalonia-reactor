@@ -51,8 +51,9 @@ public sealed class DropdownTests
         Assert.Empty(contentRoot.Children);
     }
 
+    /// <summary>DatePicker 飞层（轮选）：滚轮改待选日不提交不关闭，Accept 才回调日期并关闭（WinUI 语义）。</summary>
     [Fact]
-    public void DatePicker_Click_Cell_Selects_Date_And_Closes()
+    public void DatePicker_WheelStep_ThenAccept_CommitsAndCloses()
     {
         PickedDate = null;
         var scheduler = new ManualRecomposerScheduler();
@@ -65,7 +66,7 @@ public sealed class DropdownTests
         root.Measure(Constraints.Loose(600, 600), new MeasureContext());
         root.Place(Point.Zero, new PlacementContext());
 
-        // 点选择头展开月历（状态翻转后需再量测让浮层落位）。
+        // 点选择头展开双钮飞层（状态翻转后需再量测让浮层落位）。
         var processor = new PointerInputEventProcessor();
         Send(processor, root, PointerEventType.Press, new Point(100, 16));
         Send(processor, root, PointerEventType.Release, new Point(100, 16));
@@ -77,22 +78,32 @@ public sealed class DropdownTests
         var contentRoot = popup.ContentRoot!;
         Assert.Single(contentRoot.Children);
         LayoutPopup(contentRoot, 600);
-        var grid = Find<CalendarGridNode>(contentRoot);
-        Assert.Equal(42, grid.Children.Count);
+        var panel = Find<DateTimeFlyoutPanelNode>(contentRoot);
+        Assert.Equal(296, panel.Size.Width, 1);
+        Assert.Equal(283, panel.Size.Height, 1);
 
-        // 2026-12-20：月历行 2、列 6 的格子——按弹窗树内实际位置点击。
-        var cell = grid.Children[2 * 7 + 6];
-        Send(processor, contentRoot, PointerEventType.Press, CenterOf(cell));
-        Send(processor, contentRoot, PointerEventType.Release, CenterOf(cell));
+        // 悬停日列滚轮 +1（15→16）：只改待选值——不回调、飞层不关。
+        var dayCenter = new Point(panel.Position.X + 40, panel.Position.Y + 121);
+        Send(processor, contentRoot, PointerEventType.Move, dayCenter);
+        SendWheel(processor, contentRoot, dayCenter, new Point(0, -1));
+        scheduler.RunFrame();
+        Assert.Null(PickedDate);
+        Assert.Single(contentRoot.Children);
+
+        // Accept 区（双钮行左半）点击：提交待选日期并关闭，头部分段随之更新。
+        var acceptCenter = new Point(panel.Position.X + 74, panel.Position.Y + 241 + 20);
+        Send(processor, contentRoot, PointerEventType.Press, acceptCenter);
+        Send(processor, contentRoot, PointerEventType.Release, acceptCenter);
         scheduler.RunFrame();
 
-        Assert.Equal(new DateOnly(2026, 12, 20), PickedDate);
+        Assert.Equal(new DateOnly(2026, 12, 16), PickedDate);
         Assert.Empty(contentRoot.Children);
-        Assert.Equal("2026-12-20", HeaderText(root));
+        Assert.Equal(new[] { "16", "December", "2026" }, HeaderSegments(root));
     }
 
+    /// <summary>TimePicker 连续切换：滚轮连步进时分不关闭、不提前回调，Accept 才提交一次（修复点一下即消失）。</summary>
     [Fact]
-    public void TimePicker_Step_Hour_Confirms_And_Closes()
+    public void TimePicker_WheelStepsContinuously_ThenAcceptCommits()
     {
         PickedTime = null;
         var scheduler = new ManualRecomposerScheduler();
@@ -117,18 +128,39 @@ public sealed class DropdownTests
         var contentRoot = popup.ContentRoot!;
         Assert.Single(contentRoot.Children);
         LayoutPopup(contentRoot, 600);
-        var panel = Find<TimePickerPanelNode>(contentRoot);
-        Assert.Equal(2, panel.Children.Count);
+        var panel = Find<DateTimeFlyoutPanelNode>(contentRoot);
+        Assert.Equal(242, panel.Size.Width, 1);
 
-        // 小时列上箭头：列节点自带指针处理（无子节点），按面板实际位置 + 内边距 12 + 列宽64/2、箭头高24/2 取点。
-        var hourUp = new Point(panel.Position.X + 12 + 32, panel.Position.Y + 12 + 12);
-        Send(processor, contentRoot, PointerEventType.Press, hourUp);
-        Send(processor, contentRoot, PointerEventType.Release, hourUp);
+        // 时列连滚两格（10→11→12）：两步都不关、不回调。
+        var hourCenter = new Point(panel.Position.X + 41, panel.Position.Y + 121);
+        Send(processor, contentRoot, PointerEventType.Move, hourCenter);
+        SendWheel(processor, contentRoot, hourCenter, new Point(0, -1));
+        scheduler.RunFrame();
+        Assert.Null(PickedTime);
+        Assert.Single(contentRoot.Children);
+
+        SendWheel(processor, contentRoot, hourCenter, new Point(0, -1));
+        scheduler.RunFrame();
+        Assert.Null(PickedTime);
+        Assert.Single(contentRoot.Children);
+
+        // Accept：一次提交（12 AM = 0:30，时列回绕到 12、AM/PM 列未动）并关闭。
+        var acceptCenter = new Point(panel.Position.X + 60, panel.Position.Y + 241 + 20);
+        Send(processor, contentRoot, PointerEventType.Press, acceptCenter);
+        Send(processor, contentRoot, PointerEventType.Release, acceptCenter);
         scheduler.RunFrame();
 
-        Assert.Equal(new TimeOnly(11, 30), PickedTime);
+        Assert.Equal(new TimeOnly(0, 30), PickedTime);
         Assert.Empty(contentRoot.Children);
-        Assert.Equal("11:30", HeaderText(root));
+        Assert.Equal(new[] { "12", "30", "AM" }, HeaderSegments(root));
+    }
+
+    static void SendWheel(PointerInputEventProcessor processor, Node root, Point position, Point delta)
+    {
+        var change = new PointerInputChange(
+            7, position, position,
+            pressed: false, previousPressed: false, scrollDelta: delta);
+        processor.Process(root, new PointerEvent(PointerEventType.Scroll, new[] { change }));
     }
 
     static void LayoutPopup(Node contentRoot, double size = 500)
@@ -152,9 +184,21 @@ public sealed class DropdownTests
             }));
 
 
-    /// <summary>当前选择头显示文本（头部合成后文本在锚点子树首个 TextNode）。</summary>
-    static string HeaderText(Node root) =>
-        Find<TextNode>(FindPopupAnchor(root).Host!).Text;
+    /// <summary>当前选择头分段文本（锚点子树内全部 TextNode 文本，按树序）。</summary>
+    static string[] HeaderSegments(Node root)
+    {
+        var texts = new List<string>();
+        void Walk(Node node)
+        {
+            if (node is TextNode text)
+                texts.Add(text.Text);
+            foreach (var child in node.Children)
+                Walk(child);
+        }
+
+        Walk(FindPopupAnchor(root).Host!);
+        return texts.ToArray();
+    }
 
     static Node FindMenuItemHost(Node node)
     {
