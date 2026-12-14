@@ -90,10 +90,11 @@ public static partial class Controls
                     }) { Enabled = enabled, InteractionSource = revealInteraction.Source })
                     .Then(new SemanticsElement(revealSemantics))
                     .Then(new SizeElement(32, null))};
+            // 输入槽占满剩余宽（Weight 1）：显示钮恒贴最右侧（WinUI RevealButton 右内边距布局），不跟文本走位。
             var inputSlot = new Box {
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 VerticalContentAlignment = VerticalAlignment.Stretch,
-                Children = new Element[] { input }};
+                Children = new Element[] { input }}.Weight(1);
             content = new Row {
                 VerticalContentAlignment = VerticalAlignment.Stretch,
                 Children = new Element[] { inputSlot, revealButton }};
@@ -109,9 +110,9 @@ public static partial class Controls
 
         return new Box {
             // Stretch 排列：输入子层填满内容区（bounds 为整框、空白处点击亦聚焦），量测仍取自然尺寸；
-            // 纵向居中（TextBox 内容默认居中，壳被拉高时文字不顶对齐）。
+            // 文本纵向居中由 TextInputNode 内部承担（拉高时居中、空文本亦占一行命中区）。
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            VerticalContentAlignment = VerticalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
             Modifier = Modifier.Empty
                 .CustomDraw(slot, slot.Draw)
                 .Then(new MinSizeElement(null, TextFieldMinHeight))

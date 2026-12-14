@@ -294,7 +294,7 @@ internal sealed class TextInputNode : Node
         var rect = _query.GetCursorRect(EffectiveCaret);
         return new Rect(
             Position.X + _padLeft - (_singleLine ? _scrollOffsetX : 0) + rect.X,
-            Position.Y + _padTop + rect.Y - (_singleLine ? 0 : _scrollOffsetY),
+            Position.Y + _padTop + TextVerticalOffset(Size.Height) + rect.Y - (_singleLine ? 0 : _scrollOffsetY),
             Math.Max(1.5, rect.Width),
             rect.Height);
     }
@@ -434,6 +434,16 @@ internal sealed class TextInputNode : Node
         ? MaskedText(_value[..SelectionStart] + _preeditText + _value[SelectionEnd..])
         : MaskedText(_value);
 
+    /// <summary>单行文本在内容区内的纵向居中偏移（节点被拉高时文字/光标居中；多行不居中、顶对齐滚动）。绘制、光标、命中反算共用同一偏移。</summary>
+    double TextVerticalOffset(double totalHeight)
+    {
+        if (!_singleLine || _layout is null)
+            return 0;
+
+        var contentHeight = totalHeight - _padTop - _padBottom;
+        return Math.Max(0, (contentHeight - _layout.Size.Height) / 2);
+    }
+
     /// <summary>按给定排版宽重排版（量测与排列重排共用；Measurer 自带缓存）。</summary>
     TextLayoutResult Reshape(double shapeMaxWidth)
     {
@@ -517,9 +527,17 @@ internal sealed class TextInputNode : Node
                 : Math.Max(0, constraints.MaxWidth - _padLeft - _padRight);
         var result = Reshape(shapeMaxWidth);
 
+        // 空文本布局高为 0（Avalonia 空串无行高）：以空格行高兜底占一行，量测不塌陷（命中区/光标行高稳定）。
+        var textHeight = _layout!.Size.Height;
+        if (textHeight <= 0)
+        {
+            var space = _measurer.Measure(new AnnotatedString(" "), _style, shapeMaxWidth, _layoutDirection);
+            textHeight = space.Layout.Size.Height;
+        }
+
         var size = constraints.Constrain(new Size(
-            _layout!.Size.Width + _padLeft + _padRight,
-            _layout.Size.Height + _padTop + _padBottom));
+            _layout.Size.Width + _padLeft + _padRight,
+            textHeight + _padTop + _padBottom));
 
         AdjustScroll(
             Math.Max(0, size.Width - _padLeft - _padRight),
@@ -542,10 +560,10 @@ internal sealed class TextInputNode : Node
                 place.Arrange(
                     caretPlaceable,
                     _padLeft - (_singleLine ? _scrollOffsetX : 0) + current.X,
-                    _padTop - (_singleLine ? 0 : _scrollOffsetY) + current.Y,
+                    _padTop + TextVerticalOffset(place.ParentHeight) - (_singleLine ? 0 : _scrollOffsetY) + current.Y,
                     caretPlaceable.MeasuredSize);
             },
-            new Dictionary<AlignmentLine, double> { [TextNode.Baseline] = _padTop + result.FirstBaseline });
+            new Dictionary<AlignmentLine, double> { [TextNode.Baseline] = _padTop + TextVerticalOffset(size.Height) + result.FirstBaseline });
     }
 
     protected override void DrawCore(DrawScope scope)
@@ -556,7 +574,7 @@ internal sealed class TextInputNode : Node
 
         var origin = new Point(
             scope.SpaceOrigin.X + _padLeft - (_singleLine ? _scrollOffsetX : 0),
-            scope.SpaceOrigin.Y + _padTop - (_singleLine ? 0 : _scrollOffsetY));
+            scope.SpaceOrigin.Y + _padTop + TextVerticalOffset(scope.SpaceBounds.Height) - (_singleLine ? 0 : _scrollOffsetY));
         var lineHeight = _query.GetLineBottom(0) - _query.GetLineTop(0);
         var selectionColor = theme.AccentFillColorDefault.WithAlpha(0x66);
 
@@ -748,7 +766,7 @@ internal sealed class TextInputNode : Node
         return Math.Clamp(
             _query.GetOffsetForPosition(new Point(
                 localPosition.X - _padLeft + (_singleLine ? _scrollOffsetX : 0),
-                localPosition.Y - _padTop + (_singleLine ? 0 : _scrollOffsetY))),
+                localPosition.Y - _padTop - TextVerticalOffset(Size.Height) + (_singleLine ? 0 : _scrollOffsetY))),
             0, _value.Length);
     }
 

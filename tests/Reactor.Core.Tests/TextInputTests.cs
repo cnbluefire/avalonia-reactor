@@ -130,6 +130,19 @@ public sealed class TextInputTests
         Assert.Equal(27, node.MeasuredSize.Height);
     }
 
+    /// <summary>单行节点被拉高于内容时光标纵向居中（空文本亦然；TextField 壳恢复 Stretch 后由节点内部居中）。</summary>
+    [Fact]
+    public void SingleLine_Caret_Is_Vertically_Centered_When_Taller()
+    {
+        var (node, _, _) = Build();
+        node.Measure(Constraints.Tight(200, 60), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+
+        var caret = node.Children.First();
+        // 内容高 60-11=49、行高 16：光标 Y ≈ 5+(49-16)/2 = 21.5（顶对齐时为 5）。
+        Assert.True(caret.Position.Y > 12, $"caret Y={caret.Position.Y}");
+    }
+
     [Fact]
     public void Disabled_Ignores_Keyboard_And_Pointer()
     {
