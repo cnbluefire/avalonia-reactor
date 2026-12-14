@@ -47,11 +47,9 @@ public static partial class Controls
         {
             var closeSemantics = new SemanticsConfiguration();
             closeSemantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
-            children.Add(new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
+            children.Add(new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
                 Modifier = Modifier.Empty
                     .CustomDraw(slot, scope =>
                     {
@@ -78,8 +76,7 @@ public static partial class Controls
                             onClose.Invoke();
                     }) { Enabled = enabled, InteractionSource = closeInteraction?.Source })
                     .Then(new SemanticsElement(closeSemantics))
-                    .Then(new SizeElement(24, 24)),
-            });
+                    .Then(new SizeElement(24, 24))});
         }
 
         Action activate = () =>
@@ -108,14 +105,11 @@ public static partial class Controls
             .Then(new MinSizeElement(null, 32))
             .Then(new PaddingElement(padding));
 
-        return new Container
-        {
-            Layout = LayoutKind.Row,
+        return new Row {
             Spacing = 6,
-            VerticalAlignment = VerticalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
             Modifier = modifier,
-            Children = children,
-        };
+            Children = children};
     }
 
     /// <summary>芯片绘制：选中强调底（悬停/按下加深）、未选透明底+描边（悬停/按下应用 Subtle 底），键盘聚焦环。</summary>

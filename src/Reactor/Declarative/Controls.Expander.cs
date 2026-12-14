@@ -36,11 +36,9 @@ public static partial class Controls
         slot.Enabled = enabled;
 
         var theme = ThemeAmbient.Current;
-        var headerRow = new Container
-        {
-            Layout = LayoutKind.Row,
+        var headerRow = new Row {
             Spacing = 8,
-            VerticalAlignment = VerticalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
             Modifier = Modifier.Empty
                 .Then(new ClickableElement(() =>
                 {
@@ -59,26 +57,19 @@ public static partial class Controls
                         Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
                     },
                 },
-                new Container { Layout = LayoutKind.Box, HorizontalAlignment = HorizontalAlignment.Stretch },
-                new Container
-                {
-                    Layout = LayoutKind.Box,
+                new Spacer(),
+                new Box {
                     Modifier = Modifier.Empty
                         .Then(new CustomDrawElement(slot, slot.DrawChevron))
-                        .Then(new SizeElement(12, 12)),
-                },
-            },
-        };
+                        .Then(new SizeElement(12, 12))},
+            }};
 
         var children = new System.Collections.Generic.List<Element> { headerRow };
         if (expanded)
             children.Add(content);
 
-        return new Container
-        {
-            Layout = LayoutKind.Column,
-            Children = children,
-        };
+        return new Column {
+            Children = children};
     }
 
     [Composable]
@@ -96,9 +87,7 @@ public static partial class Controls
             var index = i;
             var selected = i == current;
             var w = selected ? dotSize * 2.4 : dotSize;
-            dots.Add(new Container
-            {
-                Layout = LayoutKind.Box,
+            dots.Add(new Box {
                 Modifier = Modifier.Empty
                     .Then(new CustomDrawElement(null, scope =>
                     {
@@ -113,16 +102,12 @@ public static partial class Controls
                         if (enabled)
                             state.ScrollToItem(index);
                     }) { Enabled = enabled })
-                    .Then(new SizeElement(w, dotSize)),
-            });
+                    .Then(new SizeElement(w, dotSize))});
         }
 
-        return new Container
-        {
-            Layout = LayoutKind.Row,
+        return new Row {
             Spacing = spacing,
-            VerticalAlignment = VerticalAlignment.Center,
-            Children = dots,
-        };
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Children = dots};
     }
 }

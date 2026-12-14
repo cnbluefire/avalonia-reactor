@@ -269,49 +269,36 @@ public static partial class Controls
                 onValueChange?.Invoke(color);
         }
 
-        var spectrum = new Container
-        {
-            Layout = LayoutKind.None,
+        var spectrum = new Box {
             Modifier = Modifier.Empty
                 .Then(new CustomDrawElement(slot, slot.DrawSpectrum))
                 .Then(new FocusableElement(existingNode: spectrumInteraction.Focusable))
                 .Then(new PointerHandlerElement(slot.OnSpectrumPointer) { Cancelled = slot.OnSpectrumCancelled })
                 .Then(new KeyHandlerElement(slot.OnSpectrumKey))
-                .Then(new SizeElement(256, 160)),
-        };
+                .Then(new SizeElement(256, 160))};
 
-        var hue = new Container
-        {
-            Layout = LayoutKind.None,
+        var hue = new Box {
             Modifier = Modifier.Empty
                 .Then(new CustomDrawElement(slot, slot.DrawHue))
                 .Then(new FocusableElement(existingNode: hueInteraction.Focusable))
                 .Then(new PointerHandlerElement(slot.OnHuePointer) { Cancelled = slot.OnHueCancelled })
-                .Then(new SizeElement(272, 16)),
-        };
+                .Then(new SizeElement(272, 16))};
 
-        var left = new Container
-        {
-            Layout = LayoutKind.Column,
+        var left = new Column {
             Spacing = 10,
-            Children = new Element[] { spectrum, hue },
-        };
+            Children = new Element[] { spectrum, hue }};
 
         if (!showChannelFields)
             return left;
 
         var theme = ThemeAmbient.Current;
         Element ChannelField(string label, float channel, Action<float> setChannel) =>
-            new Container
-            {
-                Layout = LayoutKind.Row,
+            new Row {
                 Spacing = 6,
-                VerticalAlignment = VerticalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
                 Children = new Element[]
                 {
-                    new Container
-                    {
-                        Layout = LayoutKind.Box,
+                    new Box {
                         Modifier = Modifier.Empty.Then(new SizeElement(14, null)),
                         Children = new Element[]
                         {
@@ -320,21 +307,17 @@ public static partial class Controls
                                 Value = label,
                                 Style = LocalTextStyle.Current with { Color = theme.TextFillColorSecondary },
                             },
-                        },
-                    },
+                        }},
                     new Controls.NumberBox(
                         channel, v => setChannel(Math.Clamp(v, 0, 255)),
                         0, 255, 1, null,
                         NumberBoxSpinButtonPlacementMode.Hidden, enabled, 92, default),
-                },
-            };
+                }};
 
         var hexText = hexOverride ?? $"{value.R:X2}{value.G:X2}{value.B:X2}";
-        var hexRow = new Container
-        {
-            Layout = LayoutKind.Row,
+        var hexRow = new Row {
             Spacing = 6,
-            VerticalAlignment = VerticalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
             Children = new Element[]
             {
                 new Text
@@ -348,36 +331,26 @@ public static partial class Controls
                     if (TryParseHex(text, out var parsed) && parsed != value)
                         Commit(parsed);
                 }, enabled: enabled),
-            },
-        };
+            }};
 
-        var withPreview = new Container
-        {
-            Layout = LayoutKind.Column,
+        var withPreview = new Column {
             Spacing = 8,
             Children = new Element[]
             {
-                new Container
-                {
-                    Layout = LayoutKind.None,
+                new Box {
                     Modifier = Modifier.Empty
                         .Then(new CustomDrawElement(slot, slot.DrawPreview))
-                        .Then(new SizeElement(64, 48)),
-                },
+                        .Then(new SizeElement(64, 48))},
                 ChannelField("R", value.R, v => Commit(Color.FromArgb(value.A, (byte)Math.Round(v), value.G, value.B))),
                 ChannelField("G", value.G, v => Commit(Color.FromArgb(value.A, value.R, (byte)Math.Round(v), value.B))),
                 ChannelField("B", value.B, v => Commit(Color.FromArgb(value.A, value.R, value.G, (byte)Math.Round(v)))),
                 hexRow,
-            },
-        };
+            }};
 
-        return new Container
-        {
-            Layout = LayoutKind.Row,
+        return new Row {
             Spacing = 16,
-            VerticalAlignment = VerticalAlignment.Top,
-            Children = new Element[] { left, withPreview },
-        };
+            VerticalContentAlignment = VerticalAlignment.Top,
+            Children = new Element[] { left, withPreview }};
     }
 
     static bool TryParseHex(string text, out Color color)

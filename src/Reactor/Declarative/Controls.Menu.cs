@@ -86,36 +86,28 @@ public static partial class Controls
         var itemChildren = new List<Element>();
         if (checkedState is not null || radio)
         {
-            itemChildren.Add(new Container
-            {
-                Layout = LayoutKind.Box,
-                Modifier = new MinSizeElement(DropdownPlaceholderWidth, 16),
-            });
+            itemChildren.Add(new Box {
+                Modifier = new MinSizeElement(DropdownPlaceholderWidth, 16)});
         }
 
         if (leadingIcon is not null)
         {
-            itemChildren.Add(new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Center,
+            itemChildren.Add(new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                VerticalContentAlignment = VerticalAlignment.Center,
                 Modifier = new MinSizeElement(DropdownPlaceholderWidth, 16),
-                Children = new Element[] { leadingIcon },
-            });
+                Children = new Element[] { leadingIcon }});
         }
 
         itemChildren.AddRange(children);
 
         if (shortcutText is not null || hasSubmenuVisual)
         {
-            itemChildren.Add(new Container { HorizontalAlignment = HorizontalAlignment.Stretch });
+            itemChildren.Add(new Spacer());
             if (shortcutText is not null)
             {
-                itemChildren.Add(new Container
-                {
-                    Layout = LayoutKind.Box,
-                    VerticalAlignment = VerticalAlignment.Center,
+                itemChildren.Add(new Box {
+                    VerticalContentAlignment = VerticalAlignment.Center,
                     Modifier = new PaddingElement(new Thickness(24, 0, 0, 0)),
                     Children = new Element[]
                     {
@@ -124,31 +116,25 @@ public static partial class Controls
                             Value = shortcutText,
                             Style = LocalTextStyle.Current with { FontSize = 12, Color = theme.TextFillColorSecondary },
                         },
-                    },
-                });
+                    }});
             }
 
             if (hasSubmenuVisual)
             {
-                itemChildren.Add(new Container
-                {
-                    Layout = LayoutKind.Box,
-                    VerticalAlignment = VerticalAlignment.Center,
+                itemChildren.Add(new Box {
+                    VerticalContentAlignment = VerticalAlignment.Center,
                     Modifier = new PaddingElement(new Thickness(24, 0, 0, 0)),
                     Children = new Element[]
                     {
                         new Controls.Icon(IconImages.ChevronRight12, 12, theme.TextFillColorSecondary, enabled),
-                    },
-                });
+                    }});
             }
         }
 
-        var item = new Container
-        {
-            Layout = LayoutKind.Row,
+        var item = new Row {
             // 最小宽须穿透到文本/快捷键：旧 DropdownMenuItemComponent 的无条件 override 落点（§6.4 核对）。
             PropagateMinConstraints = true,
-            VerticalAlignment = VerticalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
             Modifier = Modifier.Empty.CustomDraw(slot, slot.Draw)
                 .Then(new ClickableElement(slot.Activate) { Enabled = enabled, InteractionSource = interaction.Source })
                 .Then(new FocusableElement(existingNode: interaction.Focusable))
@@ -157,33 +143,24 @@ public static partial class Controls
                 .Then(new MinSizeElement(null, DropdownItemMinHeight))
                 .Then(new PointerHandlerElement(slot.ItemHandler))
                 .Then(new PaddingElement(DropdownItemPadding)),
-            Children = itemChildren,
-        };
+            Children = itemChildren};
 
         if (!slot.HasSubmenuContent)
             return item;
 
-        var panel = new Container
-        {
-            Layout = LayoutKind.Column,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            Padding = new Thickness(0, 2, 0, 2),
+        var panel = new Column {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Modifier = new DropShadowElement(CornerRadius.All(8), ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark))
                 .Then(new ClipElement(radius: CornerRadius.All(8)))
                 .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary))
                 .Then(new BorderElement(theme.CardStrokeColorDefault, 1)),
-            Children = submenuItems!,
-        };
-        var decorated = new Container
-        {
-            Layout = LayoutKind.Box,
-            Padding = ThemeShadow.MediumExtent,
+            Children = submenuItems!}.Padding(new Thickness(0, 2, 0, 2));
+        var decorated = new Box {
             Modifier = new VisualPropertiesElement(
                     translationXTransition: PopupAnimations.EntranceSlideSpec,
                     translationYTransition: PopupAnimations.EntranceSlideSpec)
                 .Then(new PointerHandlerElement(slot.PanelHandler)),
-            Children = new Element[] { panel },
-        };
+            Children = new Element[] { panel }}.Padding(ThemeShadow.MediumExtent);
 
         return item with
         {
@@ -442,10 +419,8 @@ public static partial class Controls
                 Controls.DropdownMenuItem generated => generated.SubmenuItems is { Count: > 0 },
                 _ => false,
             };
-            wrappedItems[i] = new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
+            wrappedItems[i] = new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 PropagateMinConstraints = true,
                 Modifier = new PointerHandlerElement((pointerEvent, pass, size) =>
                 {
@@ -457,31 +432,22 @@ public static partial class Controls
                         setOpen(false);
                     }
                 }),
-                Children = new[] { items[i] },
-            };
+                Children = new[] { items[i] }};
         }
 
-        var panel = new Container
-        {
-            Layout = LayoutKind.Column,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            Padding = new Thickness(0, 2, 0, 2),
+        var panel = new Column {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Modifier = new DropShadowElement(CornerRadius.All(8), ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark))
                 .Then(new ClipElement(radius: CornerRadius.All(8)))
                 .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary))
                 .Then(new BorderElement(theme.CardStrokeColorDefault, 1)),
-            Children = wrappedItems,
-        };
-        var decorated = new Container
-        {
-            Layout = LayoutKind.Box,
-            Padding = ThemeShadow.MediumExtent,
+            Children = wrappedItems}.Padding(new Thickness(0, 2, 0, 2));
+        var decorated = new Box {
             Modifier = new VisualPropertiesElement(
                 translationX: 0, translationY: 0,
                 translationXTransition: PopupAnimations.EntranceSlideSpec,
                 translationYTransition: PopupAnimations.EntranceSlideSpec),
-            Children = new Element[] { panel },
-        };
+            Children = new Element[] { panel }}.Padding(ThemeShadow.MediumExtent);
 
         var anchoredContent = content with
         {
@@ -498,12 +464,9 @@ public static partial class Controls
             }),
         };
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
+        return new Box {
             Modifier = new PointerHandlerElement(slot.Handler),
-            Children = new Element[] { anchoredContent },
-        };
+            Children = new Element[] { anchoredContent }};
     }
 
     static void OnContextMenuPointer(ContextMenuSlot slot, PointerEvent pointerEvent, PointerEventPass pass, Size size)
@@ -586,20 +549,13 @@ public static partial class Controls
         var theme = ThemeAmbient.Current;
 
         // FlyoutPresenter 面：内容不再裸传（无底色时浮层面板透明不可见）。入场/退场淡入淡出 167ms（Flyout.cpp 的 PopupThemeAnimation 口径）。
-        var presenter = new Container
-        {
-            Layout = LayoutKind.Box,
+        var presenter = new Box {
             Modifier = PanelSurface(theme, 8, new Thickness(16, 15, 16, 17))
                 .Then(new TransitionElement(
                     Transition.Enter(Transition.Fade) | Transition.Exit(Transition.Fade), PopupFadeFastSpec)),
-            Children = new Element[] { content },
-        };
-        var decorated = new Container
-        {
-            Layout = LayoutKind.Box,
-            Padding = ThemeShadow.MediumExtent,
-            Children = new Element[] { presenter },
-        };
+            Children = new Element[] { content }};
+        var decorated = new Box {
+            Children = new Element[] { presenter }}.Padding(ThemeShadow.MediumExtent);
 
         var anchored = anchor with
         {
@@ -616,19 +572,13 @@ public static partial class Controls
             }),
         };
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
+        return new Box {
             Children = new Element[]
             {
-                new Container
-                {
-                    Layout = LayoutKind.Box,
+                new Box {
                     Modifier = new PointerHandlerElement(slot.ToggleHandler),
-                    Children = new[] { anchored },
-                },
-            },
-        };
+                    Children = new[] { anchored }},
+            }};
     }
 
     static void ObserveAnchorRelease(FlyoutSlot slot, PointerEvent pointerEvent, PointerEventPass pass, Size size)
@@ -680,36 +630,27 @@ public static partial class Controls
             Modifier = content.Modifier.Then(new PopupAnchorElement
             {
                 // ToolTip 无阴影无尾巴：装饰边距由内容手填为 0（窗口即面板），不沿用 Medium 边距。
-                Content = new Container
-                {
-                    Layout = LayoutKind.Box,
+                Content = new Box {
                     Children = new Element[]
                     {
-                        new Container
-                        {
-                            Layout = LayoutKind.Box,
+                        new Box {
                             // ToolTip themeresources：Padding (9,6,9,8)、MaxWidth 320、ControlCornerRadius、无阴影（模板只有 Acrylic 底+描边），
                             // 进出场 FadeIn/FadeOutThemeAnimation（167ms）。
                             Modifier = PanelSurface(
                                     theme, UiTheme.ControlCornerRadius, new Thickness(9, 6, 9, 8), maxWidth: 320, shadow: false)
                                 .Then(new TransitionElement(
                                     Transition.Enter(Transition.Fade) | Transition.Exit(Transition.Fade), PopupFadeFastSpec)),
-                            Children = new Element[] { new Text { Value = text } },
-                        },
-                    },
-                },
+                            Children = new Element[] { new Text { Value = text } }},
+                    }},
                 IsOpen = visible,
                 IsLightDismissEnabled = false,
                 PlacementMode = placementMode,
             }),
         };
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
+        return new Box {
             Modifier = new PointerHandlerElement(slot.Handler),
-            Children = new Element[] { anchoredContent },
-        };
+            Children = new Element[] { anchoredContent }};
     }
 
     static void OnTooltipPointer(TooltipSlot slot, PointerEvent pointerEvent, PointerEventPass pass, Size size)

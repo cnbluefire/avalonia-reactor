@@ -138,34 +138,22 @@ public static partial class Controls
                 slot.OnToggle?.Invoke();
         }));
 
-        var chevron = new Container
-        {
-            Layout = LayoutKind.Box,
+        var chevron = new Box {
             Modifier = new CustomDrawElement(slot, slot.DrawChevron)
-                .Then(new SizeElement(12, 12)),
-        };
-        var spacer = new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-        };
-        var row = new Container
-        {
-            Layout = LayoutKind.Row,
-            VerticalAlignment = VerticalAlignment.Center,
+                .Then(new SizeElement(12, 12))};
+        var spacer = new Spacer();
+        var row = new Row {
+            VerticalContentAlignment = VerticalAlignment.Center,
             Children = new Element[]
             {
                 new Text { Value = text, Style = style },
                 spacer,
                 chevron,
-            },
-        };
+            }};
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch,
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
             Modifier = new ClickableElement(slot.OnToggle!) { Enabled = enabled, InteractionSource = slot.Interaction.Source }
                 .Then(new FocusableElement(interactionSource: slot.Interaction.Source, existingNode: slot.Interaction.Focusable))
                 .Then(new KeyHandlerElement(slot.OnKey))
@@ -175,8 +163,7 @@ public static partial class Controls
                 .Then(new MinSizeElement(null, 32))
                 .Then(new CustomDrawElement(slot, slot.DrawHeader))
                 .Then(new PaddingElement(new Thickness(12, 8, 10, 8))),
-            Children = new Element[] { row },
-        };
+            Children = new Element[] { row }};
     }
 
     /// <summary>浮层组装：锚点 + 模态浮层面板（竖排、阴影/圆角裁剪、装饰边距归内容），
@@ -199,9 +186,7 @@ public static partial class Controls
         if (minPopupWidth > 0)
             panelModifier = panelModifier.Then(new MinSizeElement(minPopupWidth, null));
 
-        var panelBody = new Container
-        {
-            Layout = LayoutKind.Box,
+        var panelBody = new Box {
             Modifier = panelModifier,
             Children = new Element[]
             {
@@ -211,24 +196,15 @@ public static partial class Controls
                     FillCrossAxis = false,
                     Children = new Element[]
                     {
-                        new Container
-                        {
-                            Layout = LayoutKind.Column,
-                            HorizontalAlignment = HorizontalAlignment.Stretch,
-                            Padding = new Thickness(4, 4, 4, 4),
-                            Children = items,
-                        },
+                        new Column {
+                            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                            Children = items}.Padding(new Thickness(4, 4, 4, 4)),
                     },
                 },
-            },
-        };
-        var decorated = new Container
-        {
-            Layout = LayoutKind.Box,
-            Padding = ThemeShadow.MediumExtent,
+            }};
+        var decorated = new Box {
             Modifier = Modifier.Empty,
-            Children = new Element[] { panelBody },
-        };
+            Children = new Element[] { panelBody }}.Padding(ThemeShadow.MediumExtent);
 
         return anchor with
         {

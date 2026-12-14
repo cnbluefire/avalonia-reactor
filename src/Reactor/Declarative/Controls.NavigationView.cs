@@ -366,30 +366,24 @@ public static partial class Controls
             var rowChildren = new List<Element>();
 
             // 选中指示条占位（常驻 3 宽槽防标签跳动；选中时才涂强调色，矩形圆角 2，视觉右移 4 到底色左缘）。
-            rowChildren.Add(new Container
-            {
-                Layout = LayoutKind.Box,
+            rowChildren.Add(new Box {
                 Modifier = Modifier.Empty
                     .Then(new ClipElement(radius: CornerRadius.All(2)))
                     .Then(new BackgroundElement(selected
                         ? theme.AccentFillColorDefault
                         : theme.SubtleFillColorTransparent))
                     .Then(new OffsetElement(new Point(4, 0)))
-                    .Then(new SizeElement(3, 16)),
-            });
+                    .Then(new SizeElement(3, 16))});
 
             if (expandedStyle)
             {
                 if (item.Icon is not null || hasChildren || depth == 0)
                 {
-                    rowChildren.Add(new Container
-                    {
-                        Layout = LayoutKind.Box,
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        VerticalAlignment = VerticalAlignment.Center,
+                    rowChildren.Add(new Box {
+                        HorizontalContentAlignment = HorizontalAlignment.Center,
+                        VerticalContentAlignment = VerticalAlignment.Center,
                         Modifier = Modifier.Empty.Then(new SizeElement(40, 16)),
-                        Children = new Element[] { NavIcon(item) },
-                    });
+                        Children = new Element[] { NavIcon(item) }});
                 }
 
                 rowChildren.Add(new Text
@@ -400,20 +394,13 @@ public static partial class Controls
                         Color = itemEnabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
                     },
                 });
-                rowChildren.Add(new Container
-                {
-                    Layout = LayoutKind.Box,
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    VerticalAlignment = VerticalAlignment.Stretch,
-                });
+                rowChildren.Add(new Spacer());
                 if (hasChildren)
                 {
                     // 对照 WinUI 模板：chevron 居中于 40 宽槽、槽右缘负边距 -14（ExpandChevronMargin 0,0,-14,0）；
                     // 字形用细 chevron E76C/E70D（12px 画幅），禁用 EDDA 粗箭头。
-                    rowChildren.Add(new Container
-                    {
-                        Layout = LayoutKind.Box,
-                        VerticalAlignment = VerticalAlignment.Stretch,
+                    rowChildren.Add(new Box {
+                        VerticalContentAlignment = VerticalAlignment.Stretch,
                         Modifier = Modifier.Empty
                             .Then(new OffsetElement(new Point(14, 0)))
                             .Then(new SizeElement(40, null)),
@@ -422,48 +409,36 @@ public static partial class Controls
                             new Controls.Icon(
                                 isExpandedGroup ? IconImages.ChevronDown12 : IconImages.ChevronRight12,
                                 12, theme.TextFillColorSecondary, enabled),
-                        },
-                    });
+                        }});
                 }
             }
             else
             {
-                rowChildren.Add(new Container
-                {
-                    Layout = LayoutKind.Box,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
+                rowChildren.Add(new Box {
+                    HorizontalContentAlignment = HorizontalAlignment.Center,
+                    VerticalContentAlignment = VerticalAlignment.Center,
                     Modifier = Modifier.Empty.Then(new SizeElement(40, 16)),
-                    Children = new Element[] { NavIcon(item) },
-                });
+                    Children = new Element[] { NavIcon(item) }});
             }
 
-            var inner = new Container
-            {
-                Layout = LayoutKind.Row,
+            var inner = new Row {
                 Spacing = 8,
-                VerticalAlignment = VerticalAlignment.Center,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                Padding = new Thickness(depth * 36, 0, 8, 0),
-                Children = rowChildren,
-            };
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Children = rowChildren}.Padding(new Thickness(depth * 36, 0, 8, 0));
 
             var boxChildren = new List<Element> { inner };
 
-            Element row = new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
+            Element row = new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 // 纵向拉满本行（MinHeight 36）：内层 Row 按自身量测高顶对齐时指示条/图标/文本贴顶非居中。
-                VerticalAlignment = VerticalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
                 Modifier = Modifier.Empty
                     .Then(new CustomDrawElement(drawState, drawState.Draw))
                     .Then(new ClickableElement(OnRowActivate) { Enabled = itemEnabled, InteractionSource = drawState.Interaction.Source })
                     .Then(new FocusableElement(existingNode: drawState.Interaction.Focusable))
                     .Then(new KeyActivateElement(OnRowActivate) { Enabled = itemEnabled, Holder = drawState })
                     .Then(new MinSizeElement(null, 36)),
-                Children = boxChildren,
-            };
+                Children = boxChildren};
 
             if (hasChildren && !expandedStyle && !inFlyout)
             {
@@ -471,9 +446,7 @@ public static partial class Controls
                 foreach (var child in item.Children!)
                     flyoutChildren.Add(BuildItem(child, key + "/" + child.EffectiveTag, 0, inFlyout: true));
 
-                var panel = new Container
-                {
-                    Layout = LayoutKind.Column,
+                var panel = new Column {
                     Modifier = Modifier.Empty
                         .Then(new DropShadowElement(
                             CornerRadius.All(8),
@@ -482,14 +455,9 @@ public static partial class Controls
                         .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary))
                         .Then(new BorderElement(theme.CardStrokeColorDefault, 1))
                         .Then(new PaddingElement(new Thickness(0, 2, 0, 2))),
-                    Children = flyoutChildren,
-                };
-                var decorated = new Container
-                {
-                    Layout = LayoutKind.Box,
-                    Padding = ThemeShadow.MediumExtent,
-                    Children = new Element[] { panel },
-                };
+                    Children = flyoutChildren};
+                var decorated = new Box {
+                    Children = new Element[] { panel }}.Padding(ThemeShadow.MediumExtent);
 
                 row = row with
                 {
@@ -513,12 +481,9 @@ public static partial class Controls
                     result.AddRange(BuildItemRows(child, key + "/" + child.EffectiveTag, depth + 1, inFlyout));
             }
 
-            return new Container
-            {
-                Layout = LayoutKind.Column,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                Children = result,
-            };
+            return new Column {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Children = result};
         }
 
         // 一行在集合中的展开形式（行 + 展开时的子行集合）；顶层调用与组内统一此口径。
@@ -530,23 +495,17 @@ public static partial class Controls
                 {
                     return new List<Element>
                     {
-                        new Container
-                        {
-                            Layout = LayoutKind.Box,
+                        new Box {
                             Modifier = Modifier.Empty
                                 .Then(new BackgroundElement(theme.DividerStrokeColorDefault))
                                 .Then(new SizeElement(null, 1)),
-                            Children = Array.Empty<Element>(),
-                        },
+                            Children = Array.Empty<Element>()},
                     };
                 }
 
                 return new List<Element>
                 {
-                    new Container
-                    {
-                        Layout = LayoutKind.Box,
-                        Padding = new Thickness(16, 8, 16, 6),
+                    new Box {
                         Children = new Element[]
                         {
                             new Text
@@ -554,8 +513,7 @@ public static partial class Controls
                                 Value = item.Label,
                                 Style = LocalTextStyle.Current with { Color = theme.TextFillColorSecondary },
                             },
-                        },
-                    },
+                        }}.Padding(new Thickness(16, 8, 16, 6)),
                 };
             }
 
@@ -567,11 +525,9 @@ public static partial class Controls
         Element ToggleButtonCell()
         {
             var interaction = slot.For("__toggle");
-            return new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
+            return new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
                 Modifier = Modifier.Empty
                     .Then(new CustomDrawElement(null, scope =>
                     {
@@ -600,8 +556,7 @@ public static partial class Controls
                 {
                     new Controls.Icon(IconImages.NavHamburger16, 16,
                         enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled, enabled),
-                },
-            };
+                }};
         }
 
         Element? BackButtonCell()
@@ -609,11 +564,9 @@ public static partial class Controls
             if (!isBackButtonVisible)
                 return null;
 
-            return new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
+            return new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
                 Modifier = Modifier.Empty
                     .Then(new ClickableElement(() =>
                     {
@@ -627,8 +580,7 @@ public static partial class Controls
                     new Controls.Icon(IconImages.NavBack16, 16,
                         enabled && isBackEnabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
                         enabled && isBackEnabled),
-                },
-            };
+                }};
         }
 
         Element BuildPane(bool paneExpandedStyle)
@@ -641,20 +593,14 @@ public static partial class Controls
                 headerRow.Add(back);
             if (isPaneToggleButtonVisible)
             {
-                headerRow.Add(new Container
-                {
-                    Layout = LayoutKind.Box,
+                headerRow.Add(new Box {
                     Modifier = Modifier.Empty.Then(new PaddingElement(new Thickness(4, 2, 4, 2))),
-                    Children = new Element[] { ToggleButtonCell() },
-                });
+                    Children = new Element[] { ToggleButtonCell() }});
             }
 
             if (paneExpandedStyle && !string.IsNullOrEmpty(paneTitle))
             {
-                headerRow.Add(new Container
-                {
-                    Layout = LayoutKind.Box,
-                    Padding = new Thickness(8, 4, 0, 0),
+                headerRow.Add(new Box {
                     Children = new Element[]
                     {
                         new Text
@@ -666,47 +612,33 @@ public static partial class Controls
                                 Color = theme.TextFillColorPrimary,
                             },
                         },
-                    },
-                });
+                    }}.Padding(new Thickness(8, 4, 0, 0)));
             }
 
-            headerRow.Add(new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch,
-            });
+            headerRow.Add(new Spacer());
             if (paneExpandedStyle && paneHeader is not null)
                 headerRow.Add(paneHeader);
 
-            paneChildren.Add(new Container
-            {
-                Layout = LayoutKind.Row,
-                VerticalAlignment = VerticalAlignment.Center,
+            paneChildren.Add(new Row {
+                VerticalContentAlignment = VerticalAlignment.Center,
                 Modifier = Modifier.Empty.Then(new MinSizeElement(null, 40)),
-                Children = headerRow,
-            });
+                Children = headerRow});
 
             // 检索行：展开式 ASB（边距 16）/ 紧凑式检索钮（点击开窗格）。
             if (paneExpandedStyle && autoSuggestBox is not null)
             {
-                paneChildren.Add(new Container
-                {
-                    Layout = LayoutKind.Box,
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                paneChildren.Add(new Box {
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
                     Modifier = Modifier.Empty
                         .Then(new MinSizeElement(null, 40))
                         .Then(new PaddingElement(new Thickness(16, 0, 16, 8))),
-                    Children = new Element[] { autoSuggestBox },
-                });
+                    Children = new Element[] { autoSuggestBox }});
             }
             else if (!paneExpandedStyle && autoSuggestBox is not null)
             {
-                paneChildren.Add(new Container
-                {
-                    Layout = LayoutKind.Box,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
+                paneChildren.Add(new Box {
+                    HorizontalContentAlignment = HorizontalAlignment.Center,
+                    VerticalContentAlignment = VerticalAlignment.Center,
                     Modifier = Modifier.Empty
                         .Then(new ClickableElement(() =>
                         {
@@ -717,8 +649,7 @@ public static partial class Controls
                     Children = new Element[]
                     {
                         new Controls.Icon(IconImages.NavSearch16, 16, theme.TextFillColorPrimary, enabled),
-                    },
-                });
+                    }});
             }
 
             if (paneExpandedStyle && paneCustomContent is not null)
@@ -728,18 +659,13 @@ public static partial class Controls
             for (var i = 0; i < menuItems.Count; i++)
                 menuRows.AddRange(BuildItemRows(menuItems[i], "/" + menuItems[i].EffectiveTag, 0, inFlyout: false));
 
-            var itemsColumn = new Container
-            {
-                Layout = LayoutKind.Column,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
+            var itemsColumn = new Column {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 Modifier = Modifier.Empty.Then(new KeyHandlerElement(OnNavKey)),
-                Children = menuRows,
-            };
-            paneChildren.Add(new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch,
+                Children = menuRows};
+            paneChildren.Add(new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
                 Children = new Element[]
                 {
                     new Scroll
@@ -747,17 +673,12 @@ public static partial class Controls
                         State = slot.MenuScroll,
                         Children = new Element[] { itemsColumn },
                     },
-                },
-            });
+                }}.Weight(1));
 
             if (paneFooter is not null)
             {
-                paneChildren.Add(new Container
-                {
-                    Layout = LayoutKind.Box,
-                    Padding = new Thickness(0, 0, 0, 4),
-                    Children = new Element[] { paneFooter },
-                });
+                paneChildren.Add(new Box {
+                    Children = new Element[] { paneFooter }}.Padding(new Thickness(0, 0, 0, 4)));
             }
 
             var footerRows = new List<Element>();
@@ -772,12 +693,9 @@ public static partial class Controls
 
             if (footerRows.Count > 0)
             {
-                paneChildren.Add(new Container
-                {
-                    Layout = LayoutKind.Column,
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    Children = footerRows,
-                });
+                paneChildren.Add(new Column {
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    Children = footerRows});
             }
 
             Modifier paneModifier = Modifier.Empty;
@@ -791,17 +709,12 @@ public static partial class Controls
                 }
             }
 
-            return new Container
-            {
-                Layout = LayoutKind.Column,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch,
-                Padding = new Thickness(0, 3, 0, 4),
+            return new Column {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 Modifier = paneModifier
                     .Then(new SizeElement(
                         paneExpandedStyle ? openPaneLength : compactPaneLength, null)),
-                Children = paneChildren,
-            };
+                Children = paneChildren}.Padding(new Thickness(0, 3, 0, 4));
         }
 
         Element BuildContentCard()
@@ -817,20 +730,14 @@ public static partial class Controls
                     minimalHeader.Add(back);
                 if (isPaneToggleButtonVisible)
                 {
-                    minimalHeader.Add(new Container
-                    {
-                        Layout = LayoutKind.Box,
+                    minimalHeader.Add(new Box {
                         Modifier = Modifier.Empty.Then(new PaddingElement(new Thickness(4, 2, 4, 2))),
-                        Children = new Element[] { ToggleButtonCell() },
-                    });
+                        Children = new Element[] { ToggleButtonCell() }});
                 }
 
                 if (!string.IsNullOrEmpty(paneTitle))
                 {
-                    minimalHeader.Add(new Container
-                    {
-                        Layout = LayoutKind.Box,
-                        Padding = new Thickness(8, 4, 0, 0),
+                    minimalHeader.Add(new Box {
                         Children = new Element[]
                         {
                             new Text
@@ -842,60 +749,41 @@ public static partial class Controls
                                     Color = theme.TextFillColorPrimary,
                                 },
                             },
-                        },
-                    });
+                        }}.Padding(new Thickness(8, 4, 0, 0)));
                 }
 
-                minimalHeader.Add(new Container
-                {
-                    Layout = LayoutKind.Box,
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    VerticalAlignment = VerticalAlignment.Stretch,
-                });
+                minimalHeader.Add(new Spacer());
                 if (paneHeader is not null)
                     minimalHeader.Add(paneHeader);
 
-                cardChildren.Add(new Container
-                {
-                    Layout = LayoutKind.Row,
-                    VerticalAlignment = VerticalAlignment.Center,
+                cardChildren.Add(new Row {
+                    VerticalContentAlignment = VerticalAlignment.Center,
                     Modifier = Modifier.Empty.Then(new MinSizeElement(null, 40)),
-                    Children = minimalHeader,
-                });
+                    Children = minimalHeader});
             }
 
             if (header is not null)
             {
-                cardChildren.Add(new Container
-                {
-                    Layout = LayoutKind.Box,
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    Padding = mode == NavDisplayMode.Minimal
+                cardChildren.Add(new Box {
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    Children = new Element[] { header }}.Padding(mode == NavDisplayMode.Minimal
                         ? new Thickness(56, 6, 24, 8)
-                        : new Thickness(24, 16, 24, 8),
-                    Children = new Element[] { header },
-                });
+                        : new Thickness(24, 16, 24, 8)));
             }
 
-            cardChildren.Add(new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch,
+            cardChildren.Add(new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
                 Children = content is not null
                     ? new Element[] { content }
-                    : Array.Empty<Element>(),
-            });
+                    : Array.Empty<Element>()});
 
             var radius = mode == NavDisplayMode.Minimal
                 ? CornerRadius.Zero
                 : new CornerRadius(8, 0, 0, 0);
 
-            return new Container
-            {
-                Layout = LayoutKind.Column,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch,
+            return new Column {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 Modifier = Modifier.Empty
                     .Then(new ClipElement(radius: radius))
                     .Then(new CustomDrawElement(null, scope =>
@@ -913,32 +801,23 @@ public static partial class Controls
                                 CornerRadius.Zero, theme.CardStrokeColorDefault, 1);
                         }
                     })),
-                Children = cardChildren,
-            };
+                Children = cardChildren};
         }
 
         Element root;
         if (mode == NavDisplayMode.Expanded)
         {
             root = isPaneOpen
-                ? new Container
-                {
-                    Layout = LayoutKind.Row,
-                    VerticalAlignment = VerticalAlignment.Stretch,
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    Children = new Element[] { BuildPane(paneExpandedStyle: true), BuildContentCard() },
-                }
+                ? new Row {
+                    VerticalContentAlignment = VerticalAlignment.Stretch,
+                    Children = new Element[] { BuildPane(paneExpandedStyle: true), BuildContentCard() }}
                 : BuildContentCard();
         }
         else if (mode == NavDisplayMode.Compact && !isPaneOpen)
         {
-            root = new Container
-            {
-                Layout = LayoutKind.Row,
-                VerticalAlignment = VerticalAlignment.Stretch,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                Children = new Element[] { BuildPane(paneExpandedStyle: false), BuildContentCard() },
-            };
+            root = new Row {
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+                Children = new Element[] { BuildPane(paneExpandedStyle: false), BuildContentCard() }};
         }
         else if (mode == NavDisplayMode.Minimal && !isPaneOpen)
         {
@@ -948,18 +827,15 @@ public static partial class Controls
         {
             // 覆盖形态（Compact/Minimal 开窗格）：内容 + 轻Dismiss 背板 + 窗格覆盖（阴影）。
             var overlayChildren = new List<Element> { BuildContentCard() };
-            overlayChildren.Add(new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch,
+            overlayChildren.Add(new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
                 Modifier = Modifier.Empty
                     .Then(new ClickableElement(() =>
                     {
                         if (enabled)
                             onPaneOpenChanged?.Invoke(false);
-                    }) { Enabled = enabled }),
-            });
+                    }) { Enabled = enabled })});
             var pane = BuildPane(paneExpandedStyle: true);
             pane = pane with
             {
@@ -969,30 +845,21 @@ public static partial class Controls
             };
             // 单子左对齐包裹：根 Box 的 Stretch 排列只拉宽包裹层，窗格本体按期望宽（320）排列，
             // 底色/阴影矩形随窗格本体收口（BoxLayout 按容器对齐排列全部子项的既定语义）。
-            overlayChildren.Add(new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Stretch,
-                Children = new Element[] { pane },
-            });
-            root = new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch,
-                Children = overlayChildren,
-            };
+            overlayChildren.Add(new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+                Children = new Element[] { pane }});
+            root = new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+                Children = overlayChildren};
         }
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch,
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
             Modifier = Modifier.Empty
                 .Then(new WidthObserverElement(width => slot.Width.Value = width)),
-            Children = new Element[] { root },
-        };
+            Children = new Element[] { root }};
     }
 }

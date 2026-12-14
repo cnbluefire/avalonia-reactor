@@ -36,11 +36,9 @@ public static partial class Controls
         semantics.Set(SemanticsProperties.Role, SemanticsRole.Tab);
         semantics.Set(SemanticsProperties.Selected, selected);
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
             Modifier = Modifier.Empty
                 .CustomDraw(state, scope => DrawTab(scope, selected, enabled, interaction.Source))
                 .Then(new ClickableElement(() =>
@@ -53,8 +51,7 @@ public static partial class Controls
                 .Then(new KeyActivateElement(() => state.Activate()) { Enabled = enabled, Holder = state })
                 .Then(new MinSizeElement(null, TabMinHeight))
                 .Then(new PaddingElement(TabPadding)),
-            Children = children,
-        };
+            Children = children};
     }
 
     static void DrawTab(DrawScope scope, bool selected, bool enabled, InteractionSource source)

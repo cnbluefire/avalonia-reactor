@@ -34,30 +34,23 @@ public static partial class Controls
         {
             var row = i / cols;
             var col = i % cols;
-            cells.Add(new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch,
+            cells.Add(new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
                 Modifier = new GridCellElement(row: row, column: col),
-                Children = new Element[] { children[i] },
-            });
+                Children = new Element[] { children[i] }});
         }
 
         Modifier modifier = Modifier.Empty;
         if (width is not null || height is not null)
             modifier = modifier.Then(new SizeElement(width, height));
 
-        return new Container
-        {
-            Layout = LayoutKind.Grid,
-            GridColumns = colTracks,
-            GridRows = rowTracks,
-            Spacing = spacing,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch,
+        return new Grid {
+            ColumnDefinitions = colTracks,
+            RowDefinitions = rowTracks,
+            RowSpacing = spacing,
+            ColumnSpacing = spacing,
             Modifier = modifier,
-            Children = cells,
-        };
+            Children = cells};
     }
 }

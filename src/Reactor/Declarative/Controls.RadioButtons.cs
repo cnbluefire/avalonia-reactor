@@ -19,11 +19,9 @@ public static partial class Controls
         for (var i = 0; i < options.Count; i++)
         {
             var index = i;
-            items.Add(new Container
-            {
-                Layout = LayoutKind.Row,
+            items.Add(new Row {
                 Spacing = 8,
-                VerticalAlignment = VerticalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
                 // 整行可点选（标签区亦命中；单选钮自身先消费，不重复触发）。
                 Modifier = new ClickableElement(() =>
                 {
@@ -43,24 +41,22 @@ public static partial class Controls
                             Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
                         },
                     },
-                },
-            });
+                }});
         }
 
-        var group = new Container
-        {
-            Layout = vertical ? LayoutKind.Column : LayoutKind.Row,
-            Spacing = vertical ? 8 : 16,
-            VerticalAlignment = vertical ? VerticalAlignment.Top : VerticalAlignment.Center,
-            Children = items,
-        };
+        Element group = vertical
+            ? new Column {
+                Spacing = 8,
+                Children = items}
+            : new Row {
+                Spacing = 16,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Children = items};
 
         if (string.IsNullOrEmpty(header))
             return group;
 
-        return new Container
-        {
-            Layout = LayoutKind.Column,
+        return new Column {
             Spacing = 6,
             Children = new Element[]
             {
@@ -70,8 +66,7 @@ public static partial class Controls
                     Style = LocalTextStyle.Current with { Color = theme.TextFillColorPrimary },
                 },
                 group,
-            },
-        };
+            }};
     }
 
     [Composable]

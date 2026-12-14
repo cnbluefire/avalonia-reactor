@@ -54,10 +54,8 @@ public static partial class Controls
             // 帧内切换钮：32 宽、无边框（模板 Margin 0,4,4,4 的眼钮改由行拉伸给出高度，字形 U+F78D 16px）。
             var revealSemantics = new SemanticsConfiguration();
             revealSemantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
-            var revealButton = new Container
-            {
-                Layout = LayoutKind.Box,
-                VerticalAlignment = VerticalAlignment.Stretch,
+            var revealButton = new Box {
+                VerticalContentAlignment = VerticalAlignment.Stretch,
                 Modifier = Modifier.Empty
                     .CustomDraw(revealInteraction.Source, scope =>
                     {
@@ -85,21 +83,14 @@ public static partial class Controls
                             setRevealed(!revealed);
                     }) { Enabled = enabled, InteractionSource = revealInteraction.Source })
                     .Then(new SemanticsElement(revealSemantics))
-                    .Then(new SizeElement(32, null)),
-            };
-            var inputSlot = new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch,
-                Children = new Element[] { input },
-            };
-            content = new Container
-            {
-                Layout = LayoutKind.Row,
-                VerticalAlignment = VerticalAlignment.Stretch,
-                Children = new Element[] { inputSlot, revealButton },
-            };
+                    .Then(new SizeElement(32, null))};
+            var inputSlot = new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+                Children = new Element[] { input }};
+            content = new Row {
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+                Children = new Element[] { inputSlot, revealButton }};
         }
 
         Element[] children = value.Length == 0 && placeholder is not null
@@ -110,18 +101,15 @@ public static partial class Controls
             }
             : new Element[] { content };
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
+        return new Box {
             // Stretch 排列：输入子层填满内容区（bounds 为整框、空白处点击亦聚焦），量测仍取自然尺寸。
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
             Modifier = Modifier.Empty
                 .CustomDraw(slot, slot.Draw)
                 .Then(new MinSizeElement(null, TextFieldMinHeight))
                 .Then(new PaddingElement(TextFieldPadding)),
-            Children = children,
-        };
+            Children = children};
     }
 
     /// <summary>样式壳槽位：交互源跨渲染稳定，边框绘制读其快照（聚焦/悬停/禁用）。</summary>

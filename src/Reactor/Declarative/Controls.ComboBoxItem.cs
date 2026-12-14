@@ -20,13 +20,11 @@ public static partial class Controls
         semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
         semantics.Set(SemanticsProperties.Selected, selected);
 
-        return new Container
-        {
-            Layout = LayoutKind.Row,
+        return new Row {
             // 最小宽穿透到文本：旧 ComboBoxItemComponent 的无条件 override 落点（§6.4 核对）。
             PropagateMinConstraints = true,
             Spacing = 8,
-            VerticalAlignment = VerticalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
             Modifier = Modifier.Empty
                 .CustomDraw(interaction.Source, scope => DrawComboBoxItem(scope, selected, enabled, interaction.Source))
                 .Then(new ClickableElement(() =>
@@ -44,8 +42,7 @@ public static partial class Controls
                 .Then(new FillMaxWidthElement())
                 .Then(new MinSizeElement(null, ComboBoxItemMinHeight))
                 .Then(new PaddingElement(ComboBoxItemPadding)),
-            Children = children,
-        };
+            Children = children};
     }
 
     static void DrawComboBoxItem(DrawScope scope, bool selected, bool enabled, InteractionSource source)

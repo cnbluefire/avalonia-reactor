@@ -52,11 +52,9 @@ public static partial class Controls
         var semantics = new SemanticsConfiguration();
         semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
             Modifier = Modifier.Empty
                 .CustomDraw(slot, slot.Draw)
                 .Then(new ClickableElement(slot.Activate) { Enabled = enabled, InteractionSource = interaction.Source })
@@ -64,8 +62,7 @@ public static partial class Controls
                 .Then(new SemanticsElement(semantics))
                 .Then(new KeyActivateElement(slot.Activate) { Enabled = enabled, Holder = slot })
                 .Then(new PaddingElement(new Thickness(0, 2, 0, 2))),
-            Children = children ?? Array.Empty<Element>(),
-        };
+            Children = children ?? Array.Empty<Element>()};
     }
 
     [Composable]
@@ -88,11 +85,9 @@ public static partial class Controls
         var semantics = new SemanticsConfiguration();
         semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Center,
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Left,
+            VerticalContentAlignment = VerticalAlignment.Center,
             Modifier = Modifier.Empty
                 .CustomDraw(slot, slot.Draw)
                 .Then(new ClickableElement(slot.Activate) { Enabled = enabled, InteractionSource = interaction.Source })
@@ -102,8 +97,7 @@ public static partial class Controls
             Children = new Element[]
             {
                 new Text { Value = text, Style = effectiveStyle.WithColor(theme.AccentTextFillColorPrimary) },
-            },
-        };
+            }};
     }
 
     /// <summary>切换按钮槽位（兼作 KeyActivate 持有者）。</summary>
@@ -136,11 +130,9 @@ public static partial class Controls
             SemanticsProperties.ToggleableState,
             isChecked ? ToggleableState.On : ToggleableState.Off);
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
             Modifier = Modifier.Empty
                 .CustomDraw(slot, scope => DrawButton(scope, isChecked ? ButtonVariant.Filled : ButtonVariant.Outlined, enabled, false, interaction.Source))
                 .Then(new ClickableElement(slot.Activate) { Enabled = enabled, InteractionSource = interaction.Source })
@@ -149,8 +141,7 @@ public static partial class Controls
                 .Then(new KeyActivateElement(slot.Activate) { Enabled = enabled, Holder = slot })
                 .Then(new MinSizeElement(null, ButtonMinHeight))
                 .Then(new PaddingElement(ButtonPadding)),
-            Children = children ?? Array.Empty<Element>(),
-        };
+            Children = children ?? Array.Empty<Element>()};
     }
 
     /// <summary>重复按钮槽位：按住期间按延迟+间隔重复触发（代次防串扰，帧时钟驱动）。</summary>
@@ -258,11 +249,9 @@ public static partial class Controls
         var semantics = new SemanticsConfiguration();
         semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
             Modifier = Modifier.Empty
                 .CustomDraw(slot, slot.Draw)
                 .Then(new PointerHandlerElement(slot.OnPointer))
@@ -275,8 +264,7 @@ public static partial class Controls
                 }) { Enabled = enabled, Holder = slot })
                 .Then(new MinSizeElement(null, ButtonMinHeight))
                 .Then(new PaddingElement(ButtonPadding)),
-            Children = children ?? Array.Empty<Element>(),
-        };
+            Children = children ?? Array.Empty<Element>()};
     }
 
     /// <summary>下拉按钮槽位（兼作 KeyActivate 持有者）。</summary>
@@ -290,11 +278,9 @@ public static partial class Controls
         HorizontalAlignment horizontalAlignment = HorizontalAlignment.Left,
         VerticalAlignment verticalAlignment = VerticalAlignment.Top)
     {
-        return new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = horizontalAlignment,
-            VerticalAlignment = verticalAlignment,
+        return new Box {
+            HorizontalContentAlignment = horizontalAlignment,
+            VerticalContentAlignment = verticalAlignment,
             Modifier = new CustomDrawElement(null, scope =>
             {
                 var theme = ThemeAmbient.Current;
@@ -308,8 +294,7 @@ public static partial class Controls
                     expanded ? IconGlyphs.ChevronUp12 : IconGlyphs.ChevronDown12,
                     new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2),
                     color);
-            }).Then(new SizeElement(12, 12)),
-        };
+            }).Then(new SizeElement(12, 12))};
     }
 
     [Composable]
@@ -333,18 +318,13 @@ public static partial class Controls
         var rowChildren = new System.Collections.Generic.List<Element>();
         if (children is not null)
             rowChildren.AddRange(children);
-        rowChildren.Add(new Container
-        {
-            Layout = LayoutKind.Box,
-            Modifier = new SizeElement(4, 1),
-        });
+        rowChildren.Add(new Box {
+            Modifier = new SizeElement(4, 1)});
         rowChildren.Add(ChevronBox(open, enabled));
 
-        var button = new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
+        var button = new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
             Modifier = Modifier.Empty
                 .CustomDraw(slot, scope => DrawButton(scope, ButtonVariant.Outlined, enabled, false, interaction.Source))
                 .Then(new ClickableElement(slot.Activate!) { Enabled = enabled, InteractionSource = interaction.Source })
@@ -355,15 +335,11 @@ public static partial class Controls
                 .Then(new PaddingElement(ButtonPadding)),
             Children = new Element[]
             {
-                new Container
-                {
-                    Layout = LayoutKind.Row,
-                    VerticalAlignment = VerticalAlignment.Center,
+                new Row {
+                    VerticalContentAlignment = VerticalAlignment.Center,
                     Spacing = 4,
-                    Children = rowChildren,
-                },
-            },
-        };
+                    Children = rowChildren},
+            }};
 
         var scrollState = ctx.UseMemo(() => new ScrollState());
         if (content is null)
@@ -487,11 +463,9 @@ public static partial class Controls
         chevronSemantics.Set(SemanticsProperties.Role, SemanticsRole.DropDownList);
         chevronSemantics.Set(SemanticsProperties.Expanded, open);
 
-        var primary = new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
+        var primary = new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
             Modifier = Modifier.Empty
                 .CustomDraw(slot, scope => DrawSplitSegment(scope,
                     slot.Primary.Source.CaptureState(ThemeAmbient.Current, slot.Enabled), true, slot.FlyoutOpen))
@@ -501,27 +475,21 @@ public static partial class Controls
                 .Then(new KeyActivateElement(slot.OnPrimary!) { Enabled = enabled, Holder = slot })
                 .Then(new MinSizeElement(SplitButtonPrimaryMinWidth, ButtonMinHeight))
                 .Then(new PaddingElement(SplitButtonPadding)),
-            Children = children ?? Array.Empty<Element>(),
-        };
+            Children = children ?? Array.Empty<Element>()};
 
         // 分割列（模板 Separator 列宽 1，DividerBackgroundGrid 全高描线）。
-        var divider = new Container
-        {
-            Layout = LayoutKind.Box,
+        var divider = new Box {
             Modifier = Modifier.Empty
                 .CustomDraw(slot, scope =>
                 {
                     var b = scope.SpaceBounds;
                     scope.Fill(new Rect(b.X, b.Y, 1, b.Height), CornerRadius.Zero, ThemeAmbient.Current.ControlStrokeColorDefault);
                 })
-                .Then(new SizeElement(1, null)),
-        };
+                .Then(new SizeElement(1, null))};
 
-        var chevron = new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Center,
+        var chevron = new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Right,
+            VerticalContentAlignment = VerticalAlignment.Center,
             Modifier = Modifier.Empty
                 .CustomDraw(slot, scope => DrawSplitSegment(scope,
                     slot.Chevron.Source.CaptureState(ThemeAmbient.Current, slot.Enabled), false, slot.FlyoutOpen))
@@ -535,15 +503,11 @@ public static partial class Controls
             Children = new Element[]
             {
                 ChevronBox(open, enabled, chevronInteraction.Source, HorizontalAlignment.Right, VerticalAlignment.Center),
-            },
-        };
+            }};
 
-        var row = new Container
-        {
-            Layout = LayoutKind.Row,
-            VerticalAlignment = VerticalAlignment.Stretch,
-            Children = new Element[] { primary, divider, chevron },
-        };
+        var row = new Row {
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Children = new Element[] { primary, divider, chevron }};
 
         var scrollState = ctx.UseMemo(() => new ScrollState());
         if (content is null)

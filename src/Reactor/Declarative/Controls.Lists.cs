@@ -86,11 +86,9 @@ public static partial class Controls
         semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
         semantics.Set(SemanticsProperties.Selected, selected);
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Center,
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Center,
             Modifier = Modifier.Empty
                 .Then(new CustomDrawElement(slot, slot.Draw))
                 .Then(new ClickableElement(slot.Activate!) { Enabled = enabled, InteractionSource = interaction.Source })
@@ -99,8 +97,7 @@ public static partial class Controls
                 .Then(new KeyActivateElement(slot.Activate!) { Enabled = enabled, Holder = slot })
                 .Then(new MinSizeElement(null, 40))
                 .Then(new PaddingElement(new Thickness(12, 8, 12, 9))),
-            Children = children ?? Array.Empty<Element>(),
-        };
+            Children = children ?? Array.Empty<Element>()};
     }
 
     static Element ListCore(
@@ -126,18 +123,12 @@ public static partial class Controls
         var scrollbar = new Controls.Scrollbar(state, orientation);
 
         return orientation == ScrollOrientation.Vertical
-            ? new Container
-            {
-                Layout = LayoutKind.Row,
-                VerticalAlignment = VerticalAlignment.Stretch,
-                Children = new Element[] { list, scrollbar },
-            }
-            : new Container
-            {
-                Layout = LayoutKind.Column,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                Children = new Element[] { list, scrollbar },
-            };
+            ? new Row {
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+                Children = new Element[] { list, scrollbar }}
+            : new Column {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Children = new Element[] { list, scrollbar }};
     }
 
     static bool ListSelectKey(
@@ -170,17 +161,14 @@ public static partial class Controls
                 state.ScrollToItem(selectedIndex);
         }, selectedIndex);
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
+        return new Box {
             Modifier = Modifier.Empty
                 .Then(new KeyHandlerElement((keyEvent, pass) =>
                     ListSelectKey(keyEvent, pass, orientation, selectedIndex, items.Count, enabled, onSelectionChanged))),
             Children = new Element[]
             {
                 ListCore(state, items, selectedIndex, onSelectionChanged, enabled, orientation, plain: false),
-            },
-        };
+            }};
     }
 
     [Composable]
@@ -196,17 +184,14 @@ public static partial class Controls
                 state.ScrollToItem(selectedIndex);
         }, selectedIndex);
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
+        return new Box {
             Modifier = Modifier.Empty
                 .Then(new KeyHandlerElement((keyEvent, pass) =>
                     ListSelectKey(keyEvent, pass, orientation, selectedIndex, items.Count, enabled, onSelectionChanged))),
             Children = new Element[]
             {
                 ListCore(state, items, selectedIndex, onSelectionChanged, enabled, orientation, plain: true),
-            },
-        };
+            }};
     }
 
     /// <summary>树节点数据（TreeView 用）：标题 + 可选子节点。</summary>
@@ -265,11 +250,9 @@ public static partial class Controls
             var selected = selectedPath == captured.Path;
 
             var chevron = captured.HasChildren
-                ? new Container
-                {
-                    Layout = LayoutKind.Box,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
+                ? new Box {
+                    HorizontalContentAlignment = HorizontalAlignment.Center,
+                    VerticalContentAlignment = VerticalAlignment.Center,
                     Modifier = Modifier.Empty
                         .Then(new CustomDrawElement(null, scope =>
                         {
@@ -288,20 +271,13 @@ public static partial class Controls
                                 next.Add(captured.Path);
                             setExpanded(next);
                         }) { Enabled = enabled })
-                        .Then(new SizeElement(20, 20)),
-                }
-                : new Container
-                {
-                    Layout = LayoutKind.Box,
-                    Modifier = Modifier.Empty.Then(new SizeElement(20, 20)),
-                };
+                        .Then(new SizeElement(20, 20))}
+                : new Box {
+                    Modifier = Modifier.Empty.Then(new SizeElement(20, 20))};
 
-            rowElements.Add(new Container
-            {
-                Layout = LayoutKind.Row,
+            rowElements.Add(new Row {
                 Spacing = 4,
-                VerticalAlignment = VerticalAlignment.Center,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Center,
                 Modifier = Modifier.Empty
                     .Then(new BackgroundElement(selected ? theme.SubtleFillColorSecondary : theme.SubtleFillColorTransparent))
                     .Then(new ClickableElement(() =>
@@ -324,14 +300,10 @@ public static partial class Controls
                             Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
                         },
                     },
-                },
-            });
+                }});
         }
 
-        return new Container
-        {
-            Layout = LayoutKind.Column,
-            Children = rowElements,
-        };
+        return new Column {
+            Children = rowElements};
     }
 }

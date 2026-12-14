@@ -65,7 +65,7 @@ public static partial class Controls
         }, isOpen);
 
         if (!isOpen)
-            return new Container { Layout = LayoutKind.Box };
+            return new Box {};
 
         var theme = ThemeAmbient.Current;
 
@@ -76,7 +76,7 @@ public static partial class Controls
                 Value = message,
                 Style = LocalTextStyle.Current with { Color = theme.TextFillColorPrimary },
             },
-            new Container { Layout = LayoutKind.Box, HorizontalAlignment = HorizontalAlignment.Stretch },
+            new Spacer(),
         };
 
         if (actionText is not null)
@@ -104,11 +104,9 @@ public static partial class Controls
 
         if (onDismissRequest is not null)
         {
-            children.Add(new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
+            children.Add(new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
                 Modifier = Modifier.Empty
                     .Then(new ClickableElement(() =>
                     {
@@ -123,23 +121,18 @@ public static partial class Controls
                         Value = "✕",
                         Style = LocalTextStyle.Current with { Color = theme.TextFillColorSecondary },
                     },
-                },
-            });
+                }});
         }
 
-        return new Container
-        {
-            Layout = LayoutKind.Row,
+        return new Row {
             Spacing = 10,
-            VerticalAlignment = VerticalAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Center,
             Modifier = Modifier.Empty
                 .Then(new DropShadowElement(CornerRadius.All(8), ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark)))
                 .Then(new ClipElement(radius: CornerRadius.All(8)))
                 .Then(new BackgroundElement(theme.SolidBackgroundFillColorSecondary))
                 .Then(new MinSizeElement(null, 48))
                 .Then(new PaddingElement(new Thickness(16, 8, 8, 8))),
-            Children = children,
-        };
+            Children = children};
     }
 }

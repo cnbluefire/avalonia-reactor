@@ -56,30 +56,21 @@ public static partial class Controls
         var dotOffsetX = 11 + 178 * fraction - 6;
         var innerSpec = state.InnerThumbFast ? SliderInnerFastSpec : SliderInnerNormalSpec;
 
-        return new Container
-        {
-            Layout = LayoutKind.None,
+        return new Box {
             Children = new Element[]
             {
-                new Container
-                {
-                    Layout = LayoutKind.None,
+                new Box {
                     Modifier = Modifier.Empty.CustomDraw(state, slot.Draw)
                         .Then(new FocusableElement(existingNode: slot.Focusable))
                         .Then(new PointerHandlerElement(state.OnPointer) { Cancelled = state.OnPointerCancelled })
                         .Then(new KeyHandlerElement(state.OnKey))
                         .Then(new SemanticsElement(new SemanticsConfiguration(), slot.Semantics))
-                        .Then(new SizeElement(200, 24)),
-                },
-                new Container
-                {
-                    Layout = LayoutKind.None,
+                        .Then(new SizeElement(200, 24))},
+                new Box {
                     Modifier = new OffsetElement(new Point(dotOffsetX, 6)),
                     Children = new Element[]
                     {
-                        new Container
-                        {
-                            Layout = LayoutKind.None,
+                        new Box {
                             Modifier = new VisualPropertiesElement(
                                     scaleX: state.InnerThumbScale,
                                     scaleY: state.InnerThumbScale,
@@ -88,12 +79,9 @@ public static partial class Controls
                                     translationXTransition: innerSpec,
                                     translationYTransition: innerSpec)
                                 .Then(new CustomDrawElement(state, slot.DotDraw))
-                                .Then(new SizeElement(12, 12)),
-                        },
-                    },
-                },
-            },
-        };
+                                .Then(new SizeElement(12, 12))},
+                    }},
+            }};
     }
 
     private sealed class RangeSliderSlot
@@ -181,9 +169,7 @@ public static partial class Controls
         state.StartValue = startValue;
         state.EndValue = endValue;
 
-        return new Container
-        {
-            Layout = LayoutKind.None,
+        return new Box {
             Modifier = new PointerHandlerElement(state.OnPointer) { Cancelled = state.OnPointerCancelled }
                 .CustomDraw(state, slot.Draw, slot.Measure)
                 .Then(new FocusRingElement { FocusedProbe = () => slot.StartFocusable.IsKeyboardFocused || slot.EndFocusable.IsKeyboardFocused }),
@@ -193,13 +179,11 @@ public static partial class Controls
                 Thumb(slot.EndFocusable, slot.EndThumbKey, slot.EndSemantics),
                 Dot(slot, 0, slot.StartDotDraw),
                 Dot(slot, 1, slot.EndDotDraw),
-            },
-        };
+            }};
     }
 
-    static Container Thumb(Focusable focusable, Func<KeyEvent, KeyEventPass, bool> keyHandler, Semantics semantics) => new()
+    static Box Thumb(Focusable focusable, Func<KeyEvent, KeyEventPass, bool> keyHandler, Semantics semantics) => new()
     {
-        Layout = LayoutKind.None,
         Modifier = new FocusableElement(existingNode: focusable)
             .Then(new KeyHandlerElement(keyHandler))
             .Then(new SemanticsElement(new SemanticsConfiguration(), semantics)),
@@ -210,16 +194,13 @@ public static partial class Controls
         var state = slot.State;
         var spec = state.InnerFastFor(thumb) ? SliderInnerFastSpec : SliderInnerNormalSpec;
         var scale = state.InnerScaleFor(thumb);
-        return new Container
-        {
-            Layout = LayoutKind.None,
+        return new Box {
             Modifier = new VisualPropertiesElement(
                     scaleX: scale, scaleY: scale,
                     scaleXTransition: spec, scaleYTransition: spec,
                     translationXTransition: spec, translationYTransition: spec)
                 .Then(new CustomDrawElement(state, draw))
-                .Then(new SizeElement(12, 12)),
-        };
+                .Then(new SizeElement(12, 12))};
     }
 
     private sealed class ScrollbarSlot
@@ -257,11 +238,8 @@ public static partial class Controls
 
         slot.State.ApplyConfig(state, orientation, thickness, thumbColor, trackColor, visibility);
 
-        return new Container
-        {
-            Layout = LayoutKind.None,
+        return new Box {
             Modifier = Modifier.Empty.CustomDraw(slot.State, slot.Draw, slot.Measure)
-                .Then(new PointerHandlerElement(slot.State.OnPointer) { Cancelled = slot.State.OnPointerCancelled }),
-        };
+                .Then(new PointerHandlerElement(slot.State.OnPointer) { Cancelled = slot.State.OnPointerCancelled })};
     }
 }

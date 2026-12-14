@@ -45,79 +45,52 @@ public static partial class Controls
 
             // 内层本体承担尺寸/阴影，外层单子左对齐包裹：根 Box 的 Stretch 只拉宽包裹层，
             // 本体按期望宽排列（覆盖形态下阴影矩形随窗格宽收口）。
-            return new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Stretch,
+            return new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
                 Children = new Element[]
                 {
-                    new Container
-                    {
-                        Layout = LayoutKind.Box,
-                        HorizontalAlignment = HorizontalAlignment.Left,
-                        VerticalAlignment = VerticalAlignment.Stretch,
+                    new Box {
+                        HorizontalContentAlignment = HorizontalAlignment.Left,
+                        VerticalContentAlignment = VerticalAlignment.Stretch,
                         Modifier = modifier,
-                        Children = new Element[] { paneContent },
-                    },
-                },
-            };
+                        Children = new Element[] { paneContent }},
+                }};
         }
 
-        Element stretchedContent = new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch,
-            Children = new Element[] { content },
-        };
+        Element stretchedContent = new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Children = new Element[] { content }};
 
         return displayMode switch
         {
-            SplitViewDisplayMode.Overlay => new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch,
+            SplitViewDisplayMode.Overlay => new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
                 Children = isPaneOpen
                     ? new Element[] { stretchedContent, Pane(paneLength, shadow: true) }
-                    : new Element[] { stretchedContent },
-            },
-            SplitViewDisplayMode.CompactInline => new Container
-            {
-                Layout = LayoutKind.Row,
-                VerticalAlignment = VerticalAlignment.Stretch,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
+                    : new Element[] { stretchedContent }},
+            SplitViewDisplayMode.CompactInline => new Row {
+                VerticalContentAlignment = VerticalAlignment.Stretch,
                 Children = new Element[]
                 {
                     Pane(isPaneOpen ? paneLength : compactPaneLength, shadow: false),
                     stretchedContent,
-                },
-            },
+                }},
             SplitViewDisplayMode.CompactOverlay => isPaneOpen
-                ? new Container
-                {
-                    Layout = LayoutKind.Box,
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    VerticalAlignment = VerticalAlignment.Stretch,
-                    Children = new Element[] { stretchedContent, Pane(paneLength, shadow: true) },
-                }
-                : new Container
-                {
-                    Layout = LayoutKind.Row,
-                    VerticalAlignment = VerticalAlignment.Stretch,
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    Children = new Element[] { Pane(compactPaneLength, shadow: false), stretchedContent },
-                },
-            _ => new Container
-            {
-                Layout = LayoutKind.Row,
-                VerticalAlignment = VerticalAlignment.Stretch,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
+                ? new Box {
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    VerticalContentAlignment = VerticalAlignment.Stretch,
+                    Children = new Element[] { stretchedContent, Pane(paneLength, shadow: true) }}
+                : new Row {
+                    VerticalContentAlignment = VerticalAlignment.Stretch,
+                    Children = new Element[] { Pane(compactPaneLength, shadow: false), stretchedContent }},
+            _ => new Row {
+                VerticalContentAlignment = VerticalAlignment.Stretch,
                 Children = isPaneOpen
                     ? new Element[] { Pane(paneLength, shadow: false), stretchedContent }
-                    : new Element[] { stretchedContent },
-            },
+                    : new Element[] { stretchedContent }},
         };
     }
 }

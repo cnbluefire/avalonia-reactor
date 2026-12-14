@@ -25,11 +25,9 @@ public static partial class Controls
 
         Element CaptionButton(string glyph, Action? action, bool isClose, InteractionState interaction)
         {
-            return new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
+            return new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
                 Modifier = Modifier.Empty
                     .Then(new CustomDrawElement(null, scope =>
                     {
@@ -64,8 +62,7 @@ public static partial class Controls
                             Color = theme.TextFillColorPrimary,
                         },
                     },
-                },
-            };
+                }};
         }
 
         var children = new List<Element>();
@@ -73,17 +70,13 @@ public static partial class Controls
         if (isBackButtonVisible)
         {
             // 返回钮：宽 40（TitleBarBackButtonWidth）、Margin 2、纵向拉伸满栏高（模板口径）。
-            children.Add(new Container
-            {
-                Layout = LayoutKind.Box,
+            children.Add(new Box {
                 Modifier = Modifier.Empty.Then(new PaddingElement(new Thickness(2, 2, 2, 2))),
                 Children = new Element[]
                 {
-                    new Container
-                    {
-                        Layout = LayoutKind.Box,
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        VerticalAlignment = VerticalAlignment.Center,
+                    new Box {
+                        HorizontalContentAlignment = HorizontalAlignment.Center,
+                        VerticalContentAlignment = VerticalAlignment.Center,
                         Modifier = Modifier.Empty
                             .Then(new ClickableElement(() =>
                             {
@@ -96,26 +89,20 @@ public static partial class Controls
                             new Controls.Icon(IconImages.NavBack16, 16,
                                 enabled && isBackEnabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
                                 enabled && isBackEnabled),
-                        },
-                    },
-                },
-            });
+                        }},
+                }});
         }
 
         if (isPaneToggleButtonVisible)
         {
             // 窗格切换钮：宽 40（TitleBarPaneToggleButtonWidth）、Margin 2、纵向拉伸满栏高。
-            children.Add(new Container
-            {
-                Layout = LayoutKind.Box,
+            children.Add(new Box {
                 Modifier = Modifier.Empty.Then(new PaddingElement(new Thickness(2, 2, 2, 2))),
                 Children = new Element[]
                 {
-                    new Container
-                    {
-                        Layout = LayoutKind.Box,
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        VerticalAlignment = VerticalAlignment.Center,
+                    new Box {
+                        HorizontalContentAlignment = HorizontalAlignment.Center,
+                        VerticalContentAlignment = VerticalAlignment.Center,
                         Modifier = Modifier.Empty
                             .Then(new CustomDrawElement(null, scope =>
                             {
@@ -145,10 +132,8 @@ public static partial class Controls
                             new Controls.Icon(IconImages.NavHamburger16, 16,
                                 enabled && isPaneToggleEnabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
                                 enabled && isPaneToggleEnabled),
-                        },
-                    },
-                },
-            });
+                        }},
+                }});
         }
 
         if (icon is not null)
@@ -183,21 +168,12 @@ public static partial class Controls
                 });
             }
 
-            children.Add(new Container
-            {
-                Layout = LayoutKind.Column,
+            children.Add(new Column {
                 Spacing = 1,
-                VerticalAlignment = VerticalAlignment.Center,
-                Children = textChildren,
-            });
+                Children = textChildren});
         }
 
-        children.Add(new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch,
-        });
+        children.Add(new Spacer());
 
         if (headerContent is not null)
             children.Add(headerContent);
@@ -209,16 +185,12 @@ public static partial class Controls
             children.Add(CaptionButton("✕", onClose, isClose: true, closeInteraction));
         }
 
-        return new Container
-        {
-            Layout = LayoutKind.Row,
+        return new Row {
             Spacing = 8,
-            VerticalAlignment = VerticalAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Center,
             Modifier = Modifier.Empty
                 .Then(new MinSizeElement(null, height))
                 .Then(new PaddingElement(new Thickness(12, 0, 0, 0))),
-            Children = children,
-        };
+            Children = children};
     }
 }

@@ -93,11 +93,9 @@ public static partial class Controls
             semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
             semantics.Set(SemanticsProperties.Expanded, isOpen);
 
-            var header = new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
+            var header = new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
                 Modifier = Modifier.Empty
                     .Then(new CustomDrawElement(null, scope =>
                     {
@@ -148,8 +146,7 @@ public static partial class Controls
                             Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
                         },
                     },
-                },
-            };
+                }};
 
             var leaves = items[i].Items;
             Element attached = leaves is { Count: > 0 }
@@ -160,15 +157,12 @@ public static partial class Controls
             topItems.Add(attached);
         }
 
-        return new Container
-        {
-            Layout = LayoutKind.Row,
+        return new Row {
             // MenuBarItemMargin=4,4,4,4：相邻项间距 8；悬停穿透标记保证菜单打开期间顶栏仍是命中目标。
             Spacing = 8,
-            VerticalAlignment = VerticalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
             Modifier = Modifier.Empty.Then(new HoverPassThroughElement()),
-            Children = topItems,
-        };
+            Children = topItems};
     }
 
     /// <summary>顶栏键盘（MenuBarItem::OnMenuBarItemKeyDown）：Down 开菜单、左右移焦（开菜单时跟随切换，无菜单项则关闭）。</summary>
@@ -280,11 +274,11 @@ public static partial class Controls
 
         var children = new List<Element>(primaryCommands.Count + 3);
         // 模板：PrimaryItemsControl 靠右、Content 居中、溢出钮最右；闭合态整条透明（CommandBarBackground=Transparent）。
-        children.Add(new Container { Layout = LayoutKind.Box, HorizontalAlignment = HorizontalAlignment.Stretch });
+        children.Add(new Spacer());
         if (content is not null)
         {
             children.Add(content);
-            children.Add(new Container { Layout = LayoutKind.Box, HorizontalAlignment = HorizontalAlignment.Stretch });
+            children.Add(new Spacer());
         }
 
         for (var i = 0; i < visibleCount; i++)
@@ -310,16 +304,13 @@ public static partial class Controls
                     {
                         captured.Icon is null
                             ? new Text { Value = captured.Label }
-                            : new Container
-                            {
-                                Layout = LayoutKind.Row,
+                            : new Row {
                                 Spacing = 8,
                                 Children = new Element[]
                                 {
                                     captured.Icon,
                                     new Text { Value = captured.Label },
-                                },
-                            },
+                                }},
                     }));
             }
 
@@ -338,11 +329,9 @@ public static partial class Controls
             overflowSemantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
             overflowSemantics.Set(SemanticsProperties.Expanded, open);
 
-            var overflowButton = new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
+            var overflowButton = new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
                 Modifier = Modifier.Empty
                     .Then(new CustomDrawElement(null, scope =>
                     {
@@ -372,8 +361,7 @@ public static partial class Controls
                 {
                     new Controls.Icon(IconImages.More16, 20,
                         enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled, enabled),
-                },
-            };
+                }};
 
             // 溢出呈现器：MinWidth 160 / MaxHeight 198（CommandBarOverflow* 资源），右缘对齐溢出钮（BottomEdgeAlignedRight 的镜像上方版）。
             children.Add(AttachSelectionPopup(overflowButton, scrollState, open, leaves,
@@ -382,9 +370,7 @@ public static partial class Controls
                 placementMode: FlyoutPlacementMode.TopEdgeAlignedRight));
         }
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
+        return new Box {
             Modifier = Modifier.Empty
                 .Then(new CustomDrawElement(null, scope =>
                 {
@@ -399,18 +385,13 @@ public static partial class Controls
                 .Then(new PaddingElement(new Thickness(4, 0, 0, 0))),
             Children = new Element[]
             {
-                new Container
-                {
-                    Layout = LayoutKind.Row,
+                new Row {
                     Spacing = 4,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    VerticalContentAlignment = VerticalAlignment.Center,
                     Modifier = Modifier.Empty
                         .Then(new WidthObserverElement(width => slot.AvailableWidth.Value = width)),
-                    Children = children,
-                },
-            },
-        };
+                    Children = children},
+            }};
     }
 
     /// <summary>动态溢出可见计数：按已量到的项宽前缀装箱（首趟宽度未知时全显，第二趟收敛）。</summary>
@@ -446,12 +427,9 @@ public static partial class Controls
         var semantics = new SemanticsConfiguration();
         semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
 
-        return new Container
-        {
-            Layout = LayoutKind.Column,
+        return new Column {
             Spacing = 2,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
             Modifier = Modifier.Empty
                 // 宽度回写（无绘制）：溢出计算的第二趟输入。
                 .Then(new CustomDrawElement(null, scope =>
@@ -489,7 +467,6 @@ public static partial class Controls
                         Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
                     },
                 },
-            },
-        };
+            }};
     }
 }

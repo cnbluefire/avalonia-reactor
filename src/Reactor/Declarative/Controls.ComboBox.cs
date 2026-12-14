@@ -252,37 +252,26 @@ public static partial class Controls
         };
 
         var pinWidth = slot.Width > 0 ? slot.Width : 200;
-        var panelBody = new Container
-        {
-            Layout = LayoutKind.Box,
+        var panelBody = new Box {
             PropagateMinConstraints = true,
             Modifier = panelModifier,
             Children = new Element[]
             {
-                new Container
-                {
-                    Layout = LayoutKind.Column,
+                new Column {
                     PropagateMinConstraints = true,
-                    Padding = new Thickness(0, 4, 0, 4),
                     Modifier = new KeyHandlerElement(slot.PanelKeyHandler)
                         .Then(new ComboBoxPanelWidthPinElement(pinWidth)),
-                    Children = new Element[] { lazy },
-                },
-            },
-        };
+                    Children = new Element[] { lazy }}.Padding(new Thickness(0, 4, 0, 4)),
+            }};
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
+        return new Box {
             PropagateMinConstraints = true,
-            Padding = ThemeShadow.MediumExtent,
             Modifier = slot.SplitState is not null
                 ? new CustomDrawElement(slot.SplitState, slot.SplitState.SyncClip)
                     .Then(new ClipElement(radius: CornerRadius.All(8 + ThemeShadow.MediumExtent.Left)))
                     .Then(new TransitionElement(Transition.Exit(Transition.Fade), ComboBoxExitFadeSpec))
                 : Modifier.Empty,
-            Children = new Element[] { panelBody },
-        };
+            Children = new Element[] { panelBody }}.Padding(ThemeShadow.MediumExtent);
     }
 
     static Element ItemElement(ComboBoxSlot slot, int index, IReadOnlyList<string> displayOptions, TextStyle style)
@@ -312,39 +301,27 @@ public static partial class Controls
                 slot.ExpandedState.Value = false;
         }));
 
-        var chevron = new Container
-        {
-            Layout = LayoutKind.Box,
+        var chevron = new Box {
             Modifier = new CustomDrawElement(slot, slot.ChevronDraw)
-                .Then(new SizeElement(12, 12)),
-        };
-        var spacer = new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-        };
+                .Then(new SizeElement(12, 12))};
+        var spacer = new Spacer();
         // 无选中项时显示占位符（模板 PlaceholderTextBlock：ComboBoxPlaceHolderForeground = TextFillColorSecondary）。
         var textStyle = slot.SelectedIndex >= 0 && slot.SelectedIndex < slot.Options.Count || style.Color.A != 0
             ? style
             : style with { Color = ThemeAmbient.Current.TextFillColorSecondary };
 
-        var row = new Container
-        {
-            Layout = LayoutKind.Row,
-            VerticalAlignment = VerticalAlignment.Center,
+        var row = new Row {
+            VerticalContentAlignment = VerticalAlignment.Center,
             Children = new Element[]
             {
                 new Text { Value = slot.DisplayTextNow, Style = textStyle },
                 spacer,
                 chevron,
-            },
-        };
+            }};
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch,
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
             Modifier = new ClickableElement(slot.Toggle) { Enabled = slot.Enabled, InteractionSource = slot.HeaderSource }
                 .Then(new FocusableElement(existingNode: slot.HeaderFocusable))
                 .Then(new KeyHandlerElement(slot.HeaderKeyHandler))
@@ -356,8 +333,7 @@ public static partial class Controls
                 .Then(new MinSizeElement(64, 32))
                 .Then(new CustomDrawElement(slot, slot.HeaderDraw))
                 .Then(new PaddingElement(new Thickness(12, 5, 14, 7))),
-            Children = new Element[] { row },
-        };
+            Children = new Element[] { row }};
     }
 
     static Element BuildEditableHeader(ComboBoxSlot slot, PopupAnchorElement anchor, TextStyle style)
@@ -386,36 +362,25 @@ public static partial class Controls
             SingleLine = true,
             OnDone = slot.SubmitHandler,
         };
-        var fieldBox = new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch,
+        var fieldBox = new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
             // 原字段节点内边距（10,5,6,6）改由盒 PaddingElement 供应，纯输入节点本身零内边距；
-            // 不用容器 Padding 属性（其策略包装会遮蔽 RowLayout 对本盒 Stretch 的判定）。
+            // 本盒在 Row 内挂 Weight(1) 吃剩余宽（字段填满、箭头贴右缘）。
             Modifier = new PaddingElement(new Thickness(10, 5, 6, 6)),
-            Children = new Element[] { field },
-        };
-        var chevron = new Container
-        {
-            Layout = LayoutKind.Box,
-            VerticalAlignment = VerticalAlignment.Stretch,
+            Children = new Element[] { field }}.Weight(1);
+        var chevron = new Box {
+            VerticalContentAlignment = VerticalAlignment.Stretch,
             Modifier = new ClickableElement(slot.Toggle) { Enabled = slot.Enabled }
                 .Then(new CustomDrawElement(slot, slot.EditableChevronDraw))
-                .Then(new SizeElement(26, null)),
-        };
-        var row = new Container
-        {
-            Layout = LayoutKind.Row,
-            VerticalAlignment = VerticalAlignment.Stretch,
-            Children = new Element[] { fieldBox, chevron },
-        };
+                .Then(new SizeElement(26, null))};
+        var row = new Row {
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Children = new Element[] { fieldBox, chevron }};
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch,
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
             Modifier = new KeyHandlerElement(slot.EditableAnchorKeyHandler)
                 .Then(new SemanticsElement(semantics))
                 .Then(new ComboBoxPopupModifierElement(slot.Bridge))
@@ -424,8 +389,7 @@ public static partial class Controls
                 .Then(new MinSizeElement(null, 32))
                 .Then(new ComboBoxEditableShellElement(slot.Enabled))
                 .Then(new PaddingElement(new Thickness(12, 0, 0, 0))),
-            Children = new Element[] { row },
-        };
+            Children = new Element[] { row }};
     }
 
     static void OnEditText(ComboBoxSlot slot, string text)

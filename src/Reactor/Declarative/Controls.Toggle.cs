@@ -56,9 +56,7 @@ public static partial class Controls
             SemanticsProperties.ToggleableState,
             ToggleControl.State(toggleKind, isChecked, indeterminate));
 
-        return new Container
-        {
-            Layout = LayoutKind.None,
+        return new Box {
             Modifier = new SizeElement(ToggleControl.Width(toggleKind), ToggleControl.Height(toggleKind))
                 .CustomDraw(state, slot.Draw)
                 .Then(new ClickableElement(slot.Activate) { Enabled = enabled, InteractionSource = interaction.Source })
@@ -71,8 +69,7 @@ public static partial class Controls
                 ToggleKind.RadioButton => new Element[] { RadioDot(slot), PressedDot(slot) },
                 ToggleKind.Checkbox => new Element[] { CheckGlyph(slot), Dash(slot) },
                 _ => Array.Empty<Element>(),
-            },
-        };
+            }};
     }
 
     static Container RadioDot(ToggleSlot slot)
@@ -80,15 +77,11 @@ public static partial class Controls
         var state = slot.State;
         var glyphSpec = state.GlyphFast ? ToggleState.GlyphFastSpec : ToggleState.GlyphNormalSpec;
         var scale = state.GlyphScaleTarget;
-        return new Container
-        {
-            Layout = LayoutKind.None,
+        return new Box {
             Modifier = new OffsetElement(new Point(4, 4)),
             Children = new Element[]
             {
-                new Container
-                {
-                    Layout = LayoutKind.None,
+                new Box {
                     Modifier = new VisualPropertiesElement(
                             scaleX: scale, scaleY: scale,
                             scaleXTransition: glyphSpec, scaleYTransition: glyphSpec,
@@ -96,25 +89,19 @@ public static partial class Controls
                             opacity: state.DotOpacityTarget,
                             opacityTransition: ToggleState.DotFadeSpec)
                         .Then(new CustomDrawElement(state, slot.RadioDotDraw))
-                        .Then(new SizeElement(12, 12)),
-                },
-            },
-        };
+                        .Then(new SizeElement(12, 12))},
+            }};
     }
 
     static Container PressedDot(ToggleSlot slot)
     {
         var state = slot.State;
         var scale = state.PressedDotScaleTarget;
-        return new Container
-        {
-            Layout = LayoutKind.None,
+        return new Box {
             Modifier = new OffsetElement(new Point(5, 5)),
             Children = new Element[]
             {
-                new Container
-                {
-                    Layout = LayoutKind.None,
+                new Box {
                     Modifier = new VisualPropertiesElement(
                             scaleX: scale, scaleY: scale,
                             scaleXTransition: ToggleState.PressedGlyphSpec,
@@ -122,35 +109,27 @@ public static partial class Controls
                             translationXTransition: ToggleState.PressedGlyphSpec,
                             translationYTransition: ToggleState.PressedGlyphSpec)
                         .Then(new CustomDrawElement(state, slot.PressedDotDraw))
-                        .Then(new SizeElement(10, 10)),
-                },
-            },
-        };
+                        .Then(new SizeElement(10, 10))},
+            }};
     }
 
     static Container CheckGlyph(ToggleSlot slot)
     {
         var state = slot.State;
-        return new Container
-        {
-            Layout = LayoutKind.None,
+        return new Box {
             Modifier = new VisualPropertiesElement(
                     opacity: state.CheckOpacityTarget,
                     opacityTransition: ToggleState.CheckFadeSpec)
                 .Then(new CustomDrawElement(state, slot.CheckDraw))
-                .Then(new SizeElement(20, 20)),
-        };
+                .Then(new SizeElement(20, 20))};
     }
 
     static Container Dash(ToggleSlot slot)
     {
         var state = slot.State;
-        return new Container
-        {
-            Layout = LayoutKind.None,
+        return new Box {
             Modifier = new VisualPropertiesElement(opacity: state.DashOpacityTarget)
                 .Then(new CustomDrawElement(state, slot.DashDraw))
-                .Then(new SizeElement(20, 20)),
-        };
+                .Then(new SizeElement(20, 20))};
     }
 }

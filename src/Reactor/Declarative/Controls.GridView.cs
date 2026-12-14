@@ -51,19 +51,16 @@ public static partial class Controls
                 onClick?.Invoke();
         };
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch,
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
             Modifier = Modifier.Empty
                 .Then(new CustomDrawElement(slot, slot.Draw))
                 .Then(new ClickableElement(activate) { Enabled = enabled, InteractionSource = interaction.Source })
                 .Then(new FocusableElement(existingNode: interaction.Focusable))
                 .Then(new KeyActivateElement(activate) { Enabled = enabled, Holder = slot })
                 .Then(new PaddingElement(new Thickness(8, 20, 8, 20))),
-            Children = children ?? Array.Empty<Element>(),
-        };
+            Children = children ?? Array.Empty<Element>()};
     }
 
     [Composable]
@@ -130,25 +127,16 @@ public static partial class Controls
         };
         var scrollbar = new Controls.Scrollbar(state, orientation);
 
-        var core = orientation == ScrollOrientation.Vertical
-            ? new Container
-            {
-                Layout = LayoutKind.Row,
-                VerticalAlignment = VerticalAlignment.Stretch,
-                Children = new Element[] { grid, scrollbar },
-            }
-            : new Container
-            {
-                Layout = LayoutKind.Column,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                Children = new Element[] { grid, scrollbar },
-            };
+        Element core = orientation == ScrollOrientation.Vertical
+            ? new Row {
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+                Children = new Element[] { grid, scrollbar }}
+            : new Column {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Children = new Element[] { grid, scrollbar }};
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
+        return new Box {
             Modifier = Modifier.Empty.Then(new KeyHandlerElement(OnKey)),
-            Children = new Element[] { core },
-        };
+            Children = new Element[] { core }};
     }
 }

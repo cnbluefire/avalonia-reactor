@@ -53,9 +53,7 @@ public static partial class Controls
         RenderContext ctx, double width = 100, double height = 100,
         Color? fill = null, Color? stroke = null, double strokeWidth = 1, double cornerRadius = 0)
     {
-        return new Container
-        {
-            Layout = LayoutKind.Box,
+        return new Box {
             Modifier = Modifier.Empty
                 .Then(new CustomDrawElement(null, scope =>
                 {
@@ -66,8 +64,7 @@ public static partial class Controls
                     if (stroke is { } s)
                         scope.Stroke(bounds, radius, s, strokeWidth);
                 }))
-                .Then(new SizeElement(width, height)),
-        };
+                .Then(new SizeElement(width, height))};
     }
 
     [Composable]
@@ -75,9 +72,7 @@ public static partial class Controls
         RenderContext ctx, double width = 100, double height = 100,
         Color? fill = null, Color? stroke = null, double strokeWidth = 1)
     {
-        return new Container
-        {
-            Layout = LayoutKind.Box,
+        return new Box {
             Modifier = Modifier.Empty
                 .Then(new CustomDrawElement(null, scope =>
                 {
@@ -87,8 +82,7 @@ public static partial class Controls
                     if (stroke is { } s)
                         scope.StrokePath(path, s, strokeWidth);
                 }))
-                .Then(new SizeElement(width, height)),
-        };
+                .Then(new SizeElement(width, height))};
     }
 
     [Composable]
@@ -97,9 +91,7 @@ public static partial class Controls
         Color? stroke = null, double strokeWidth = 1)
     {
         var (w, h) = PointsSize(new[] { start, end });
-        return new Container
-        {
-            Layout = LayoutKind.Box,
+        return new Box {
             Modifier = Modifier.Empty
                 .Then(new CustomDrawElement(null, scope =>
                 {
@@ -107,8 +99,7 @@ public static partial class Controls
                     var path = PolyPath(new[] { start, end }, close: false);
                     scope.StrokePath(path, stroke ?? theme.TextFillColorPrimary, strokeWidth);
                 }))
-                .Then(new SizeElement(w, h)),
-        };
+                .Then(new SizeElement(w, h))};
     }
 
     [Composable]
@@ -117,17 +108,14 @@ public static partial class Controls
         Color? stroke = null, double strokeWidth = 1)
     {
         var (w, h) = PointsSize(points);
-        return new Container
-        {
-            Layout = LayoutKind.Box,
+        return new Box {
             Modifier = Modifier.Empty
                 .Then(new CustomDrawElement(null, scope =>
                 {
                     var theme = ThemeAmbient.Current;
                     scope.StrokePath(PolyPath(points, close: false), stroke ?? theme.TextFillColorPrimary, strokeWidth);
                 }))
-                .Then(new SizeElement(w, h)),
-        };
+                .Then(new SizeElement(w, h))};
     }
 
     [Composable]
@@ -136,9 +124,7 @@ public static partial class Controls
         Color? fill = null, Color? stroke = null, double strokeWidth = 1)
     {
         var (w, h) = PointsSize(points);
-        return new Container
-        {
-            Layout = LayoutKind.Box,
+        return new Box {
             Modifier = Modifier.Empty
                 .Then(new CustomDrawElement(null, scope =>
                 {
@@ -148,8 +134,7 @@ public static partial class Controls
                     if (stroke is { } s)
                         scope.StrokePath(path, s, strokeWidth);
                 }))
-                .Then(new SizeElement(w, h)),
-        };
+                .Then(new SizeElement(w, h))};
     }
 
     private sealed class ShapePathSlot
@@ -171,9 +156,7 @@ public static partial class Controls
         }
 
         var pathData = slot.Data!;
-        return new Container
-        {
-            Layout = LayoutKind.Box,
+        return new Box {
             Modifier = Modifier.Empty
                 .Then(new CustomDrawElement(slot, scope =>
                 {
@@ -182,7 +165,6 @@ public static partial class Controls
                     if (stroke is { } s)
                         scope.StrokePath(pathData, s, strokeWidth);
                 }))
-                .Then(new SizeElement(width, height)),
-        };
+                .Then(new SizeElement(width, height))};
     }
 }

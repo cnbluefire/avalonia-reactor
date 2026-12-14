@@ -20,13 +20,10 @@ public static partial class Controls
     {
         var theme = ThemeAmbient.Current;
         var resolved = color ?? theme.DividerStrokeColorDefault;
-        return new Container
-        {
-            Layout = LayoutKind.Box,
+        return new Box {
             Modifier = Modifier.Empty
                 .Then(new SizeElement(vertical ? thickness : null, vertical ? null : thickness))
-                .Then(new BackgroundElement(resolved)),
-        };
+                .Then(new BackgroundElement(resolved))};
     }
 
     /// <summary>卡片槽位：交互源 + 启用态（无点击时仅静态绘制）。</summary>
@@ -75,12 +72,9 @@ public static partial class Controls
 
         modifier = modifier.Then(new PaddingElement(new Thickness(padding, padding, padding, padding)));
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
+        return new Box {
             Modifier = modifier,
-            Children = children ?? Array.Empty<Element>(),
-        };
+            Children = children ?? Array.Empty<Element>()};
     }
 
     static void DrawCard(DrawScope scope, CardVariant variant, bool enabled, InteractionSource source)
@@ -135,11 +129,9 @@ public static partial class Controls
         var semantics = new SemanticsConfiguration();
         semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
             Modifier = Modifier.Empty
                 .CustomDraw(slot, scope => DrawIconButton(scope, enabled, interaction.Source))
                 .Then(new ClickableElement(slot.Activate!) { Enabled = enabled, InteractionSource = interaction.Source })
@@ -148,8 +140,7 @@ public static partial class Controls
                 .Then(new KeyActivateElement(slot.Activate!) { Enabled = enabled, Holder = slot })
                 .Then(new MinSizeElement(40, 40))
                 .Then(new PaddingElement(new Thickness(8, 8, 8, 8))),
-            Children = children ?? Array.Empty<Element>(),
-        };
+            Children = children ?? Array.Empty<Element>()};
     }
 
     static void DrawIconButton(DrawScope scope, bool enabled, InteractionSource source)
@@ -180,25 +171,20 @@ public static partial class Controls
 
         if (string.IsNullOrEmpty(content))
         {
-            return new Container
-            {
-                Layout = LayoutKind.Box,
+            return new Box {
                 Modifier = Modifier.Empty
                     .Then(new CustomDrawElement(null, scope =>
                     {
                         var bounds = scope.SpaceBounds;
                         scope.Fill(bounds, CornerRadius.All(bounds.Height / 2), fill);
                     }))
-                    .Then(new SizeElement(dotSize, dotSize)),
-            };
+                    .Then(new SizeElement(dotSize, dotSize))};
         }
 
         var textColor = foreground ?? theme.TextOnAccentFillColorPrimary;
-        return new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
             Modifier = Modifier.Empty
                 .Then(new CustomDrawElement(null, scope =>
                 {
@@ -214,8 +200,7 @@ public static partial class Controls
                     Value = content,
                     Style = LocalTextStyle.Current with { FontSize = 11, Color = textColor },
                 },
-            },
-        };
+            }};
     }
 
     [Composable]
@@ -226,11 +211,9 @@ public static partial class Controls
         var fill = background ?? theme.AccentFillColorDefault;
         var label = string.IsNullOrWhiteSpace(initials) ? "?" : initials.Trim()[..1].ToUpperInvariant();
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
             Modifier = Modifier.Empty
                 .Then(new CustomDrawElement(null, scope =>
                 {
@@ -245,7 +228,6 @@ public static partial class Controls
                     Value = label,
                     Style = LocalTextStyle.Current with { FontSize = size * 0.42, Color = theme.TextOnAccentFillColorPrimary },
                 },
-            },
-        };
+            }};
     }
 }

@@ -204,6 +204,22 @@ public static class ModifierFluentExtensions
 
     public static Modifier CompositionRef(this Modifier modifier, CompositionRef reference) =>
         modifier.Then(new CompositionRefElement(reference));
+
+    /// <summary>子项自身对齐（父数据）：声明本元素在父槽位内的水平/垂直对齐；单轴可空表示该轴按父容器规则回退。</summary>
+    public static Modifier Align(
+        this Modifier modifier, HorizontalAlignment? horizontal = null, VerticalAlignment? vertical = null) =>
+        modifier.Then(new AlignElement(horizontal, vertical));
+
+    public static Modifier AlignLeft(this Modifier modifier) => modifier.Align(HorizontalAlignment.Left);
+    public static Modifier AlignRight(this Modifier modifier) => modifier.Align(HorizontalAlignment.Right);
+    public static Modifier AlignCenterHorizontal(this Modifier modifier) => modifier.Align(HorizontalAlignment.Center);
+    public static Modifier AlignTop(this Modifier modifier) => modifier.Align(vertical: VerticalAlignment.Top);
+    public static Modifier AlignBottom(this Modifier modifier) => modifier.Align(vertical: VerticalAlignment.Bottom);
+    public static Modifier AlignCenterVertical(this Modifier modifier) => modifier.Align(vertical: VerticalAlignment.Center);
+
+    /// <summary>Row/Column 子项主轴权重（对应 Compose 的 RowScope/ColumnScope.weight）：量测期按比例分剩余主轴空间。</summary>
+    public static Modifier Weight(this Modifier modifier, float weight = 1, bool fill = true) =>
+        modifier.Then(new WeightElement(weight, fill));
 }
 
 /// <summary>
@@ -416,4 +432,20 @@ public static class ElementFluentExtensions
 
     public static T CompositionRef<T>(this T element, CompositionRef reference) where T : Element =>
         With(element, new CompositionRefElement(reference));
+
+    /// <summary>子项自身对齐（元素版）：声明本元素在父槽位内的对齐；单轴可空表示该轴按父容器规则回退。</summary>
+    public static T Align<T>(
+        this T element, HorizontalAlignment? horizontal = null, VerticalAlignment? vertical = null) where T : Element =>
+        With(element, new AlignElement(horizontal, vertical));
+
+    public static T AlignLeft<T>(this T element) where T : Element => element.Align(HorizontalAlignment.Left);
+    public static T AlignRight<T>(this T element) where T : Element => element.Align(HorizontalAlignment.Right);
+    public static T AlignCenterHorizontal<T>(this T element) where T : Element => element.Align(HorizontalAlignment.Center);
+    public static T AlignTop<T>(this T element) where T : Element => element.Align(vertical: VerticalAlignment.Top);
+    public static T AlignBottom<T>(this T element) where T : Element => element.Align(vertical: VerticalAlignment.Bottom);
+    public static T AlignCenterVertical<T>(this T element) where T : Element => element.Align(vertical: VerticalAlignment.Center);
+
+    /// <summary>Row/Column 子项主轴权重（元素版，对应 Compose 的 RowScope/ColumnScope.weight）。</summary>
+    public static T Weight<T>(this T element, float weight = 1, bool fill = true) where T : Element =>
+        With(element, new WeightElement(weight, fill));
 }

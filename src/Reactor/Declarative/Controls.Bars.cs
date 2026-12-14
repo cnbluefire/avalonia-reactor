@@ -31,9 +31,7 @@ public static partial class Controls
                     IconImages.ChevronRight12, 12, theme.TextFillColorTertiary, enabled));
             }
 
-            children.Add(new Container
-            {
-                Layout = LayoutKind.Box,
+            children.Add(new Box {
                 Modifier = Modifier.Empty
                     .Then(new ClickableElement(() =>
                     {
@@ -51,17 +49,13 @@ public static partial class Controls
                             Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
                         },
                     },
-                },
-            });
+                }});
         }
 
-        return new Container
-        {
-            Layout = LayoutKind.Row,
+        return new Row {
             Spacing = 4,
-            VerticalAlignment = VerticalAlignment.Center,
-            Children = children,
-        };
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Children = children};
     }
 
     private sealed class SelectorSlot
@@ -131,11 +125,9 @@ public static partial class Controls
             semantics.Set(SemanticsProperties.Role, SemanticsRole.Tab);
             semantics.Set(SemanticsProperties.Selected, selected);
 
-            return new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
+            return new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
                 Modifier = Modifier.Empty
                     .CustomDraw(interaction, scope => DrawSelectorItem(scope, selected, enabled, interaction.Source, pillAnim))
                     .Then(new ClickableElement(() =>
@@ -161,8 +153,7 @@ public static partial class Controls
                             Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
                         },
                     },
-                },
-            };
+                }};
         }
 
         Element SegmentedItem(int index, bool selected)
@@ -177,11 +168,9 @@ public static partial class Controls
             semantics.Set(SemanticsProperties.Role, SemanticsRole.Tab);
             semantics.Set(SemanticsProperties.Selected, selected);
 
-            return new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
+            return new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
                 Modifier = Modifier.Empty
                     .CustomDraw(interaction, scope =>
                     {
@@ -226,8 +215,7 @@ public static partial class Controls
                             Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
                         },
                     },
-                },
-            };
+                }};
         }
 
         Element TabRowItem(int index, bool selected)
@@ -236,11 +224,9 @@ public static partial class Controls
             var semantics = new SemanticsConfiguration();
             semantics.Set(SemanticsProperties.Role, SemanticsRole.Tab);
             semantics.Set(SemanticsProperties.Selected, selected);
-            return new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
+            return new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
                 Modifier = Modifier.Empty
                     .CustomDraw(interaction, scope => DrawTab(scope, selected, enabled, interaction.Source))
                     .Then(new ClickableElement(() =>
@@ -269,8 +255,7 @@ public static partial class Controls
                                 : theme.TextFillColorDisabled,
                         },
                     },
-                },
-            };
+                }};
         }
 
         var children = new System.Collections.Generic.List<Element>(items.Count);
@@ -290,14 +275,11 @@ public static partial class Controls
         {
             var semantics = new SemanticsConfiguration();
             semantics.Set(SemanticsProperties.SelectableGroup, true);
-            bar = new Container
-            {
-                Layout = LayoutKind.Row,
+            bar = new Row {
                 Spacing = 0,
-                VerticalAlignment = VerticalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
                 Modifier = new SemanticsElement(semantics),
-                Children = children,
-            };
+                Children = children};
         }
         else
         {
@@ -308,24 +290,18 @@ public static partial class Controls
             if (style == SelectorBarStyle.SelectorBar)
                 barModifier = barModifier.Then(new PaddingElement(new Thickness(0, 4, 0, 4)));
 
-            bar = new Container
-            {
-                Layout = LayoutKind.Row,
+            bar = new Row {
                 Spacing = 0,
-                VerticalAlignment = VerticalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
                 Modifier = barModifier,
-                Children = children,
-            };
+                Children = children};
         }
 
         return content is null
             ? bar
-            : new Container
-            {
-                Layout = LayoutKind.Column,
+            : new Column {
                 Spacing = 8,
-                Children = new Element[] { bar, content },
-            };
+                Children = new Element[] { bar, content }};
     }
 
     /// <summary>perf2026 pill Storyboard：167ms（ComboBoxItemScaleAnimationDuration）、Spline(0,0,0,1)。</summary>
@@ -426,11 +402,8 @@ public static partial class Controls
             semantics.Set(SemanticsProperties.Role, SemanticsRole.Tab);
             semantics.Set(SemanticsProperties.Selected, selected);
 
-            destinations.Add(new Container
-            {
-                Layout = LayoutKind.Column,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Center,
+            destinations.Add(new Column {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 Spacing = 2,
                 Modifier = Modifier.Empty
                     .CustomDraw(interaction, scope =>
@@ -457,11 +430,9 @@ public static partial class Controls
                     .Then(new PaddingElement(new Thickness(4, 4, 4, 4))),
                 Children = new Element[]
                 {
-                    new Container
-                    {
-                        Layout = LayoutKind.Box,
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        VerticalAlignment = VerticalAlignment.Center,
+                    new Box {
+                        HorizontalContentAlignment = HorizontalAlignment.Center,
+                        VerticalContentAlignment = VerticalAlignment.Center,
                         Modifier = Modifier.Empty
                             .CustomDraw(interaction, scope =>
                             {
@@ -478,8 +449,7 @@ public static partial class Controls
                                     scope.Fill(bounds, pillRadius, theme.SubtleFillColorSecondary);
                             })
                             .Then(new SizeElement(56, 32)),
-                        Children = new Element[] { icon! },
-                    },
+                        Children = new Element[] { icon! }},
                     new Text
                     {
                         Value = labels[i],
@@ -489,16 +459,13 @@ public static partial class Controls
                             Color = textColor,
                         },
                     },
-                },
-            });
+                }});
         }
 
         var groupSemantics = new SemanticsConfiguration();
         groupSemantics.Set(SemanticsProperties.SelectableGroup, true);
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
+        return new Box {
             Modifier = Modifier.Empty
                 .Then(new CustomDrawElement(null, scope =>
                 {
@@ -514,15 +481,10 @@ public static partial class Controls
                 .Then(new PaddingElement(new Thickness(8, 4, 8, 6))),
             Children = new Element[]
             {
-                new Container
-                {
-                    Layout = LayoutKind.Row,
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    VerticalAlignment = VerticalAlignment.Center,
+                new Row {
+                    VerticalContentAlignment = VerticalAlignment.Center,
                     Modifier = new SemanticsElement(groupSemantics),
-                    Children = destinations,
-                },
-            },
-        };
+                    Children = destinations},
+            }};
     }
 }

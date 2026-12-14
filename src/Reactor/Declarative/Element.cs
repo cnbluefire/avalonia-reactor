@@ -4,22 +4,93 @@ using Reactor.Core;
 
 namespace Reactor.Declarative;
 
-/// <summary>容器排列方式的声明式描述。</summary>
-public enum LayoutKind
+/// <summary>容器元素基类：只保留所有排列共有的部分（子项集合与最小约束透传）。
+/// 具体排列由派生元素表达（<see cref="Box"/>/<see cref="Row"/>/<see cref="Column"/>/
+/// <see cref="Grid"/>/<see cref="Canvas"/>/<see cref="FlexBox"/>），各自只带本排列相关的属性；
+/// 内边距不是容器属性，属修饰器链（PaddingElement 装饰内容，见 ElementFluentExtensions.Padding）。</summary>
+public abstract record Container : Element, IPropagateMinConstraints
 {
-    None,
-    Column,
-    Row,
-    Box,
+    /// <summary>把量测最小宽/高透传给子层（组件包装与菜单行包装用：外层定宽时行根同步顶满，不断链在中间 Box）。
+    /// 同时满足 <see cref="IPropagateMinConstraints"/>。</summary>
+    public bool PropagateMinConstraints { get; init; }
 
-    /// <summary>网格（轨道由 <see cref="Container.GridRows"/>/<see cref="Container.GridColumns"/> 定义，子项经 GridCell 修饰器定位）。</summary>
-    Grid,
+    public IReadOnlyList<Element> Children { get; init; } = Array.Empty<Element>();
+}
 
-    /// <summary>画布绝对定位（子项经 CanvasPlacement 修饰器定位）。</summary>
-    Canvas,
+/// <summary>叠放容器（对应 Compose <c>Box</c>）：子项按各自对齐修饰器在盒内摆放，
+/// 未给出自身对齐的子项回退到这里的内容对齐。</summary>
+public sealed record Box : Container
+{
+    /// <summary>子项缺省水平对齐（内容对齐）：Left/Center/Right 按期望宽摆放、Stretch 拉满盒宽。</summary>
+    public HorizontalAlignment HorizontalContentAlignment { get; init; } = HorizontalAlignment.Left;
 
-    /// <summary>Flex 弹性布局（方向/换行/主轴分布由 Flex* 属性定义，子项经 FlexItem 修饰器附加权重；FlowRow 即 Row+Wrap）。</summary>
-    FlexBox,
+    /// <summary>子项缺省垂直对齐（内容对齐）：Top/Center/Bottom 按期望高摆放、Stretch 拉满盒高。</summary>
+    public VerticalAlignment VerticalContentAlignment { get; init; } = VerticalAlignment.Top;
+}
+
+/// <summary>横排容器（对应 Compose <c>Row</c>）：子项按声明序自左向右（RTL 镜像）排布，
+/// 主轴由 Weight 修饰器/Spacer 分配，交叉轴按子项自身对齐或本内容对齐摆放。</summary>
+public sealed record Row : Container
+{
+    /// <summary>相邻子项主轴间距（像素）。</summary>
+    public double Spacing { get; init; }
+
+    /// <summary>子项缺省垂直对齐（交叉轴内容对齐）。</summary>
+    public VerticalAlignment VerticalContentAlignment { get; init; } = VerticalAlignment.Top;
+}
+
+/// <summary>竖排容器（对应 Compose <c>Column</c>）：子项按声明序自上而下排布，
+/// 主轴由 Weight 修饰器/Spacer 分配，交叉轴按子项自身对齐或本内容对齐摆放。</summary>
+public sealed record Column : Container
+{
+    /// <summary>相邻子项主轴间距（像素）。</summary>
+    public double Spacing { get; init; }
+
+    /// <summary>子项缺省水平对齐（交叉轴内容对齐）。</summary>
+    public HorizontalAlignment HorizontalContentAlignment { get; init; } = HorizontalAlignment.Left;
+}
+
+/// <summary>网格容器（对应 Avalonia/WinUI <c>Grid</c>）：轨道由 <see cref="RowDefinitions"/>/
+/// <see cref="ColumnDefinitions"/> 定义，子项经 GridCell 修饰器定位、经对齐修饰器在格内摆放（缺失默认拉满）。</summary>
+public sealed record Grid : Container
+{
+    /// <summary>行轨道定义（空表示单条默认星号行）。</summary>
+    public IReadOnlyList<GridTrack> RowDefinitions { get; init; } = Array.Empty<GridTrack>();
+
+    /// <summary>列轨道定义（空表示单条默认星号列）。</summary>
+    public IReadOnlyList<GridTrack> ColumnDefinitions { get; init; } = Array.Empty<GridTrack>();
+
+    /// <summary>行间距（像素）。</summary>
+    public double RowSpacing { get; init; }
+
+    /// <summary>列间距（像素）。</summary>
+    public double ColumnSpacing { get; init; }
+}
+
+/// <summary>画布容器（对应 WinUI <c>Canvas</c>）：子项经 CanvasPlacement 修饰器绝对定位，
+/// 子项对齐修饰器在此忽略（位置优先）。</summary>
+public sealed record Canvas : Container
+{
+}
+
+/// <summary>弹性容器（对应 Compose 的 Flex 因子集）：方向/换行/主轴分布由本元素属性定义，
+/// 子项经 FlexItem 修饰器附加权重与交叉轴自对齐。</summary>
+public sealed record FlexBox : Container
+{
+    /// <summary>主轴方向。</summary>
+    public FlexDirection FlexDirection { get; init; } = FlexDirection.Row;
+
+    /// <summary>是否换行（Row+Wrap 即 FlowRow）。</summary>
+    public bool FlexWrap { get; init; }
+
+    /// <summary>主轴分布。</summary>
+    public FlexJustifyContent FlexJustify { get; init; } = FlexJustifyContent.Start;
+
+    /// <summary>子项缺省水平对齐（列方向 Flex 时作用于交叉轴）。</summary>
+    public HorizontalAlignment HorizontalContentAlignment { get; init; } = HorizontalAlignment.Left;
+
+    /// <summary>子项缺省垂直对齐（行方向 Flex 时作用于交叉轴）。</summary>
+    public VerticalAlignment VerticalContentAlignment { get; init; } = VerticalAlignment.Top;
 }
 
 /// <summary>
@@ -99,40 +170,19 @@ public abstract record Element
 
 }
 
-/// <summary>容器元素：声明排列方式、间距、内边距和对齐。</summary>
-public sealed record Container : Element, IPropagateMinConstraints
+/// <summary>撑位元素（对应 Compose 的 <c>Spacer</c>）：空叶子，只占布局空间、不生成 CompositionVisual。
+/// 默认主轴权重 1（在 Row/Column 里把剩余空间撑到本元素为止）；定宽高时把 <see cref="Weight"/> 设 0 即纯固定间隙。
+/// 元素上若另挂 Weight 修饰器以修饰器为准。Box/Grid/Flex 内的权重不生效（Box/Grid 无主轴分配、Flex 用 Grow）。</summary>
+public sealed record Spacer : Element
 {
+    /// <summary>定死宽度（像素，null 表示无定宽）。</summary>
+    public double? Width { get; init; }
 
-    public LayoutKind Layout { get; init; } = LayoutKind.Box;
+    /// <summary>定死高度（像素，null 表示无定高）。</summary>
+    public double? Height { get; init; }
 
-    public double Spacing { get; init; }
-
-    public Thickness Padding { get; init; } = Thickness.Zero;
-
-    public HorizontalAlignment HorizontalAlignment { get; init; } = HorizontalAlignment.Left;
-
-    /// <summary>把量测最小宽/高透传给子层（组件包装与菜单行包装用：外层定宽时行根同步顶满，不断链在中间 Box）。
-    /// 同时满足 <see cref="IPropagateMinConstraints"/>。</summary>
-    public bool PropagateMinConstraints { get; init; }
-
-    public VerticalAlignment VerticalAlignment { get; init; } = VerticalAlignment.Top;
-
-    /// <summary>网格行轨道（仅 Layout=Grid 时用；空表示按子项放置推导全 Auto 行）。</summary>
-    public IReadOnlyList<GridTrack> GridRows { get; init; } = Array.Empty<GridTrack>();
-
-    /// <summary>网格列轨道（仅 Layout=Grid 时用；空表示按子项放置推导全 Auto 列）。</summary>
-    public IReadOnlyList<GridTrack> GridColumns { get; init; } = Array.Empty<GridTrack>();
-
-    /// <summary>Flex 主轴方向（仅 Layout=FlexBox 时用）。</summary>
-    public FlexDirection FlexDirection { get; init; } = FlexDirection.Row;
-
-    /// <summary>Flex 是否换行（仅 Layout=FlexBox 时用；Row+Wrap 即 FlowRow）。</summary>
-    public bool FlexWrap { get; init; }
-
-    /// <summary>Flex 主轴分布（仅 Layout=FlexBox 时用）。</summary>
-    public FlexJustifyContent FlexJustify { get; init; } = FlexJustifyContent.Start;
-
-    public IReadOnlyList<Element> Children { get; init; } = Array.Empty<Element>();
+    /// <summary>主轴权重（默认 1；0 表示纯固定间隙，不参与分配）。</summary>
+    public float Weight { get; init; } = 1;
 }
 
 /// <summary>环境文本样式作用域（对应 Compose 的 <c>LocalTextStyle</c> 提供者）：

@@ -59,11 +59,9 @@ public static partial class Controls
             };
             if (tab.Closable && onCloseTab is not null)
             {
-                headerChildren.Add(new Container
-                {
-                    Layout = LayoutKind.Box,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
+                headerChildren.Add(new Box {
+                    HorizontalContentAlignment = HorizontalAlignment.Center,
+                    VerticalContentAlignment = VerticalAlignment.Center,
                     Modifier = Modifier.Empty
                         .Then(new ClickableElement(() =>
                         {
@@ -78,15 +76,12 @@ public static partial class Controls
                             Value = "✕",
                             Style = LocalTextStyle.Current with { FontSize = 10, Color = theme.TextFillColorSecondary },
                         },
-                    },
-                });
+                    }});
             }
 
-            headers.Add(new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
+            headers.Add(new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
                 Modifier = Modifier.Empty
                     .Then(new CustomDrawElement(null, scope =>
                     {
@@ -114,24 +109,18 @@ public static partial class Controls
                     .Then(new PaddingElement(new Thickness(12, 6, 12, 7))),
                 Children = new Element[]
                 {
-                    new Container
-                    {
-                        Layout = LayoutKind.Row,
+                    new Row {
                         Spacing = 6,
-                        VerticalAlignment = VerticalAlignment.Center,
-                        Children = headerChildren,
-                    },
-                },
-            });
+                        VerticalContentAlignment = VerticalAlignment.Center,
+                        Children = headerChildren},
+                }});
         }
 
         if (onAddTab is not null)
         {
-            headers.Add(new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
+            headers.Add(new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
                 Modifier = Modifier.Empty
                     .Then(new ClickableElement(() =>
                     {
@@ -146,29 +135,21 @@ public static partial class Controls
                         Value = "+",
                         Style = LocalTextStyle.Current with { Color = theme.TextFillColorSecondary },
                     },
-                },
-            });
+                }});
         }
 
         var content = selectedIndex >= 0 && selectedIndex < tabs.Count
             ? tabs[selectedIndex].Content
-            : new Container { Layout = LayoutKind.Box };
+            : new Box {};
 
-        return new Container
-        {
-            Layout = LayoutKind.Column,
+        return new Column {
             Spacing = 10,
             Children = new Element[]
             {
-                new Container
-                {
-                    Layout = LayoutKind.Row,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Children = headers,
-                },
-                new Container
-                {
-                    Layout = LayoutKind.Box,
+                new Row {
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    Children = headers},
+                new Box {
                     Modifier = Modifier.Empty
                         .Then(new CustomDrawElement(null, scope =>
                         {
@@ -178,10 +159,8 @@ public static partial class Controls
                                 CornerRadius.Zero,
                                 theme.DividerStrokeColorDefault,
                                 1);
-                        })),
-                },
+                        }))},
                 content,
-            },
-        };
+            }};
     }
 }

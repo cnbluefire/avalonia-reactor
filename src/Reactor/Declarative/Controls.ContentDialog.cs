@@ -82,7 +82,7 @@ public static partial class Controls
 
         var buttonRow = new System.Collections.Generic.List<Element>
         {
-            new Container { Layout = LayoutKind.Box, HorizontalAlignment = HorizontalAlignment.Stretch },
+            new Spacer(),
         };
         if (secondaryButton is not null)
             buttonRow.Add(secondaryButton);
@@ -93,20 +93,15 @@ public static partial class Controls
 
         if (buttonRow.Count > 1)
         {
-            panelChildren.Add(new Container
-            {
-                Layout = LayoutKind.Row,
+            panelChildren.Add(new Row {
                 Spacing = 8,
-                VerticalAlignment = VerticalAlignment.Center,
-                Children = buttonRow,
-            });
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Children = buttonRow});
         }
 
         // 模板指标（ContentDialog_themeresources）：Padding 24、MinWidth 320 / MaxWidth 548、MinHeight 184、圆角 OverlayCornerRadius(8)；
         // 进场 Fade+Scale(1.05→1) 250ms、退场 Fade+Scale(1→1.05) 167ms（模板 Storyboard，ControlFastOutSlowIn）。
-        var panelBody = new Container
-        {
-            Layout = LayoutKind.Column,
+        var panelBody = new Column {
             Spacing = 14,
             Modifier = PanelSurface(theme, 8, new Thickness(24, 24, 24, 24), minWidth: 320, maxWidth: 548, minHeight: 184)
                 .Then(new KeyHandlerElement(slot.OnKey))
@@ -114,19 +109,12 @@ public static partial class Controls
                     Transition.Enter(Transition.Fade + Transition.Scale(1.05f)), PopupFadeNormalSpec))
                 .Then(new TransitionElement(
                     Transition.Exit(Transition.Fade + Transition.Scale(1.05f)), PopupFadeFastSpec)),
-            Children = panelChildren,
-        };
+            Children = panelChildren};
 
-        var decorated = new Container
-        {
-            Layout = LayoutKind.Box,
-            Padding = ThemeShadow.MediumExtent,
-            Children = new Element[] { panelBody },
-        };
+        var decorated = new Box {
+            Children = new Element[] { panelBody }}.Padding(ThemeShadow.MediumExtent);
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
+        return new Box {
             Modifier = new PopupAnchorElement
             {
                 Content = decorated,
@@ -140,8 +128,7 @@ public static partial class Controls
                 MaxPopupHeight = maxHeight,
                 DecorationInsets = ThemeShadow.MediumExtent,
             },
-            Children = anchorContent is null ? Array.Empty<Element>() : new Element[] { anchorContent },
-        };
+            Children = anchorContent is null ? Array.Empty<Element>() : new Element[] { anchorContent }};
     }
 
     static Element TxtElement(string value, Color color) =>
@@ -182,7 +169,7 @@ public static partial class Controls
         {
             var actions = new System.Collections.Generic.List<Element>
             {
-                new Container { Layout = LayoutKind.Box, HorizontalAlignment = HorizontalAlignment.Stretch },
+                new Spacer(),
             };
             if (actionText is not null)
             {
@@ -202,13 +189,10 @@ public static partial class Controls
                     new Element[] { TxtElement("关闭", theme.TextFillColorPrimary) }));
             }
 
-            cardChildren.Add(new Container
-            {
-                Layout = LayoutKind.Row,
+            cardChildren.Add(new Row {
                 Spacing = 8,
-                VerticalAlignment = VerticalAlignment.Center,
-                Children = actions,
-            });
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Children = actions});
         }
 
         // 模板指标（TeachingTip_themeresources）：MinWidth 320 / MaxWidth 336、内容边距 12、圆角 OverlayCornerRadius(8)；
@@ -223,27 +207,18 @@ public static partial class Controls
             _ => baseInsets,
         };
 
-        var card = new Container
-        {
-            Layout = LayoutKind.Column,
+        var card = new Column {
             Spacing = 6,
             Modifier = PanelSurface(theme, 8, new Thickness(12, 12, 12, 12), minWidth: 320, maxWidth: 336)
                 .Then(new TransitionElement(
                     Transition.Enter(Transition.Fade) | Transition.Exit(Transition.Fade), PopupFadeFastSpec)),
-            Children = cardChildren,
-        };
+            Children = cardChildren};
 
-        var decorated = new Container
-        {
-            Layout = LayoutKind.Box,
-            Padding = insets,
+        var decorated = new Box {
             Modifier = new CustomDrawElement(null, scope => DrawTeachingTipTail(scope, insets, placement, theme)),
-            Children = new Element[] { card },
-        };
+            Children = new Element[] { card }}.Padding(insets);
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
+        return new Box {
             Children = new Element[]
             {
                 anchor,
@@ -257,8 +232,7 @@ public static partial class Controls
                     OnDismissRequest = onCloseRequest,
                     DecorationInsets = insets,
                 },
-            },
-        };
+            }};
     }
 
     /// <summary>TeachingTip 摆放策略：卡片主轴居中于锚（模板行为），尾巴朝锚；钳进界矩形（入坐标系为面板口径）。</summary>

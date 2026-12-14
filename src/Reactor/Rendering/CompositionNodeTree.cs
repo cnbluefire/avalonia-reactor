@@ -166,6 +166,14 @@ internal sealed class CompositionNodeTree
         if (Diag.Visual.Enabled)
             _visitedCount++;
 
+        // 撑位节点不生成 CompositionVisual：只占布局空间，视觉同步整棵跳过（无子节点语义上成立，
+        // MarkVisitedSubtree 仅为 Prune 存活判定与锚收集——Spacer 亦可挂浮层锚修饰器时锚在父链上收集）。
+        if (node.Kind == NodeKind.Spacer)
+        {
+            MarkVisitedSubtree(node);
+            return;
+        }
+
         var existed = _visuals.ContainsKey(node);
         var visual = GetOrCreate(node);
 
@@ -220,7 +228,8 @@ internal sealed class CompositionNodeTree
         foreach (var child in node.ZSortedChildren)
         {
             UpdateNode(child);
-            desired.Add(_visuals[child]);
+            if (_visuals.TryGetValue(child, out var childVisual))
+                desired.Add(childVisual);
         }
 
         visual.SyncChildren(desired);

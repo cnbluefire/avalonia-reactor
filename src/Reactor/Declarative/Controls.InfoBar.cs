@@ -56,18 +56,16 @@ public static partial class Controls
         slot.Severity = severity;
 
         if (!isOpen)
-            return new Container { Layout = LayoutKind.Box };
+            return new Box {};
 
         var theme = ThemeAmbient.Current;
         var accent = InfoBarSlot.SeverityColor(theme, severity);
 
         var rowChildren = new System.Collections.Generic.List<Element>
         {
-            new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
+            new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
                 Modifier = Modifier.Empty
                     .Then(new CustomDrawElement(null, scope =>
                     {
@@ -82,8 +80,7 @@ public static partial class Controls
                         Value = InfoBarSlot.SeverityGlyph(severity),
                         Style = LocalTextStyle.Current with { FontSize = 12, Color = theme.TextOnAccentFillColorPrimary },
                     },
-                },
-            },
+                }},
         };
 
         var texts = new System.Collections.Generic.List<Element>
@@ -103,8 +100,8 @@ public static partial class Controls
             });
         }
 
-        rowChildren.Add(new Container { Layout = LayoutKind.Column, Spacing = 2, Children = texts });
-        rowChildren.Add(new Container { Layout = LayoutKind.Box, HorizontalAlignment = HorizontalAlignment.Stretch });
+        rowChildren.Add(new Column { Spacing = 2, Children = texts });
+        rowChildren.Add(new Spacer());
 
         if (!string.IsNullOrEmpty(actionText))
         {
@@ -124,11 +121,9 @@ public static partial class Controls
         {
             var closeSemantics = new SemanticsConfiguration();
             closeSemantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
-            rowChildren.Add(new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
+            rowChildren.Add(new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
                 Modifier = Modifier.Empty
                     .Then(new ClickableElement(() =>
                     {
@@ -144,26 +139,19 @@ public static partial class Controls
                         Value = "✕",
                         Style = LocalTextStyle.Current with { Color = theme.TextFillColorSecondary },
                     },
-                },
-            });
+                }});
         }
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
+        return new Box {
             Modifier = Modifier.Empty
                 .Then(new CustomDrawElement(slot, slot.Draw))
                 .Then(new PaddingElement(new Thickness(12, 10, 8, 10))),
             Children = new Element[]
             {
-                new Container
-                {
-                    Layout = LayoutKind.Row,
+                new Row {
                     Spacing = 10,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Children = rowChildren,
-                },
-            },
-        };
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    Children = rowChildren},
+            }};
     }
 }

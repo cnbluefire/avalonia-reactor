@@ -778,6 +778,22 @@ public sealed class PaddingModifierNode : LayoutModifierNode
 
 }
 
+/// <summary>读取节点有效上内边距（修饰器链上各 PaddingModifierNode 之和）。
+/// 弹窗居中/枢轴口径按此折算列上内边距。</summary>
+internal static class PaddingLookup
+{
+    public static double TopOf(Node? node)
+    {
+        if (node is null)
+            return 0;
+
+        var top = 0.0;
+        foreach (var padding in node.Modifiers.FindAll<PaddingModifierNode>())
+            top += padding.Insets.Top;
+        return top;
+    }
+}
+
 /// <summary>
 /// 固定尺寸 modifier。对应 Compose 的 <c>Modifier.size</c>：
 /// 指定的维度收紧子内容约束，未指定的维度沿用父约束；最终尺寸被父约束裁剪。
@@ -2262,7 +2278,8 @@ public sealed class VisualPropertiesElement : ModifierNodeElement<VisualProperti
 }
 
 /// <summary>
-/// 网格单元格放置数据（对齐 WinUI Grid 的附加属性）：行/列（0 起）、跨度与单元格内对齐。
+/// 网格单元格放置数据（对齐 WinUI Grid 的附加属性）：行/列（0 起）与跨度。
+/// 单元格内对齐归子项自身（Align 修饰器），不在放置数据里重复声明。
 /// 由 <see cref="GridLayout"/> 在量测/排列时读取。
 /// </summary>
 public sealed class GridCellPlacement : ModifierNode
@@ -2271,8 +2288,6 @@ public sealed class GridCellPlacement : ModifierNode
     public int Column { get; set; }
     public int RowSpan { get; set; } = 1;
     public int ColumnSpan { get; set; } = 1;
-    public HorizontalAlignment HorizontalAlignment { get; set; } = HorizontalAlignment.Stretch;
-    public VerticalAlignment VerticalAlignment { get; set; } = VerticalAlignment.Stretch;
 
     public override void Reset()
     {
@@ -2280,8 +2295,6 @@ public sealed class GridCellPlacement : ModifierNode
         Column = 0;
         RowSpan = 1;
         ColumnSpan = 1;
-        HorizontalAlignment = HorizontalAlignment.Stretch;
-        VerticalAlignment = VerticalAlignment.Stretch;
     }
 }
 
@@ -2292,24 +2305,18 @@ public sealed class GridCellElement : ModifierNodeElement<GridCellPlacement>
         int row = 0,
         int column = 0,
         int rowSpan = 1,
-        int columnSpan = 1,
-        HorizontalAlignment horizontalAlignment = HorizontalAlignment.Stretch,
-        VerticalAlignment verticalAlignment = VerticalAlignment.Stretch)
+        int columnSpan = 1)
     {
         Row = row;
         Column = column;
         RowSpan = rowSpan;
         ColumnSpan = columnSpan;
-        HorizontalAlignment = horizontalAlignment;
-        VerticalAlignment = verticalAlignment;
     }
 
     public int Row { get; }
     public int Column { get; }
     public int RowSpan { get; }
     public int ColumnSpan { get; }
-    public HorizontalAlignment HorizontalAlignment { get; }
-    public VerticalAlignment VerticalAlignment { get; }
 
     protected override GridCellPlacement Create() => new()
     {
@@ -2317,8 +2324,6 @@ public sealed class GridCellElement : ModifierNodeElement<GridCellPlacement>
         Column = Column,
         RowSpan = RowSpan,
         ColumnSpan = ColumnSpan,
-        HorizontalAlignment = HorizontalAlignment,
-        VerticalAlignment = VerticalAlignment,
     };
 
     protected override void Update(GridCellPlacement node)
@@ -2327,8 +2332,6 @@ public sealed class GridCellElement : ModifierNodeElement<GridCellPlacement>
         node.Column = Column;
         node.RowSpan = RowSpan;
         node.ColumnSpan = ColumnSpan;
-        node.HorizontalAlignment = HorizontalAlignment;
-        node.VerticalAlignment = VerticalAlignment;
     }
 
     public override bool Equals(object? obj) =>
@@ -2336,11 +2339,9 @@ public sealed class GridCellElement : ModifierNodeElement<GridCellPlacement>
         other.Row == Row &&
         other.Column == Column &&
         other.RowSpan == RowSpan &&
-        other.ColumnSpan == ColumnSpan &&
-        other.HorizontalAlignment == HorizontalAlignment &&
-        other.VerticalAlignment == VerticalAlignment;
+        other.ColumnSpan == ColumnSpan;
 
-    public override int GetHashCode() => HashCode.Combine(Row, Column, RowSpan, ColumnSpan, HorizontalAlignment, VerticalAlignment);
+    public override int GetHashCode() => HashCode.Combine(Row, Column, RowSpan, ColumnSpan);
 }
 
 /// <summary>
@@ -2450,4 +2451,92 @@ public sealed class FlexItemElement : ModifierNodeElement<FlexItemPlacement>
         other.AlignSelf == AlignSelf;
 
     public override int GetHashCode() => HashCode.Combine(Grow, Shrink, Basis, AlignSelf);
+}
+
+/// <summary>
+/// 子项自身对齐数据（对齐 Avalonia Layoutable 的 HorizontalAlignment/VerticalAlignment，
+/// 但不进 Element 基类——挂修饰器链，由父容器在排列时读取）：每轴可空，空表示该轴未声明、
+/// 按父容器规则回退（Box/Row/Column 回退内容对齐、Grid 回退 Stretch）。
+/// 多个 Align 节点并存时按轴取第一个非空值（糖函数可叠加，如 AlignRight().AlignBottom()）。
+/// </summary>
+public sealed class AlignPlacement : ModifierNode
+{
+    public HorizontalAlignment? Horizontal { get; set; }
+    public VerticalAlignment? Vertical { get; set; }
+
+    public override void Reset()
+    {
+        Horizontal = null;
+        Vertical = null;
+    }
+}
+
+/// <summary><see cref="AlignPlacement"/> 的不可变描述符。</summary>
+public sealed class AlignElement : ModifierNodeElement<AlignPlacement>
+{
+    public AlignElement(HorizontalAlignment? horizontal = null, VerticalAlignment? vertical = null)
+    {
+        Horizontal = horizontal;
+        Vertical = vertical;
+    }
+
+    public HorizontalAlignment? Horizontal { get; }
+    public VerticalAlignment? Vertical { get; }
+
+    protected override AlignPlacement Create() => new() { Horizontal = Horizontal, Vertical = Vertical };
+
+    protected override void Update(AlignPlacement node)
+    {
+        node.Horizontal = Horizontal;
+        node.Vertical = Vertical;
+    }
+
+    public override bool Equals(object? obj) =>
+        obj is AlignElement other && other.Horizontal == Horizontal && other.Vertical == Vertical;
+
+    public override int GetHashCode() => HashCode.Combine(Horizontal, Vertical);
+}
+
+/// <summary>
+/// Row/Column 子项主轴权重数据（对应 Compose 的 RowScope/ColumnScope.weight）：
+/// 由 RowLayout/ColumnLayout 在量测期按比例分配剩余主轴空间；主轴无限时忽略（按期望尺寸量测）。
+/// </summary>
+public sealed class WeightPlacement : ModifierNode
+{
+    public float Weight { get; set; } = 1;
+    public bool Fill { get; set; } = true;
+
+    public override void Reset()
+    {
+        Weight = 1;
+        Fill = true;
+    }
+}
+
+/// <summary><see cref="WeightPlacement"/> 的不可变描述符。权重必须为正。</summary>
+public sealed class WeightElement : ModifierNodeElement<WeightPlacement>
+{
+    public WeightElement(float weight = 1, bool fill = true)
+    {
+        if (weight <= 0)
+            throw new ArgumentOutOfRangeException(nameof(weight), weight, "Weight must be positive.");
+        Weight = weight;
+        Fill = fill;
+    }
+
+    public float Weight { get; }
+    public bool Fill { get; }
+
+    protected override WeightPlacement Create() => new() { Weight = Weight, Fill = Fill };
+
+    protected override void Update(WeightPlacement node)
+    {
+        node.Weight = Weight;
+        node.Fill = Fill;
+    }
+
+    public override bool Equals(object? obj) =>
+        obj is WeightElement other && other.Weight.Equals(Weight) && other.Fill == Fill;
+
+    public override int GetHashCode() => HashCode.Combine(Weight, Fill);
 }

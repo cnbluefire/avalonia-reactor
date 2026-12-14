@@ -33,9 +33,7 @@ public static partial class Controls
             return input;
 
         var theme = ThemeAmbient.Current;
-        return new Container
-        {
-            Layout = LayoutKind.Column,
+        return new Column {
             // 模板头边距 TextBoxTopHeaderMargin = 0,0,0,8。
             Spacing = 8,
             Children = new Element[]
@@ -49,7 +47,6 @@ public static partial class Controls
                     },
                 },
                 input,
-            },
-        };
+            }};
     }
 }

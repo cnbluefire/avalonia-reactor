@@ -40,11 +40,9 @@ public static partial class Controls
         var semantics = new SemanticsConfiguration();
         semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
+        return new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
             Modifier = Modifier.Empty
                 .CustomDraw(state, scope => DrawButton(scope, variant, enabled, isDefault, interaction.Source))
                 .Then(new ClickableElement(() =>
@@ -57,8 +55,7 @@ public static partial class Controls
                 .Then(new KeyActivateElement(() => state.Activate()) { Enabled = enabled, Holder = state })
                 .Then(new MinSizeElement(null, ButtonMinHeight))
                 .Then(new PaddingElement(ButtonPadding)),
-            Children = children,
-        };
+            Children = children};
     }
 
     static void DrawButton(

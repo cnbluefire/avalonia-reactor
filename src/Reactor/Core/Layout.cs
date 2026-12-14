@@ -50,7 +50,40 @@ public sealed class LeafMeasurePolicy : MeasurePolicy
     }
 }
 
-/// <summary>纵向排列。Compose Column 的简化版：间距 + 水平对齐；权重后续再加。</summary>
+/// <summary>父容器读取子项放置数据的统一入口：自身对齐（Align 修饰器，按轴合并、首个非空胜出）
+/// 与主轴权重（Weight 修饰器优先，其次 Spacer 元素默认权重）。</summary>
+internal static class LayoutParentData
+{
+    public static (HorizontalAlignment? Horizontal, VerticalAlignment? Vertical) AlignOf(Measurable measurable)
+    {
+        HorizontalAlignment? horizontal = null;
+        VerticalAlignment? vertical = null;
+        if (measurable is Node node)
+        {
+            foreach (var align in node.Modifiers.FindAll<AlignPlacement>())
+            {
+                horizontal ??= align.Horizontal;
+                vertical ??= align.Vertical;
+                if (horizontal is not null && vertical is not null)
+                    break;
+            }
+        }
+
+        return (horizontal, vertical);
+    }
+
+    public static (float Weight, bool Fill) WeightOf(Measurable measurable)
+    {
+        if (measurable is Node node && node.Modifiers.Find<WeightPlacement>() is { Weight: > 0 } weighted)
+            return (weighted.Weight, weighted.Fill);
+        if (measurable is SpacerNode spacer && spacer.Weight > 0)
+            return (spacer.Weight, true);
+        return (0, true);
+    }
+}
+
+/// <summary>纵向排列（Compose Column 语义）：无权重子项先按递减剩余主轴量测，
+/// 加权子项在量测期按剩余比例分配（主轴无限时权重忽略）；交叉轴按子项自身对齐或内容对齐摆放。</summary>
 public sealed class ColumnLayout : MeasurePolicy
 {
     public ColumnLayout(double spacing = 0)
@@ -60,70 +93,91 @@ public sealed class ColumnLayout : MeasurePolicy
 
     public double Spacing { get; set; }
 
-    public HorizontalAlignment HorizontalAlignment { get; set; } = HorizontalAlignment.Left;
+    public HorizontalAlignment HorizontalContentAlignment { get; set; } = HorizontalAlignment.Left;
 
     public override MeasureResult Measure(
         MeasureScope scope,
         IReadOnlyList<Measurable> measurables,
         Constraints constraints)
     {
-        var placeables = new Placeable[measurables.Count];
-        var width = 0.0;
-        var height = 0.0;
-
-        for (var i = 0; i < measurables.Count; i++)
+        var count = measurables.Count;
+        var placeables = new Placeable[count];
+        var weights = new float[count];
+        var fills = new bool[count];
+        var aligns = new (HorizontalAlignment? Horizontal, VerticalAlignment? Vertical)[count];
+        var totalWeight = 0f;
+        for (var i = 0; i < count; i++)
         {
-            var placeable = scope.Measure(
-                measurables[i],
-                Constraints.Loose(constraints.MaxWidth, constraints.MaxHeight));
+            (weights[i], fills[i]) = LayoutParentData.WeightOf(measurables[i]);
+            aligns[i] = LayoutParentData.AlignOf(measurables[i]);
+            totalWeight += weights[i];
+        }
+
+        // Compose 口径：加权分配只发生在量测期且主轴有界时；无限主轴（滚动内容）权重忽略、按期望量测。
+        var mainInfinite = double.IsInfinity(constraints.MaxHeight);
+        var weightedActive = !mainInfinite && totalWeight > 0;
+
+        var fixedHeight = 0.0;
+        var width = 0.0;
+        for (var i = 0; i < count; i++)
+        {
+            if (weightedActive && weights[i] > 0)
+                continue;
+            var remaining = mainInfinite
+                ? double.PositiveInfinity
+                : Math.Max(0, constraints.MaxHeight - (fixedHeight + Spacing * i));
+            var placeable = scope.Measure(measurables[i], Constraints.Loose(constraints.MaxWidth, remaining));
             placeables[i] = placeable;
+            fixedHeight += placeable.Height;
             width = Math.Max(width, placeable.Width);
-            height += placeable.Height;
+        }
+
+        if (weightedActive)
+        {
+            var gaps = count > 0 ? Spacing * (count - 1) : 0;
+            var remaining = Math.Max(0, constraints.MaxHeight - (fixedHeight + gaps));
+            for (var i = 0; i < count; i++)
+            {
+                if (weights[i] <= 0)
+                    continue;
+                var allocation = remaining * weights[i] / totalWeight;
+                var childConstraints = fills[i]
+                    ? new Constraints(0, constraints.MaxWidth, allocation, allocation)
+                    : Constraints.Loose(constraints.MaxWidth, allocation);
+                var placeable = scope.Measure(measurables[i], childConstraints);
+                placeables[i] = placeable;
+                width = Math.Max(width, placeable.Width);
+            }
+        }
+
+        var height = 0.0;
+        for (var i = 0; i < count; i++)
+        {
+            height += placeables[i].Height;
             if (i > 0)
                 height += Spacing;
         }
 
-        // 期望尺寸 = 子项期望汇总（最宽子项宽 × 累计高），由约束钳制（含 MinWidth）；
-        // 拉伸在排列时按最终宽给槽（WinUI 契约：量测不重测子项，排列定宽）。
         var size = constraints.Constrain(new Size(width, height));
-
-        // 纵向拉伸分配（与 RowLayout 横向对偶）：策略为 BoxLayout 纵向拉伸的子项
-        // 平分量测期望之外的剩余高——否则拉伸子项（如窗格滚动区）按内容高排列，
-        // 其后页脚等兄弟被顶在中途、底部留白（NavView 窗格底部空挡根因）。
-        var isStretchChild = new bool[placeables.Length];
-        var stretchCount = 0;
-        for (var i = 0; i < placeables.Length; i++)
-        {
-            isStretchChild[i] = placeables[i] is Node { MeasurePolicy: BoxLayout { VerticalAlignment: VerticalAlignment.Stretch } };
-            if (isStretchChild[i])
-                stretchCount++;
-        }
 
         return scope.Layout(size.Width, size.Height, s =>
         {
-            var leftover = s.ParentHeight - height;
-            var extraPerStretch = stretchCount > 0 && leftover > 0 ? leftover / stretchCount : 0;
             var y = 0.0;
-            for (var i = 0; i < placeables.Length; i++)
+            for (var i = 0; i < count; i++)
             {
                 var placeable = placeables[i];
-                var arrangedHeight = placeable.Height + (isStretchChild[i] ? extraPerStretch : 0);
-                if (HorizontalAlignment == HorizontalAlignment.Stretch)
-                {
-                    s.Arrange(placeable, 0, y, new Size(s.ParentWidth, arrangedHeight));
-                }
+                var effectiveHorizontal = aligns[i].Horizontal ?? HorizontalContentAlignment;
+                var arrangedWidth = effectiveHorizontal == HorizontalAlignment.Stretch
+                    ? s.ParentWidth
+                    : placeable.Width;
+                var arrangedSize = new Size(arrangedWidth, placeable.Height);
+                var x = HorizontalOffset(s.ParentWidth, arrangedWidth, effectiveHorizontal);
+                if (effectiveHorizontal is HorizontalAlignment.Start or HorizontalAlignment.End)
+                    s.ArrangeRelative(placeable, x, y, arrangedSize);
                 else
-                {
-                    var x = HorizontalOffset(s.ParentWidth, placeable.Width, HorizontalAlignment);
-                    var arrangedSize = new Size(placeable.Width, arrangedHeight);
-                    if (HorizontalAlignment is HorizontalAlignment.Start or HorizontalAlignment.End)
-                        s.ArrangeRelative(placeable, x, y, arrangedSize);
-                    else
-                        s.Arrange(placeable, x, y, arrangedSize);
-                }
-
-                y += arrangedHeight;
-                if (i < placeables.Length - 1)
+                    s.Arrange(placeable, x, y, arrangedSize);
+                y += placeable.Height;
+                if (i < count - 1)
                     y += Spacing;
             }
         });
@@ -149,73 +203,91 @@ public sealed class RowLayout : MeasurePolicy
 
     public double Spacing { get; set; }
 
-    public VerticalAlignment VerticalAlignment { get; set; } = VerticalAlignment.Top;
+    public VerticalAlignment VerticalContentAlignment { get; set; } = VerticalAlignment.Top;
 
     public override MeasureResult Measure(
         MeasureScope scope,
         IReadOnlyList<Measurable> measurables,
         Constraints constraints)
     {
-        var placeables = new Placeable[measurables.Count];
-        var width = 0.0;
-        var height = 0.0;
-        var consumed = 0.0;
-
-        for (var i = 0; i < measurables.Count; i++)
+        var count = measurables.Count;
+        var placeables = new Placeable[count];
+        var weights = new float[count];
+        var fills = new bool[count];
+        var aligns = new (HorizontalAlignment? Horizontal, VerticalAlignment? Vertical)[count];
+        var totalWeight = 0f;
+        for (var i = 0; i < count; i++)
         {
-            // 后继子项量测宽按剩余空间（Compose Row 口径）：逐子项满宽量测会让贪婪子项
-            // （Scroll 报满宽）把后续兄弟挤出界、自身排列溢出父槽。
-            var remainingWidth = double.IsInfinity(constraints.MaxWidth)
+            (weights[i], fills[i]) = LayoutParentData.WeightOf(measurables[i]);
+            aligns[i] = LayoutParentData.AlignOf(measurables[i]);
+            totalWeight += weights[i];
+        }
+
+        // Compose 口径：加权分配只发生在量测期且主轴有界时；无限主轴（滚动内容）权重忽略、按期望量测。
+        var mainInfinite = double.IsInfinity(constraints.MaxWidth);
+        var weightedActive = !mainInfinite && totalWeight > 0;
+
+        var fixedWidth = 0.0;
+        var height = 0.0;
+        for (var i = 0; i < count; i++)
+        {
+            if (weightedActive && weights[i] > 0)
+                continue;
+            var remaining = mainInfinite
                 ? double.PositiveInfinity
-                : Math.Max(0, constraints.MaxWidth - consumed);
-            var placeable = scope.Measure(
-                measurables[i],
-                Constraints.Loose(remainingWidth, constraints.MaxHeight));
+                : Math.Max(0, constraints.MaxWidth - (fixedWidth + Spacing * i));
+            var placeable = scope.Measure(measurables[i], Constraints.Loose(remaining, constraints.MaxHeight));
             placeables[i] = placeable;
-            width += placeable.Width;
+            fixedWidth += placeable.Width;
             height = Math.Max(height, placeable.Height);
+        }
+
+        if (weightedActive)
+        {
+            var gaps = count > 0 ? Spacing * (count - 1) : 0;
+            var remaining = Math.Max(0, constraints.MaxWidth - (fixedWidth + gaps));
+            for (var i = 0; i < count; i++)
+            {
+                if (weights[i] <= 0)
+                    continue;
+                var allocation = remaining * weights[i] / totalWeight;
+                var childConstraints = fills[i]
+                    ? new Constraints(allocation, allocation, 0, constraints.MaxHeight)
+                    : Constraints.Loose(allocation, constraints.MaxHeight);
+                var placeable = scope.Measure(measurables[i], childConstraints);
+                placeables[i] = placeable;
+                height = Math.Max(height, placeable.Height);
+            }
+        }
+
+        var width = 0.0;
+        for (var i = 0; i < count; i++)
+        {
+            width += placeables[i].Width;
             if (i > 0)
                 width += Spacing;
-            consumed += placeable.Width + (i < measurables.Count - 1 ? Spacing : 0);
         }
 
-        // 期望尺寸 = 子项期望汇总（累计宽 × 最高子项高），约束钳制；
-        // 纵向拉伸与弹性间隔（Spacer)在排列时按最终尺寸分配（WinUI 契约）。
-        var isStretchChild = new bool[placeables.Length];
-        var stretchCount = 0;
-        for (var i = 0; i < placeables.Length; i++)
-        {
-            isStretchChild[i] = placeables[i] is Node { MeasurePolicy: BoxLayout { HorizontalAlignment: HorizontalAlignment.Stretch } };
-            if (isStretchChild[i])
-                stretchCount++;
-        }
-
-        var desiredWidth = width;
         var size = constraints.Constrain(new Size(width, height));
 
         return scope.Layout(size.Width, size.Height, s =>
         {
-            var leftover = s.ParentWidth - desiredWidth;
-            var extraPerStretch = stretchCount > 0 && leftover > 0 ? leftover / stretchCount : 0;
             var x = 0.0;
-            for (var i = 0; i < placeables.Length; i++)
+            for (var i = 0; i < count; i++)
             {
                 var placeable = placeables[i];
-                var arrangedWidth = placeable.Width + (isStretchChild[i] ? extraPerStretch : 0);
-                var arrangedHeight = VerticalAlignment == VerticalAlignment.Stretch
+                var effectiveVertical = aligns[i].Vertical ?? VerticalContentAlignment;
+                var arrangedHeight = effectiveVertical == VerticalAlignment.Stretch
                     ? s.ParentHeight
                     : placeable.Height;
-                var y = VerticalAlignment == VerticalAlignment.Stretch
-                    ? 0
-                    : VerticalOffset(s.ParentHeight, placeable.Height, VerticalAlignment);
-                s.ArrangeRelative(placeable, x, y, new Size(arrangedWidth, arrangedHeight));
-                x += arrangedWidth;
-                if (i < placeables.Length - 1)
+                var y = VerticalOffset(s.ParentHeight, arrangedHeight, effectiveVertical);
+                s.ArrangeRelative(placeable, x, y, new Size(placeable.Width, arrangedHeight));
+                x += placeable.Width;
+                if (i < count - 1)
                     x += Spacing;
             }
         });
     }
-
 
     internal static double VerticalOffset(double parentHeight, double childHeight, VerticalAlignment alignment) =>
         alignment switch
@@ -229,9 +301,9 @@ public sealed class RowLayout : MeasurePolicy
 /// <summary>叠放。Compose Box 的简化版：默认不传递 min 约束；支持对齐和 Stretch。</summary>
 public sealed class BoxLayout : MeasurePolicy
 {
-    public HorizontalAlignment HorizontalAlignment { get; set; } = HorizontalAlignment.Left;
+    public HorizontalAlignment HorizontalContentAlignment { get; set; } = HorizontalAlignment.Left;
 
-    public VerticalAlignment VerticalAlignment { get; set; } = VerticalAlignment.Top;
+    public VerticalAlignment VerticalContentAlignment { get; set; } = VerticalAlignment.Top;
 
     /// <summary>Compose Box 的 propagateMinConstraints。默认 false。</summary>
     public bool PropagateMinConstraints { get; set; }
@@ -242,11 +314,13 @@ public sealed class BoxLayout : MeasurePolicy
         Constraints constraints)
     {
         var placeables = new Placeable[measurables.Count];
+        var aligns = new (HorizontalAlignment? Horizontal, VerticalAlignment? Vertical)[measurables.Count];
         var width = 0.0;
         var height = 0.0;
 
         for (var i = 0; i < measurables.Count; i++)
         {
+            aligns[i] = LayoutParentData.AlignOf(measurables[i]);
             var childConstraints = new Constraints(
                 PropagateMinConstraints ? constraints.MinWidth : 0,
                 constraints.MaxWidth,
@@ -264,63 +338,28 @@ public sealed class BoxLayout : MeasurePolicy
 
         return scope.Layout(size.Width, size.Height, s =>
         {
-            foreach (var placeable in placeables)
+            for (var i = 0; i < placeables.Length; i++)
             {
-                // 排列定尺寸：Stretch 轴取最终尺寸（WinUI 槽位语义），其余轴按期望尺寸对齐。
-                var arrangedWidth = HorizontalAlignment == HorizontalAlignment.Stretch
+                var placeable = placeables[i];
+                // 每子项自身对齐优先，缺失轴回退内容对齐（均匀写法兼容、逐子项定角可用）。
+                var effectiveHorizontal = aligns[i].Horizontal ?? HorizontalContentAlignment;
+                var effectiveVertical = aligns[i].Vertical ?? VerticalContentAlignment;
+                var arrangedWidth = effectiveHorizontal == HorizontalAlignment.Stretch
                     ? s.ParentWidth
                     : placeable.Width;
-                var arrangedHeight = VerticalAlignment == VerticalAlignment.Stretch
+                var arrangedHeight = effectiveVertical == VerticalAlignment.Stretch
                     ? s.ParentHeight
                     : placeable.Height;
-                var x = ColumnLayout.HorizontalOffset(s.ParentWidth, arrangedWidth, HorizontalAlignment);
-                var y = RowLayout.VerticalOffset(s.ParentHeight, arrangedHeight, VerticalAlignment);
+                var x = ColumnLayout.HorizontalOffset(s.ParentWidth, arrangedWidth, effectiveHorizontal);
+                var y = RowLayout.VerticalOffset(s.ParentHeight, arrangedHeight, effectiveVertical);
                 var arrangedSize = new Size(arrangedWidth, arrangedHeight);
 
-                if (HorizontalAlignment is HorizontalAlignment.Start or HorizontalAlignment.End)
+                if (effectiveHorizontal is HorizontalAlignment.Start or HorizontalAlignment.End)
                     s.ArrangeRelative(placeable, x, y, arrangedSize);
                 else
                     s.Arrange(placeable, x, y, arrangedSize);
             }
         });
-    }
-
-}
-
-/// <summary>
-/// 内边距策略包装器。它把内层策略的约束减去四边，摆放时把整个内层结果偏移。
-/// 这不是 modifier 链里的顺序语义；顺序语义要在后续的 LayoutModifierNode 里做。
-/// </summary>
-public sealed class Padding : MeasurePolicy
-{
-    private readonly MeasurePolicy _inner;
-
-    public Padding(Thickness insets, MeasurePolicy? inner = null)
-    {
-        Insets = insets;
-        _inner = inner ?? LeafMeasurePolicy.Instance;
-    }
-
-    public Thickness Insets { get; set; }
-
-    public override MeasureResult Measure(
-        MeasureScope scope,
-        IReadOnlyList<Measurable> measurables,
-        Constraints constraints)
-    {
-        var contentConstraints = constraints.Deflate(Insets);
-        var content = _inner.Measure(scope, measurables, contentConstraints);
-
-        var width = content.Width + Insets.Horizontal;
-        var height = content.Height + Insets.Vertical;
-        var size = constraints.Constrain(new Size(width, height));
-
-        return scope.Layout(size.Width, size.Height, s =>
-            content.ArrangeChildren(
-                new Size(
-                    Math.Max(0, s.ParentWidth - Insets.Horizontal),
-                    Math.Max(0, s.ParentHeight - Insets.Vertical)),
-                s.WithOffset(Insets.Left, Insets.Top)));
     }
 
 }
@@ -426,110 +465,954 @@ public enum GridTrackKind
     Star,
 }
 
-/// <summary>网格单条轨道定义（对齐 WinUI RowDefinition/ColumnDefinition 的 Width/Height 三态）。</summary>
-public readonly record struct GridTrack(GridTrackKind Kind, double Value)
+/// <summary>网格单条轨道定义（对齐 Avalonia 的 ColumnDefinition/RowDefinition：尺寸 + Min/Max 钳制）。
+/// 默认 Min=0、Max=正无穷；Pixel 轨道的基准值为 <see cref="Value"/>（按 Min/Max 钳制生效）。</summary>
+public readonly struct GridTrack : IEquatable<GridTrack>
 {
+    public GridTrack(GridTrackKind kind, double value)
+    {
+        Kind = kind;
+        Value = value;
+        Min = 0;
+        Max = double.PositiveInfinity;
+    }
+
+    public GridTrackKind Kind { get; }
+    public double Value { get; }
+    public double Min { get; init; }
+    public double Max { get; init; }
+
     public static GridTrack Auto => new(GridTrackKind.Auto, 0);
 
     public static GridTrack Pixel(double value) => new(GridTrackKind.Pixel, value);
 
     public static GridTrack Star(double weight = 1) => new(GridTrackKind.Star, weight);
+
+    public bool Equals(GridTrack other) =>
+        Kind == other.Kind && Value.Equals(other.Value) && Min.Equals(other.Min) && Max.Equals(other.Max);
+
+    public override bool Equals(object? obj) => obj is GridTrack other && Equals(other);
+
+    public override int GetHashCode() => HashCode.Combine(Kind, Value, Min, Max);
+
+    public static bool operator ==(GridTrack left, GridTrack right) => left.Equals(right);
+
+    public static bool operator !=(GridTrack left, GridTrack right) => !left.Equals(right);
 }
 
 /// <summary>
-/// 非虚拟网格策略（WinUI Grid 语义）：量测期 Auto 轨道按子项期望尺寸定、Star 在可用空间内按权重分；
-/// 排列期以最终尺寸重算 Star 轨道并把子项放进单元格（Stretch 拉满、其余按对齐）。
-/// 子项放置数据经 <see cref="GridCellPlacement"/> 修饰器附加；无附加时按行主序自动流。
+/// 网格策略：算法逐方法移植 Avalonia 的 Grid（源自 WPF/WinUI 的 Grid 布局），含定义校验、
+/// 格分组量测（Px/Auto→Star+Auto→Star 列→其余四组按序）、跨轨道期望回分、星号 max-discrepancy 解析
+/// 与排列期最终尺寸解析。两处明确偏差：不实现 SharedSizeScope（WinUI 亦无）、不实现布局舍入；
+/// 子项放置经 <see cref="GridCellPlacement"/> 修饰器附加，超界钳制、无附加子项落 (0,0) 格。
+/// 轨道为空时补单条默认星轨道（1*）；量测约束无限的轴上星号按 Auto 对待（sizeToContent）。
 /// </summary>
 public sealed class GridLayout : MeasurePolicy
 {
     public GridLayout(
         IReadOnlyList<GridTrack>? rows = null,
         IReadOnlyList<GridTrack>? columns = null,
-        double spacing = 0)
+        double rowSpacing = 0, double columnSpacing = 0)
     {
         Rows = rows ?? Array.Empty<GridTrack>();
         Columns = columns ?? Array.Empty<GridTrack>();
-        Spacing = spacing;
+        RowSpacing = rowSpacing;
+        ColumnSpacing = columnSpacing;
     }
 
     public IReadOnlyList<GridTrack> Rows { get; }
     public IReadOnlyList<GridTrack> Columns { get; }
-    public double Spacing { get; set; }
+    public double RowSpacing { get; set; }
+    public double ColumnSpacing { get; set; }
 
-    private readonly record struct CellPlacement(int Row, int Column, int RowSpan, int ColumnSpan, HorizontalAlignment H, VerticalAlignment V);
+    private const int LayoutLoopMaxCount = 5;
 
-    static CellPlacement ResolvePlacement(Measurable measurable, int index, int columnCount)
+    [Flags]
+    private enum LayoutTimeSizeType : byte
     {
-        if (measurable is Node node && node.Modifiers.Find<GridCellPlacement>() is { } cell)
-        {
-            return new CellPlacement(
-                Math.Max(0, cell.Row),
-                Math.Max(0, cell.Column),
-                Math.Max(1, cell.RowSpan),
-                Math.Max(1, cell.ColumnSpan),
-                cell.HorizontalAlignment,
-                cell.VerticalAlignment);
-        }
-
-        var cols = Math.Max(1, columnCount);
-        return new CellPlacement(index / cols, index % cols, 1, 1, HorizontalAlignment.Stretch, VerticalAlignment.Stretch);
+        None = 0x00,
+        Pixel = 0x01,
+        Auto = 0x02,
+        Star = 0x04,
     }
 
-    static double[] ComputeTracks(
-        IReadOnlyList<GridTrack> tracks,
-        IReadOnlyList<double> desiredPerTrack,
-        double available,
-        double spacing)
+    private sealed class Def
     {
-        var sizes = new double[tracks.Count];
-        var used = spacing * Math.Max(0, tracks.Count - 1);
-        var starWeight = 0.0;
-        for (var i = 0; i < tracks.Count; i++)
+        public Def(GridTrack track) => Track = track;
+
+        public GridTrack Track { get; }
+        public LayoutTimeSizeType SizeType;
+        public double MinSize;
+        public double MeasureSize;
+        public double SizeCache;
+        public double FinalOffset;
+
+        public GridTrackKind UserKind => Track.Kind;
+        public double UserValue => Track.Value;
+        public double UserMinSize => Track.Min;
+        public double UserMaxSize => Track.Max;
+        public bool IsStarUser => Track.Kind == GridTrackKind.Star;
+        public bool IsAutoUser => Track.Kind == GridTrackKind.Auto;
+
+        // DefinitionBase.PreferredSize（无 SharedSize 时）
+        public double PreferredSize
         {
-            var track = tracks[i];
-            switch (track.Kind)
+            get
             {
-                case GridTrackKind.Pixel:
-                    sizes[i] = track.Value;
-                    used += track.Value;
-                    break;
-                case GridTrackKind.Auto:
-                    sizes[i] = desiredPerTrack[i];
-                    used += sizes[i];
-                    break;
-                default:
-                    starWeight += track.Value;
-                    break;
+                var preferred = MinSize;
+                if (SizeType != LayoutTimeSizeType.Auto && preferred < MeasureSize)
+                    preferred = MeasureSize;
+                return preferred;
             }
         }
 
-        var starAvailable = double.IsInfinity(available)
-            ? (double?)null
-            : Math.Max(0, available - used);
-        for (var i = 0; i < tracks.Count; i++)
-        {
-            if (tracks[i].Kind != GridTrackKind.Star)
-                continue;
-            sizes[i] = starAvailable is { } remaining && starWeight > 0
-                ? remaining * tracks[i].Value / starWeight
-                : desiredPerTrack[i];
-        }
+        public double MinSizeForArrange => MinSize;
+        public double RawMinSize => MinSize;
 
-        return sizes;
+        public void UpdateMinSize(double value) => MinSize = Math.Max(MinSize, value);
+        public void SetMinSize(double value) => MinSize = value;
     }
 
-    static double[] TrackOffsets(IReadOnlyList<double> sizes, double spacing)
+    private struct Cell
     {
-        var offsets = new double[sizes.Count];
-        var cursor = 0.0;
-        for (var i = 0; i < sizes.Count; i++)
+        public int ColumnIndex;
+        public int RowIndex;
+        public int ColumnSpan;
+        public int RowSpan;
+        public LayoutTimeSizeType SizeTypeU;
+        public LayoutTimeSizeType SizeTypeV;
+        public int Next;
+
+        public bool IsStarU => (SizeTypeU & LayoutTimeSizeType.Star) == LayoutTimeSizeType.Star;
+        public bool IsAutoU => (SizeTypeU & LayoutTimeSizeType.Auto) == LayoutTimeSizeType.Auto;
+        public bool IsStarV => (SizeTypeV & LayoutTimeSizeType.Star) == LayoutTimeSizeType.Star;
+        public bool IsAutoV => (SizeTypeV & LayoutTimeSizeType.Auto) == LayoutTimeSizeType.Auto;
+    }
+
+    private static bool HasAll(LayoutTimeSizeType flags, LayoutTimeSizeType wanted) =>
+        (flags & wanted) == wanted;
+
+    private static LayoutTimeSizeType GetLengthTypeForRange(IReadOnlyList<Def> definitions, int start, int count)
+    {
+        var lengthType = LayoutTimeSizeType.None;
+        var i = start + count - 1;
+        do
         {
-            offsets[i] = cursor;
-            cursor += sizes[i] + (i < sizes.Count - 1 ? spacing : 0);
+            lengthType |= definitions[i].SizeType;
+        } while (--i >= start);
+
+        return lengthType;
+    }
+
+    private static double GetMeasureSizeForRange(IReadOnlyList<Def> definitions, int start, int count, double spacing)
+    {
+        double measureSize = -spacing;
+        var i = start + count - 1;
+        do
+        {
+            measureSize += spacing +
+                (definitions[i].SizeType == LayoutTimeSizeType.Auto ? definitions[i].MinSize : definitions[i].MeasureSize);
+        } while (--i >= start);
+
+        return measureSize;
+    }
+
+    private static double GetFinalSizeForRange(IReadOnlyList<Def> definitions, int start, int count, double spacing)
+    {
+        double size = -spacing;
+        var i = start + count - 1;
+        do
+        {
+            size += spacing + definitions[i].SizeCache;
+        } while (--i >= start);
+
+        return size;
+    }
+
+    private static double CalculateDesiredSize(IReadOnlyList<Def> definitions)
+    {
+        double desired = 0;
+        for (var i = 0; i < definitions.Count; i++)
+            desired += definitions[i].MinSize;
+        return desired;
+    }
+
+    private static Def[] ValidateStructure(IReadOnlyList<GridTrack> tracks)
+    {
+        if (tracks.Count == 0)
+            return new[] { new Def(GridTrack.Star(1)) };
+        var defs = new Def[tracks.Count];
+        for (var i = 0; i < tracks.Count; i++)
+            defs[i] = new Def(tracks[i]);
+        return defs;
+    }
+
+    private static void ValidateDefinitionsLayout(Def[] definitions, bool treatStarAsAuto)
+    {
+        foreach (var def in definitions)
+        {
+            def.SetMinSize(0);
+            double userMinSize = def.UserMinSize;
+            double userMaxSize = def.UserMaxSize;
+            double userSize;
+
+            switch (def.UserKind)
+            {
+                case GridTrackKind.Pixel:
+                    def.SizeType = LayoutTimeSizeType.Pixel;
+                    userSize = def.UserValue;
+                    userMinSize = Math.Max(userMinSize, Math.Min(userSize, userMaxSize));
+                    break;
+                case GridTrackKind.Auto:
+                    def.SizeType = LayoutTimeSizeType.Auto;
+                    userSize = double.PositiveInfinity;
+                    break;
+                case GridTrackKind.Star:
+                    def.SizeType = treatStarAsAuto ? LayoutTimeSizeType.Auto : LayoutTimeSizeType.Star;
+                    userSize = double.PositiveInfinity;
+                    break;
+                default:
+                    def.SizeType = LayoutTimeSizeType.None;
+                    userSize = 0;
+                    break;
+            }
+
+            def.UpdateMinSize(userMinSize);
+            def.MeasureSize = Math.Max(userMinSize, Math.Min(userSize, userMaxSize));
+        }
+    }
+
+    private sealed class GridMeasureState
+    {
+        public required MeasureScope Scope;
+        public required IReadOnlyList<Measurable> Measurables;
+        public required Def[] DefsU;
+        public required Def[] DefsV;
+        public required Cell[] Cells;
+        public required Placeable[] Placeables;
+        public required double[] DesiredWidths;
+        public required double[] DesiredHeights;
+        public double ColumnSpacing;
+        public double RowSpacing;
+
+        public void MeasureCell(int cellIndex, bool forceInfinityV)
+        {
+            var cell = Cells[cellIndex];
+            double cellMeasureWidth;
+            double cellMeasureHeight;
+
+            if (cell.IsAutoU && !cell.IsStarU)
+                cellMeasureWidth = double.PositiveInfinity;
+            else
+                cellMeasureWidth = GetMeasureSizeForRange(DefsU, cell.ColumnIndex, cell.ColumnSpan, ColumnSpacing);
+
+            if (forceInfinityV)
+                cellMeasureHeight = double.PositiveInfinity;
+            else if (cell.IsAutoV && !cell.IsStarV)
+                cellMeasureHeight = double.PositiveInfinity;
+            else
+                cellMeasureHeight = GetMeasureSizeForRange(DefsV, cell.RowIndex, cell.RowSpan, RowSpacing);
+
+            var placeable = Scope.Measure(
+                Measurables[cellIndex],
+                Constraints.Loose(cellMeasureWidth, cellMeasureHeight));
+            Placeables[cellIndex] = placeable;
+            // 与 Avalonia 的 DesiredSize 口径一致：量测结果钳到本次格约束内再登记/摆放。
+            DesiredWidths[cellIndex] = double.IsInfinity(cellMeasureWidth)
+                ? placeable.Width
+                : Math.Min(placeable.Width, cellMeasureWidth);
+            DesiredHeights[cellIndex] = double.IsInfinity(cellMeasureHeight)
+                ? placeable.Height
+                : Math.Min(placeable.Height, cellMeasureHeight);
         }
 
-        return offsets;
+        public void MeasureCellsGroup(int head, bool ignoreDesiredSizeU, bool forceInfinityV, out bool hasDesiredSizeUChanged)
+        {
+            hasDesiredSizeUChanged = false;
+            if (head < 0)
+                return;
+
+            Dictionary<(int Start, int Count, bool U), double>? spanStore = null;
+            var ignoreDesiredSizeV = forceInfinityV;
+
+            var i = head;
+            do
+            {
+                double oldWidth = DesiredWidths[i];
+                MeasureCell(i, forceInfinityV);
+
+                if (Math.Abs(DesiredWidths[i] - oldWidth) > 1e-9)
+                    hasDesiredSizeUChanged = true;
+
+                if (!ignoreDesiredSizeU)
+                {
+                    if (Cells[i].ColumnSpan == 1)
+                    {
+                        DefsU[Cells[i].ColumnIndex].UpdateMinSize(
+                            Math.Min(DesiredWidths[i], DefsU[Cells[i].ColumnIndex].UserMaxSize));
+                    }
+                    else
+                    {
+                        spanStore ??= new Dictionary<(int, int, bool), double>();
+                        var key = (Cells[i].ColumnIndex, Cells[i].ColumnSpan, true);
+                        if (!spanStore.TryGetValue(key, out var existing) || DesiredWidths[i] > existing)
+                            spanStore[key] = DesiredWidths[i];
+                    }
+                }
+
+                if (!ignoreDesiredSizeV)
+                {
+                    if (Cells[i].RowSpan == 1)
+                    {
+                        DefsV[Cells[i].RowIndex].UpdateMinSize(
+                            Math.Min(DesiredHeights[i], DefsV[Cells[i].RowIndex].UserMaxSize));
+                    }
+                    else
+                    {
+                        spanStore ??= new Dictionary<(int, int, bool), double>();
+                        var key = (Cells[i].RowIndex, Cells[i].RowSpan, false);
+                        if (!spanStore.TryGetValue(key, out var existing) || DesiredHeights[i] > existing)
+                            spanStore[key] = DesiredHeights[i];
+                    }
+                }
+
+                i = Cells[i].Next;
+            } while (i >= 0);
+
+            if (spanStore is not null)
+            {
+                foreach (var ((start, count, u), desiredSize) in spanStore)
+                {
+                    EnsureMinSizeInDefinitionRange(
+                        u ? DefsU : DefsV, start, count, u ? ColumnSpacing : RowSpacing, desiredSize);
+                }
+            }
+        }
+
+        public void MeasureCellsGroup(int head, bool ignoreDesiredSizeU, bool forceInfinityV) =>
+            MeasureCellsGroup(head, ignoreDesiredSizeU, forceInfinityV, out _);
+
+        private static void EnsureMinSizeInDefinitionRange(
+            Def[] definitions, int start, int count, double spacing, double desiredSize)
+        {
+            double requestedSize = Math.Max(desiredSize - spacing * (count - 1), 0.0);
+            if (requestedSize == 0)
+                return;
+
+            var tempDefinitions = new Def[count];
+            int end = start + count;
+            var autoDefinitionsCount = 0;
+            double rangeMinSize = 0;
+            double rangePreferredSize = 0;
+            double rangeMaxSize = 0;
+            double maxMaxSize = 0;
+
+            for (var i = start; i < end; i++)
+            {
+                double minSize = definitions[i].MinSize;
+                double preferredSize = definitions[i].PreferredSize;
+                double maxSize = Math.Max(definitions[i].UserMaxSize, minSize);
+
+                rangeMinSize += minSize;
+                rangePreferredSize += preferredSize;
+                rangeMaxSize += maxSize;
+                definitions[i].SizeCache = maxSize;
+                if (maxMaxSize < maxSize)
+                    maxMaxSize = maxSize;
+                if (definitions[i].IsAutoUser)
+                    autoDefinitionsCount++;
+                tempDefinitions[i - start] = definitions[i];
+            }
+
+            if (requestedSize > rangeMinSize)
+            {
+                if (requestedSize <= rangePreferredSize)
+                {
+                    double sizeToDistribute;
+                    int i;
+                    Array.Sort(tempDefinitions, 0, count, Comparer<Def>.Create(SpanPreferredOrder));
+                    for (i = 0, sizeToDistribute = requestedSize; i < autoDefinitionsCount; i++)
+                        sizeToDistribute -= tempDefinitions[i].MinSize;
+
+                    for (; i < count; i++)
+                    {
+                        var def = tempDefinitions[i];
+                        double newMinSize = Math.Min(sizeToDistribute / (count - i), def.PreferredSize);
+                        if (newMinSize > def.MinSize)
+                            def.UpdateMinSize(newMinSize);
+                        sizeToDistribute -= newMinSize;
+                    }
+                }
+                else if (requestedSize <= rangeMaxSize)
+                {
+                    double sizeToDistribute;
+                    int i;
+                    Array.Sort(tempDefinitions, 0, count, Comparer<Def>.Create(SpanMaxOrder));
+                    for (i = 0, sizeToDistribute = requestedSize - rangePreferredSize; i < count - autoDefinitionsCount; i++)
+                    {
+                        var def = tempDefinitions[i];
+                        double preferredSize = def.PreferredSize;
+                        double newMinSize = preferredSize + sizeToDistribute / (count - autoDefinitionsCount - i);
+                        def.UpdateMinSize(Math.Min(newMinSize, def.SizeCache));
+                        sizeToDistribute -= def.MinSize - preferredSize;
+                    }
+
+                    for (; i < count; i++)
+                    {
+                        var def = tempDefinitions[i];
+                        double preferredSize = def.MinSize;
+                        double newMinSize = preferredSize + sizeToDistribute / (count - i);
+                        def.UpdateMinSize(Math.Min(newMinSize, def.SizeCache));
+                        sizeToDistribute -= def.MinSize - preferredSize;
+                    }
+                }
+                else
+                {
+                    double equalSize = requestedSize / count;
+                    if (equalSize < maxMaxSize && !AreClose(equalSize, maxMaxSize))
+                    {
+                        double totalRemainingSize = maxMaxSize * count - rangeMaxSize;
+                        double sizeToDistribute = requestedSize - rangeMaxSize;
+                        for (var i = 0; i < count; i++)
+                        {
+                            var def = tempDefinitions[i];
+                            double deltaSize = (maxMaxSize - def.SizeCache) * sizeToDistribute / totalRemainingSize;
+                            def.UpdateMinSize(def.SizeCache + deltaSize);
+                        }
+                    }
+                    else
+                    {
+                        for (var i = 0; i < count; i++)
+                            tempDefinitions[i].UpdateMinSize(equalSize);
+                    }
+                }
+            }
+        }
+
+        private static bool AreClose(double a, double b) => Math.Abs(a - b) < 1e-6;
+
+        private static int SpanPreferredOrder(Def x, Def y)
+        {
+            if (x.IsAutoUser)
+                return y.IsAutoUser ? x.MinSize.CompareTo(y.MinSize) : -1;
+            return y.IsAutoUser ? 1 : x.PreferredSize.CompareTo(y.PreferredSize);
+        }
+
+        private static int SpanMaxOrder(Def x, Def y)
+        {
+            if (x.IsAutoUser)
+                return y.IsAutoUser ? x.SizeCache.CompareTo(y.SizeCache) : 1;
+            return y.IsAutoUser ? -1 : x.SizeCache.CompareTo(y.SizeCache);
+        }
+    }
+
+    private static double StarWeight(Def def, double scale) =>
+        scale < 0
+            ? (double.IsPositiveInfinity(def.UserValue) ? 1.0 : 0.0)
+            : def.UserValue * scale;
+
+    private static bool? Choose(double minRatio, double maxRatio, double proportion)
+    {
+        if (minRatio < proportion)
+        {
+            if (maxRatio > proportion)
+            {
+                double minPower = Math.Floor(Math.Log(minRatio, 2.0));
+                double maxPower = Math.Floor(Math.Log(maxRatio, 2.0));
+                double f = Math.Pow(2.0, Math.Floor((minPower + maxPower) / 2.0));
+                if ((proportion / f) * (proportion / f) > (minRatio / f) * (maxRatio / f))
+                    return true;
+                return false;
+            }
+
+            return true;
+        }
+
+        if (maxRatio > proportion)
+            return false;
+
+        return null;
+    }
+
+    private static void ResolveStar(Def[] definitions, double availableSize) =>
+        ResolveStarMaxDiscrepancy(definitions, availableSize);
+
+    private static void ResolveStarMaxDiscrepancy(Def[] definitions, double availableSize)
+    {
+        int defCount = definitions.Length;
+        var tempDefinitions = new Def?[2 * defCount];
+        int minCount = 0, maxCount = 0;
+        double takenSize = 0;
+        var totalStarWeight = 0.0;
+        var starCount = 0;
+        double scale = 1.0;
+
+        double maxStar = 0.0;
+        for (var i = 0; i < defCount; i++)
+        {
+            var def = definitions[i];
+            if (def.SizeType == LayoutTimeSizeType.Star)
+            {
+                ++starCount;
+                def.MeasureSize = 1.0;
+                if (def.UserValue > maxStar)
+                    maxStar = def.UserValue;
+            }
+        }
+
+        if (double.IsPositiveInfinity(maxStar))
+        {
+            scale = -1.0;
+        }
+        else if (starCount > 0)
+        {
+            double power = Math.Floor(Math.Log(double.MaxValue / maxStar / starCount, 2.0));
+            if (power < 0.0)
+                scale = Math.Pow(2.0, power - 4.0);
+        }
+
+        for (bool runPhase2and3 = true; runPhase2and3;)
+        {
+            totalStarWeight = 0.0;
+            takenSize = 0.0;
+            minCount = maxCount = 0;
+
+            for (var i = 0; i < defCount; i++)
+            {
+                var def = definitions[i];
+                switch (def.SizeType)
+                {
+                    case LayoutTimeSizeType.Auto:
+                        takenSize += def.MinSize;
+                        break;
+                    case LayoutTimeSizeType.Pixel:
+                        takenSize += def.MeasureSize;
+                        break;
+                    case LayoutTimeSizeType.Star:
+                        if (def.MeasureSize < 0.0)
+                        {
+                            takenSize += -def.MeasureSize;
+                        }
+                        else
+                        {
+                            double starWeight = StarWeight(def, scale);
+                            totalStarWeight += starWeight;
+                            if (def.MinSize > 0.0)
+                            {
+                                tempDefinitions[minCount++] = def;
+                                def.MeasureSize = starWeight / def.MinSize;
+                            }
+
+                            double effectiveMaxSize = Math.Max(def.MinSize, def.UserMaxSize);
+                            if (!double.IsPositiveInfinity(effectiveMaxSize))
+                            {
+                                tempDefinitions[defCount + maxCount++] = def;
+                                def.SizeCache = starWeight / effectiveMaxSize;
+                            }
+                        }
+
+                        break;
+                }
+            }
+
+            int minCountPhase2 = minCount, maxCountPhase2 = maxCount;
+            double takenStarWeight = 0.0;
+            double remainingAvailableSize = availableSize - takenSize;
+            double remainingStarWeight = totalStarWeight - takenStarWeight;
+            Array.Sort(tempDefinitions, 0, minCount, Comparer<Def?>.Create((x, y) => y!.MeasureSize.CompareTo(x!.MeasureSize)));
+            Array.Sort(tempDefinitions, defCount, maxCount, Comparer<Def?>.Create((x, y) => x!.SizeCache.CompareTo(y!.SizeCache)));
+
+            while (minCount + maxCount > 0 && remainingAvailableSize > 0.0)
+            {
+                const double starFactor = 1.0 / 256.0;
+                if (remainingStarWeight < totalStarWeight * starFactor)
+                {
+                    takenStarWeight = 0.0;
+                    totalStarWeight = 0.0;
+                    for (var i = 0; i < defCount; i++)
+                    {
+                        var def = definitions[i];
+                        if (def.SizeType == LayoutTimeSizeType.Star && def.MeasureSize > 0.0)
+                            totalStarWeight += StarWeight(def, scale);
+                    }
+
+                    remainingStarWeight = totalStarWeight - takenStarWeight;
+                }
+
+                double minRatio = minCount > 0 ? tempDefinitions[minCount - 1]!.MeasureSize : double.PositiveInfinity;
+                double maxRatio = maxCount > 0 ? tempDefinitions[defCount + maxCount - 1]!.SizeCache : -1.0;
+                double proportion = remainingStarWeight / remainingAvailableSize;
+                bool? chooseMin = Choose(minRatio, maxRatio, proportion);
+                if (!chooseMin.HasValue)
+                    break;
+
+                Def resolvedDef;
+                double resolvedSize;
+                if (chooseMin == true)
+                {
+                    resolvedDef = tempDefinitions[minCount - 1]!;
+                    resolvedSize = resolvedDef.MinSize;
+                    --minCount;
+                }
+                else
+                {
+                    resolvedDef = tempDefinitions[defCount + maxCount - 1]!;
+                    resolvedSize = Math.Max(resolvedDef.MinSize, resolvedDef.UserMaxSize);
+                    --maxCount;
+                }
+
+                takenSize += resolvedSize;
+                resolvedDef.MeasureSize = -resolvedSize;
+                takenStarWeight += StarWeight(resolvedDef, scale);
+                --starCount;
+
+                remainingAvailableSize = availableSize - takenSize;
+                remainingStarWeight = totalStarWeight - takenStarWeight;
+
+                while (minCount > 0 && tempDefinitions[minCount - 1]!.MeasureSize < 0.0)
+                {
+                    --minCount;
+                    tempDefinitions[minCount] = null;
+                }
+
+                while (maxCount > 0 && tempDefinitions[defCount + maxCount - 1]!.MeasureSize < 0.0)
+                {
+                    --maxCount;
+                    tempDefinitions[defCount + maxCount] = null;
+                }
+            }
+
+            runPhase2and3 = false;
+            if (starCount == 0 && takenSize < availableSize)
+            {
+                for (int i = minCount; i < minCountPhase2; i++)
+                {
+                    if (tempDefinitions[i] is { } def)
+                    {
+                        def.MeasureSize = 1.0;
+                        ++starCount;
+                        runPhase2and3 = true;
+                    }
+                }
+            }
+
+            if (takenSize > availableSize)
+            {
+                for (int i = maxCount; i < maxCountPhase2; i++)
+                {
+                    if (tempDefinitions[defCount + i] is { } def)
+                    {
+                        def.MeasureSize = 1.0;
+                        ++starCount;
+                        runPhase2and3 = true;
+                    }
+                }
+            }
+        }
+
+        starCount = 0;
+        for (var i = 0; i < defCount; i++)
+        {
+            var def = definitions[i];
+            if (def.SizeType == LayoutTimeSizeType.Star)
+            {
+                if (def.MeasureSize < 0.0)
+                {
+                    def.MeasureSize = -def.MeasureSize;
+                }
+                else
+                {
+                    tempDefinitions[starCount++] = def;
+                    def.MeasureSize = StarWeight(def, scale);
+                }
+            }
+        }
+
+        if (starCount > 0)
+        {
+            Array.Sort(tempDefinitions, 0, starCount, Comparer<Def?>.Create((x, y) => x!.MeasureSize.CompareTo(y!.MeasureSize)));
+
+            totalStarWeight = 0.0;
+            for (var i = 0; i < starCount; i++)
+            {
+                var def = tempDefinitions[i]!;
+                totalStarWeight += def.MeasureSize;
+                def.SizeCache = totalStarWeight;
+            }
+
+            for (int i = starCount - 1; i >= 0; --i)
+            {
+                var def = tempDefinitions[i]!;
+                double resolvedSize = def.MeasureSize > 0.0
+                    ? Math.Max(availableSize - takenSize, 0.0) * (def.MeasureSize / def.SizeCache)
+                    : 0.0;
+                resolvedSize = Math.Min(resolvedSize, def.UserMaxSize);
+                resolvedSize = Math.Max(def.MinSize, resolvedSize);
+                def.MeasureSize = resolvedSize;
+                takenSize += resolvedSize;
+            }
+        }
+    }
+
+    private static void SetFinalSize(Def[] definitions, double finalSize, double spacing)
+    {
+        int defCount = definitions.Length;
+        var definitionIndices = new int[2 * defCount];
+        int minCount = 0, maxCount = 0;
+        double takenSize = 0.0;
+        var totalStarWeight = 0.0;
+        var starCount = 0;
+        double scale = 1.0;
+
+        double maxStar = 0.0;
+        for (var i = 0; i < defCount; i++)
+        {
+            var def = definitions[i];
+            if (def.IsStarUser)
+            {
+                ++starCount;
+                def.MeasureSize = 1.0;
+                if (def.UserValue > maxStar)
+                    maxStar = def.UserValue;
+            }
+        }
+
+        if (double.IsPositiveInfinity(maxStar))
+        {
+            scale = -1.0;
+        }
+        else if (starCount > 0)
+        {
+            double power = Math.Floor(Math.Log(double.MaxValue / maxStar / starCount, 2.0));
+            if (power < 0.0)
+                scale = Math.Pow(2.0, power - 4.0);
+        }
+
+        for (bool runPhase2and3 = true; runPhase2and3;)
+        {
+            totalStarWeight = 0.0;
+            takenSize = 0.0;
+            minCount = maxCount = 0;
+
+            for (var i = 0; i < defCount; i++)
+            {
+                var def = definitions[i];
+                if (def.IsStarUser)
+                {
+                    if (def.MeasureSize < 0.0)
+                    {
+                        takenSize += -def.MeasureSize;
+                    }
+                    else
+                    {
+                        double starWeight = StarWeight(def, scale);
+                        totalStarWeight += starWeight;
+
+                        if (def.MinSizeForArrange > 0.0)
+                        {
+                            definitionIndices[minCount++] = i;
+                            def.MeasureSize = starWeight / def.MinSizeForArrange;
+                        }
+
+                        double effectiveMaxSize = Math.Max(def.MinSizeForArrange, def.UserMaxSize);
+                        if (!double.IsPositiveInfinity(effectiveMaxSize))
+                        {
+                            definitionIndices[defCount + maxCount++] = i;
+                            def.SizeCache = starWeight / effectiveMaxSize;
+                        }
+                    }
+                }
+                else
+                {
+                    double userSize = def.UserKind switch
+                    {
+                        GridTrackKind.Pixel => def.UserValue,
+                        GridTrackKind.Auto => def.MinSizeForArrange,
+                        _ => 0,
+                    };
+                    double userMaxSize = def.UserMaxSize;
+                    def.SizeCache = Math.Max(def.MinSizeForArrange, Math.Min(userSize, userMaxSize));
+                    takenSize += def.SizeCache;
+                }
+            }
+
+            int minCountPhase2 = minCount, maxCountPhase2 = maxCount;
+            double takenStarWeight = 0.0;
+            double remainingAvailableSize = finalSize - takenSize;
+            double remainingStarWeight = totalStarWeight - takenStarWeight;
+            Array.Sort(definitionIndices, 0, minCount, Comparer<int>.Create((x, y) =>
+                definitions[y].MeasureSize.CompareTo(definitions[x].MeasureSize)));
+            Array.Sort(definitionIndices, defCount, maxCount, Comparer<int>.Create((x, y) =>
+                definitions[x].SizeCache.CompareTo(definitions[y].SizeCache)));
+
+            while (minCount + maxCount > 0 && remainingAvailableSize > 0.0)
+            {
+                const double starFactor = 1.0 / 256.0;
+                if (remainingStarWeight < totalStarWeight * starFactor)
+                {
+                    takenStarWeight = 0.0;
+                    totalStarWeight = 0.0;
+                    for (var i = 0; i < defCount; i++)
+                    {
+                        var def = definitions[i];
+                        if (def.IsStarUser && def.MeasureSize > 0.0)
+                            totalStarWeight += StarWeight(def, scale);
+                    }
+
+                    remainingStarWeight = totalStarWeight - takenStarWeight;
+                }
+
+                double minRatio = minCount > 0 ? definitions[definitionIndices[minCount - 1]].MeasureSize : double.PositiveInfinity;
+                double maxRatio = maxCount > 0 ? definitions[definitionIndices[defCount + maxCount - 1]].SizeCache : -1.0;
+                double proportion = remainingStarWeight / remainingAvailableSize;
+                bool? chooseMin = Choose(minRatio, maxRatio, proportion);
+                if (!chooseMin.HasValue)
+                    break;
+
+                int resolvedIndex;
+                Def resolvedDef;
+                double resolvedSize;
+                if (chooseMin == true)
+                {
+                    resolvedIndex = definitionIndices[minCount - 1];
+                    resolvedDef = definitions[resolvedIndex];
+                    resolvedSize = resolvedDef.MinSizeForArrange;
+                    --minCount;
+                }
+                else
+                {
+                    resolvedIndex = definitionIndices[defCount + maxCount - 1];
+                    resolvedDef = definitions[resolvedIndex];
+                    resolvedSize = Math.Max(resolvedDef.MinSizeForArrange, resolvedDef.UserMaxSize);
+                    --maxCount;
+                }
+
+                takenSize += resolvedSize;
+                resolvedDef.MeasureSize = -resolvedSize;
+                takenStarWeight += StarWeight(resolvedDef, scale);
+                --starCount;
+
+                remainingAvailableSize = finalSize - takenSize;
+                remainingStarWeight = totalStarWeight - takenStarWeight;
+
+                while (minCount > 0 && definitions[definitionIndices[minCount - 1]].MeasureSize < 0.0)
+                {
+                    --minCount;
+                    definitionIndices[minCount] = -1;
+                }
+
+                while (maxCount > 0 && definitions[definitionIndices[defCount + maxCount - 1]].MeasureSize < 0.0)
+                {
+                    --maxCount;
+                    definitionIndices[defCount + maxCount] = -1;
+                }
+            }
+
+            runPhase2and3 = false;
+            if (starCount == 0 && takenSize < finalSize)
+            {
+                for (int i = minCount; i < minCountPhase2; i++)
+                {
+                    if (definitionIndices[i] >= 0)
+                    {
+                        definitions[definitionIndices[i]].MeasureSize = 1.0;
+                        ++starCount;
+                        runPhase2and3 = true;
+                    }
+                }
+            }
+
+            if (takenSize > finalSize)
+            {
+                for (int i = maxCount; i < maxCountPhase2; i++)
+                {
+                    if (definitionIndices[defCount + i] >= 0)
+                    {
+                        definitions[definitionIndices[defCount + i]].MeasureSize = 1.0;
+                        ++starCount;
+                        runPhase2and3 = true;
+                    }
+                }
+            }
+        }
+
+        starCount = 0;
+        for (var i = 0; i < defCount; i++)
+        {
+            var def = definitions[i];
+            if (def.IsStarUser)
+            {
+                if (def.MeasureSize < 0.0)
+                {
+                    def.SizeCache = -def.MeasureSize;
+                }
+                else
+                {
+                    definitionIndices[starCount++] = i;
+                    def.MeasureSize = StarWeight(def, scale);
+                }
+            }
+        }
+
+        if (starCount > 0)
+        {
+            Array.Sort(definitionIndices, 0, starCount, Comparer<int>.Create((x, y) =>
+                definitions[x].MeasureSize.CompareTo(definitions[y].MeasureSize)));
+
+            totalStarWeight = 0.0;
+            for (var i = 0; i < starCount; i++)
+            {
+                var def = definitions[definitionIndices[i]];
+                totalStarWeight += def.MeasureSize;
+                def.SizeCache = totalStarWeight;
+            }
+
+            for (int i = starCount - 1; i >= 0; --i)
+            {
+                var def = definitions[definitionIndices[i]];
+                double resolvedSize = def.MeasureSize > 0.0
+                    ? Math.Max(finalSize - takenSize, 0.0) * (def.MeasureSize / def.SizeCache)
+                    : 0.0;
+                resolvedSize = Math.Min(resolvedSize, def.UserMaxSize);
+                resolvedSize = Math.Max(def.MinSizeForArrange, resolvedSize);
+                takenSize += resolvedSize;
+                def.SizeCache = resolvedSize;
+            }
+        }
+
+        // 布局舍入刻意省略（无舍入层）；最终偏移按累计尺寸+间距计算。
+        double offset = 0.0;
+        for (var i = 0; i < defCount; i++)
+        {
+            definitions[i].FinalOffset = offset;
+            offset += definitions[i].SizeCache + spacing;
+        }
+    }
+
+    private static double[] CacheMinSizes(Cell[] cells, int head, bool isRows, Def[] definitions)
+    {
+        var minSizes = new double[definitions.Length];
+        Array.Fill(minSizes, -1.0);
+        var i = head;
+        do
+        {
+            if (isRows)
+                minSizes[cells[i].RowIndex] = definitions[cells[i].RowIndex].RawMinSize;
+            else
+                minSizes[cells[i].ColumnIndex] = definitions[cells[i].ColumnIndex].RawMinSize;
+            i = cells[i].Next;
+        } while (i >= 0);
+
+        return minSizes;
+    }
+
+    private static void ApplyCachedMinSizes(double[] minSizes, bool isRows, Def[] definitions)
+    {
+        for (var i = 0; i < minSizes.Length; i++)
+        {
+            if (minSizes[i] >= 0)
+                definitions[i].SetMinSize(minSizes[i]);
+        }
     }
 
     public override MeasureResult Measure(
@@ -537,97 +1420,176 @@ public sealed class GridLayout : MeasurePolicy
         IReadOnlyList<Measurable> measurables,
         Constraints constraints)
     {
-        var columnCount = Columns.Count > 0 ? Columns.Count : 1;
-        var placements = new CellPlacement[measurables.Count];
-        var placeables = new Placeable[measurables.Count];
-        var rowCount = Rows.Count;
-        var colCount = Columns.Count;
+        var defsU = ValidateStructure(Columns);
+        var defsV = ValidateStructure(Rows);
+        var sizeToContentU = double.IsPositiveInfinity(constraints.MaxWidth);
+        var sizeToContentV = double.IsPositiveInfinity(constraints.MaxHeight);
+        ValidateDefinitionsLayout(defsU, sizeToContentU);
+        ValidateDefinitionsLayout(defsV, sizeToContentV);
 
-        for (var i = 0; i < measurables.Count; i++)
+        var cells = new Cell[measurables.Count];
+        var aligns = new (HorizontalAlignment? Horizontal, VerticalAlignment? Vertical)[measurables.Count];
+        var hasStarCellsU = false;
+        var hasStarCellsV = false;
+        var hasGroup3CellsInAutoRows = false;
+        var group1 = -1;
+        var group2 = -1;
+        var group3 = -1;
+        var group4 = -1;
+
+        for (var i = measurables.Count - 1; i >= 0; --i)
         {
-            placements[i] = ResolvePlacement(measurables[i], i, columnCount);
-            var p = placements[i];
-            rowCount = Math.Max(rowCount, p.Row + p.RowSpan);
-            colCount = Math.Max(colCount, p.Column + p.ColumnSpan);
-            placeables[i] = scope.Measure(
-                measurables[i],
-                Constraints.Loose(constraints.MaxWidth, constraints.MaxHeight));
-        }
-
-        var rows = new GridTrack[rowCount];
-        var cols = new GridTrack[colCount];
-        for (var i = 0; i < rowCount; i++)
-            rows[i] = i < Rows.Count ? Rows[i] : GridTrack.Auto;
-        for (var i = 0; i < colCount; i++)
-            cols[i] = i < Columns.Count ? Columns[i] : GridTrack.Auto;
-
-        double[] DesiredPerTrack(bool rowsAxis)
-        {
-            var desired = new double[rowsAxis ? rowCount : colCount];
-            for (var i = 0; i < measurables.Count; i++)
+            aligns[i] = LayoutParentData.AlignOf(measurables[i]);
+            var cell = new Cell { Next = -1 };
+            if (measurables[i] is Node node && node.Modifiers.Find<GridCellPlacement>() is { } placement)
             {
-                var p = placements[i];
-                var start = rowsAxis ? p.Row : p.Column;
-                var span = rowsAxis ? p.RowSpan : p.ColumnSpan;
-                var contribution = (rowsAxis ? placeables[i].Height : placeables[i].Width) / Math.Max(1, span);
-                for (var t = start; t < start + span && t < desired.Length; t++)
-                    desired[t] = Math.Max(desired[t], contribution);
+                cell.ColumnIndex = Math.Min(Math.Max(0, placement.Column), defsU.Length - 1);
+                cell.RowIndex = Math.Min(Math.Max(0, placement.Row), defsV.Length - 1);
+                cell.ColumnSpan = Math.Min(Math.Max(1, placement.ColumnSpan), defsU.Length - cell.ColumnIndex);
+                cell.RowSpan = Math.Min(Math.Max(1, placement.RowSpan), defsV.Length - cell.RowIndex);
+            }
+            else
+            {
+                cell.ColumnIndex = 0;
+                cell.RowIndex = 0;
+                cell.ColumnSpan = 1;
+                cell.RowSpan = 1;
             }
 
-            return desired;
+            cell.SizeTypeU = GetLengthTypeForRange(defsU, cell.ColumnIndex, cell.ColumnSpan);
+            cell.SizeTypeV = GetLengthTypeForRange(defsV, cell.RowIndex, cell.RowSpan);
+
+            hasStarCellsU |= cell.IsStarU;
+            hasStarCellsV |= cell.IsStarV;
+
+            if (!cell.IsStarV)
+            {
+                if (!cell.IsStarU)
+                {
+                    cell.Next = group1;
+                    group1 = i;
+                }
+                else
+                {
+                    cell.Next = group3;
+                    group3 = i;
+                    hasGroup3CellsInAutoRows |= cell.IsAutoV;
+                }
+            }
+            else
+            {
+                if (cell.IsAutoU && !cell.IsStarU)
+                {
+                    cell.Next = group2;
+                    group2 = i;
+                }
+                else
+                {
+                    cell.Next = group4;
+                    group4 = i;
+                }
+            }
+
+            cells[i] = cell;
         }
 
-        var rowSizes = ComputeTracks(rows, DesiredPerTrack(true), constraints.MaxHeight, Spacing);
-        var colSizes = ComputeTracks(cols, DesiredPerTrack(false), constraints.MaxWidth, Spacing);
-
-        // 第二趟按格约束复量（WinUI Grid 语义）：子项须在其最终格宽/高下量测，
-        // 否则整宽松约束量出的自然尺寸（换行文本单行宽）会在排列时溢出格外被裁。
-        // 无界轴保持无限（Star 在无界轴按期望尺寸，回绕高度由复量结果再定 Auto/Star 行高）。
-        for (var i = 0; i < measurables.Count; i++)
+        var state = new GridMeasureState
         {
-            var p = placements[i];
-            var cellW = 0.0;
-            for (var c = p.Column; c < p.Column + p.ColumnSpan && c < colSizes.Length; c++)
-                cellW += colSizes[c] + (c > p.Column ? Spacing : 0);
-            var cellH = 0.0;
-            for (var r = p.Row; r < p.Row + p.RowSpan && r < rowSizes.Length; r++)
-                cellH += rowSizes[r] + (r > p.Row ? Spacing : 0);
-            placeables[i] = scope.Measure(
-                measurables[i],
-                Constraints.Loose(
-                    double.IsInfinity(constraints.MaxWidth) ? double.PositiveInfinity : cellW,
-                    double.IsInfinity(constraints.MaxHeight) ? double.PositiveInfinity : cellH));
+            Scope = scope,
+            Measurables = measurables,
+            DefsU = defsU,
+            DefsV = defsV,
+            Cells = cells,
+            Placeables = new Placeable[measurables.Count],
+            DesiredWidths = new double[measurables.Count],
+            DesiredHeights = new double[measurables.Count],
+            ColumnSpacing = ColumnSpacing,
+            RowSpacing = RowSpacing,
+        };
+
+        double combinedRowSpacing = RowSpacing * (defsV.Length - 1);
+        double combinedColumnSpacing = ColumnSpacing * (defsU.Length - 1);
+        var innerWidth = constraints.MaxWidth - combinedColumnSpacing;
+        var innerHeight = constraints.MaxHeight - combinedRowSpacing;
+
+        state.MeasureCellsGroup(group1, false, false);
+
+        bool canResolveStarsV = !hasGroup3CellsInAutoRows;
+        if (canResolveStarsV)
+        {
+            if (hasStarCellsV)
+                ResolveStar(defsV, innerHeight);
+            state.MeasureCellsGroup(group2, false, false);
+            if (hasStarCellsU)
+                ResolveStar(defsU, innerWidth);
+            state.MeasureCellsGroup(group3, false, false);
+        }
+        else
+        {
+            bool canResolveStarsU = group2 < 0;
+            if (canResolveStarsU)
+            {
+                if (hasStarCellsU)
+                    ResolveStar(defsU, innerWidth);
+                state.MeasureCellsGroup(group3, false, false);
+                if (hasStarCellsV)
+                    ResolveStar(defsV, innerHeight);
+            }
+            else
+            {
+                var hasDesiredSizeUChanged = false;
+                var cnt = 0;
+                double[] group2MinSizes = CacheMinSizes(cells, group2, false, defsU);
+                double[] group3MinSizes = CacheMinSizes(cells, group3, true, defsV);
+
+                state.MeasureCellsGroup(group2, false, true);
+
+                do
+                {
+                    if (hasDesiredSizeUChanged)
+                        ApplyCachedMinSizes(group3MinSizes, true, defsV);
+
+                    if (hasStarCellsU)
+                        ResolveStar(defsU, innerWidth);
+                    state.MeasureCellsGroup(group3, false, false);
+
+                    ApplyCachedMinSizes(group2MinSizes, false, defsU);
+
+                    if (hasStarCellsV)
+                        ResolveStar(defsV, innerHeight);
+                    state.MeasureCellsGroup(group2, cnt == LayoutLoopMaxCount, false, out hasDesiredSizeUChanged);
+                } while (hasDesiredSizeUChanged && ++cnt <= LayoutLoopMaxCount);
+            }
         }
 
-        rowSizes = ComputeTracks(rows, DesiredPerTrack(true), constraints.MaxHeight, Spacing);
-        colSizes = ComputeTracks(cols, DesiredPerTrack(false), constraints.MaxWidth, Spacing);
-        var desiredWidth = colSizes.Sum() + Spacing * Math.Max(0, colCount - 1);
-        var desiredHeight = rowSizes.Sum() + Spacing * Math.Max(0, rowCount - 1);
+        state.MeasureCellsGroup(group4, false, false);
+
+        var desiredWidth = CalculateDesiredSize(defsU) + ColumnSpacing * (defsU.Length - 1);
+        var desiredHeight = CalculateDesiredSize(defsV) + RowSpacing * (defsV.Length - 1);
         var size = constraints.Constrain(new Size(desiredWidth, desiredHeight));
+        var placeables = state.Placeables;
+        var desiredWidths = state.DesiredWidths;
+        var desiredHeights = state.DesiredHeights;
 
         return scope.Layout(size.Width, size.Height, s =>
         {
-            var finalRows = ComputeTracks(rows, DesiredPerTrack(true), s.ParentHeight, Spacing);
-            var finalCols = ComputeTracks(cols, DesiredPerTrack(false), s.ParentWidth, Spacing);
-            var rowOffsets = TrackOffsets(finalRows, Spacing);
-            var colOffsets = TrackOffsets(finalCols, Spacing);
+            SetFinalSize(defsU, s.ParentWidth - combinedColumnSpacing, ColumnSpacing);
+            SetFinalSize(defsV, s.ParentHeight - combinedRowSpacing, RowSpacing);
 
-            for (var i = 0; i < placeables.Length; i++)
+            for (var i = 0; i < cells.Length; i++)
             {
-                var p = placements[i];
-                var cellX = p.Column < colOffsets.Length ? colOffsets[p.Column] : 0;
-                var cellY = p.Row < rowOffsets.Length ? rowOffsets[p.Row] : 0;
-                var cellW = 0.0;
-                for (var c = p.Column; c < p.Column + p.ColumnSpan && c < finalCols.Length; c++)
-                    cellW += finalCols[c] + (c > p.Column ? Spacing : 0);
-                var cellH = 0.0;
-                for (var r = p.Row; r < p.Row + p.RowSpan && r < finalRows.Length; r++)
-                    cellH += finalRows[r] + (r > p.Row ? Spacing : 0);
+                var cell = cells[i];
+                var cellX = defsU[cell.ColumnIndex].FinalOffset;
+                var cellY = defsV[cell.RowIndex].FinalOffset;
+                var cellW = GetFinalSizeForRange(defsU, cell.ColumnIndex, cell.ColumnSpan, ColumnSpacing);
+                var cellH = GetFinalSizeForRange(defsV, cell.RowIndex, cell.RowSpan, RowSpacing);
 
-                var arrangedW = p.H == HorizontalAlignment.Stretch ? cellW : placeables[i].Width;
-                var arrangedH = p.V == VerticalAlignment.Stretch ? cellH : placeables[i].Height;
-                var x = cellX + ColumnLayout.HorizontalOffset(cellW, arrangedW, p.H);
-                var y = cellY + RowLayout.VerticalOffset(cellH, arrangedH, p.V);
+                var effectiveHorizontal = aligns[i].Horizontal ?? HorizontalAlignment.Stretch;
+                var effectiveVertical = aligns[i].Vertical ?? VerticalAlignment.Stretch;
+                var arrangedW = effectiveHorizontal == HorizontalAlignment.Stretch ? cellW : desiredWidths[i];
+                var arrangedH = effectiveVertical == VerticalAlignment.Stretch ? cellH : desiredHeights[i];
+                var x = cellX + ColumnLayout.HorizontalOffset(cellW, arrangedW, effectiveHorizontal);
+                var y = cellY + RowLayout.VerticalOffset(cellH, arrangedH, effectiveVertical);
                 s.Arrange(placeables[i], x, y, new Size(arrangedW, arrangedH));
             }
         });

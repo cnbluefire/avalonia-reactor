@@ -109,10 +109,11 @@ internal sealed class NodeFactory
                 pager.OverscrollEffect,
                 pager.NestedScrollConnection),
             PopupContainer popup => CreatePopupSugar(popup),
+            Spacer spacer => new SpacerNode(SpacerPolicy(spacer)) { Weight = spacer.Weight },
             TextStyleScope => new ContainerNode(new BoxLayout
             {
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
             }),
             Container container => new ContainerNode(CreateLayout(container)),
             _ => throw new NotSupportedException($"Unsupported element type: {element.GetType().Name}"),
@@ -212,8 +213,15 @@ internal sealed class NodeFactory
         LazyGrid => typeof(LazyGridNode),
         LazyStaggeredGrid => typeof(LazyStaggeredGridNode),
         Pager => typeof(PagerNode),
+        Spacer => typeof(SpacerNode),
         _ => typeof(ContainerNode),
     };
+
+    /// <summary>撑位叶子策略：无定宽高走 Leaf（零尺寸），有定宽高走 FixedSize 包 Leaf。</summary>
+    static MeasurePolicy SpacerPolicy(Spacer spacer) =>
+        spacer.Width is null && spacer.Height is null
+            ? LeafMeasurePolicy.Instance
+            : new FixedSize(spacer.Width, spacer.Height, LeafMeasurePolicy.Instance);
 
 
     /// <summary>
@@ -226,8 +234,8 @@ internal sealed class NodeFactory
             // 最小约束透传开关不在创建时定：由协调器在展开同步后按展开根能力落上（ApplyWrapperPropagation）。
             new BoxLayout
             {
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
             },
             NodeKind.Component);
         _frames.AdoptWrapper(frame, wrapper);
@@ -237,17 +245,16 @@ internal sealed class NodeFactory
     }
 
     /// <summary>恢复包装节点策略为 CreateWrapper 口径（Stretch/Stretch 单子透传）：
-    /// 节点被结构元素占用期换过策略时（跨页复用），认领回组合元素须重置，否则 RowLayout
-    /// 按策略形态判定拉伸子项会错位（单子项吞掉整行剩余宽、其余被挤出界）。</summary>
+    /// 节点被结构元素占用期换过策略时（跨页复用），认领回组合元素须重置为单子透传口径。</summary>
     static void EnsureWrapperPolicy(ContainerNode node)
     {
-        if (node.MeasurePolicy is BoxLayout { HorizontalAlignment: HorizontalAlignment.Stretch, VerticalAlignment: VerticalAlignment.Stretch })
+        if (node.MeasurePolicy is BoxLayout { HorizontalContentAlignment: HorizontalAlignment.Stretch, VerticalContentAlignment: VerticalAlignment.Stretch })
             return;
 
         node.MeasurePolicy = new BoxLayout
         {
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
         };
     }
 
@@ -267,6 +274,12 @@ internal sealed class NodeFactory
                 // 量测须失效：节点跨元素复用时单子透传尺寸不得吃旧缓存（同上）。
                 EnsureWrapperPolicy(scopeNode);
                 node.InvalidateMeasure();
+                break;
+
+            case Spacer spacer when node is SpacerNode spacerNode:
+                spacerNode.MeasurePolicy = SpacerPolicy(spacer);
+                spacerNode.Weight = spacer.Weight;
+                spacerNode.InvalidateMeasure();
                 break;
 
             case Container container when node is ContainerNode containerNode:
@@ -441,46 +454,30 @@ internal sealed class NodeFactory
         node.Modifiers.Set(element.Modifier);
     }
 
-    public MeasurePolicy CreateLayout(Container element)
+    public MeasurePolicy CreateLayout(Container element) => element switch
     {
-        MeasurePolicy layout = element.Layout switch
+        Column column => new ColumnLayout(column.Spacing)
         {
-            LayoutKind.Column => new ColumnLayout(element.Spacing)
-            {
-                HorizontalAlignment = element.HorizontalAlignment,
-            },
-            LayoutKind.Row => new RowLayout(element.Spacing)
-            {
-                VerticalAlignment = element.VerticalAlignment,
-            },
-            LayoutKind.Box => new BoxLayout
-            {
-                HorizontalAlignment = element.HorizontalAlignment,
-                VerticalAlignment = element.VerticalAlignment,
-                PropagateMinConstraints = element.PropagateMinConstraints,
-            },
-            LayoutKind.Grid => new GridLayout(element.GridRows, element.GridColumns, element.Spacing),
-            LayoutKind.Canvas => new CanvasLayout(),
-            LayoutKind.FlexBox => new FlexLayout(
-                element.FlexDirection,
-                element.FlexWrap,
-                element.FlexJustify,
-                element.HorizontalAlignment,
-                element.VerticalAlignment),
-            LayoutKind.None => element.Children.Count == 0
-                ? LeafMeasurePolicy.Instance
-                : new BoxLayout
-                {
-                    HorizontalAlignment = element.HorizontalAlignment,
-                    VerticalAlignment = element.VerticalAlignment,
-                    PropagateMinConstraints = element.PropagateMinConstraints,
-                },
-            _ => throw new ArgumentOutOfRangeException(nameof(element.Layout)),
-        };
-
-        if (element.Padding != Thickness.Zero)
-            layout = new Padding(element.Padding, layout);
-
-        return layout;
-    }
+            HorizontalContentAlignment = column.HorizontalContentAlignment,
+        },
+        Row row => new RowLayout(row.Spacing)
+        {
+            VerticalContentAlignment = row.VerticalContentAlignment,
+        },
+        Box box => new BoxLayout
+        {
+            HorizontalContentAlignment = box.HorizontalContentAlignment,
+            VerticalContentAlignment = box.VerticalContentAlignment,
+            PropagateMinConstraints = box.PropagateMinConstraints,
+        },
+        Grid grid => new GridLayout(grid.RowDefinitions, grid.ColumnDefinitions, grid.RowSpacing, grid.ColumnSpacing),
+        Canvas => new CanvasLayout(),
+        FlexBox flex => new FlexLayout(
+            flex.FlexDirection,
+            flex.FlexWrap,
+            flex.FlexJustify,
+            flex.HorizontalContentAlignment,
+            flex.VerticalContentAlignment),
+        _ => throw new ArgumentOutOfRangeException(nameof(element), element.GetType().Name),
+    };
 }

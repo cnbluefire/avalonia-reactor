@@ -78,7 +78,7 @@ public sealed class SplitClipState
         if (scroll is not null && centerIndex >= 0 && centerIndex < items.Count)
         {
             // 与 PopupNode 居中滚同一口径：累计高含列容器上内边距。
-            var above = (itemsNode.MeasurePolicy as Padding)?.Insets.Top ?? 0;
+            var above = PaddingLookup.TopOf(itemsNode);
             for (var i = 0; i < centerIndex; i++)
                 above += items[i].MeasuredSize.Height;
 

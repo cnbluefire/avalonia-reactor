@@ -153,16 +153,13 @@ public static partial class Controls
         var semantics = new SemanticsConfiguration();
         semantics.Set(SemanticsProperties.Role, SemanticsRole.Slider);
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
+        return new Box {
             Modifier = Modifier.Empty
                 .Then(new CustomDrawElement(slot, slot.Draw))
                 .Then(new PointerHandlerElement(slot.OnPointer))
                 .Then(new FocusableElement(existingNode: interaction.Focusable))
                 .Then(new KeyHandlerElement(slot.OnKey))
                 .Then(new SemanticsElement(semantics))
-                .Then(new SizeElement(slot.TotalWidth, starSize)),
-        };
+                .Then(new SizeElement(slot.TotalWidth, starSize))};
     }
 }

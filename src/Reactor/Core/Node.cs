@@ -16,6 +16,9 @@ internal enum NodeKind
 
     /// <summary>可展开元素包装节点（函数组件的透明容器，防与普通容器跨型复用）。</summary>
     Component,
+
+    /// <summary>撑位元素节点：只占布局空间，不生成 CompositionVisual（视觉同步跳过）。</summary>
+    Spacer,
 }
 
 /// <summary>节点失效的阶段（对应 Compose 的 measure/arrange/draw 三阶段失效）。</summary>
@@ -1214,7 +1217,7 @@ internal sealed class NodeList : IReadOnlyList<Node>
 }
 
 /// <summary>通用容器节点。具体排列方式由 MeasurePolicy 决定。</summary>
-internal sealed class ContainerNode : Node
+internal class ContainerNode : Node
 {
     public ContainerNode(MeasurePolicy? measurePolicy = null) : base(NodeKind.Container)
     {
@@ -1226,6 +1229,17 @@ internal sealed class ContainerNode : Node
     {
         MeasurePolicy = measurePolicy ?? LeafMeasurePolicy.Instance;
     }
+}
+
+/// <summary>撑位节点：零内容叶子，只通过主轴权重/定死尺寸占空间；不生成 CompositionVisual。
+/// 默认权重随 Spacer 元素（1)，元素上的 Weight 修饰器优先于此处默认值（见 LayoutParentData.WeightOf）。</summary>
+internal sealed class SpacerNode : ContainerNode
+{
+    public SpacerNode(MeasurePolicy? measurePolicy = null) : base(measurePolicy, NodeKind.Spacer)
+    {
+    }
+
+    public float Weight { get; set; } = 1;
 }
 
 /// <summary>

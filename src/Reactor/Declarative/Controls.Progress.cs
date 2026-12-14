@@ -83,25 +83,18 @@ public static partial class Controls
             }
             : new Element[]
             {
-                new Container
-                {
-                    Layout = LayoutKind.None,
+                new Box {
                     Modifier = Modifier.Empty.CustomDraw(state, state.DrawForegroundArc, MeasureForeground)
-                        .Then(new CompositionRefElement(state.ForegroundRef!)),
-                },
+                        .Then(new CompositionRefElement(state.ForegroundRef!))},
             };
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
+        return new Box {
             Modifier = chain,
-            Children = children,
-        };
+            Children = children};
     }
 
-    static Container Indicator(ProgressSlot slot, double widthFraction, CompositionRef reference) => new()
+    static Box Indicator(ProgressSlot slot, double widthFraction, CompositionRef reference) => new()
     {
-        Layout = LayoutKind.None,
         Modifier = Modifier.Empty.CustomDraw(
                 slot.State, slot.IndicatorDraw,
                 (scope, content, constraints) => MeasureIndicator(scope, constraints, widthFraction))

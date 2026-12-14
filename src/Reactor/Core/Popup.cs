@@ -710,7 +710,7 @@ internal sealed class PopupNode : Node
         if (row is null)
             return;
 
-        var top = (itemsNode.MeasurePolicy as Padding)?.Insets.Top ?? 0;
+        var top = PaddingLookup.TopOf(itemsNode);
         foreach (var sibling in itemsNode.Children)
         {
             if (ReferenceEquals(sibling, row))
@@ -1272,7 +1272,7 @@ internal sealed class PopupNode : Node
 
     /// <summary>虚拟列表视口上方的包装内边距（面板列上内边距，居中/枢轴口径与全量路径的列 Padding.Top 一致）。</summary>
     internal static double VirtualPanelTopPadding(LazyListNode lazy) =>
-        (lazy.Parent?.MeasurePolicy as Padding)?.Insets.Top ?? 0;
+        PaddingLookup.TopOf(lazy.Parent);
 
     /// <summary>在内容子树中找第一个滚动视口（居中对齐/打开居中滚用；无则 null）。</summary>
     internal static ScrollNode? FindScrollNode(Node subtree)
