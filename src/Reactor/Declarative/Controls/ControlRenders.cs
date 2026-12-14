@@ -3371,9 +3371,13 @@ internal static class ControlRenders
             Children = rowElements};
     }
 
-    // 菜单项模板（MenuFlyoutItem）：Margin 4,2,4,2 + Padding 11,8,11,9（perf2026 themeresources）。
-    // 本框架把外边距折进内边距（15,10,15,11），槽位几何与 WinUI 相同，悬停填充仍按 4/2 内缩（DrawDropdownItem）。
-    private static readonly Thickness DropdownItemPadding = new(15, 10, 15, 11);
+    // 菜单项模板（MenuFlyoutItem，perf2026）：Margin 4,2,4,2 + Padding 分两态——
+    // DefaultPadding 11,8,11,9（仅触摸调用）与 NarrowPadding 11,4,11,5（模板注释明示：
+    // 「only applied when flyout was invoked with pen, mouse or keyboard」）。
+    // 本框架为桌面形态恒用窄态折叠内边距（15,6,15,7 = 外边距 4,2 + 窄内边距 11,4,11,5）：
+    // 项行 pitch 36（视觉MinHeight 32+边距 4），此前用默认态恒大一圈（ContextMenu/MenuBar/CommandBar 同受影响）。
+    // 触摸调用时与 WinUI 差每项 4px 高，桌面端无此场景。
+    private static readonly Thickness DropdownItemPadding = new(15, 6, 15, 7);
     private const double DropdownItemMinHeight = 36; // 32（MenuFlyoutThemeMinHeight）+ 上下外边距 2+2
     private const double DropdownMinWidth = 96;      // FlyoutThemeMinWidth（presenter MinWidth）
     private const double DropdownPanelMinHeight = 32; // MenuFlyoutThemeMinHeight（presenter MinHeight）

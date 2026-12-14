@@ -638,12 +638,13 @@ public sealed class ContextMenuTests
         var shortcut = FindText(firstRow, "Ctrl+9");
         Assert.NotNull(shortcut);
         Assert.Equal(15, panel.Bounds.Right - shortcut!.Bounds.Right, 1);
-        // 三项 37 高（文本 16 + 上下内边距 21）+ presenter 上下 2+2（MenuFlyoutPresenterThemePadding）。
-        Assert.Equal(115, panel.Bounds.Height, 1);
+        // 三项 36 高（NarrowPadding：文本 16 + 窄上下内边距 13 < MinHeight 折叠 36）+ presenter 上下 2+2。
+        Assert.Equal(112, panel.Bounds.Height, 1);
     }
 
     /// <summary>模板指标（MenuFlyout_themeresources_perf2026）：presenter MinWidth 96 / MinHeight 32、
-    /// Padding 0,2,0,2；菜单项 Margin 4,2,4,2 + Padding 11,8,11,9（短项不窄于 96，项槽高 = 文本 + 21）。</summary>
+    /// Padding 0,2,0,2；菜单项 Margin 4,2,4,2 + NarrowPadding 11,4,11,5（鼠键调用口径，短项不窄于 96，
+    /// 项槽高 = max(36, 文本 + 13)）。</summary>
     [Fact]
     public void Presenter_And_Item_Metrics_Match_MenuFlyout_Template()
     {
@@ -670,8 +671,9 @@ public sealed class ContextMenuTests
             $"panel intrinsic width {panel.MeasuredSize.Width} != 118 (Spacer inflated to available width?)");
 
         var firstRow = panel.Children[0].Children[0].Children[0];
-        Assert.Equal(37, firstRow.MeasuredSize.Height, 1);
-        Assert.Equal(37 * 3 + 4, panel.MeasuredSize.Height, 1);
+        // NarrowPadding（鼠键调用口径）：项 pitch = max(36, 文本行16+窄内边距13) = 36（旧默认Padding为 37）。
+        Assert.Equal(36, firstRow.MeasuredSize.Height, 1);
+        Assert.Equal(36 * 3 + 4, panel.MeasuredSize.Height, 1);
 
         // 短项（无快捷键）：内容宽 38 < MinWidth 96 时由 presenter 下限抬到 96。
         Activated = null;
