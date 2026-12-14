@@ -370,7 +370,7 @@ public sealed class ComposableGenerator : IIncrementalGenerator
         }
         else if (!string.IsNullOrWhiteSpace(buildLocation))
         {
-            location = buildLocation.Trim().ToLowerInvariant() switch
+            location = buildLocation!.Trim().ToLowerInvariant() switch
             {
                 "samenamespace" => 0,
                 "sameclass" => 1,
@@ -402,7 +402,7 @@ public sealed class ComposableGenerator : IIncrementalGenerator
         if (string.IsNullOrWhiteSpace(ns))
             return false;
 
-        foreach (var part in ns.Split('.'))
+        foreach (var part in ns!.Split('.'))
         {
             if (!SyntaxFacts.IsValidIdentifier(part))
                 return false;
