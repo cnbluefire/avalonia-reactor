@@ -3378,7 +3378,9 @@ internal static class ControlRenders
     // 项行 pitch 36（视觉MinHeight 32+边距 4），此前用默认态恒大一圈（ContextMenu/MenuBar/CommandBar 同受影响）。
     // 触摸调用时与 WinUI 差每项 4px 高，桌面端无此场景。
     private static readonly Thickness DropdownItemPadding = new(15, 6, 15, 7);
-    private const double DropdownItemMinHeight = 36; // 32（MenuFlyoutThemeMinHeight）+ 上下外边距 2+2
+    // 菜单项本身无 MinHeight（MenuFlyoutThemeMinHeight 32 是呈现器下限、只用于面板 MinSize）：
+    // 项高 = 窄内边距上下 4+5 + 文本行高，pitch 再加外边距 2+2（已折叠进 DropdownItemPadding 上下 6+7）。
+    // 此前误把呈现器下限当项下限硬加 36，是菜单「大一圈」的最后一处来源。
     private const double DropdownMinWidth = 96;      // FlyoutThemeMinWidth（presenter MinWidth）
     private const double DropdownPanelMinHeight = 32; // MenuFlyoutThemeMinHeight（presenter MinHeight）
     private const double DropdownPlaceholderWidth = 28;
@@ -3511,7 +3513,6 @@ internal static class ControlRenders
                 .Then(new FocusableElement(existingNode: interaction.Focusable, isTabStop: isTabStop))
                 .Then(new SemanticsElement(semantics))
                 .Then(new KeyActivateElement(slot.Activate) { Enabled = enabled, Holder = slot })
-                .Then(new MinSizeElement(null, DropdownItemMinHeight))
                 .Then(new PointerHandlerElement(slot.ItemHandler))
                 .Then(new PaddingElement(DropdownItemPadding)),
             Children = itemChildren};
