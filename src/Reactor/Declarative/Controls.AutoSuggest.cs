@@ -50,6 +50,7 @@ public static partial class Controls
         }
 
         var scrollState = ctx.UseMemo(() => new ScrollState());
+        var expanded = open && filtered.Count > 0;
 
         var header = new Controls.TextField(
             query,
@@ -58,7 +59,7 @@ public static partial class Controls
                 onQueryChanged(value);
                 setOpen(true);
             },
-            placeholder, default, enabled, true, false, null)
+            placeholder, default, enabled, true, false, null, SquareBottomCorners: expanded)
         {
             Modifier = Modifier.Empty
                 .Then(new PopupFocusBridgeElement(FocusFirstFocusable))
@@ -66,9 +67,10 @@ public static partial class Controls
         };
 
         // WinUI：建议容器宽恒等于控件宽（原生代码 put_Width(ActualWidth)），列表高封顶
-        // AutoSuggestListMaxHeight 374（容器上下内边距 2+2 另计）。
-        return AttachSelectionPopup(header, scrollState, open && filtered.Count > 0, filtered,
+        // AutoSuggestListMaxHeight 374（容器上下内边距 2+2 另计）；展开时输入框底角与
+        // 面板顶角同去圆角，拼成视觉整块（接缝底边一条直线贯通）。
+        return AttachSelectionPopup(header, scrollState, expanded, filtered,
             onDismissRequest: () => setOpen(false), onClosed: null,
-            maxPopupHeight: 378, anchorWidthExact: true);
+            maxPopupHeight: 378, anchorWidthExact: true, squareTopCorners: true);
     }
 }

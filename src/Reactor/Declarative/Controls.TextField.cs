@@ -16,11 +16,12 @@ public static partial class Controls
         RenderContext ctx, string value, Action<string> onValueChange,
         string? placeholder = null, TextStyle style = default,
         bool enabled = true, bool singleLine = true, bool password = false,
-        Action? onDone = null)
+        Action? onDone = null, bool squareBottomCorners = false)
     {
         var interaction = ctx.UseInteraction();
         var slot = ctx.UseMemo(() => new TextFieldSlot(interaction));
         slot.Enabled = enabled;
+        slot.SquareBottomCorners = squareBottomCorners;
 
         var theme = ThemeAmbient.Current;
         var effectiveStyle = style.MergeOver(LocalTextStyle.Current);
@@ -121,12 +122,17 @@ public static partial class Controls
 
         internal bool Enabled { get; set; } = true;
 
+        /// <summary>底角直角（AutoSuggestBox 展开与建议面板拼成整块时，由组装层置位）。</summary>
+        internal bool SquareBottomCorners { get; set; }
+
         internal void Draw(DrawScope scope)
         {
             // 边框/底色/聚焦下边：自原 TextFieldNode chrome 绘制逐条移植（WinUI TextBox 模板令牌）。
             var theme = ThemeAmbient.Current;
             var bounds = scope.SpaceBounds;
-            var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
+            var radius = SquareBottomCorners
+                ? new CornerRadius(UiTheme.ControlCornerRadius, UiTheme.ControlCornerRadius, 0, 0)
+                : CornerRadius.All(UiTheme.ControlCornerRadius);
             var state = Interaction.Source.CaptureState(theme, Enabled);
             // TextControl 状态底（perf2026）：常态 Default / 悬停 Secondary / 聚焦 InputActive / 禁用 Disabled。
             var fill = !Enabled ? theme.ControlFillColorDisabled

@@ -178,17 +178,21 @@ public static partial class Controls
         Action? onDismissRequest, Action? onClosed,
         double maxPopupHeight = double.PositiveInfinity, double minPopupWidth = 0,
         FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top, bool matchAnchorWidth = false,
-        bool anchorWidthExact = false)
+        bool anchorWidthExact = false, bool squareTopCorners = false)
     {
         var theme = ThemeAmbient.Current;
 
+        // 与锚点拼成整块（AutoSuggestBox 展开）：面板顶角直角，与输入框底角直角以同一接缝相接。
+        var panelCorner = squareTopCorners
+            ? new CornerRadius(0, 0, 8, 8)
+            : CornerRadius.All(8);
         Modifier panelModifier = Modifier.Empty;
         panelModifier = panelModifier.Then(new DropShadowElement(
-            CornerRadius.All(8), ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark)));
+            panelCorner, ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark)));
         panelModifier = panelModifier
-            .Then(new ClipElement(radius: CornerRadius.All(8)))
-            .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary))
-            .Then(new BorderElement(theme.CardStrokeColorDefault, 1));
+            .Then(new ClipElement(radius: panelCorner))
+            .Then(new BackgroundElement(theme.SolidBackgroundFillColorQuarternary, panelCorner))
+            .Then(new BorderElement(theme.CardStrokeColorDefault, 1, panelCorner));
         if (minPopupWidth > 0)
             panelModifier = panelModifier.Then(new MinSizeElement(minPopupWidth, null));
 

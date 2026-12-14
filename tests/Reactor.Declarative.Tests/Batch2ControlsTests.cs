@@ -542,6 +542,61 @@ public sealed class Batch2ControlsTests
         Assert.True(panelHeight <= 378 + 1, $"panel height {panelHeight} exceeds AutoSuggestListMaxHeight cap 378");
     }
 
+    /// <summary>展开拼接：WinUI AutoSuggestBox 展开时输入框底角与建议面板顶角同去圆角，
+    /// 两者与面板边框拼成视觉整块（底边一条直线贯通）；关闭态恢复各自圆角。</summary>
+    [Fact]
+    public void AutoSuggestBox_Open_Squares_Joined_Corners()
+    {
+        Chosen = null;
+        var (engine, scheduler) = Mount(new AutoSuggestHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var slotBefore = FindTextFieldSlot(root);
+        Assert.False(slotBefore.SquareBottomCorners);
+
+        var input = Find<TextInputNode>(root);
+        input.OnValueChange!("Ap");
+        scheduler.RunFrame();
+        Layout(root);
+
+        var slotAfter = FindTextFieldSlot(root);
+        Assert.True(slotAfter.SquareBottomCorners, "展开时输入框底角应去圆角与面板拼接");
+
+        var anchor = FindPopupAnchor(root);
+        Assert.Single(anchor.ContentRoot!.Children);
+        LayoutPopup(anchor.ContentRoot);
+        var panel = anchor.ContentRoot.Children[0].Children[0];
+
+        var clip = panel.Modifiers.Find<Clip>();
+        Assert.NotNull(clip);
+        Assert.Equal(new CornerRadius(0, 0, 8, 8), clip!.Radius);
+        var shadow = panel.Modifiers.Find<DropShadow>();
+        Assert.NotNull(shadow);
+        Assert.Equal(new CornerRadius(0, 0, 8, 8), shadow!.Radius);
+        var background = panel.Modifiers.Find<Background>();
+        Assert.NotNull(background);
+        Assert.Equal(new CornerRadius(0, 0, 8, 8), background!.Radius);
+        var border = panel.Modifiers.Find<Border>();
+        Assert.NotNull(border);
+        Assert.Equal(new CornerRadius(0, 0, 8, 8), border!.Radius);
+    }
+
+    static Controls.TextFieldSlot FindTextFieldSlot(Node node)
+    {
+        if (node.Modifiers.Find<CustomDrawModifierNode>()?.Holder is Controls.TextFieldSlot slot)
+            return slot;
+
+        foreach (var child in node.Children)
+        {
+            try { return FindTextFieldSlot(child); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException("未找到 TextFieldSlot。");
+    }
+
     [Fact]
     public void TabView_Switch_Close_Add()
     {
