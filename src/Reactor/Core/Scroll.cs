@@ -1101,7 +1101,10 @@ internal sealed class ScrollDragTracker
             var vertical = _behavior.Orientation == ScrollOrientation.Vertical;
             if (pointerEvent.Type == PointerEventType.Move && _dragging && change.Id == _trackedId && _slopExceeded)
             {
-                var axisChange = vertical ? change.PositionChange.Y : change.PositionChange.X;
+                // 回弹增量同样用根坐标差：本地坐标在滚动后漂移（Main 趟已滚过时本地增量会被节点位移抵消）。
+                var curRoot = host.Coordinates.LocalToWindow(change.Position);
+                var prevRoot = host.Coordinates.LocalToWindow(change.PreviousPosition);
+                var axisChange = vertical ? curRoot.Y - prevRoot.Y : curRoot.X - prevRoot.X;
                 if (_behavior.TryApplyOverscroll((float)-axisChange, NestedScrollSource.UserInput))
                 {
                     // 回弹接管同样取消路径可点击压下（到界拖动不许松手误发点击）。
@@ -1129,9 +1132,14 @@ internal sealed class ScrollDragTracker
         if (pass != PointerEventPass.Main)
             return;
 
+        // 轴向位置一律用根坐标（本地坐标在祖先/自身滚动后漂移）：用本地坐标算拖动增量时，
+        // 内容跟手移动的部分会被误判为手指没动，隔一格 delta=0、行程只剩一半
+        //（嵌套拖动不可滚内层时外层行程远小于拖拽行程即源于此）。
+        // 本地位置往返根坐标的常量偏移（入口修饰器偏移）在作差时抵消，不影响增量与速度。
+        var rootPoint = host.Coordinates.LocalToWindow(change.Position);
         var axisPos = _behavior.Orientation == ScrollOrientation.Vertical
-            ? (float)change.Position.Y
-            : (float)change.Position.X;
+            ? (float)rootPoint.Y
+            : (float)rootPoint.X;
 
         switch (pointerEvent.Type)
         {

@@ -501,6 +501,36 @@ public sealed class ScrollTests
     }
 
     /// <summary>
+    /// 嵌套拖动行程比（用户复现）：拖拽不可滚内层（到界）上移，外层行程必须等于拖拽行程。
+    /// 根因：追踪器用本地坐标算增量——外层滚动后内层节点根坐标位移，手指本地坐标不变，
+    /// 隔一格增量被吞（行程减半）。修复：轴向位置改用根坐标（本地往返常量偏移作差抵消）。
+    /// Core 夹具两帧间不自动布局，须手动重新 Place 模拟帧间重排（内层节点位置漂移）才复现。
+    /// </summary>
+    [Fact]
+    public void Nested_Drag_OuterTravel_Equals_DragTravel_AcrossFrames()
+    {
+        var outerState = new ScrollState();
+        var innerState = new ScrollState();
+        // 外层内容加高（可滚 200）：内层视口随之 300、内容 300 → 内层不可滚（MaxValue=0），即用户场景。
+        var outer = BuildNested(outerState, innerState, outerContentHeight: 300);
+        var processor = new PointerInputEventProcessor();
+
+        Send(processor, outer, PointerEventType.Press, new Point(10, 50), pressed: true, previousPressed: false, timestamp: 0);
+
+        // 每步上拖 20px，步间重新 Place（模拟真实宿主帧间布局：外层偏移已生效、内层节点上移）。
+        for (var k = 1; k <= 5; k++)
+        {
+            Send(processor, outer, PointerEventType.Move, new Point(10, 50 - 20 * k), pressed: true, previousPressed: true, timestamp: 16_000_000L * k);
+            outer.Place(Point.Zero, new PlacementContext());
+        }
+
+        Assert.Equal(100, outerState.Offset);
+        Assert.Equal(innerState.MaxValue, innerState.Offset);
+
+        Send(processor, outer, PointerEventType.Release, new Point(10, -50), pressed: false, previousPressed: true, timestamp: 96_000_000);
+    }
+
+    /// <summary>
     /// 鼠标整数格嵌套（用户复现）：滚轮把内层滚到尽头、等速度动画播完停稳后，再滚一格必须由外层接住。
     /// 触控板分数路径有 Nested_Wheel_Falls_To_Outer_* 覆盖，但整数格的速度脉冲路径（触底清速度、下一格返回
     /// false 留外层）此前无嵌套到底停稳的组合断言——停稳瞬间残留的越界存量/速度状态都可能把下一格吞掉。
@@ -1233,11 +1263,11 @@ public sealed class ScrollTests
         return change;
     }
 
-    static ScrollNode BuildNested(ScrollState outerState, ScrollState innerState, MonotonicFrameClock? clock = null, INestedScrollConnection? innerConnection = null, INestedScrollConnection? outerConnection = null)
+    static ScrollNode BuildNested(ScrollState outerState, ScrollState innerState, MonotonicFrameClock? clock = null, INestedScrollConnection? innerConnection = null, INestedScrollConnection? outerConnection = null, double outerContentHeight = 150)
     {
         var inner = new ScrollNode(innerState, ScrollOrientation.Vertical, clock, null, innerConnection);
         inner.Add(new FixedNode(new Size(100, 300)));
-        var wrapper = new ContainerNode(new FixedSize(100, 150, new ColumnLayout()));
+        var wrapper = new ContainerNode(new FixedSize(100, (int)outerContentHeight, new ColumnLayout()));
         wrapper.Add(inner);
         var outer = new ScrollNode(outerState, ScrollOrientation.Vertical, clock, null, outerConnection);
         outer.Add(wrapper);
