@@ -82,7 +82,7 @@ public static partial class GalleryPages
         new("menu-bar", "Menus", "MenuBar", "顶栏菜单：点顶层项展开下拉，带箭头的项悬停展开级联子菜单，选叶子回写并关闭。"),
         new("command-bar", "Menus", "CommandBar", "命令栏：主命令（图标+标签，含悬停/按下/选中状态）与次命令溢出菜单。"),
         // Navigation
-        new("navigation-bar", "Navigation", "NavigationBar", "底部导航：图标入胶囊、标签在胶囊下，选中态点亮。"),
+        new("navigation-bar", "Navigation", "NavigationBar", "底部导航：图标+标签入胶囊，选中态点亮。"),
         new("breadcrumb-bar", "Navigation", "BreadcrumbBar", "路径项点击回写索引，项间分隔箭头。"),
         new("selector-bar", "Navigation", "SelectorBar（三样式）", "同一控件三种视觉样式：胶囊（默认）/ 连体段（Segmented）/ 下划线标签行（TabRow，内容区随选中切换）。"),
         new("tab-view", "Navigation", "TabView", "可关闭标签页 + 新增按钮，内容随选中切换。"),

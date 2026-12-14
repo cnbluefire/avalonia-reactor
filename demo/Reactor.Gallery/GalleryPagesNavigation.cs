@@ -26,7 +26,7 @@ public static partial class GalleryPages
                     Children = new Element[]
                     {
                         Txt("NavigationBar", 28, bold: true),
-                        Muted("底部导航：目标项图标胶囊 + 标签，选中态点亮。"),
+                        Muted("底部导航：目标项图标+标签胶囊，选中态点亮。"),
                     }},
                 new Section(null, null,
             "new NavigationBar(new[] { \"第一\", \"第二\", \"第三\" },\n    Icons: new Element?[]\n    {\n        new Icon(IconImages.NavHome16),\n        new Icon(IconImages.NavSearch16),\n        new Icon(IconImages.NavSettings16),\n    },\n    navSel, i => setNavSel(i))",

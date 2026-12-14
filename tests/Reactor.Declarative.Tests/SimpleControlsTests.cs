@@ -603,6 +603,37 @@ public sealed class SimpleControlsTests
         Assert.Equal(1, Selected);
     }
 
+    /// <summary>标签必须在胶囊里：三项标签 TextNode 的 bounds 全部被各自胶囊节点包含，
+    /// 且胶囊下内边距齐备（修复前胶囊只包图标 56×32、标签成列在其下方，必然出界）。</summary>
+    [Fact]
+    public void NavigationBar_Labels_Are_Inside_Capsules()
+    {
+        var (engine, _) = Mount(new NavigationBarIconsHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        foreach (var labelText in new[] { "第一", "第二", "第三" })
+        {
+            var label = FindText(root, labelText);
+            // 标签 → 内容列 → 胶囊盒（祖先链上两级）。
+            var capsule = label.Parent!.Parent!;
+            var capX = capsule.Position.X;
+            var capY = capsule.Position.Y;
+            var capRight = capX + capsule.ArrangedSize.Width;
+            var capBottom = capY + capsule.ArrangedSize.Height;
+            var labRight = label.Position.X + label.ArrangedSize.Width;
+            var labBottom = label.Position.Y + label.ArrangedSize.Height;
+
+            Assert.True(label.Position.X >= capX && label.Position.Y >= capY &&
+                        labRight <= capRight && labBottom <= capBottom,
+                $"{labelText} 应在胶囊内：label=({label.Position.X:0},{label.Position.Y:0},{label.ArrangedSize.Width:0}x{label.ArrangedSize.Height:0}) capsule=({capX:0},{capY:0},{capsule.ArrangedSize.Width:0}x{capsule.ArrangedSize.Height:0})");
+            // 下内边距 6（容差）+ 上方图标区（16图标+2间距+6上内边距）：标签不贴胶囊下缘、胶囊确实包了图标行。
+            Assert.True(capBottom - labBottom >= 4, $"{labelText} 下方应留胶囊内边距，实际 {capBottom - labBottom:0.0}");
+            Assert.True(label.Position.Y - capY >= 18, $"{labelText} 应在图标行之下（距胶囊顶 ≥18），实际 {label.Position.Y - capY:0.0}");
+        }
+    }
+
     static int Clicks;
     static int Selected = -1;
     static bool Closed;
@@ -762,6 +793,22 @@ public sealed class SimpleControlsTests
         {
             var (expanded, setExpanded) = ctx.UseState(false);
             return new Expander("展开头", new Text { Value = "内容区" }, expanded, setExpanded);
+        }
+    }
+
+    private sealed record NavigationBarIconsHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            var (selected, _) = ctx.UseState(2);
+            return new NavigationBar(new[] { "第一", "第二", "第三" },
+                Icons: new Element?[]
+                {
+                    new Icon(IconImages.NavHome16),
+                    new Icon(IconImages.NavSearch16),
+                    new Icon(IconImages.NavSettings16),
+                },
+                selected, _ => { });
         }
     }
 

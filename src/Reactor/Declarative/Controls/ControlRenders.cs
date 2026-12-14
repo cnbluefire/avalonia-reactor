@@ -610,7 +610,9 @@ internal static class ControlRenders
 
     /// <summary>
     /// 底部导航栏（对照 Fluent bottom-nav 规范：图标+标签+选中指示胶囊；无 WinUI 源）。
-    /// 选中指示为图标后 56×32 胶囊（Accent 次级色）；未选中悬停/按下给胶囊 subtle 状态层；
+    /// 选中指示胶囊包住图标+标签整体（MinWidth 56、长标签撑宽；Accent 次级色），
+    /// 未选中悬停/按下给胶囊 subtle 状态层；标签必须留在胶囊里（此前只包图标 56×32、
+    /// 标签掉在胶囊外）；
     /// 每项可聚焦（键盘环 + Enter/Space 选中），语义 Tab+Selected、条容器 SelectableGroup。
     /// 指示胶囊滑动动画与 SelectorBar 胶囊移动一并留待后续（见 Plan §7.3）。
     /// </summary>
@@ -640,9 +642,17 @@ internal static class ControlRenders
             semantics.Set(SemanticsProperties.Role, SemanticsRole.Tab);
             semantics.Set(SemanticsProperties.Selected, selected);
 
-            destinations.Add(new Column {
-                HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Spacing = 2,
+            var label = new Text
+            {
+                Value = labels[i],
+                Style = LocalTextStyle.Current with
+                {
+                    FontSize = 12,
+                    Color = textColor,
+                },
+            };
+
+            destinations.Add(new Box {
                 Modifier = Modifier.Empty
                     .CustomDraw(interaction, scope =>
                     {
@@ -668,6 +678,9 @@ internal static class ControlRenders
                     .Then(new PaddingElement(new Thickness(4, 4, 4, 4))),
                 Children = new Element[]
                 {
+                    // 指示胶囊包图标+标签整体（此前只包图标的 56×32 盒、标签在其下方成列，
+                    // 截图即标签全掉在胶囊外）：宽 MinSize 56（长标签时撑宽）、高随内容
+                    // （图标16+间距2+标签行高+上下内边距 6+6），半径取高半即满圆端。
                     new Box {
                         HorizontalContentAlignment = HorizontalAlignment.Center,
                         VerticalContentAlignment = VerticalAlignment.Center,
@@ -686,17 +699,18 @@ internal static class ControlRenders
                                 else if (state.Hovered)
                                     scope.Fill(bounds, pillRadius, theme.SubtleFillColorSecondary);
                             })
-                            .Then(new SizeElement(56, 32)),
-                        Children = icon is null ? Array.Empty<Element>() : new Element[] { icon }},
-                    new Text
-                    {
-                        Value = labels[i],
-                        Style = LocalTextStyle.Current with
+                            .Then(new MinSizeElement(56, null))
+                            .Then(new PaddingElement(new Thickness(10, 6, 10, 6))),
+                        Children = new Element[]
                         {
-                            FontSize = 12,
-                            Color = textColor,
-                        },
-                    },
+                            new Column {
+                                HorizontalContentAlignment = HorizontalAlignment.Center,
+                                Spacing = 2,
+                                Children = icon is null
+                                    ? new Element[] { label }
+                                    : new Element[] { icon, label },
+                            },
+                        }},
                 }});
         }
 
