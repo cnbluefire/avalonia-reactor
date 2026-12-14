@@ -489,3 +489,5 @@ G. 特殊面
 33. ✗ 缩放（ScrollView ZoomMode 面）：非本体系模板项，未实现，登记（与 32 同属 WinUI ScrollView 全模板面的范围外部分）。
 
 **审计结论**：体系骨架（A–G）与 WinUI/Compose 契约逐项对齐，本次仅 5（拖动增量坐标系）一处缺陷，已修并双测锁定（Core 帧间重排 + 真实宿主行程比）。登记项：3（动画程序化滚动统一面）、25（滚动条拖动同类风险）、32（RTL）、33（缩放）。全套 1064 绿（649+235+125+55）。
+
+- [x] SelectorBar Segmented 选中态颜色订正（亮色几乎不可见）：选中误用未选中悬停色 ControlFillColorSecondary（亮色 F9F9F9@50% 叠 #F3F3F3 样例底 ≈ 同色）；按 perf2026 ToggleButton 状态表全改：选中 AccentDefault/Secondary/Tertiary/Disabled、未选中 ControlDefault/Secondary/Tertiary/Disabled 恒填底、选中文本 TextOnAccentPrimary（禁用 TextOnAccentDisabled）。回归断言选中段填充 == AccentFillColorDefault、未选中 == ControlFillColorDefault；真实双主题像素扫描：亮选中 (0,92,162)、暗选中 (41,147,230)，未选中中性底；真实 Gallery 经 MCP 取树核段 bounds 双主题一致（截图工具不可用，像素扫描等效已明示）。

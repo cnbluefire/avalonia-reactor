@@ -411,12 +411,20 @@ internal static class ControlRenders
                     {
                         var bounds = scope.SpaceBounds;
                         var state = interaction.Source.CaptureState(theme, enabled);
-                        if (selected)
-                            scope.Fill(bounds, radius, theme.ControlFillColorSecondary);
-                        else if (enabled && state.Pressed)
-                            scope.Fill(bounds, radius, theme.SubtleFillColorTertiary);
-                        else if (enabled && state.Hovered)
-                            scope.Fill(bounds, radius, theme.SubtleFillColorSecondary);
+                        // 分段选中态对标 ToggleButton 状态表（perf2026）：选中 Accent 族
+                        //（Default/Secondary/Tertiary/Disabled），未选中 Control 族
+                        //（Default/Secondary/Tertiary/Disabled）。此前选中误用未选中的悬停色
+                        // ControlFillColorSecondary（亮色 F9@50% 叠在 #F3F3F3 底上几乎同色，选中不可见）。
+                        var fill = !enabled
+                            ? (selected ? theme.AccentFillColorDisabled : theme.ControlFillColorDisabled)
+                            : selected
+                                ? (state.Pressed ? theme.AccentFillColorTertiary
+                                   : state.Hovered ? theme.AccentFillColorSecondary
+                                   : theme.AccentFillColorDefault)
+                                : (state.Pressed ? theme.ControlFillColorTertiary
+                                   : state.Hovered ? theme.ControlFillColorSecondary
+                                   : theme.ControlFillColorDefault);
+                        scope.Fill(bounds, radius, fill);
                         scope.Stroke(bounds, radius, theme.CardStrokeColorDefault, 1);
                         if (state.KeyboardFocused)
                         {
@@ -447,7 +455,10 @@ internal static class ControlRenders
                         Value = items[index],
                         Style = LocalTextStyle.Current with
                         {
-                            Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
+                            // 选中段底为 Accent 填充，文本须用 TextOnAccent（ToggleButtonForegroundChecked）。
+                            Color = selected
+                                ? (enabled ? theme.TextOnAccentFillColorPrimary : theme.TextOnAccentFillColorDisabled)
+                                : (enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled),
                         },
                     },
                 }};

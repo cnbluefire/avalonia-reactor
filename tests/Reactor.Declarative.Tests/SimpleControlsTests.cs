@@ -445,6 +445,31 @@ public sealed class SimpleControlsTests
         Assert.Equal(1.5, pill.Radius.BottomRight, 0.01);
     }
 
+    /// <summary>Segmented 选中填充对标 ToggleButton 状态表：选中 AccentFillColorDefault、
+    /// 未选中 ControlFillColorDefault。此前选中误用未选中悬停色 ControlFillColorSecondary，
+    /// 亮色下（F9@50% 叠 #F3F3F3 底）与未选中几乎同色、选中不可见。</summary>
+    [Fact]
+    public void SelectorBar_Segmented_Selected_UsesAccentFill()
+    {
+        var (engine, _) = Mount(new BreadcrumbHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+        var theme = ThemeAmbient.Current;
+
+        Color FillOf(string label)
+        {
+            var node = FindText(root, label).Parent!;
+            var list = new DrawList();
+            node.Draw(list, new DrawContext());
+            var op = Assert.Single(list.Ops.OfType<FillRoundedRectOp>());
+            return Assert.IsType<SolidColor>(op.Fill).Color;
+        }
+
+        Assert.Equal(theme.AccentFillColorDefault, FillOf("段A"));
+        Assert.Equal(theme.ControlFillColorDefault, FillOf("段B"));
+    }
+
     /// <summary>选择条键盘（§7.3 SelectorBar/perf2026）：默认样式与 Segmented 项可聚焦、Enter 选中（TabRow 同模式早已有）。</summary>
     [Fact]
     public void SelectorBar_Keyboard_Enter_Selects()
