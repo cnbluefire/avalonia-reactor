@@ -4857,34 +4857,25 @@ internal static class ControlRenders
                 Select(item);
             }
 
-            var rowChildren = new List<Element>();
-
-            // 选中指示条槽位（常驻 3 宽防标签跳动；条本身由 NavItemDrawState 绘制以承载 Y 轴展示动画，
-            // 与 ListViewItem 左侧胶囊同法；槽位右移 4 对齐胶囊背景左缘 NavigationViewItemButtonMargin）。
-            // 深度缩进只加在指示条之后的内容上（模板 ContentGrid.Margin.Left=Depth*31，指示条不随深度移动；
-            // 此前整行加深度内边距把指示条推离胶囊左缘，二级项间距即错在此）。
-            rowChildren.Add(new Box {
-                Modifier = Modifier.Empty
-                    .Then(new OffsetElement(new Point(4, 0)))
-                    .Then(new SizeElement(3, 16))});
-            if (depth > 0)
-            {
-                rowChildren.Add(new Box {
-                    Modifier = Modifier.Empty.Then(new SizeElement(depth * 31, 16))});
-            }
-
+            // 项行结构（对照 NavigationViewItem 模板）：指示条在 LayoutRoot 左缘（Margin 4,2 内 x=0..3）、
+            // 与 ContentGrid 叠放、不占布局宽（条由 NavItemDrawState 绘制，见胶囊左缘）；
+            // ContentGrid.Margin.Left = Depth*31（c_itemIndentation=31）、IconColumn 宽 40（有图标时）、
+            // ContentPresenter 左距 4。此前顺序槽位+8 间距叠加使二级项文本深约 15px、指示条离文本过远。
+            var contentChildren = new List<Element>();
+            var hasIconBox = false;
             if (expandedStyle)
             {
                 if (item.Icon is not null || hasChildren || depth == 0)
                 {
-                    rowChildren.Add(new Box {
+                    hasIconBox = true;
+                    contentChildren.Add(new Box {
                         HorizontalContentAlignment = HorizontalAlignment.Center,
                         VerticalContentAlignment = VerticalAlignment.Center,
                         Modifier = Modifier.Empty.Then(new SizeElement(40, 16)),
                         Children = new Element[] { NavIcon(item) }});
                 }
 
-                rowChildren.Add(new Text
+                contentChildren.Add(new Text
                 {
                     Value = item.Label,
                     Style = LocalTextStyle.Current with
@@ -4892,12 +4883,12 @@ internal static class ControlRenders
                         Color = itemEnabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
                     },
                 });
-                rowChildren.Add(new Spacer());
+                contentChildren.Add(new Spacer());
                 if (hasChildren)
                 {
                     // 对照 WinUI 模板：chevron 居中于 40 宽槽、槽右缘负边距 -14（ExpandChevronMargin 0,0,-14,0）；
                     // 字形用细 chevron E76C/E70D（12px 画幅），禁用 EDDA 粗箭头。
-                    rowChildren.Add(new Box {
+                    contentChildren.Add(new Box {
                         VerticalContentAlignment = VerticalAlignment.Stretch,
                         Modifier = Modifier.Empty
                             .Then(new OffsetElement(new Point(14, 0)))
@@ -4912,17 +4903,24 @@ internal static class ControlRenders
             }
             else
             {
-                rowChildren.Add(new Box {
+                hasIconBox = true;
+                contentChildren.Add(new Box {
                     HorizontalContentAlignment = HorizontalAlignment.Center,
                     VerticalContentAlignment = VerticalAlignment.Center,
                     Modifier = Modifier.Empty.Then(new SizeElement(40, 16)),
                     Children = new Element[] { NavIcon(item) }});
             }
 
-            var inner = new Row {
-                Spacing = 8,
+            // 内容行：左缩进 = Depth*31 +（无图标列时 ContentPresenter 左距 4）；图标→文本间距 4。
+            var contentRow = new Row {
+                Spacing = 4,
                 VerticalContentAlignment = VerticalAlignment.Center,
-                Children = rowChildren}.Padding(new Thickness(0, 0, 8, 0));
+                Children = contentChildren}.Padding(new Thickness(depth * 31 + (hasIconBox ? 0 : 4), 0, 0, 0)).Weight(1);
+
+            var inner = new Row {
+                Spacing = 0,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Children = new Element[] { contentRow }}.Padding(new Thickness(4, 0, 8, 0));
 
             var boxChildren = new List<Element> { inner };
 

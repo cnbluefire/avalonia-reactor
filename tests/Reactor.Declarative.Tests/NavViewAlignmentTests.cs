@@ -64,11 +64,16 @@ public sealed class NavViewAlignmentTests
         Assert.True(Math.Abs(CenterY(label) - CenterY(row)) <= 1.5,
             $"标签中心 Y={CenterY(label):F1}，行中心 Y={CenterY(row):F1}（行 Rect={row.Bounds}）");
 
-        // 选中指示条（3x16）在行内纵向居中（视觉偏移 4 只影响横向）。
-        var indicator = FindIndicator(row);
-        Assert.NotNull(indicator);
-        Assert.True(Math.Abs(CenterY(indicator!) - CenterY(row)) <= 1.5,
-            $"指示条中心 Y={CenterY(indicator!):F1}，行中心 Y={CenterY(row):F1}");
+        // 选中指示胶囊（3x16，绘制层）贴胶囊背景左缘（行左+4）且行内纵向居中。
+        var list = new DrawList();
+        root.Draw(list, new DrawContext());
+        var theme = ThemeAmbient.Current;
+        var pill = Assert.Single(list.Ops.OfType<FillRoundedRectOp>(), op =>
+            op.Fill is SolidColor c && c.Color == theme.AccentFillColorDefault && op.Rect.Width == 3 && op.Rect.Height == 16);
+        Assert.Equal(row.Position.X + 4, pill.Rect.X, 1);
+        var pillCenterY = pill.Rect.Y + pill.Rect.Height / 2;
+        Assert.True(Math.Abs(pillCenterY - CenterY(row)) <= 1.5,
+            $"指示胶囊中心 Y={pillCenterY:F1}，行中心 Y={CenterY(row):F1}");
     }
 
     [Fact]
@@ -153,23 +158,4 @@ public sealed class NavViewAlignmentTests
         }
     }
 
-    static Node? FindIndicator(Node row)
-    {
-        Node? Walk(Node node)
-        {
-            if (node.ArrangedSize.Width == 3 && node.ArrangedSize.Height == 16)
-                return node;
-
-            foreach (var child in node.Children)
-            {
-                var found = Walk(child);
-                if (found is not null)
-                    return found;
-            }
-
-            return null;
-        }
-
-        return Walk(row);
-    }
 }

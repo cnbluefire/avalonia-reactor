@@ -718,17 +718,15 @@ public sealed class Batch3ControlsTests
             chain.Add($"{n.GetType().Name} {n.ArrangedSize.Width}x{n.ArrangedSize.Height}");
         Assert.True(rowBox.ArrangedSize.Width.Equals(320), "chain: " + string.Join(" | ", chain));
 
-        // 指示条节点存在且为 3x16（不被父 Box 拉宽）。
-        var found = false;
-        void Walk(Node n)
-        {
-            if (n.ArrangedSize.Width.Equals(3) && n.ArrangedSize.Height.Equals(16))
-                found = true;
-            foreach (var c in n.Children)
-                Walk(c);
-        }
-        Walk(root);
-        Assert.True(found);
+        // 指示胶囊由绘制层画（3x16、强调色）：选中项（分组）行内应有此填充矩形，
+        // 且左缘贴行胶囊背景左缘（rowX+4），不被父 Box 拉宽/移位。
+        var list = new DrawList();
+        root.Draw(list, new DrawContext());
+        var theme = ThemeAmbient.Current;
+        var pill = Assert.Single(list.Ops.OfType<FillRoundedRectOp>(), op =>
+            op.Fill is SolidColor c && c.Color == theme.AccentFillColorDefault && op.Rect.Width == 3);
+        Assert.Equal(16, pill.Rect.Height);
+        Assert.Equal(rowBox.Position.X + 4, pill.Rect.X, 1);
     }
 
     /// <summary>二级项指示胶囊对齐（对照 NavigationViewItem 模板）：深度缩进只加在内容上（31px/级），
@@ -762,12 +760,12 @@ public sealed class Batch3ControlsTests
         var pill = Assert.Single(list.Ops.OfType<FillRoundedRectOp>(), op =>
             op.Fill is SolidColor c && c.Color == theme.AccentFillColorDefault && op.Rect.Width == 3);
 
-        // 指示胶囊贴背景左缘（行左 +4），16 高、半径 1.5；内容在其右侧并含深度缩进。
+        // 指示胶囊贴背景左缘（行左 +4），16 高、半径 1.5；二级项文本位按模板：
+        // LayoutRoot 左距 4 + ContentGrid 缩进 31 + ContentPresenter 左距 4 = 39（无图标列时）。
         Assert.Equal(rowBox.Position.X + 4, pill.Rect.X, 2);
         Assert.Equal(16, pill.Rect.Height);
         Assert.Equal(1.5, pill.Radius.TopLeft, 0.01);
-        Assert.True(label.Position.X >= pill.Rect.X + 40,
-            $"二级项内容应右移（条3+间距8+缩进31+间距8=50），实际 labelX-rowX = {label.Position.X - rowBox.Position.X}");
+        Assert.Equal(39, label.Position.X - rowBox.Position.X, 1);
     }
 
     private sealed record NavAutoHost : Element, IComposableElement, IHasDelegatesElement
