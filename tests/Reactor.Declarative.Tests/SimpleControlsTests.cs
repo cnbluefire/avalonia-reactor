@@ -338,6 +338,24 @@ public sealed class SimpleControlsTests
         Assert.Equal(1, Selected);
     }
 
+    /// <summary>默认样式选中 pill 为胶囊：16×3、圆角 = 高的一半（模板限幅后的满圆端），此前半径 1 看不出圆角。</summary>
+    [Fact]
+    public void SelectorBar_DefaultPill_IsCapsule()
+    {
+        var (engine, _) = Mount(new BreadcrumbHost());
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var theme = ThemeAmbient.Current;
+        var ops = DrawOps(root);
+        var pill = Assert.Single(ops.OfType<FillRoundedRectOp>(), op =>
+            op.Rect.Height == 3 && op.Fill is SolidColor c && c.Color == theme.AccentFillColorDefault);
+        Assert.Equal(16, pill.Rect.Width, 2);
+        Assert.Equal(1.5, pill.Radius.TopLeft, 0.01);
+        Assert.Equal(1.5, pill.Radius.BottomRight, 0.01);
+    }
+
     /// <summary>选择条键盘（§7.3 SelectorBar/perf2026）：默认样式与 Segmented 项可聚焦、Enter 选中（TabRow 同模式早已有）。</summary>
     [Fact]
     public void SelectorBar_Keyboard_Enter_Selects()

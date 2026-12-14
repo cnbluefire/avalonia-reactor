@@ -274,6 +274,68 @@ public sealed class Batch2ControlsTests
             && op.Rect.Height > 20);
     }
 
+    /// <summary>ListViewItem 指示胶囊展示动画（与 SelectorBar pill 同规格、沿 Y 轴）：选中翻转后
+    /// 胶囊高度 4→16 + 不透明度渐变（167ms），中段高度介于其间，落定为 16。</summary>
+    [Fact]
+    public async Task ListView_Pill_RevealAnimatesAlongY()
+    {
+        Selected = -1;
+        var clock = new ManualFrameClock();
+        var (engine, scheduler) = Mount(new ListHost(), clock);
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+        var theme = ThemeAmbient.Current;
+
+        FillRoundedRectOp? Pill()
+        {
+            var list = new DrawList();
+            root.Draw(list, new DrawContext());
+            // 动画中段不透明度渐变（<255），按 RGB 匹配强调色。
+            var accent = theme.AccentFillColorDefault;
+            return list.Ops.OfType<FillRoundedRectOp>().SingleOrDefault(op =>
+                op.Fill is SolidColor c && c.Color.R == accent.R && c.Color.G == accent.G && c.Color.B == accent.B
+                && op.Rect.Width == 3);
+        }
+
+        async Task AdvanceClock(int steps)
+        {
+            for (var i = 0; i < steps; i++)
+            {
+                clock.Advance(50_000_000);
+                scheduler.RunFrame();
+                await Task.Delay(1);
+            }
+        }
+
+        // 首项初始选中：动画落定后胶囊满高 16。
+        await AdvanceClock(12);
+        Layout(root);
+        Assert.Equal(16, Pill()?.Rect.Height);
+
+        // 切到行乙：翻转瞬间新胶囊尚未展开（进度 0 不画或高 ≤5），旧胶囊即时消失。
+        var processor = new PointerInputEventProcessor();
+        Click(processor, root, CenterOf(FindText(root, "行乙")));
+        scheduler.RunFrame();
+        Layout(root);
+        var atFlip = Pill();
+        Assert.True(atFlip is null || atFlip.Rect.Height <= 5,
+            $"翻转瞬间新胶囊应从小展开，实际高 {atFlip?.Rect.Height}");
+
+        // 中段：高度介于基线与满高之间（Y 轴缩放进行中）。
+        await AdvanceClock(2);
+        Layout(root);
+        var mid = Pill();
+        Assert.NotNull(mid);
+        Assert.True(mid!.Rect.Height > 5 && mid.Rect.Height < 16,
+            $"中段胶囊高度应介于 5 与 16 之间，实际 {mid.Rect.Height}");
+
+        // 落定：满高 16。
+        await AdvanceClock(10);
+        Layout(root);
+        Assert.Equal(16, Pill()?.Rect.Height);
+    }
+
     [Fact]
     public void TreeView_Expand_And_Select()
     {

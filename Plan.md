@@ -398,9 +398,9 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 - [x] 6. MenuBar Sample 改为级联（子菜单）示例：文件→导出方式（文本/JSON）、编辑→字体（放大/缩小）两组级联，页说明同步；展示代码串与实际代码逐字同步。新增 MenuBar_Cascade_SubmenuOpens_LeafCloses 回归（悬停延时展开→点子叶子回写→整菜单关闭）。
 - [x] 7. CommandBar 项补选中与点击效果（对照 microsoft-ui-xaml 2026 generic.xaml 的 AppBarButton/AppBarToggleButton 状态）：主命令项此前只有交互源、零状态绘制；现补四态——悬停 SubtleFillColorSecondary、按下 Tertiary、键盘焦点外环；CommandItem 新增 IsChecked/OnCheckedChanged（选中=Accent 底+反白前景、语义 ToggleableState、点击取反回调；溢出菜单里切换项带勾选框），溢出钮补焦点环。Gallery 示例加「粗体」切换项演示选中态。回归 CommandBar_PrimaryItem_HoverPressAndCheckedStates 锁定四态绘制与取反回调。
 - [x] 8. NavigationBar「只有第在胶囊里」：根因是无图标时框架拿标签首字兜底作图标（胶囊里一个「第」、标签「第一」在胶囊外，重复观感）；设计本就是图标入胶囊+标签在胶囊下（§7.3 Fluent bottom-nav）。修复：无图标时胶囊留空；Gallery 示例传入 Segoe 图标（Home/Search/Settings）展示正形。回归断言无单字「第」文本节点。
-- [ ] 9. SelectorBar 默认 Style 选中指示器应为胶囊（补圆角）。
-- [ ] 10. NavigationView 二级项胶囊与内容间距对齐 XAML 2026 模板源。
-- [ ] 11. 胶囊样式统一（三控件共用指示器规格）+ 选中展示动画：SelectorBar 默认 X 轴缩放、NavigationViewItem/ListViewItem Y 轴缩放（动画规格对照模板时长/缓动）。
+- [x] 9. SelectorBar 默认 Style 选中 pill 半径 1→1.5（高的一半，真胶囊；模板 RadiusX/Y 限幅口径）。回归 SelectorBar_DefaultPill_IsCapsule 锁定 16×3 与半径 1.5。
+- [x] 10. NavigationView 二级项间距：根因是深度内边距加在整行（含指示条）上、且误用 36px；按 XAML 2026（c_itemIndentation=31、ContentGrid.Margin.Left=Depth*31、指示条不随深度移动）改为：指示条恒贴胶囊左缘、31px/级空占位只加在指示条之后的内容上。回归 NavigationView_Depth1_Pill_StaysAtCapsuleLeft。
+- [x] 11. 胶囊样式统一 + Y 轴展示动画：三控件共用 CapsuleRevealSpec（167ms、Spline(0,0,0,1)，源自 ComboBoxItemScaleAnimationDuration）与「4px 基线→16px + 不透明度」进度口径——SelectorBar 默认 pill 沿 X 轴（既有）、NavigationViewItem/ListViewItem 左侧 3×16 指示胶囊沿 Y 轴新增（ListViewItem 按下 0.625 缩放保留并乘入进度）；NavigationViewItem 指示条改由绘制层画（与 ListViewItem 同法）承载动画。回归 ListView_Pill_RevealAnimatesAlongY（三段高度断言）。Declarative 全套 225 绿。
 - [ ] 12. AutoSuggestBox 下拉项未沾满框宽（AttachSelectionPopup 面板体水平拉伸修复 + 行宽回归断言）。
 - [ ] 13. 调查虚拟化（LazyList/LazyGrid）性能问题并记录结论/修复。
 - [ ] 14. Gallery 文件命名去草率化（GalleryControlPages2/GalleryPages2 等改语义文件名）+ GalleryComponent 改用生成器（手写 Element 子类改 [Composable] 渲染体）。

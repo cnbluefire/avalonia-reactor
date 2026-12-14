@@ -539,19 +539,24 @@ internal static class ControlRenders
                 Children = new Element[] { bar, content }};
     }
 
-    /// <summary>perf2026 pill Storyboard：167ms（ComboBoxItemScaleAnimationDuration）、Spline(0,0,0,1)。</summary>
-    private static readonly TweenSpec<float> SelectorPillSpec = new(167, easing: EasingFunctions.WinUiFastOutSlowIn);
+    /// <summary>胶囊展示动画规格（三控件共用，源自 perf2026 ComboBoxItemScaleAnimationDuration）：
+    /// 167ms、Spline(0,0,0,1)（WinUiFastOutSlowIn）；进度同时驱动缩放（4px 基线→16px 满宽/高）与不透明度 0→1。
+    /// SelectorBar 默认 pill 沿 X 轴、NavigationViewItem/ListViewItem 指示胶囊沿 Y 轴。</summary>
+    private static readonly TweenSpec<float> CapsuleRevealSpec = new(167, easing: EasingFunctions.WinUiFastOutSlowIn);
 
-    private static async Task RunSelectorPill(Animatable<float, AnimationVector1D> anim)
+    private static async Task RunCapsuleReveal(Animatable<float, AnimationVector1D> anim)
     {
         try
         {
-            await anim.AnimateTo(1f, SelectorPillSpec);
+            await anim.AnimateTo(1f, CapsuleRevealSpec);
         }
         catch (OperationCanceledException)
         {
         }
     }
+
+    private static async Task RunSelectorPill(Animatable<float, AnimationVector1D> anim) =>
+        await RunCapsuleReveal(anim);
 
     /// <summary>
     /// 默认样式项绘制：仅选中 pill（底边居中 4→16 宽 ×3 高，Accent 默认/禁用色，透明度随进度）
@@ -574,7 +579,8 @@ internal static class ControlRenders
                 var rect = new Rect(bounds.X + (bounds.Width - width) / 2, bounds.Bottom - 3, width, 3);
                 var fill = (enabled ? theme.AccentFillColorDefault : theme.AccentFillColorDisabled)
                     .WithAlpha((byte)(255 * progress));
-                scope.Fill(rect, CornerRadius.All(1), fill);
+                // 胶囊：半径取高的一半（模板 RadiusX/Y 限幅后的满圆端视觉），此前半径 1 在真机上看不出圆角。
+                scope.Fill(rect, CornerRadius.All(rect.Height / 2), fill);
             }
         }
 
@@ -3050,6 +3056,10 @@ internal static class ControlRenders
         public bool Enabled { get; set; } = true;
         public Action? Activate { get; set; }
 
+        /// <summary>左侧指示胶囊的展示动画（与 SelectorBar/NavigationViewItem 共用 CapsuleRevealSpec，沿 Y 轴）。</summary>
+        public Animatable<float, AnimationVector1D>? Reveal { get; set; }
+        public bool WasSelected { get; set; }
+
         public void Draw(DrawScope scope)
         {
             var theme = ThemeAmbient.Current;
@@ -3058,7 +3068,8 @@ internal static class ControlRenders
 
             // 模板（ListViewItem perf2026）：底内缩 5,2、圆角 4；状态色 Selected/SelectedPressed=SubtleSecondary、
             // SelectedPointerOver=Tertiary、PointerOver=Secondary、Pressed=Tertiary。选中指示器为左侧胶囊
-            // （3×16、圆角 1.5、强调色居中），按下时纵向缩至 0.625（Presenter 的 167ms 动画瞬时近似，同 ComboBoxItem）。
+            // （3×16、圆角 1.5、强调色居中），选中翻转时沿 Y 轴展示动画（167ms，同 SelectorBar pill 的 X 轴版），
+            // 按下时纵向缩至 0.625（Presenter 动画口径，同 ComboBoxItem）。
             var fillBounds = new Rect(
                 bounds.X + 5,
                 bounds.Y + 2,
@@ -3081,16 +3092,22 @@ internal static class ControlRenders
             if (background is { } color)
                 scope.Fill(fillBounds, CornerRadius.All(4), color);
 
-            if (!Plain && Selected)
+            if (!Plain && Selected && Reveal is not null)
             {
-                var pillHeight = state.Pressed ? 16 * 0.625 : 16;
-                var pill = new Rect(
-                    fillBounds.X,
-                    fillBounds.Y + (fillBounds.Height - pillHeight) / 2,
-                    3,
-                    pillHeight);
-                scope.Fill(pill, CornerRadius.All(1.5),
-                    Enabled ? theme.AccentFillColorDefault : theme.AccentFillColorDisabled);
+                // 展示动画：高度 4→16 沿 Y 轴 + 不透明度（CapsuleRevealSpec）；按下再纵向缩至 0.625。
+                var progress = Math.Clamp(Reveal.Value, 0f, 1f);
+                if (progress > 0f)
+                {
+                    var pillHeight = (4 + 12 * progress) * (state.Pressed ? 0.625f : 1f);
+                    var pill = new Rect(
+                        fillBounds.X,
+                        fillBounds.Y + (fillBounds.Height - pillHeight) / 2,
+                        3,
+                        pillHeight);
+                    scope.Fill(pill, CornerRadius.All(1.5),
+                        (Enabled ? theme.AccentFillColorDefault : theme.AccentFillColorDisabled)
+                            .WithAlpha((byte)(255 * progress)));
+                }
             }
 
             if (state.KeyboardFocused)
@@ -3111,6 +3128,22 @@ internal static class ControlRenders
         slot.Selected = selected;
         slot.Plain = plain;
         slot.Enabled = enabled;
+        if (!plain)
+        {
+            var reveal = slot.Reveal ??= new Animatable<float, AnimationVector1D>(
+                0f, TwoWayConverters.Float, ctx.FrameClock);
+            if (selected && !slot.WasSelected)
+            {
+                reveal.SnapTo(0f);
+                _ = RunCapsuleReveal(reveal);
+            }
+            else if (!selected)
+            {
+                reveal.Stop();
+            }
+
+            slot.WasSelected = selected;
+        }
         slot.Activate = () =>
         {
             if (enabled)
@@ -4482,6 +4515,10 @@ internal static class ControlRenders
         public bool Selected { get; set; }
         public bool ItemEnabled { get; set; } = true;
 
+        /// <summary>左侧指示胶囊的展示动画（与 SelectorBar/ListViewItem 共用 CapsuleRevealSpec，沿 Y 轴）。</summary>
+        public Animatable<float, AnimationVector1D>? Reveal { get; set; }
+        public bool WasSelected { get; set; }
+
         public void Draw(DrawScope scope)
         {
             var theme = ThemeAmbient.Current;
@@ -4506,6 +4543,25 @@ internal static class ControlRenders
 
             if (fill is { } color)
                 scope.Fill(rect, radius, color);
+
+            // 左侧指示胶囊（3×16、半径 1.5 满圆端、强调色居中）：选中翻转时沿 Y 轴展示动画
+            // （高度 4→16 + 不透明度，CapsuleRevealSpec），按下纵向缩至 0.625（与 ListViewItem 同口径）。
+            if (Selected && Reveal is not null)
+            {
+                var progress = Math.Clamp(Reveal.Value, 0f, 1f);
+                if (progress > 0f)
+                {
+                    var pillHeight = (4 + 12 * progress) * (state.Pressed ? 0.625f : 1f);
+                    var pill = new Rect(
+                        rect.X,
+                        rect.Y + (rect.Height - pillHeight) / 2,
+                        3,
+                        pillHeight);
+                    scope.Fill(pill, CornerRadius.All(1.5),
+                        (ItemEnabled ? theme.AccentFillColorDefault : theme.AccentFillColorDisabled)
+                            .WithAlpha((byte)(255 * progress)));
+                }
+            }
 
             if (state.KeyboardFocused)
             {
@@ -4756,6 +4812,19 @@ internal static class ControlRenders
             var drawState = slot.DrawFor(key);
             drawState.Selected = selected;
             drawState.ItemEnabled = itemEnabled;
+            var reveal = drawState.Reveal ??= new Animatable<float, AnimationVector1D>(
+                0f, TwoWayConverters.Float, ctx.FrameClock);
+            if (selected && !drawState.WasSelected)
+            {
+                reveal.SnapTo(0f);
+                _ = RunCapsuleReveal(reveal);
+            }
+            else if (!selected)
+            {
+                reveal.Stop();
+            }
+
+            drawState.WasSelected = selected;
 
             void OnRowActivate()
             {
@@ -4783,17 +4852,19 @@ internal static class ControlRenders
 
             var rowChildren = new List<Element>();
 
-            // 选中指示条占位（常驻 3 宽槽防标签跳动；选中时才涂强调色，矩形圆角 2，视觉右移 4 到底色左缘）。
+            // 选中指示条槽位（常驻 3 宽防标签跳动；条本身由 NavItemDrawState 绘制以承载 Y 轴展示动画，
+            // 与 ListViewItem 左侧胶囊同法；槽位右移 4 对齐胶囊背景左缘 NavigationViewItemButtonMargin）。
+            // 深度缩进只加在指示条之后的内容上（模板 ContentGrid.Margin.Left=Depth*31，指示条不随深度移动；
+            // 此前整行加深度内边距把指示条推离胶囊左缘，二级项间距即错在此）。
             rowChildren.Add(new Box {
-                // Offset 须在链首（最外层）：胶囊背景画在偏移后的内容空间（项根左内缩 4，NavigationViewItemButtonMargin），
-                // 放背景之后会画在未偏移的槽位上贴边。
                 Modifier = Modifier.Empty
                     .Then(new OffsetElement(new Point(4, 0)))
-                    .Then(new ClipElement(radius: CornerRadius.All(2)))
-                    .Then(new BackgroundElement(selected
-                        ? theme.AccentFillColorDefault
-                        : theme.SubtleFillColorTransparent))
                     .Then(new SizeElement(3, 16))});
+            if (depth > 0)
+            {
+                rowChildren.Add(new Box {
+                    Modifier = Modifier.Empty.Then(new SizeElement(depth * 31, 16))});
+            }
 
             if (expandedStyle)
             {
@@ -4844,7 +4915,7 @@ internal static class ControlRenders
             var inner = new Row {
                 Spacing = 8,
                 VerticalContentAlignment = VerticalAlignment.Center,
-                Children = rowChildren}.Padding(new Thickness(depth * 36, 0, 8, 0));
+                Children = rowChildren}.Padding(new Thickness(0, 0, 8, 0));
 
             var boxChildren = new List<Element> { inner };
 

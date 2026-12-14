@@ -730,6 +730,45 @@ public sealed class Batch3ControlsTests
         Assert.True(found);
     }
 
+    /// <summary>二级项指示胶囊对齐（对照 NavigationViewItem 模板）：深度缩进只加在内容上（31px/级），
+    /// 左侧指示胶囊恒贴胶囊背景左缘（此前整行加深度内边距把指示条推离 36px）。</summary>
+    [Fact]
+    public void NavigationView_Depth1_Pill_StaysAtCapsuleLeft()
+    {
+        NavInvoked = null;
+        NavSelected = null;
+        var (engine, scheduler) = Mount(new NavGroupHost());
+        using var _engine = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var processor = new PointerInputEventProcessor();
+        Click(processor, root, CenterOf(FindText(root, "分组")));
+        scheduler.RunFrame();
+        Layout(root);
+        Click(processor, root, CenterOf(FindText(root, "子项一")));
+        scheduler.RunFrame();
+        Layout(root);
+        Assert.Equal("child1", NavSelected);
+
+        // 子项一的行外框与标签位置。
+        var rowBox = FindText(root, "子项一").Parent!.Parent!;
+        var label = FindText(root, "子项一");
+
+        var list = new DrawList();
+        root.Draw(list, new DrawContext());
+        var theme = ThemeAmbient.Current;
+        var pill = Assert.Single(list.Ops.OfType<FillRoundedRectOp>(), op =>
+            op.Fill is SolidColor c && c.Color == theme.AccentFillColorDefault && op.Rect.Width == 3);
+
+        // 指示胶囊贴背景左缘（行左 +4），16 高、半径 1.5；内容在其右侧并含深度缩进。
+        Assert.Equal(rowBox.Position.X + 4, pill.Rect.X, 2);
+        Assert.Equal(16, pill.Rect.Height);
+        Assert.Equal(1.5, pill.Radius.TopLeft, 0.01);
+        Assert.True(label.Position.X >= pill.Rect.X + 40,
+            $"二级项内容应右移（条3+间距8+缩进31+间距8=50），实际 labelX-rowX = {label.Position.X - rowBox.Position.X}");
+    }
+
     private sealed record NavAutoHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx)
