@@ -166,7 +166,7 @@ public sealed class TabTests
             var (tick, setTick) = ctx.UseState(0);
             Refresh = () => setTick(tick + 1);
             return ctx.Tab(Selected, OnClick, Enabled,
-                new Container { Modifier = new SizeElement(40, 10) });
+                new Box { Modifier = new SizeElement(40, 10) });
         }
     }
 

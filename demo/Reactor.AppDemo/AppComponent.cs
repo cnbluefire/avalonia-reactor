@@ -62,9 +62,7 @@ public sealed record AppComponent : Element, IComposableElement, IHasDelegatesEl
         string error, Action tryLogin)
     {
         var canSubmit = user.Length > 0 && pass.Length > 0;
-        return new Container
-        {
-            Layout = LayoutKind.Column,
+        return new Column {
             Spacing = 14,
             Children = new Element[]
             {
@@ -76,11 +74,10 @@ public sealed record AppComponent : Element, IComposableElement, IHasDelegatesEl
                     .Size(320, 34).Clip(6).Background(Card),
                 error.Length > 0
                     ? Text(error, 13, Danger)
-                    : new Container(),
+                    : new Box(),
                 ctx.Button(ButtonVariant.Filled, tryLogin, canSubmit, false,
                     Text("登录", 14, ThemeAmbient.Peek.TextOnAccentFillColorPrimary)),
-            },
-        }.Padding(24);
+            }}.Padding(24);
     }
 
     private Element MainPage(
@@ -93,23 +90,18 @@ public sealed record AppComponent : Element, IComposableElement, IHasDelegatesEl
             .Where(item => search.Length == 0 || item.Contains(search, StringComparison.OrdinalIgnoreCase))
             .ToArray();
 
-        return new Container
-        {
-            Layout = LayoutKind.Column,
+        return new Column {
             Spacing = 12,
             Children = new Element[]
             {
-                new Container
-                {
-                    Layout = LayoutKind.Row,
+                new Row {
                     Spacing = 16,
                     Children = new Element[]
                     {
                         Text($"欢迎，{user}", 16, Foreground),
                         ctx.Button(ButtonVariant.Outlined, logout, true, false,
                             Text("登出", 13, Foreground)),
-                    },
-                },
+                    }},
                 ctx.TextField(search, v =>
                     {
                         setSearch(v);
@@ -121,15 +113,11 @@ public sealed record AppComponent : Element, IComposableElement, IHasDelegatesEl
                         ? $"共 {filtered.Length} 项（点行查看详情）"
                         : $"共 {filtered.Length} 项 · 已选：{selected}",
                     12, Dim),
-                new Container
-                {
-                    Layout = LayoutKind.Row,
+                new Row {
                     Spacing = 4,
                     Children = new Element[]
                     {
-                        new Container
-                        {
-                            Layout = LayoutKind.Box,
+                        new Box {
                             Children = new Element[]
                             {
                                 new LazyList
@@ -139,22 +127,16 @@ public sealed record AppComponent : Element, IComposableElement, IHasDelegatesEl
                                     ItemFactory = i => Row(filtered[i], filtered[i] == selected, () => setSelected(filtered[i])),
                                     KeySelector = i => filtered[i],
                                 },
-                            },
-                        }.Size(400, 300).Clip(8).Background(Card),
+                            }}.Size(400, 300).Clip(8).Background(Card),
                         ctx.Scrollbar(_listState, visibility: ScrollbarVisibility.Auto),
-                    },
-                },
+                    }},
                 Text(selected is null ? "尚未选中条目" : $"详情：{selected}（第 {Array.IndexOf(AllItems, selected) + 1} 条）", 13, Dim),
-            },
-        }.Padding(16);
+            }}.Padding(16);
     }
 
     private static Element Row(string text, bool isSelected, Action onClick) =>
-        new Container
-        {
-            Layout = LayoutKind.Box,
-            Children = new Element[] { Text(text, 13, Foreground) },
-        }.Clickable(onClick).Background(isSelected ? Accent : Card).Padding(8);
+        new Box {
+            Children = new Element[] { Text(text, 13, Foreground) }}.Clickable(onClick).Background(isSelected ? Accent : Card).Padding(8);
 
     private static Element Text(string value, double size, Color color) =>
         new Text

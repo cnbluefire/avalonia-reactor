@@ -14,10 +14,9 @@ public sealed class ReconcilerTests
             Key = ElementKey.From(key),
         };
 
-    private static Container Column(params Element[] children) =>
+    private static Column Column(params Element[] children) =>
         new()
         {
-            Layout = LayoutKind.Column,
             Children = children,
         };
 
@@ -138,10 +137,8 @@ public sealed class ReconcilerTests
     public void Modifier_Is_Applied_And_Reused_Across_Reconcile()
     {
         var reconciler = new Reconciler(new NodeFactory(new FixedTextShaper()));
-        var element = new Container
-        {
-            Modifier = new BackgroundElement(Color.FromRgb(1, 2, 3)),
-        };
+        var element = new Box {
+            Modifier = new BackgroundElement(Color.FromRgb(1, 2, 3))};
 
         var node = reconciler.Reconcile(null, element);
         var background = Assert.IsType<Background>(Assert.Single(node.Modifiers));
@@ -162,13 +159,11 @@ public sealed class ReconcilerTests
     {
         var reconciler = new Reconciler(new NodeFactory(new FixedTextShaper()));
         var requester = new FocusRequester();
-        var element = new Container
-        {
+        var element = new Box {
             Modifier = Modifier.Empty
                 .FocusRequester(requester)
                 .FocusGroup()
-                .FocusProperties(properties => properties.CanFocus = false),
-        };
+                .FocusProperties(properties => properties.CanFocus = false)};
 
         var node = reconciler.Reconcile(null, element);
 
@@ -194,7 +189,7 @@ public sealed class ReconcilerTests
             });
         var spec = new TweenSpec<float>(250, easing: EasingFunctions.Linear);
 
-        Container Panel() =>
+        Box Panel() =>
             new()
             {
                 Key = ElementKey.From("panel"),
@@ -223,7 +218,7 @@ public sealed class ReconcilerTests
             onNodeExitCancelled: _ => cancelled++);
         var spec = new TweenSpec<float>(250, easing: EasingFunctions.Linear);
 
-        Container Panel() =>
+        Box Panel() =>
             new()
             {
                 Key = ElementKey.From("panel"),

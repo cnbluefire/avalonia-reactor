@@ -116,10 +116,7 @@ public sealed class HostAutoFocusTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new Container
-            {
-                Layout = LayoutKind.Box,
-                Children = new Element[] { new Text { Value = "hi" } },
-            }.Size(200, 50);
+            new Box {
+                Children = new Element[] { new Text { Value = "hi" } }}.Size(200, 50);
     }
 }

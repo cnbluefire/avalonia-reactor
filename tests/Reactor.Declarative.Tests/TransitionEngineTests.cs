@@ -82,19 +82,14 @@ public sealed class TransitionEngineTests
             };
             if (show)
             {
-                children.Add(new Container
-                {
+                children.Add(new Box {
                     Key = ElementKey.From("panel"),
                     Modifier = new TransitionElement(Transition.Fade, Spec),
-                    Children = new Element[] { new Text { Value = "panel" } },
-                });
+                    Children = new Element[] { new Text { Value = "panel" } }});
             }
 
-            return new Container
-            {
-                Layout = LayoutKind.Column,
-                Children = children,
-            };
+            return new Column {
+                Children = children};
         }
     }
 }

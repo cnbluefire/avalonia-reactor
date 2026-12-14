@@ -97,9 +97,7 @@ public sealed class PageSwitchReproTests
         {
             var (pageB, setPageB) = ctx.UseState(false);
             SetPage = setPageB;
-            return new Container
-            {
-                Layout = LayoutKind.Box,
+            return new Box {
                 Children = new Element[]
                 {
                     new Scroll
@@ -110,23 +108,18 @@ public sealed class PageSwitchReproTests
                             pageB ? new PageB2() : new PageA2(),
                         },
                     },
-                },
-            };
+                }};
         }
     }
 
     private sealed record PageA2 : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Container
-            {
-                Layout = LayoutKind.Column,
+            new Column {
                 Children = new Element[]
                 {
                     new Text { Value = "甲页" },
-                    new Container
-                    {
-                        Layout = LayoutKind.Row,
+                    new Row {
                         Children = new Element[]
                         {
                             ctx.ToggleButton(false, _ => { }, children: new Element[]
@@ -137,33 +130,25 @@ public sealed class PageSwitchReproTests
                             {
                                 new Text { Value = "连发按钮" },
                             }),
-                        },
-                    },
-                },
-            };
+                        }},
+                }};
     }
 
     private sealed record PageB2 : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Container
-            {
-                Layout = LayoutKind.Column,
+            new Column {
                 Children = new Element[]
                 {
                     new Text { Value = "乙页" },
-                    new Container
-                    {
-                        Layout = LayoutKind.Column,
+                    new Column {
                         Children = new Element[]
                         {
                             new Text { Value = "分隔上" },
                             ctx.Divider(),
                             new Text { Value = "分隔下" },
-                        },
-                    },
-                },
-            };
+                        }},
+                }};
     }
 
     [Fact]
@@ -216,9 +201,7 @@ public sealed class PageSwitchReproTests
         {
             var (pageB, setPageB) = ctx.UseState(false);
             SetPage = setPageB;
-            return new Container
-            {
-                Layout = LayoutKind.Box,
+            return new Box {
                 Children = new Element[]
                 {
                     new Scroll
@@ -229,24 +212,19 @@ public sealed class PageSwitchReproTests
                             pageB ? new PageB3() : new PageA3(),
                         },
                     },
-                },
-            };
+                }};
         }
     }
 
     private sealed record PageA3 : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Container
-            {
-                Layout = LayoutKind.Column,
+            new Column {
                 Children = new Element[]
                 {
                     new Text { Value = "甲页" },
                     new SectionHost("开关组",
-                        new Container
-                        {
-                            Layout = LayoutKind.Row,
+                        new Row {
                             Children = new Element[]
                             {
                                 ctx.ToggleButton(false, _ => { }, children: new Element[]
@@ -257,34 +235,26 @@ public sealed class PageSwitchReproTests
                                 {
                                     new Text { Value = "连发按钮" },
                                 }),
-                            },
-                        }),
-                },
-            };
+                            }}),
+                }};
     }
 
     private sealed record PageB3 : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Container
-            {
-                Layout = LayoutKind.Column,
+            new Column {
                 Children = new Element[]
                 {
                     new Text { Value = "乙页" },
                     new SectionHost("分隔组",
-                        new Container
-                        {
-                            Layout = LayoutKind.Column,
+                        new Column {
                             Children = new Element[]
                             {
                                 new Text { Value = "分隔上" },
                                 ctx.Divider(),
                                 new Text { Value = "分隔下" },
-                            },
-                        }),
-                },
-            };
+                            }}),
+                }};
     }
 
     /// <summary>脏帧重组回归：嵌套子帧先变脏（自身状态写）、同一趟内祖先切页使该槽位被结构元素复用时，
@@ -325,9 +295,7 @@ public sealed class PageSwitchReproTests
         {
             var (pageB, setPageB) = ctx.UseState(false);
             SetPage = setPageB;
-            return new Container
-            {
-                Layout = LayoutKind.Box,
+            return new Box {
                 Children = new Element[]
                 {
                     new Scroll
@@ -338,46 +306,36 @@ public sealed class PageSwitchReproTests
                             pageB ? new DirtyPageB() : new DirtyPageA(),
                         },
                     },
-                },
-            };
+                }};
         }
     }
 
     private sealed record DirtyPageA : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Container
-            {
-                Layout = LayoutKind.Column,
+            new Column {
                 Children = new Element[]
                 {
                     new Text { Value = "甲页" },
                     new DirtyChild(),
-                },
-            };
+                }};
     }
 
     private sealed record DirtyPageB : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Container
-            {
-                Layout = LayoutKind.Column,
+            new Column {
                 Children = new Element[]
                 {
                     new Text { Value = "乙页" },
-                    new Container
-                    {
-                        Layout = LayoutKind.Column,
+                    new Column {
                         Children = new Element[]
                         {
                             new Text { Value = "分隔上" },
                             ctx.Divider(),
                             new Text { Value = "分隔下" },
-                        },
-                    },
-                },
-            };
+                        }},
+                }};
     }
 
     private sealed record DirtyChild : Element, IComposableElement, IHasDelegatesElement
@@ -400,9 +358,7 @@ public sealed class PageSwitchReproTests
         {
             var (pageB, setPageB) = ctx.UseState(false);
             SetPage = setPageB;
-            return new Container
-            {
-                Layout = LayoutKind.Box,
+            return new Box {
                 Children = new Element[]
                 {
                     new Scroll
@@ -413,24 +369,20 @@ public sealed class PageSwitchReproTests
                             pageB ? new PageB() : new PageA(),
                         },
                     },
-                },
-            };
+                }};
         }
     }
 
     private sealed record PageA : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Container
-            {
-                Layout = LayoutKind.Column,
+            new Column {
                 Children = new Element[]
                 {
                     new SectionHost("甲页标题",
                         ctx.Button(ButtonVariant.Filled, () => { }, true, false,
                             new Text { Value = "点我按钮" })),
-                },
-            };
+                }};
     }
 
     private sealed record PageB : Element, IComposableElement, IHasDelegatesElement
@@ -438,9 +390,7 @@ public sealed class PageSwitchReproTests
         public override Element? Render(RenderContext ctx)
         {
             var lazyState = ctx.UseMemo(() => new LazyListState());
-            return new Container
-            {
-                Layout = LayoutKind.Column,
+            return new Column {
                 Children = new Element[]
                 {
                     new SectionHost("乙页标题",
@@ -453,22 +403,18 @@ public sealed class PageSwitchReproTests
                         ItemCount = () => 100,
                         ItemFactory = i => new Text { Value = $"行{i}" },
                     },
-                },
-            };
+                }};
         }
     }
 
     private sealed record SectionHost(string Title, Element Content) : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Container
-            {
-                Layout = LayoutKind.Column,
+            new Column {
                 Children = new Element[]
                 {
                     new Text { Value = Title },
                     Content,
-                },
-            };
+                }};
     }
 }

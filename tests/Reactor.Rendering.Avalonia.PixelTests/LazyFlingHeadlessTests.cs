@@ -122,9 +122,7 @@ public sealed class LazyFlingHeadlessTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new Container
-            {
-                Layout = LayoutKind.Box,
+            new Box {
                 Modifier = new SizeElement(320, 110),
                 Children = new Element[]
                 {
@@ -140,7 +138,6 @@ public sealed class LazyFlingHeadlessTests
                         KeySelector = i => i,
                         BeyondBoundsItemCount = 6,
                     },
-                },
-            };
+                }};
     }
 }

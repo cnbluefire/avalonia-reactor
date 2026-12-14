@@ -26,8 +26,8 @@ public sealed class LayoutModifierTests
     {
         var layout = new BoxLayout
         {
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
         };
         var box = new ContainerNode(layout).Add(new FixedNode(new Size(20, 10)));
         box.Modifiers.Set(new PaddingElement(Thickness.All(10)));

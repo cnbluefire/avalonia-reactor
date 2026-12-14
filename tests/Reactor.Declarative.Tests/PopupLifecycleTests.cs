@@ -185,26 +185,16 @@ public sealed class PopupLifecycleTests
         {
             var (open, setOpen) = ctx.UseState(false);
             SetOpen = setOpen;
-            var dialogPanel = new Container
-            {
-                Layout = LayoutKind.Box,
+            var dialogPanel = new Box {
                 Modifier = new FocusableElement(existingNode: Dialog),
-                Children = new Element[] { new Text { Value = "dlg" } },
-            }.Size(80, 30);
-            return new Container
-            {
-                Layout = LayoutKind.Column,
+                Children = new Element[] { new Text { Value = "dlg" } }}.Size(80, 30);
+            return new Column {
                 Children = new Element[]
                 {
-                    new Container
-                    {
-                        Layout = LayoutKind.Box,
+                    new Box {
                         Modifier = new FocusableElement(existingNode: External),
-                        Children = new Element[] { new Text { Value = "ext" } },
-                    }.Size(100, 30),
-                    new Container
-                    {
-                        Layout = LayoutKind.Box,
+                        Children = new Element[] { new Text { Value = "ext" } }}.Size(100, 30),
+                    new Box {
                         Modifier = new PopupAnchorElement
                         {
                             Content = dialogPanel,
@@ -212,10 +202,8 @@ public sealed class PopupLifecycleTests
                             FocusTrapping = true,
                             OnDismissRequest = () => setOpen(false),
                         },
-                        Children = new Element[] { new Text { Value = "open" } },
-                    }.Size(100, 30),
-                },
-            };
+                        Children = new Element[] { new Text { Value = "open" } }}.Size(100, 30),
+                }};
         }
     }
 
@@ -228,22 +216,16 @@ public sealed class PopupLifecycleTests
         {
             var (open, setOpen) = ctx.UseState(true);
             SetOpen = setOpen;
-            var panel = new Container
-            {
-                Layout = LayoutKind.Box,
-                Children = new Element[] { new Probe() },
-            };
-            return new Container
-            {
-                Layout = LayoutKind.Box,
+            var panel = new Box {
+                Children = new Element[] { new Probe() }};
+            return new Box {
                 Modifier = new PopupAnchorElement
                 {
                     Content = panel,
                     IsOpen = open,
                     OnDismissRequest = () => setOpen(false),
                 },
-                Children = new Element[] { new Text { Value = "anchor" } },
-            };
+                Children = new Element[] { new Text { Value = "anchor" } }};
         }
     }
 }

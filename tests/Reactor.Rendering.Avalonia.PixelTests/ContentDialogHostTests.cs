@@ -291,16 +291,13 @@ public sealed partial class ContentDialogHostTests
         public static Element SwitchRoot_Render(RenderContext ctx)
         {
             var (page, setPage) = ctx.UseState(false);
-            return new Container
-            {
-                Layout = LayoutKind.Column,
+            return new Column {
                 Children = new Element[]
                 {
                     ctx.Button(ButtonVariant.Filled, () => setPage(true), true, false,
                         new Text { Value = "goto" }),
                     page ? new DialogPage() : new OtherPage(),
-                },
-            };
+                }};
         }
 
         [Composable]
@@ -316,15 +313,11 @@ public sealed partial class ContentDialogHostTests
                 State = new ScrollState(),
                 Children = new Element[]
                 {
-                    new Container
-                    {
-                        Layout = LayoutKind.Column,
+                    new Column {
                         Children = new Element[]
                         {
                             new Section("dlg",
-                                new Container
-                                {
-                                    Layout = LayoutKind.Row,
+                                new Row {
                                     Children = new Element[]
                                     {
                                         new Text { Value = open ? "STATE_TRUE" : "STATE_FALSE" },
@@ -337,21 +330,16 @@ public sealed partial class ContentDialogHostTests
                                             primaryText: "确定",
                                             onCloseRequest: () => setOpen(false),
                                             anchorContent: new Text { Value = "" }),
-                                    },
-                                }),
-                        },
-                    },
+                                    }}),
+                        }},
                 },
             };
         }
 
         [Composable]
         public static Element Section_Render(RenderContext ctx, string title, Element content) =>
-            new Container
-            {
-                Layout = LayoutKind.Column,
-                Children = new Element[] { new Text { Value = title }, content },
-            };
+            new Column {
+                Children = new Element[] { new Text { Value = title }, content }};
     }
 
     static Focusable? FindFocusableUp(Node node)
@@ -403,14 +391,10 @@ public sealed partial class ContentDialogHostTests
                 State = new ScrollState(),
                 Children = new Element[]
                 {
-                    new Container
-                    {
-                        Layout = LayoutKind.Column,
+                    new Column {
                         Children = new Element[]
                         {
-                            new Container
-                            {
-                                Layout = LayoutKind.Row,
+                            new Row {
                                 Children = new Element[]
                                 {
                                     ctx.Button(ButtonVariant.Filled, () => setOpen(true), true, false,
@@ -422,10 +406,8 @@ public sealed partial class ContentDialogHostTests
                                         primaryText: "确定",
                                         onCloseRequest: () => setOpen(false),
                                         anchorContent: new Text { Value = "" }),
-                                },
-                            },
-                        },
-                    },
+                                }},
+                        }},
                 },
             };
         }
@@ -436,9 +418,7 @@ public sealed partial class ContentDialogHostTests
         public override Element? Render(RenderContext ctx)
         {
             var (open, setOpen) = ctx.UseState(false);
-            return new Container
-            {
-                Layout = LayoutKind.Column,
+            return new Column {
                 Children = new Element[]
                 {
                     ctx.Button(ButtonVariant.Filled, () => setOpen(true), true, false,
@@ -449,8 +429,7 @@ public sealed partial class ContentDialogHostTests
                         content: new Text { Value = "内容" },
                         primaryText: "确定",
                         onCloseRequest: () => setOpen(false)),
-                },
-            };
+                }};
         }
     }
 }

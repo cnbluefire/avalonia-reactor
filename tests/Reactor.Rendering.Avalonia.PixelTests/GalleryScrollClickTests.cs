@@ -86,22 +86,15 @@ public sealed class GalleryScrollClickTests
         public override Element? Render(RenderContext ctx)
         {
             var scrollState = ctx.UseMemo(() => new ScrollState());
-            return new Container
-            {
-                Layout = LayoutKind.Row,
-                VerticalAlignment = VerticalAlignment.Stretch,
+            return new Row {
+                VerticalContentAlignment = VerticalAlignment.Stretch,
                 Children = new Element[]
                 {
-                    new Container
-                    {
-                        Layout = LayoutKind.Box,
-                        Modifier = Modifier.Empty.Then(new SizeElement(210, null)),
-                    },
-                    new Container
-                    {
-                        Layout = LayoutKind.Box,
-                        HorizontalAlignment = HorizontalAlignment.Stretch,
-                        VerticalAlignment = VerticalAlignment.Stretch,
+                    new Box {
+                        Modifier = Modifier.Empty.Then(new SizeElement(210, null))},
+                    new Box {
+                        HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                        VerticalContentAlignment = VerticalAlignment.Stretch,
                         Children = new Element[]
                         {
                             new Scroll
@@ -109,19 +102,13 @@ public sealed class GalleryScrollClickTests
                                 State = scrollState,
                                 Children = new Element[]
                                 {
-                                    new Container
-                                    {
-                                        Layout = LayoutKind.Column,
-                                        HorizontalAlignment = HorizontalAlignment.Stretch,
-                                        Padding = new Thickness(24, 24, 24, 32),
-                                        Children = new Element[] { new PageHost() },
-                                    },
+                                    new Column {
+                                        HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                                        Children = new Element[] { new PageHost() }}.Padding(new Thickness(24, 24, 24, 32)),
                                 },
                             },
-                        },
-                    },
-                },
-            };
+                        }},
+                }};
         }
     }
 

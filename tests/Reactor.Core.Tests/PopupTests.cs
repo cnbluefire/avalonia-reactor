@@ -342,7 +342,8 @@ public sealed class PopupTests
         var anchorMod = new PopupAnchorModifierNode();
         var popup = anchorMod.ContentRoot;
         var content = new FixedNode(new Size(80, 40));
-        var padded = new ContainerNode(new Padding(new Thickness(12, 12, 12, 12), new BoxLayout()));
+        var padded = new ContainerNode(new BoxLayout());
+        padded.Modifiers.Set(new PaddingElement(new Thickness(12, 12, 12, 12)));
         padded.Add(content);
         popup.Add(padded);
 

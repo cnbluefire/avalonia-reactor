@@ -125,12 +125,9 @@ public static partial class GalleryPages
             modifier = modifier.Then(new MinSizeElement(null, minHeight.Value));
         modifier = modifier.Then(new PaddingElement(padding ?? new Thickness(16, 14, 16, 14)));
 
-        return new Container
-        {
-            Layout = LayoutKind.Box,
+        return new Box {
             Modifier = modifier,
-            Children = new Element[] { content },
-        };
+            Children = new Element[] { content }};
     }
 
     /// <summary>控件卡（分类页与主页「最近添加」共用）：名称半粗 + 说明小字次级色。无图标位——
@@ -139,17 +136,14 @@ public static partial class GalleryPages
     {
         var theme = ThemeAmbient.Current;
         return GalleryCard(
-            new Container
-            {
-                Layout = LayoutKind.Column,
+            new Column {
                 Spacing = 4,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 Children = new Element[]
                 {
                     Txt(control.Label, 14, bold: true),
                     Muted(control.Description),
-                },
-            },
+                }},
             onClick,
             radius: UiTheme.ControlCornerRadius,
             background: theme.ControlFillColorDefault,
@@ -167,32 +161,23 @@ public static partial class GalleryPages
             var captured = category;
             var count = Controls.Count(c => c.CategoryKey == captured.Key);
             categoryCards.Add(GalleryCard(
-                new Container
-                {
-                    Layout = LayoutKind.Row,
+                new Row {
                     Spacing = 16,
-                    VerticalAlignment = VerticalAlignment.Center,
+                    VerticalContentAlignment = VerticalAlignment.Center,
                     Children = new Element[]
                     {
-                        new Container
-                        {
-                            Layout = LayoutKind.Box,
-                            VerticalAlignment = VerticalAlignment.Top,
-                            Children = new Element[] { CategoryIcon(ctx, captured.Key, 32) },
-                        },
-                        new Container
-                        {
-                            Layout = LayoutKind.Column,
+                        new Box {
+                            VerticalContentAlignment = VerticalAlignment.Top,
+                            Children = new Element[] { CategoryIcon(ctx, captured.Key, 32) }},
+                        new Column {
                             Spacing = 2,
-                            HorizontalAlignment = HorizontalAlignment.Stretch,
+                            HorizontalContentAlignment = HorizontalAlignment.Stretch,
                             Children = new Element[]
                             {
                                 Txt(captured.Label, 14, bold: true),
                                 Muted($"{count} 个控件"),
-                            },
-                        },
-                    },
-                },
+                            }},
+                    }},
                 () => onCategoryRequested(captured.Key),
                 radius: UiTheme.ControlCornerRadius,
                 background: theme.ControlFillColorDefault,
@@ -204,10 +189,8 @@ public static partial class GalleryPages
             .Select(control => ControlCard(control, () => onControlRequested(control.Key)))
             .ToList();
 
-        return new Container
-        {
-            Layout = LayoutKind.Column,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
+        return new Column {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Spacing = 16,
             Children = new Element[]
             {
@@ -217,8 +200,7 @@ public static partial class GalleryPages
                 ctx.UniformGrid(categoryCards, columns: 3, spacing: 12),
                 Txt("最近添加", 14, bold: true),
                 ctx.UniformGrid(recentCards, columns: 3, spacing: 12),
-            },
-        };
+            }};
     }
 
     [Composable]
@@ -230,26 +212,20 @@ public static partial class GalleryPages
             .Select(control => ControlCard(control, () => onControlRequested(control.Key)))
             .ToList();
 
-        return new Container
-        {
-            Layout = LayoutKind.Column,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
+        return new Column {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Spacing = 16,
             Children = new Element[]
             {
-                new Container
-                {
-                    Layout = LayoutKind.Column,
+                new Column {
                     Spacing = 4,
                     Children = new Element[]
                     {
                         Txt(category.Label, 28, bold: true),
                         Muted($"本分类共 {controls.Length} 个控件"),
-                    },
-                },
+                    }},
                 ctx.UniformGrid(cards, columns: 3, spacing: 12),
-            },
-        };
+            }};
     }
 
     /// <summary>
@@ -263,19 +239,14 @@ public static partial class GalleryPages
     {
         var theme = ThemeAmbient.Current;
 
-        Element Divider() => new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
+        Element Divider() => new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Modifier = Modifier.Empty
                 .Then(new BackgroundElement(theme.DividerStrokeColorDefault))
-                .Then(new SizeElement(null, 1)),
-        };
+                .Then(new SizeElement(null, 1))};
 
-        Element SettingsCard(string header, Element content) => new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Left,
+        Element SettingsCard(string header, Element content) => new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Left,
             Modifier = Modifier.Empty
                 .Then(new MaxSizeElement(600, null))
                 .Then(new ClipElement(radius: CornerRadius.All(8)))
@@ -284,47 +255,35 @@ public static partial class GalleryPages
                 .Then(new PaddingElement(Thickness.All(20))),
             Children = new Element[]
             {
-                new Container
-                {
-                    Layout = LayoutKind.Column,
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                new Column {
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
                     Spacing = 12,
                     Children = new Element[]
                     {
                         Txt(header, 14, bold: true),
                         Divider(),
                         content,
-                    },
-                },
-            },
-        };
+                    }},
+            }};
 
         Element SettingRow(string title, string description, Element control) =>
-            new Container
-            {
-                Layout = LayoutKind.Row,
+            new Row {
                 Spacing = 16,
-                VerticalAlignment = VerticalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
                 Children = new Element[]
                 {
-                    new Container
-                    {
-                        Layout = LayoutKind.Column,
+                    new Column {
                         Spacing = 4,
-                        HorizontalAlignment = HorizontalAlignment.Stretch,
+                        HorizontalContentAlignment = HorizontalAlignment.Stretch,
                         Children = new Element[]
                         {
                             Txt(title, 15, bold: true),
                             Muted(description),
-                        },
-                    },
+                        }},
                     control,
-                },
-            };
+                }};
 
-        return new Container
-        {
-            Layout = LayoutKind.Column,
+        return new Column {
             Spacing = 24,
             Children = new Element[]
             {
@@ -335,8 +294,7 @@ public static partial class GalleryPages
                 SettingsCard("诊断",
                     SettingRow("帧率统计浮层", "在窗口左上角显示帧耗时与绘制合并统计（FrameStats overlay）。",
                         ctx.Switch(frameStats, v => onFrameStatsChanged(v)))),
-            },
-        };
+            }};
     }
 
     /// <summary>按控件键分发单控件页元素（键表与 Controls 一一对应，未知键回落首项）。</summary>

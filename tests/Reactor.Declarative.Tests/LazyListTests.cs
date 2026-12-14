@@ -126,9 +126,7 @@ public sealed class LazyListTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new Container
-            {
-                Layout = LayoutKind.Box,
+            new Box {
                 Modifier = new SizeElement(200, 64),
                 Children = new Element[]
                 {
@@ -140,17 +138,14 @@ public sealed class LazyListTests
                         ItemFactory = i => new Text { Value = $"item {i}" },
                         KeySelector = i => i,
                     },
-                },
-            };
+                }};
     }
 
     private sealed record BlockingLazyComponent(LazyListState state) : Element, IComposableElement, IHasDelegatesElement
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new Container
-            {
-                Layout = LayoutKind.Box,
+            new Box {
                 Modifier = new SizeElement(200, 64),
                 Children = new Element[]
                 {
@@ -162,8 +157,7 @@ public sealed class LazyListTests
                         KeySelector = i => i,
                         NestedScrollConnection = new BlockAllConnection(),
                     },
-                },
-            };
+                }};
     }
 
     /// <summary>列表级挂载定位修饰器：挂载即按对齐定位到指定项，同配置不重触发，配置变化重新登记。</summary>
@@ -204,9 +198,7 @@ public sealed class LazyListTests
         {
             var (index, setIndex) = ctx.UseState(50);
             SetIndex = setIndex;
-            return new Container
-            {
-                Layout = LayoutKind.Box,
+            return new Box {
                 Modifier = new SizeElement(200, 64),
                 Children = new Element[]
                 {
@@ -217,8 +209,7 @@ public sealed class LazyListTests
                         ItemFactory = i => new Text { Value = $"item {i}" },
                         KeySelector = i => i,
                     }.BringItemIntoView(index, ScrollAlignment.Center),
-                },
-            };
+                }};
         }
     }
 
@@ -226,9 +217,7 @@ public sealed class LazyListTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new Container
-            {
-                Layout = LayoutKind.Box,
+            new Box {
                 Modifier = new SizeElement(200, 64),
                 Children = new Element[]
                 {
@@ -239,7 +228,6 @@ public sealed class LazyListTests
                         ItemFactory = i => new Text { Value = $"item {i}" },
                         KeySelector = i => i,
                     },
-                },
-            };
+                }};
     }
 }

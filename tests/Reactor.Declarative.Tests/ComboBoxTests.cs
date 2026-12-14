@@ -31,7 +31,7 @@ public sealed class ComboBoxTests
         var contentRoot = popup.ContentRoot!;
         Assert.Single(contentRoot.Children);
         // 阴影空间归内容：最外层 Padding。
-        Assert.Equal(ThemeShadow.MediumExtent, (contentRoot.Children[0].MeasurePolicy as Padding)?.Insets);
+        Assert.Equal(ThemeShadow.MediumExtent, contentRoot.Children[0].Modifiers.Find<PaddingModifierNode>()?.Insets);
         LayoutPopup(contentRoot);
         var panel = contentRoot.Children[0];
         // 内容结构：装饰 Padding 层（本层，SplitOpen 裁剪窗挂这里）→ 阴影层 → 面板本体。
@@ -818,12 +818,9 @@ public sealed class ComboBoxTests
                 });
 
             return padded
-                ? new Container
-                {
-                    Layout = LayoutKind.Box,
+                ? new Box {
                     Modifier = new PaddingElement(new Thickness(0, 100, 0, 0)),
-                    Children = new[] { combo },
-                }
+                    Children = new[] { combo }}
                 : combo;
         }
     }
@@ -843,12 +840,9 @@ public sealed class ComboBoxTests
                 },
                 maxVisibleItems: 4);
 
-            return new Container
-            {
-                Layout = LayoutKind.Box,
+            return new Box {
                 Modifier = new PaddingElement(new Thickness(0, 100, 0, 0)),
-                Children = new[] { combo },
-            };
+                Children = new[] { combo }};
         }
     }
 
@@ -888,12 +882,9 @@ public sealed class ComboBoxTests
                 },
                 maxVisibleItems: 4);
 
-            return new Container
-            {
-                Layout = LayoutKind.Box,
+            return new Box {
                 Modifier = new PaddingElement(new Thickness(0, 100, 0, 0)),
-                Children = new[] { combo },
-            };
+                Children = new[] { combo }};
         }
     }
 
@@ -916,12 +907,9 @@ public sealed class ComboBoxTests
                 },
                 maxVisibleItems: 4);
 
-            return new Container
-            {
-                Layout = LayoutKind.Box,
+            return new Box {
                 Modifier = new PaddingElement(new Thickness(0, 100, 0, 0)),
-                Children = new[] { combo },
-            };
+                Children = new[] { combo }};
         }
     }
 

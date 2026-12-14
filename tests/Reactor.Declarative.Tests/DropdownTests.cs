@@ -258,25 +258,17 @@ public sealed class DropdownTests
                 setOpen(false);
             }
 
-            var panel = new Container
-            {
-                Layout = LayoutKind.Box,
-                Padding = ThemeShadow.MediumExtent,
+            var panel = new Box {
                 Children = new Element[]
                 {
-                    new Container
-                    {
-                        Layout = LayoutKind.Box,
+                    new Box {
                         Modifier = new BackgroundElement(ThemeAmbient.Peek.SolidBackgroundFillColorQuarternary)
                             .Then(new BorderElement(ThemeAmbient.Peek.CardStrokeColorDefault, 1))
                             .Then(new ClipElement(radius: CornerRadius.All(8))),
                         Children = new Element[]
                         {
-                            new Container
-                            {
-                                Layout = LayoutKind.Column,
-                                Padding = new Thickness(0, 2, 0, 2),
-                                HorizontalAlignment = HorizontalAlignment.Stretch,
+                            new Column {
+                                HorizontalContentAlignment = HorizontalAlignment.Stretch,
                                 Children = new Element[]
                                 {
                                     ctx.DropdownMenuItem(
@@ -285,16 +277,11 @@ public sealed class DropdownTests
                                     ctx.DropdownMenuItem(
                                         () => Pick("乙"), true,
                                         new Text { Value = "乙" }),
-                                },
-                            },
-                        },
-                    },
-                },
-            };
+                                }}.Padding(new Thickness(0, 2, 0, 2)),
+                        }},
+                }}.Padding(ThemeShadow.MediumExtent);
 
-            return new Container
-            {
-                Layout = LayoutKind.Box,
+            return new Box {
                 Modifier = new PopupFocusBridgeElement(FocusFirstMenuItem)
                     .Then(new PopupAnchorElement
                     {
@@ -305,8 +292,7 @@ public sealed class DropdownTests
                         OnDismissRequest = () => setOpen(false),
                     })
                     .Then(new SizeElement(100, 32)),
-                Children = new Element[] { new Text { Value = "锚点" } },
-            };
+                Children = new Element[] { new Text { Value = "锚点" } }};
         }
 
         static bool FocusFirstMenuItem(Node subtree)

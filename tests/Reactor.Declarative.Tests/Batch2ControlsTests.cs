@@ -444,12 +444,9 @@ public sealed class Batch2ControlsTests
                     new CommandItem("保存"),
                 },
                 new[] { new CommandItem("次命令") });
-            return new Container
-            {
-                Layout = LayoutKind.Box,
+            return new Box {
                 Modifier = Modifier.Empty.Then(new SizeElement(200, 48)),
-                Children = new Element[] { bar },
-            };
+                Children = new Element[] { bar }};
         }
     }
 
@@ -604,9 +601,7 @@ public sealed class Batch2ControlsTests
         public override Element? Render(RenderContext ctx)
         {
             var (sel, setSel) = ctx.UseState(0);
-            return new Container
-            {
-                Layout = LayoutKind.Column,
+            return new Column {
                 Spacing = 16,
                 Children = new Element[]
                 {
@@ -629,8 +624,7 @@ public sealed class Batch2ControlsTests
                         Selected = i;
                         setSel(i);
                     }).Size(300, 100),
-                },
-            };
+                }};
         }
     }
 

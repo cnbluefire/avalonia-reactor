@@ -127,16 +127,13 @@ public sealed class FunctionComponentRuntimeTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new Container
-            {
-                Layout = LayoutKind.Column,
+            new Column {
                 Children = new Element[]
                 {
                     new CounterElement("A"),
                     new CounterElement("B"),
                     new EmptyElement(),
-                },
-            };
+                }};
     }
 
     /// <summary>手工函数组件元素（生成器形态的手写替身）：状态进 ctx 槽，回调捕获当轮值。</summary>
@@ -150,17 +147,14 @@ public sealed class FunctionComponentRuntimeTests
             var (count, setCount) = ctx.UseState(0);
             var semantics = new SemanticsConfiguration();
             semantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
-            return new Container
-            {
-                Layout = LayoutKind.Box,
+            return new Box {
                 Modifier = Modifier.Empty
                     .Then(new ClickableElement(() => setCount(count + 1)) { InteractionSource = interaction.Source })
                     .Then(new FocusableElement(existingNode: interaction.Focusable))
                     .Then(new SemanticsElement(semantics))
                     .Then(new FocusRingElement { Source = interaction.Source })
                     .Then(new SizeElement(120, 32)),
-                Children = new Element[] { new Text { Value = $"{Label}:{count}" } },
-            };
+                Children = new Element[] { new Text { Value = $"{Label}:{count}" } }};
         }
     }
 

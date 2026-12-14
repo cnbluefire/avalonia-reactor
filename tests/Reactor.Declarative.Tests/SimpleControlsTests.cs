@@ -528,9 +528,7 @@ public sealed class SimpleControlsTests
     private sealed record CardHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Container
-            {
-                Layout = LayoutKind.Row,
+            new Row {
                 Spacing = 12,
                 Children = new Element[]
                 {
@@ -542,8 +540,7 @@ public sealed class SimpleControlsTests
                     {
                         new Text { Value = "图" },
                     }),
-                },
-            };
+                }};
     }
 
     private sealed record BadgeHost : Element, IComposableElement, IHasDelegatesElement
@@ -570,17 +567,14 @@ public sealed class SimpleControlsTests
     private sealed record BreadcrumbHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Container
-            {
-                Layout = LayoutKind.Column,
+            new Column {
                 Spacing = 8,
                 Children = new Element[]
                 {
                     ctx.BreadcrumbBar(new[] { "甲", "乙", "丙" }, i => Selected = i),
                     ctx.SelectorBar(new[] { "一", "二", "三" }, 0, i => Selected = i),
                     ctx.SelectorBar(new[] { "段A", "段B" }, 0, i => Selected = i, style: SelectorBarStyle.Segmented),
-                },
-            };
+                }};
     }
 
     private sealed record RatingHost : Element, IComposableElement, IHasDelegatesElement
@@ -601,9 +595,7 @@ public sealed class SimpleControlsTests
     private sealed record ShapesHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Container
-            {
-                Layout = LayoutKind.Row,
+            new Row {
                 Spacing = 8,
                 Children = new Element[]
                 {
@@ -613,8 +605,7 @@ public sealed class SimpleControlsTests
                         new Point[] { new(10, 25), new(20, 5), new(30, 25) },
                         Stroke: Color.Hex(0x0000FF), StrokeWidth: 2),
                     new Controls.Path("M0,30 L15,5 L30,30", 30, 30, Stroke: Color.Hex(0xFFFFFF), StrokeWidth: 2),
-                },
-            };
+                }};
     }
 
     private sealed record ExpanderHost : Element, IComposableElement, IHasDelegatesElement
@@ -632,9 +623,7 @@ public sealed class SimpleControlsTests
         {
             var (selected, setSelected) = ctx.UseState(0);
             var pagerState = ctx.UseMemo(() => new PagerState());
-            return new Container
-            {
-                Layout = LayoutKind.Column,
+            return new Column {
                 Spacing = 8,
                 Children = new Element[]
                 {
@@ -643,9 +632,7 @@ public sealed class SimpleControlsTests
                         Selected = i;
                         setSelected(i);
                     }),
-                    new Container
-                    {
-                        Layout = LayoutKind.Box,
+                    new Box {
                         Modifier = Modifier.Empty.Then(new SizeElement(160, 60)),
                         Children = new Element[]
                         {
@@ -656,10 +643,8 @@ public sealed class SimpleControlsTests
                                 PageContent = i => new Text { Value = i == 0 ? "页一" : "页二" },
                                 PageSize = PageSize.Fill,
                             },
-                        },
-                    },
-                },
-            };
+                        }},
+                }};
         }
     }
 }

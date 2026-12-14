@@ -351,29 +351,20 @@ public sealed class ContextMenuTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new Container
-            {
-                Layout = LayoutKind.Column,
+            new Column {
                 Children = new Element[]
                 {
                     ctx.ContextMenu(
-                        new Container
-                        {
-                            Layout = LayoutKind.Box,
+                        new Box {
                             Modifier = new SizeElement(200, 100),
-                            Children = new Element[] { new Text { Value = "A" } },
-                        },
+                            Children = new Element[] { new Text { Value = "A" } }},
                         new Element[] { ctx.DropdownMenuItem(() => { }, content: new Text { Value = "甲" }) }),
                     ctx.ContextMenu(
-                        new Container
-                        {
-                            Layout = LayoutKind.Box,
+                        new Box {
                             Modifier = new SizeElement(200, 100),
-                            Children = new Element[] { new Text { Value = "B" } },
-                        },
+                            Children = new Element[] { new Text { Value = "B" } }},
                         new Element[] { ctx.DropdownMenuItem(() => { }, content: new Text { Value = "乙" }) }),
-                },
-            };
+                }};
     }
 
     /// <summary>右键菜单内级联：点带子菜单项展开子菜单（不关整菜单），子菜单与父面板等宽、叶子行顶满。</summary>
@@ -500,7 +491,7 @@ public sealed class ContextMenuTests
         Assert.True(
             Math.Abs(firstRow.Bounds.Width - secondRow.Bounds.Width) < 0.01 &&
             Math.Abs(secondRow.Bounds.Right - 15 - shortcut2!.Bounds.Right) < 0.01,
-            $"firstRowW={firstRow.Bounds.Width:F0} secondRowW={secondRow.Bounds.Width:F0} secondRowRight={secondRow.Bounds.Right:F0} shortcutRight={shortcut2.Bounds.Right:F0} secondMeasured={secondRow.MeasuredSize.Width:F0} kids=[{string.Join(" ", secondRow.Children.Select(c => $"{c.Kind}:{c.MeasurePolicy.GetType().Name}:{(c.MeasurePolicy as BoxLayout)?.HorizontalAlignment}:x{c.Position.X:F0}w{c.Size.Width:F0}"))}]");
+            $"firstRowW={firstRow.Bounds.Width:F0} secondRowW={secondRow.Bounds.Width:F0} secondRowRight={secondRow.Bounds.Right:F0} shortcutRight={shortcut2.Bounds.Right:F0} secondMeasured={secondRow.MeasuredSize.Width:F0} kids=[{string.Join(" ", secondRow.Children.Select(c => $"{c.Kind}:{c.MeasurePolicy.GetType().Name}:{(c.MeasurePolicy as BoxLayout)?.HorizontalContentAlignment}:x{c.Position.X:F0}w{c.Size.Width:F0}"))}]");
     }
 
     /// <summary>
@@ -702,12 +693,9 @@ public sealed class ContextMenuTests
 
         public override Element? Render(RenderContext ctx) =>
             ctx.ContextMenu(
-                new Container
-                {
-                    Layout = LayoutKind.Box,
+                new Box {
                     Modifier = new SizeElement(200, 100),
-                    Children = new Element[] { new Text { Value = "右键此处" } },
-                },
+                    Children = new Element[] { new Text { Value = "右键此处" } }},
                 new Element[]
                 {
                     ctx.DropdownMenuItem(() => Activated = "甲", content: new Text { Value = "甲" }),
@@ -733,12 +721,9 @@ public sealed class ContextMenuTests
 
         public override Element? Render(RenderContext ctx) =>
             ctx.ContextMenu(
-                new Container
-                {
-                    Layout = LayoutKind.Box,
+                new Box {
                     Modifier = new SizeElement(200, 100),
-                    Children = new Element[] { new Text { Value = "右键此处" } },
-                },
+                    Children = new Element[] { new Text { Value = "右键此处" } }},
                 new Element[]
                 {
                     ctx.DropdownMenuItem(() => Activated = "宽", shortcutText: "Ctrl+9", content: new Text { Value = "宽项" }),
@@ -758,12 +743,9 @@ public sealed class ContextMenuTests
 
         public override Element? Render(RenderContext ctx) =>
             ctx.ContextMenu(
-                new Container
-                {
-                    Layout = LayoutKind.Box,
+                new Box {
                     Modifier = new SizeElement(200, 100),
-                    Children = new Element[] { new Text { Value = "右键此处" } },
-                },
+                    Children = new Element[] { new Text { Value = "右键此处" } }},
                 new Element[]
                 {
                     ctx.DropdownMenuItem(() => Activated = "计数+1", shortcutText: "Ctrl+1", content: new Text { Value = "计数 +1" }),

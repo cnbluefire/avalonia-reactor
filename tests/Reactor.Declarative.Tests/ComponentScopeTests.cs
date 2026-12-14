@@ -113,14 +113,12 @@ public sealed class ComponentScopeTests
             RenderCount++;
             var (label, set) = ctx.UseState(0);
             SetParent = set;
-            return new Container
-            {
+            return new Box {
                 Children = new Element[]
                 {
                     new Text { Value = $"parent={label}" },
                     child,
-                },
-            };
+                }};
         }
     }
 
@@ -147,10 +145,8 @@ public sealed class ComponentScopeTests
             var (value, set) = ctx.UseState(0);
             SetValue = set;
             child.Props = value;
-            return new Container
-            {
-                Children = new Element[] { child },
-            };
+            return new Box {
+                Children = new Element[] { child }};
         }
     }
 }

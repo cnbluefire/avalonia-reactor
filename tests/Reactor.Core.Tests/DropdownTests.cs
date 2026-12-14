@@ -65,7 +65,7 @@ public sealed class DropdownTests
 
         public override Element? Render(RenderContext ctx) =>
             ctx.DropdownMenuItem(onClick, enabled,
-                new Container { Modifier = new SizeElement(40, 16) });
+                new Box { Modifier = new SizeElement(40, 16) });
     }
 
     static void Layout(Node node, double width, double height)

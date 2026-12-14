@@ -8,9 +8,8 @@ public sealed class CommitTests
 {
     private static Text Text(string value) => new() { Value = value };
 
-    private static Container Column(params Element[] children) => new()
+    private static Column Column(params Element[] children) => new()
     {
-        Layout = LayoutKind.Column,
         Children = children,
     };
 

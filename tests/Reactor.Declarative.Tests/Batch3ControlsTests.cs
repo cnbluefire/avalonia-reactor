@@ -263,9 +263,7 @@ public sealed class Batch3ControlsTests
             var items = new Element[9];
             for (var i = 0; i < 9; i++)
                 items[i] = new Text { Value = $"项{i}" };
-            return new Container
-            {
-                Layout = LayoutKind.Box,
+            return new Box {
                 Modifier = Modifier.Empty.Then(new SizeElement(300, 240)),
                 Children = new Element[]
                 {
@@ -274,8 +272,7 @@ public sealed class Batch3ControlsTests
                         GridSelected = index;
                         setSelected(index);
                     }, columns: 3),
-                },
-            };
+                }};
         }
     }
 
@@ -318,9 +315,7 @@ public sealed class Batch3ControlsTests
     private sealed record SplitViewHost(SplitViewDisplayMode Mode, bool Open) : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Container
-            {
-                Layout = LayoutKind.Box,
+            new Box {
                 Modifier = Modifier.Empty.Then(new SizeElement(600, 300)),
                 Children = new Element[]
                 {
@@ -328,8 +323,7 @@ public sealed class Batch3ControlsTests
                         new Text { Value = "PANE" },
                         new Text { Value = "CONTENT" },
                         Open, displayMode: Mode),
-                },
-            };
+                }};
     }
 
     // —— Chips ——
@@ -742,11 +736,9 @@ public sealed class Batch3ControlsTests
             var (selected, setSelected) = ctx.UseState<string?>("alpha");
             var (paneOpen, setPaneOpen) = ctx.UseState(true);
             NavPaneOpen = paneOpen;
-            return new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch,
+            return new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
                 Children = new Element[]
                 {
                     ctx.NavigationView(
@@ -766,8 +758,7 @@ public sealed class Batch3ControlsTests
                             NavPaneOpen = value;
                             setPaneOpen(value);
                         }),
-                },
-            };
+                }};
         }
     }
 

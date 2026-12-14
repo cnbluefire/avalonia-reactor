@@ -90,15 +90,16 @@ public sealed class LayoutTests
         Assert.Equal(new Point(5, 37), column.Children[1].Position);
     }
 
-    /// <summary>纵向拉伸分配（§7.3 NavView 窗格底部空挡根因）：BoxLayout 纵向拉伸子项平分剩余高，
-    /// 其后兄弟被排到容器底部（页脚贴底）。</summary>
+    /// <summary>纵向权重分配（§7.3 NavView 窗格底部空挡根因的现行解法）：挂 Weight 的子项在量测期
+    /// 吃掉剩余高，其后兄弟被排到容器底部（页脚贴底）。</summary>
     [Fact]
-    public void Column_VerticalStretch_Distributes_Leftover()
+    public void Column_Weight_Distributes_Leftover()
     {
         var stretchChild = new ContainerNode(new BoxLayout
         {
-            VerticalAlignment = VerticalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
         }).Add(new FixedNode(new Size(50, 30)));
+        stretchChild.Modifiers.AddPinned(new WeightPlacement { Weight = 1 });
         var column = new ContainerNode(new ColumnLayout()).Add(
             new FixedNode(new Size(50, 30)),
             stretchChild,
@@ -132,8 +133,8 @@ public sealed class LayoutTests
     {
         var box = new ContainerNode(new BoxLayout
         {
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Bottom,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Bottom,
         }).Add(new FixedNode(new Size(40, 20)));
 
         box.Measure(Constraints.Tight(100, 80), new MeasureContext());
@@ -145,11 +146,10 @@ public sealed class LayoutTests
     [Fact]
     public void Padding_Deflates_Measure_And_Offsets_Placement()
     {
-        var box = new ContainerNode(new Padding(
-            Thickness.All(10),
-            new ColumnLayout(5))).Add(
+        var box = new ContainerNode(new ColumnLayout(5)).Add(
             new FixedNode(new Size(50, 20)),
             new FixedNode(new Size(50, 30)));
+        box.Modifiers.Set(new PaddingElement(Thickness.All(10)));
 
         box.Measure(Constraints.Loose(200, 200), new MeasureContext());
         box.Place(new Point(100, 200), new PlacementContext());
@@ -162,7 +162,7 @@ public sealed class LayoutTests
     [Fact]
     public void Column_Stretch_Arranges_Children_At_Final_Width()
     {
-        var column = new ContainerNode(new ColumnLayout { HorizontalAlignment = HorizontalAlignment.Stretch }).Add(
+        var column = new ContainerNode(new ColumnLayout { HorizontalContentAlignment = HorizontalAlignment.Stretch }).Add(
             new FixedNode(new Size(50, 20)),
             new FixedNode(new Size(30, 10)));
 
@@ -194,10 +194,11 @@ public sealed class LayoutTests
             columns: new[] { GridTrack.Auto, GridTrack.Star(2), GridTrack.Star(1) })).Add(a, b, c, d);
 
         grid.Measure(Constraints.Loose(190, 100), new MeasureContext());
-        // 期望宽：Auto 30 + Star(2:1) 分剩余 160 → 190；高：Pixel 20 + Star 80 → 100。
-        Assert.Equal(new Size(190, 100), grid.MeasuredSize);
+        // Avalonia 语义：期望尺寸是各轨道 MinSize 之和（Auto 30 + 两星内容最小 10+10；Pixel 20 + 星行内容最小 10），
+        // 星轨道在量测期只解析为子项约束，填满发生在排列期按最终尺寸重算。
+        Assert.Equal(new Size(50, 30), grid.MeasuredSize);
 
-        grid.Place(Point.Zero, new PlacementContext());
+        grid.ArrangeAt(0, 0, new Size(190, 100));
         Assert.Equal(new Point(0, 0), a.Position);
         Assert.Equal(new Size(30, 20), a.Size);
         Assert.Equal(30, b.Position.X);

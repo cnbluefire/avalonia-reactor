@@ -45,16 +45,13 @@ public static partial class GalleryPages
         var theme = ThemeAmbient.Peek;
 
         var cardChildren = new List<Element>(2);
-        cardChildren.Add(new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
+        cardChildren.Add(new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Modifier = Modifier.Empty
                 .Then(new ClipElement(radius: new CornerRadius(8, 8, 0, 0)))
                 .Then(new BackgroundElement(theme.SolidBackgroundFillColorBase))
                 .Then(new PaddingElement(new Thickness(24, 24, 24, 24))),
-            Children = new Element[] { content },
-        });
+            Children = new Element[] { content }});
         cardChildren.Add(new GalleryPages.CodeBlock(code));
 
         var children = new List<Element>(3);
@@ -63,33 +60,24 @@ public static partial class GalleryPages
         if (!string.IsNullOrEmpty(description))
             children.Add(Muted(description));
 
-        children.Add(new Container
-        {
-            Layout = LayoutKind.Box,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
+        children.Add(new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Modifier = Modifier.Empty
                 .Then(new ClipElement(radius: CornerRadius.All(8)))
                 .Then(new BackgroundElement(theme.CardBackgroundFillColorDefault))
                 .Then(new BorderElement(theme.CardStrokeColorDefault, 1)),
             Children = new Element[]
             {
-                new Container
-                {
-                    Layout = LayoutKind.Column,
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                new Column {
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
                     Spacing = 0,
-                    Children = cardChildren,
-                },
-            },
-        });
+                    Children = cardChildren},
+            }});
 
-        return new Container
-        {
-            Layout = LayoutKind.Column,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
+        return new Column {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Spacing = 12,
-            Children = children,
-        };
+            Children = children};
     }
 
     /// <summary>
@@ -110,19 +98,14 @@ public static partial class GalleryPages
         {
             var lineNo = i + 1;
             var line = lines[i];
-            rows.Add(new Container
-            {
-                Layout = LayoutKind.Row,
+            rows.Add(new Row {
                 Spacing = 12,
                 Children = new Element[]
                 {
-                    new Container
-                    {
-                        Layout = LayoutKind.Box,
-                        HorizontalAlignment = HorizontalAlignment.Right,
+                    new Box {
+                        HorizontalContentAlignment = HorizontalAlignment.Right,
                         Modifier = Modifier.Empty.Then(new SizeElement(28, null)),
-                        Children = new Element[] { Muted(lineNo.ToString()) },
-                    },
+                        Children = new Element[] { Muted(lineNo.ToString()) }},
                     new Text
                     {
                         Value = line.Length == 0 ? " " : line,
@@ -133,75 +116,56 @@ public static partial class GalleryPages
                             Color = theme.TextFillColorPrimary,
                         },
                     },
-                },
-            });
+                }});
         }
 
         var children = new List<Element>
         {
-            new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
+            new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 Modifier = Modifier.Empty
                     .Then(new BackgroundElement(theme.DividerStrokeColorDefault))
-                    .Then(new SizeElement(null, 1)),
-            },
-            new Container
-            {
-                Layout = LayoutKind.Row,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Center,
+                    .Then(new SizeElement(null, 1))},
+            new Row {
+                VerticalContentAlignment = VerticalAlignment.Center,
                 Modifier = Modifier.Empty
                     .Then(new ClickableElement(() => setExpanded(!expanded)))
                     .Then(new PaddingElement(new Thickness(16, 8, 16, 8))),
                 Children = new Element[]
                 {
                     Txt("Source code", 14),
-                    new Container { Layout = LayoutKind.Box, HorizontalAlignment = HorizontalAlignment.Stretch },
-                    new Container
-                    {
-                        Layout = LayoutKind.Box,
-                        HorizontalAlignment = HorizontalAlignment.Right,
+                    new Spacer(),
+                    new Box {
+                        HorizontalContentAlignment = HorizontalAlignment.Right,
                         Children = new Element[]
                         {
                             new Controls.Icon(expanded ? IconImages.ChevronUp12 : IconImages.ChevronDown12,
                                 12, theme.TextFillColorSecondary, true),
-                        },
-                    },
-                },
-            },
+                        }},
+                }},
         };
         if (expanded)
         {
-            children.Add(new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
+            children.Add(new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 Modifier = Modifier.Empty
                     .Then(new ClipElement(radius: CornerRadius.Zero))
                     .Then(new BackgroundElement(theme.LayerFillColorDefault))
                     .Then(new PaddingElement(new Thickness(12, 8, 12, 8))),
                 Children = new Element[]
                 {
-                    new Container
-                    {
-                        Layout = LayoutKind.Column,
+                    new Column {
+                        HorizontalContentAlignment = HorizontalAlignment.Stretch,
                         Spacing = 4,
                         Children = new Element[]
                         {
-                            new Container
-                            {
-                                Layout = LayoutKind.Row,
-                                HorizontalAlignment = HorizontalAlignment.Right,
+                            new Row {
                                 Children = new Element[]
                                 {
+                                    new Spacer(),
                                     ctx.Button(ButtonVariant.Text, () => ctx.TrySetClipboardText(code), true, false, Txt("Copy", 12)),
-                                },
-                            },
-                            new Container
-                            {
-                                Layout = LayoutKind.Box,
+                                }},
+                            new Box {
                                 Modifier = Modifier.Empty.Then(new MaxSizeElement(null, 420)),
                                 Children = new Element[]
                                 {
@@ -210,48 +174,31 @@ public static partial class GalleryPages
                                         State = scroll,
                                         Children = new Element[]
                                         {
-                                            new Container { Layout = LayoutKind.Column, Spacing = 2, Children = rows },
+                                            new Column { Spacing = 2, Children = rows },
                                         },
                                     },
-                                },
-                            },
-                        },
-                    },
-                },
-            });
+                                }},
+                        }},
+                }});
         }
 
-        return new Container
-        {
-            Layout = LayoutKind.Column,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
+        return new Column {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Spacing = 0,
-            Children = children,
-        };
+            Children = children};
     }
 
     /// <summary>样例行：子项按自然宽左对齐排布（防行剩余宽把按钮等撑满——样例区全幅后尤甚）。</summary>
     static Element DemoRow(params Element[] children) =>
-        new Container
-        {
-            Layout = LayoutKind.Row,
+        new Row {
             Spacing = 10,
-            VerticalAlignment = VerticalAlignment.Center,
-            Children = children.Select(child => (Element)new Container
-            {
-                Layout = LayoutKind.Box,
-                HorizontalAlignment = HorizontalAlignment.Left,
-                Children = new Element[] { child },
-            }).ToArray(),
-        };
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Children = children};
 
 
     static Element LazyRow(string text) =>
-        new Container
-        {
-            Layout = LayoutKind.Box,
-            Children = new Element[] { Txt(text) },
-        }.Padding(8);
+        new Box {
+            Children = new Element[] { Txt(text) }}.Padding(8);
 
 
 }

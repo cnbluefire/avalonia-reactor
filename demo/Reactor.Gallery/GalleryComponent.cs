@@ -108,11 +108,9 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool>? 
 
         var titleBar = ctx.TitleBar(
             "Avalonia Reactor Gallery",
-            headerContent: new Container
-            {
-                Layout = LayoutKind.Row,
+            headerContent: new Row {
                 Spacing = 8,
-                VerticalAlignment = VerticalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
                 Children = new Element[]
                 {
                     ctx.AutoSuggestBox(
@@ -143,8 +141,7 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool>? 
                     {
                         ctx.Icon(dark ? IconImages.ThemeSun16 : IconImages.ThemeMoon16),
                     }),
-                },
-            },
+                }},
             isBackButtonVisible: true,
             isBackEnabled: route != HomeTag,
             onBackRequested: GoBack,
@@ -156,34 +153,24 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool>? 
             State = scrollState,
             Children = new Element[]
             {
-                new Container
-                {
-                    Layout = LayoutKind.Column,
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    Padding = new Thickness(36, 24, 36, 36),
-                    Children = new Element[] { content },
-                },
+                new Column {
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    Children = new Element[] { content }}.Padding(new Thickness(36, 24, 36, 36)),
             },
         };
 
         // 页面滚动条：覆盖层贴内容区右缘（Auto 空闲仅细线，悬停/滚动展开带箭头），与 Demo 页面同款。
-        var pageContent = new Container
-        {
-            Layout = LayoutKind.Box,
+        var pageContent = new Box {
             Children = new Element[]
             {
                 pageScroll,
-                new Container
-                {
-                    Layout = LayoutKind.Box,
-                    HorizontalAlignment = HorizontalAlignment.Right,
+                new Box {
+                    HorizontalContentAlignment = HorizontalAlignment.Right,
                     Children = new Element[]
                     {
                         ctx.Scrollbar(scrollState, visibility: ScrollbarVisibility.Auto),
-                    },
-                }.FillMax(),
-            },
-        };
+                    }}.FillMax(),
+            }};
 
         var navigationView = ctx.NavigationView(
             menuItems,
@@ -223,14 +210,10 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool>? 
             onPaneOpenChanged: value => setPaneOpen(value),
             paneDisplayMode: NavigationViewPaneDisplayMode.Auto);
 
-        return new Container
-        {
-            Layout = LayoutKind.Column,
-            VerticalAlignment = VerticalAlignment.Stretch,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
+        return new Column {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Modifier = Modifier.Empty
                 .Then(new BackgroundElement(theme.SolidBackgroundFillColorBase)),
-            Children = new Element[] { titleBar, navigationView },
-        };
+            Children = new Element[] { titleBar, navigationView }};
     }
 }

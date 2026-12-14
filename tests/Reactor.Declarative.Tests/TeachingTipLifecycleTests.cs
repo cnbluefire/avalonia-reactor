@@ -112,28 +112,22 @@ public sealed class TeachingTipLifecycleTests
             var (open, setOpen) = ctx.UseState(true);
             var scroll = ctx.UseMemo(() => new ScrollState());
             Scroll = scroll;
-            var anchor = new Container
-            {
-                Layout = LayoutKind.Box,
+            var anchor = new Box {
                 Modifier = Modifier.Empty.Then(new SizeElement(100, 30)),
-                Children = new Element[] { new Text { Value = "锚点" } },
-            };
+                Children = new Element[] { new Text { Value = "锚点" } }};
             return new Scroll
             {
                 State = scroll,
                 Children = new Element[]
                 {
-                    new Container
-                    {
-                        Layout = LayoutKind.Column,
+                    new Column {
                         Children = new Element[]
                         {
-                            new Container { Modifier = Modifier.Empty.Then(new SizeElement(100, 100)) },
+                            new Box { Modifier = Modifier.Empty.Then(new SizeElement(100, 100)) },
                             ctx.TeachingTip(anchor, "标题", "副标题", new Text { Value = "内容" }, open,
                                 onCloseRequest: () => setOpen(false)),
-                            new Container { Modifier = Modifier.Empty.Then(new SizeElement(100, 600)) },
-                        },
-                    },
+                            new Box { Modifier = Modifier.Empty.Then(new SizeElement(100, 600)) },
+                        }},
                 },
             };
         }
@@ -160,12 +154,9 @@ public sealed class TeachingTipLifecycleTests
         {
             var (open, setOpen) = ctx.UseState(false);
             SetOpen = setOpen;
-            var anchor = new Container
-            {
-                Layout = LayoutKind.Box,
+            var anchor = new Box {
                 Modifier = Modifier.Empty.Then(new SizeElement(100, 30)),
-                Children = new Element[] { new Text { Value = "锚点" } },
-            };
+                Children = new Element[] { new Text { Value = "锚点" } }};
             return ctx.TeachingTip(anchor, "标题", "副标题", new Text { Value = "内容" }, open,
                 onCloseRequest: () => setOpen(false));
         }

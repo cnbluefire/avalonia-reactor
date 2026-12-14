@@ -1433,6 +1433,42 @@ public sealed class CompositionPixelTests
         });
     }
 
+    [Fact]
+    public void SpacerNode_Generates_No_Visual_And_Siblings_Sit_At_Edges()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var red = new ContainerNode(new FixedSize(20, 20));
+            red.Modifiers.Add(new Background(Color.FromRgb(255, 0, 0)));
+            var spacer = new SpacerNode();
+            var blue = new ContainerNode(new FixedSize(20, 20));
+            blue.Modifiers.Add(new Background(Color.FromRgb(0, 0, 255)));
+
+            var root = new ContainerNode(new RowLayout());
+            root.Add(red, spacer, blue);
+
+            var control = new CompositionRoot(new AvaloniaTextShaper());
+            control.SetRoot(root);
+
+            var window = HeadlessComposition.Show(control, 100, 20);
+            try
+            {
+                using var frame = HeadlessComposition.Render(window);
+
+                // Spacer 不生成 CompositionVisual，兄弟仍按权重分配贴到两端。
+                Assert.Null(control.GetNodeVisual(spacer));
+                Assert.NotNull(control.GetNodeVisual(red));
+                Assert.NotNull(control.GetNodeVisual(blue));
+                AssertPixel(PixelReader.Read(frame, 10, 10), 255, 0, 0);
+                AssertPixel(PixelReader.Read(frame, 90, 10), 0, 0, 255);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     private static void AssertPixel(
         (byte B, byte G, byte R, byte A) pixel,
         byte r,

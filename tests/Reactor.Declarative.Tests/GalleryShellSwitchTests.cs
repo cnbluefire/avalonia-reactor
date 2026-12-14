@@ -49,9 +49,35 @@ public sealed class GalleryShellSwitchTests
 
         var processor = new PointerInputEventProcessor();
 
+        // 同名文本可能有多处（窗格项/主页卡/页内标题）：真实鼠标只能点到窗口内可见的那处，
+        // 取中心落在客户区内的第一个命中（窗格滚动视口外/窗口外的同名节点不可点）。
+        TextNode? FindVisibleText(string value)
+        {
+            TextNode? Walk(Node n)
+            {
+                if (n is TextNode t && t.Text == value && t.IsPlaced)
+                {
+                    var cx = t.Position.X + t.ArrangedSize.Width / 2;
+                    var cy = t.Position.Y + t.ArrangedSize.Height / 2;
+                    if (cx is >= 0 and <= 1100 && cy is >= 0 and <= 750)
+                        return t;
+                }
+
+                foreach (var c in n.Children)
+                {
+                    if (Walk(c) is { } found)
+                        return found;
+                }
+
+                return null;
+            }
+
+            return Walk(root);
+        }
+
         void RealMouseClick(string label)
         {
-            var node = Assert.IsType<TextNode>(FindText(root, label));
+            var node = Assert.IsType<TextNode>(FindVisibleText(label));
             var point = CenterOf(node);
             // 合并时序（与压测 Shell 同构）：事件一口气发出，帧间隙不跑调度；
             // 随后排空重组+布局至静止（两级导航的路由切换需多轮重组）。
@@ -115,7 +141,11 @@ public sealed class GalleryShellSwitchTests
         GoControl("基础输入", "ToggleButton / RepeatButton");
         AssertToggle("进入 Toggle 页");
 
-        GoControl("布局与媒体", "Card");
+        // Basics 展开时"布局与媒体"被推到窗格滚动视口之外（真实 app 须先滚窗格）：
+        // 直达走主页分类卡（恒在首屏），与压测套件的既有约定一致。
+        RealMouseClick("主页");
+        RealMouseClick("布局与媒体");
+        RealMouseClick("Card");
         Assert.NotNull(FindText(root, "Elevated"));
         GoControl("基础输入", "Button");
         AssertButton("Layout 返回后");
@@ -125,7 +155,9 @@ public sealed class GalleryShellSwitchTests
         GoControl("基础输入", "Button");
         AssertButton("Collections 返回后");
 
-        GoControl("布局与媒体", "Card");
+        RealMouseClick("主页");
+        RealMouseClick("布局与媒体");
+        RealMouseClick("Card");
         GoControl("基础输入", "Button");
         AssertButton("二次 Layout 返回后");
     }
