@@ -297,15 +297,19 @@ public static partial class GalleryPages
                         Muted("数值框：步进钮三模式（紧凑并排常驻 / 内嵌竖排序时浮现），文本可编辑提交。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.NumberBox(value, v => ..., Header: \"紧凑 Compact\", Width: 180)",
-            DemoRow(
-                new Controls.NumberBox(numberVal, v => setNumberVal(v), Header: "紧凑 Compact", Width: 180),
-                Muted($"值：{numberVal:0}"))),
+            "new Controls.NumberBox(value, v => ..., Header: \"紧凑 Compact\", Width: 200)",
+            new Column {
+                Spacing = 6,
+                Children = new Element[]
+                {
+                    new Controls.NumberBox(numberVal, v => setNumberVal(v), Header: "紧凑 Compact", Width: 200),
+                    Muted($"值：{numberVal:0}"),
+                }}),
                 new GalleryPages.Section(null, null,
-            "new Controls.NumberBox(value, v => ..., SpinButtonPlacementMode: NumberBoxSpinButtonPlacementMode.Inline, Width: 150)",
+            "new Controls.NumberBox(value, v => ..., SpinButtonPlacementMode: NumberBoxSpinButtonPlacementMode.Inline, Width: 200)",
             DemoRow(
                 new Controls.NumberBox(numberVal, v => setNumberVal(v),
-                    SpinButtonPlacementMode: NumberBoxSpinButtonPlacementMode.Inline, Width: 150),
+                    SpinButtonPlacementMode: NumberBoxSpinButtonPlacementMode.Inline, Width: 200),
                 Muted($"值：{numberVal:0}"))),
             }};
     }
