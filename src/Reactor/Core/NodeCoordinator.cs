@@ -39,10 +39,21 @@ internal sealed class NodeCoordinator
     /// 排列后的内层尺寸：外层排列尺寸减去本层量测差量（输出−内层，钳非负）。
     /// 量测期差量即该层（如内边距）的固有增量，排列拉伸应全额传导给内层，
     /// 故命中/绘制空间在排列后必须用此值而非量测期望值。
+    /// 例外：Size/MinSize/MaxSize/FillMaxSize/Offset 五层是尺寸约束层，其排列闭包都把
+    /// 内容按父尺寸全额排列，量测差量只是外层约束钳制的产物（非本层固有增量）——
+    /// 照公式扣减会让内层绘制/命中空间凭空缩一圈（选择头边框画不满、右侧段落溢出框外）。
+    /// 这几层的内容空间恒等于传入的外层排列尺寸，差量按 0 处理。
     /// </summary>
-    public Size ContentSizeArranged(Size outerArranged) => new(
-        Math.Max(0, outerArranged.Width - (Size.Width - ContentSize.Width)),
-        Math.Max(0, outerArranged.Height - (Size.Height - ContentSize.Height)));
+    public Size ContentSizeArranged(Size outerArranged)
+    {
+        if (Modifier is SizeModifierNode or MinSizeModifierNode or MaxSizeModifierNode
+            or FillMaxModifierNode or OffsetModifierNode)
+            return outerArranged;
+
+        return new Size(
+            Math.Max(0, outerArranged.Width - (Size.Width - ContentSize.Width)),
+            Math.Max(0, outerArranged.Height - (Size.Height - ContentSize.Height)));
+    }
 
     /// <summary>
     /// 内层原点在这一层本地坐标里的偏移。只有摆放完成后才有效，

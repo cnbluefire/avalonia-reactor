@@ -193,6 +193,54 @@ public sealed class NodeCoordinatorTests
         Assert.Equal(new Size(56, 56), press.Size);
     }
 
+    /// <summary>选择头同款链（MinSize 外、Size 内）：量测被下限钳到 296、期望宽 200，
+    /// 父槽拉伸排列到 652 时，内层绘制空间必须跟随排列宽 652——差量 96 是约束钳制产物、
+    /// 不是内边距，扣掉会让自绘边框只画 556 宽、右侧内容（如年段文本）溢出框外。</summary>
+    [Fact]
+    public void Size_Layer_DrawSpace_Follows_Stretched_Arranged_Size()
+    {
+        var draw = new RecordingDraw();
+        var node = BoxWithContent();
+        node.Modifiers.Add(new MinSizeModifierNode(296, 32));
+        node.Modifiers.Add(new SizeModifierNode(200, null));
+        node.Modifiers.Add(draw);
+
+        node.Measure(Constraints.Loose(652, 200), new MeasureContext());
+        Assert.Equal(296, node.MeasuredSize.Width);
+        node.ArrangeAt(0, 0, new Size(652, node.MeasuredSize.Height));
+
+        node.Draw(new DrawList(), new DrawContext());
+
+        Assert.Equal(652, draw.Bounds.Width);
+    }
+
+    [Fact]
+    public void Size_Layer_HitSpace_Follows_Stretched_Arranged_Size()
+    {
+        var node = BoxWithContent();
+        node.Modifiers.Add(new MinSizeModifierNode(296, 32));
+        node.Modifiers.Add(new SizeModifierNode(200, null));
+        node.Modifiers.Add(new RecordingPointerInput());
+
+        node.Measure(Constraints.Loose(652, 200), new MeasureContext());
+        node.ArrangeAt(0, 0, new Size(652, node.MeasuredSize.Height));
+
+        // 拉伸区右端（600 > 钳制差量界 556）必须命中，且内层看到完整排列宽。
+        var path = Assert.Single(node.HitTest(new Point(600, 10)).Paths);
+        Assert.Equal(652, path[0].LocalSize!.Value.Width);
+    }
+
+    private sealed class RecordingDraw : DrawModifierNode
+    {
+        public Rect Bounds { get; private set; }
+
+        public override void Draw(DrawScope scope, DrawNext next)
+        {
+            Bounds = scope.SpaceBounds;
+            next(scope);
+        }
+    }
+
     private sealed class RecordingPointerInput : PointerInputModifierNode
     {
         public List<(PointerEventType Type, PointerEventPass Pass, Point Position, Size Size)> Events { get; } = new();
