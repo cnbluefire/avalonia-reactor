@@ -117,11 +117,12 @@ public sealed class Batch3ControlsTests
         Assert.Equal(NumberBoxSpinButtonPlacementMode.Compact, node.SpinButtonPlacementMode);
         Assert.NotNull(FindText(root, "数量"));
 
-        // Compact 上钮中心：距右 4+32+4，上钮自距右 40 起宽 32。
+        // Compact 上钮中心：右端 32 宽竖排上半（上边距 1、钮高 (H-6)/2）。
         var upCenter = new Point(
-            node.Position.X + node.ArrangedSize.Width - 72 + 16,
-            node.Position.Y + node.ArrangedSize.Height / 2);
+            node.Position.X + node.ArrangedSize.Width - 16,
+            node.Position.Y + 1 + (node.ArrangedSize.Height - 6) / 4);
         var processor = new PointerInputEventProcessor();
+        Send(processor, root, PointerEventType.Move, upCenter);
         Click(processor, root, upCenter);
         scheduler.RunFrame();
 
@@ -140,10 +141,10 @@ public sealed class Batch3ControlsTests
         var node = Find<NumericUpDownNode>(root);
         Assert.Equal(NumberBoxSpinButtonPlacementMode.Inline, node.SpinButtonPlacementMode);
 
-        // Inline 上钮竖排上半（右端 32 宽）：先 Move 热区浮现，再按压步进。
+        // Inline 上钮并排左钮（距右 4+32+4、钮宽 32、高满）：先 Move 热区浮现，再按压步进。
         var upCenter = new Point(
-            node.Position.X + node.ArrangedSize.Width - 16,
-            node.Position.Y + node.ArrangedSize.Height / 4);
+            node.Position.X + node.ArrangedSize.Width - 72 + 16,
+            node.Position.Y + node.ArrangedSize.Height / 2);
         var processor = new PointerInputEventProcessor();
         Send(processor, root, PointerEventType.Move, upCenter);
         Click(processor, root, upCenter);

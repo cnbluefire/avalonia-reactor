@@ -41,7 +41,7 @@ public static partial class GalleryPages
         new("switches", "Basics", "Switch / CheckBox / RadioButton / RadioButtons", "开关三件套（受控）与单选组（组头 + 纵向排列）。"),
         new("sliders", "Basics", "Slider / RangeSlider / RatingControl", "滑杆拖动即回写；评分点击星位设分，方向键增减。"),
         new("combobox", "Basics", "ComboBox", "点选择头展开面板，选中项居中对齐展开；支持键盘方向与打字跳转。"),
-        new("text-field", "Basics", "TextField / PasswordBox", "样式壳文本字段（边框/占位/密码掩码），Enter 回调经 onDone。"),
+        new("text-field", "Basics", "TextBox / PasswordBox", "样式壳文本字段（边框/占位/密码掩码），Enter 回调经 onDone。"),
         new("number-box", "Basics", "NumberBox", "数值框：步进钮三模式（紧凑并排常驻 / 内嵌竖排序时浮现），文本可编辑提交。"),
         new("chip", "Basics", "Chip（芯片家族）", "筛选芯片切换选中（对勾 + 强调底）；输入芯片带关闭钮，关闭后换恢复钮。"),
         new("color-picker", "Basics", "ColorPicker", "光谱拖动选饱和/明度 + 色相条 + 通道字段（Hex/R/G/B）同步回写。"),

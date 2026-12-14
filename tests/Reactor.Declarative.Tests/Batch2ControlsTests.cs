@@ -561,7 +561,7 @@ public sealed class Batch2ControlsTests
         var root = engine.Root!;
         Layout(root);
 
-        var slotBefore = FindTextFieldSlot(root);
+        var slotBefore = FindTextBoxSlot(root);
         Assert.False(slotBefore.SquareBottomCorners);
 
         var input = Find<TextInputNode>(root);
@@ -572,7 +572,7 @@ public sealed class Batch2ControlsTests
         scheduler.RunFrame();
         Layout(root);
 
-        var slotAfter = FindTextFieldSlot(root);
+        var slotAfter = FindTextBoxSlot(root);
         Assert.True(slotAfter.SquareBottomCorners, "展开时输入框底角应去圆角与面板拼接");
 
         var anchor = FindPopupAnchor(root);
@@ -599,7 +599,7 @@ public sealed class Batch2ControlsTests
         anchor.State.OnDismissRequest?.Invoke();
         scheduler.RunFrame();
         Layout(root);
-        Assert.False(FindTextFieldSlot(root).SquareBottomCorners);
+        Assert.False(FindTextBoxSlot(root).SquareBottomCorners);
     }
 
     static Node? FindScrollbarNode(Node node)
@@ -616,18 +616,18 @@ public sealed class Batch2ControlsTests
         return null;
     }
 
-    static Controls.TextFieldSlot FindTextFieldSlot(Node node)
+    static Controls.TextBoxSlot FindTextBoxSlot(Node node)
     {
-        if (node.Modifiers.Find<CustomDrawModifierNode>()?.Holder is Controls.TextFieldSlot slot)
+        if (node.Modifiers.Find<CustomDrawModifierNode>()?.Holder is Controls.TextBoxSlot slot)
             return slot;
 
         foreach (var child in node.Children)
         {
-            try { return FindTextFieldSlot(child); }
+            try { return FindTextBoxSlot(child); }
             catch (InvalidOperationException) { }
         }
 
-        throw new InvalidOperationException("未找到 TextFieldSlot。");
+        throw new InvalidOperationException("未找到 TextBoxSlot。");
     }
 
     [Fact]

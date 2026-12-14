@@ -214,7 +214,7 @@ public sealed class UiTheme : IEquatable<UiTheme>
             ? TextFillColorPrimary
             : style.Color;
 
-    /// <summary>同上，画刷版（TextField 等以 Brush 绘制文本的控件用）。</summary>
+    /// <summary>同上，画刷版（TextBox 等以 Brush 绘制文本的控件用）。</summary>
     public Brush TextBrushFor(TextStyle style) =>
         style == TextStyle.Default || (style.Color.A == 0 && style.Brush is null)
             ? Brush.Solid(TextFillColorPrimary)

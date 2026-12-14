@@ -163,7 +163,7 @@ internal sealed class ComboBoxEditableShellNode : DrawModifierNode
 
         if (Enabled && field is not null && field.IsFocused)
         {
-            // 聚焦底边随圆角弧收尾（同 TextField 壳：裁底条描内缩圆角路径）。
+            // 聚焦底边随圆角弧收尾（同 TextBox 壳：裁底条描内缩圆角路径）。
             var accentRadius = new CornerRadius(
                 Math.Max(0, radius.TopLeft - 1),
                 Math.Max(0, radius.TopRight - 1),

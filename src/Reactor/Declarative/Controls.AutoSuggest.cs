@@ -39,7 +39,7 @@ public static partial class Controls
         var expanded = open && filtered.Count > 0;
 
         // 不挂开焦桥接：展开时逻辑焦点保留在文本框（继续输入），不落到首个建议项。
-        var header = new Controls.TextField(
+        var header = new Controls.TextBox(
             query,
             value =>
             {

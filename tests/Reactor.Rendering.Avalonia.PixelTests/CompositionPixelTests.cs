@@ -222,7 +222,7 @@ public sealed class CompositionPixelTests
         });
     }
 
-    /// <summary>TextField 聚焦底边（accent 2px）：圆角态两端须按半径内缩（角内为填充色），
+    /// <summary>TextBox 聚焦底边（accent 2px）：圆角态两端须按半径内缩（角内为填充色），
     /// 方角态（AutoSuggestBox 展开拼接）才可贯通贴边。方角 accent 矩形顶满时圆角底角被盖方。</summary>
     [Fact]
     public void TextField_FocusAccent_Follows_CornerRadius()
@@ -232,7 +232,7 @@ public sealed class CompositionPixelTests
             HeadlessComposition.Run(() =>
             {
                 var engine = new ComponentEngine(
-                    new TextFieldHost(square), new AvaloniaTextShaper(),
+                    new TextBoxHost(square), new AvaloniaTextShaper(),
                     scheduler: new ManualRecomposerScheduler());
                 using var _ = engine;
                 engine.Mount();
@@ -272,7 +272,7 @@ public sealed class CompositionPixelTests
         }
     }
 
-    /// <summary>TextField 外壳四角圆角（未聚焦、无 accent 干扰）：红底下四角极端像素应露出红色底
+    /// <summary>TextBox 外壳四角圆角（未聚焦、无 accent 干扰）：红底下四角极端像素应露出红色底
     ///（填充弧裁剪），角内应为填充色。底角方正即填充/描边回放丢了底角半径。</summary>
     [Fact]
     public void TextField_FillCorners_Cut_On_Red_Backdrop()
@@ -280,7 +280,7 @@ public sealed class CompositionPixelTests
         HeadlessComposition.Run(() =>
         {
             var engine = new ComponentEngine(
-                new TextFieldHost(false), new AvaloniaTextShaper(),
+                new TextBoxHost(false), new AvaloniaTextShaper(),
                 scheduler: new ManualRecomposerScheduler());
             using var _ = engine;
             engine.Mount();
@@ -323,10 +323,10 @@ public sealed class CompositionPixelTests
         throw new InvalidOperationException($"未找到 {typeof(T).Name}。");
     }
 
-    private sealed record TextFieldHost(bool SquareBottomCorners) : Element, IComposableElement, IHasDelegatesElement
+    private sealed record TextBoxHost(bool SquareBottomCorners) : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Controls.TextField("x", _ => { }, SquareBottomCorners: SquareBottomCorners);
+            new Controls.TextBox("x", _ => { }, SquareBottomCorners: SquareBottomCorners);
     }
 
     [Fact]

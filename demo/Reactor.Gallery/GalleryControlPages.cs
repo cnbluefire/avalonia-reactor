@@ -254,6 +254,8 @@ public static partial class GalleryPages
     {
         var (textVal, setTextVal) = ctx.UseState("Hello");
         var (passVal, setPassVal) = ctx.UseState("");
+        var (longVal, setLongVal) = ctx.UseState("这是一段很长的单行文本用于演示横向溢出时光标跟随滚动到视口内");
+        var (multiVal, setMultiVal) = ctx.UseState("多行模式自动换行、纵向滚动。\nWinUI TextBox 多行时右侧按需显示滚动条，单行模式永不显示滚动条（横向溢出仅内部滚动）。\n右键可打开编辑菜单：剪切、复制、粘贴、全选。");
 
         return new Column {
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
@@ -264,17 +266,25 @@ public static partial class GalleryPages
                     Spacing = 4,
                     Children = new Element[]
                     {
-                        Txt("TextField / PasswordBox", 28, bold: true),
+                        Txt("TextBox / PasswordBox", 28, bold: true),
                         Muted("样式壳文本字段（边框/占位/密码掩码），Enter 回调经 onDone。"),
                     }},
                 new GalleryPages.Section(null, null,
-            "new Controls.TextField(value, v => ..., Placeholder: \"输入…\")",
-            new Controls.TextField(textVal, v => setTextVal(v), Placeholder: "输入文本…")
+            "new Controls.TextBox(value, v => ..., Placeholder: \"输入…\")",
+            new Controls.TextBox(textVal, v => setTextVal(v), Placeholder: "输入文本…")
                 .Size(320, 34)),
                 new GalleryPages.Section(null, null,
             "new Controls.PasswordBox(value, v => ..., Placeholder: \"密码…\")",
             new Controls.PasswordBox(passVal, v => setPassVal(v), Placeholder: "密码（掩码显示）")
                 .Size(320, 34)),
+                new GalleryPages.Section(null, null,
+            "new Controls.TextBox(value, v => ..., Placeholder: \"长文本…\")  // 单行横向溢出内部滚动（无滚动条）",
+            new Controls.TextBox(longVal, v => setLongVal(v), Placeholder: "长文本…")
+                .Size(220, 34)),
+                new GalleryPages.Section(null, null,
+            "new Controls.TextBox(value, v => ..., SingleLine: false)  // 多行自动换行 + 右侧按需滚动条",
+            new Controls.TextBox(multiVal, v => setMultiVal(v), SingleLine: false)
+                .Size(320, 120)),
             }};
     }
 

@@ -219,7 +219,7 @@ internal sealed class SemanticsNodePeer : ControlAutomationPeer,
     /// 是否暴露 Value 模式：文本框角色或有可编辑文本键才暴露（静态 Text 标签不暴露）。
     /// </summary>
     internal bool IsValueProvider =>
-        Node.Config.Get(SemanticsProperties.Role) == SemanticsRole.TextField ||
+        Node.Config.Get(SemanticsProperties.Role) == SemanticsRole.TextBox ||
         Node.Config.Contains(SemanticsProperties.EditableText);
 
     /// <summary>
@@ -1073,7 +1073,7 @@ internal static class SemanticsFormatting
                 SemanticsRole.Tab => AutomationControlType.TabItem,
                 SemanticsRole.Image => AutomationControlType.Image,
                 SemanticsRole.DropDownList => AutomationControlType.ComboBox,
-                SemanticsRole.TextField => AutomationControlType.Edit,
+                SemanticsRole.TextBox => AutomationControlType.Edit,
                 SemanticsRole.Slider => AutomationControlType.Slider,
                 _ => AutomationControlType.Custom,
             };

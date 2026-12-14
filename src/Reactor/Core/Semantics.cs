@@ -19,7 +19,7 @@ public enum SemanticsRole
     DropDownList,
 
     /// <summary>可编辑文本框（UIA Edit）。</summary>
-    TextField,
+    TextBox,
 
     /// <summary>滑杆（UIA Slider）。</summary>
     Slider,

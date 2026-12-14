@@ -7,7 +7,7 @@ using Xunit;
 namespace Reactor.Declarative.Tests;
 
 /// <summary>§7.2 内容可见性回归：真实 GalleryComponent 树内每个已排列文本/输入节点
-/// 的生效画刷不得透明（ComboBox 头、TextField、PasswordBox 曾整片不可见）。
+/// 的生效画刷不得透明（ComboBox 头、TextBox、PasswordBox 曾整片不可见）。
 /// 纯逻辑面：引擎+量测+排列，字体量测走真实 AvaloniaTextShaper（FontTestBootstrap）。</summary>
 public sealed class TextVisibilityTests
 {

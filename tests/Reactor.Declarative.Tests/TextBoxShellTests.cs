@@ -5,19 +5,19 @@ using Xunit;
 
 namespace Reactor.Declarative.Tests;
 
-/// <summary>样式壳 TextField 契约：边框/底色/聚焦下边由函数组件绘制，占位符叠加与最小高归壳层。</summary>
-public sealed class TextFieldShellTests
+/// <summary>样式壳 TextBox 契约：边框/底色/聚焦下边由函数组件绘制，占位符叠加与最小高归壳层。</summary>
+public sealed class TextBoxShellTests
 {
     [Fact]
     public void Placeholder_Contributes_Measured_Size_And_MinHeight()
     {
-        var engine = Mount(new TextFieldHost("", "PH"));
+        var engine = Mount(new TextBoxHost("", "PH"));
         using var _ = engine;
         var root = engine.Root!;
         root.Measure(Constraints.Loose(200, 100), new MeasureContext());
 
         // 占位 "PH" 两字符 × 8 + 两侧内边距 16 = 32；高触发壳层最小高 32（TextControlThemeMinHeight）。
-        // 外层依次是宿主包装与 TextField 包装，组装根在内层：取最内层容器量测尺寸经包装 Box 汇总即根尺寸。
+        // 外层依次是宿主包装与 TextBox 包装，组装根在内层：取最内层容器量测尺寸经包装 Box 汇总即根尺寸。
         Assert.Equal(32, root.MeasuredSize.Width);
         Assert.Equal(32, root.MeasuredSize.Height);
     }
@@ -25,7 +25,7 @@ public sealed class TextFieldShellTests
     [Fact]
     public void Chrome_Draws_Border_And_Focus_Underline()
     {
-        var engine = Mount(new TextFieldHost("hi", "PH"));
+        var engine = Mount(new TextBoxHost("hi", "PH"));
         using var _ = engine;
         var root = engine.Root!;
         root.Measure(Constraints.Loose(200, 100), new MeasureContext());
@@ -60,7 +60,7 @@ public sealed class TextFieldShellTests
     [Fact]
     public void Input_Fills_Shell_Height_When_Shell_Is_Taller()
     {
-        var engine = Mount(new TextFieldHost("hi", "PH"));
+        var engine = Mount(new TextBoxHost("hi", "PH"));
         using var _ = engine;
         var root = engine.Root!;
         root.Measure(Constraints.Tight(200, 60), new MeasureContext());
@@ -99,6 +99,125 @@ public sealed class TextFieldShellTests
         Assert.True(Find<TextInputNode>(root).Password);
     }
 
+    /// <summary>壳裁剪契约：内容（溢出文本）裁到边框圆角内，不画出框外。</summary>
+    [Fact]
+    public void Shell_ClipsContentToCornerRadius()
+    {
+        var engine = Mount(new TextBoxHost("hi", "PH"));
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var ops = DrawOps(root);
+        Assert.Contains(ops.OfType<PushClipOp>(), op => op.Radius == CornerRadius.All(UiTheme.ControlCornerRadius));
+    }
+
+    /// <summary>分层契约：壳把同一 ScrollState 注入纯输入（滚动条与输入偏移同源），边框仍由壳槽绘制。</summary>
+    [Fact]
+    public void TextBox_WiresExternalScrollStateIntoInput()
+    {
+        var engine = Mount(new TextBoxHost("hi", "PH"));
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var input = Find<TextInputNode>(root);
+        Assert.NotNull(input.ExternalScrollState);
+    }
+
+    static void SecondaryClick(PointerInputEventProcessor processor, Node root, Point position)
+    {
+        processor.Process(root, new PointerEvent(
+            PointerEventType.Press,
+            new[] { new PointerInputChange(1, position, position, pressed: true, previousPressed: false) },
+            PointerButtons.Secondary));
+        processor.Process(root, new PointerEvent(
+            PointerEventType.Release,
+            new[] { new PointerInputChange(1, position, position, pressed: false, previousPressed: true) },
+            PointerButtons.Secondary));
+    }
+
+    static System.Collections.Generic.List<string> CollectTexts(Node root)
+    {
+        var texts = new System.Collections.Generic.List<string>();
+
+        void Walk(Node node)
+        {
+            if (node is TextNode text)
+                texts.Add(text.Text);
+
+            foreach (var child in node.Children)
+                Walk(child);
+        }
+
+        Walk(root);
+        return texts;
+    }
+
+    /// <summary>右键菜单归壳层：TextBox 展开含剪切/复制/粘贴/全选，PasswordBox 仅粘贴/全选。</summary>
+    [Fact]
+    public void TextBox_ContextMenu_OpensWithEditItems()
+    {
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(new TextBoxHost("hello", "PH"), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+        var root = engine.Root!;
+        Layout(root);
+
+        var processor = new PointerInputEventProcessor();
+        SecondaryClick(processor, root, new Point(30, 16));
+        scheduler.RunFrame();
+
+        var anchor = FindAnchor(root);
+        Assert.True(anchor.IsOpen);
+        var texts = CollectTexts(anchor.ContentRoot);
+        Assert.Contains("剪切", texts);
+        Assert.Contains("复制", texts);
+        Assert.Contains("粘贴", texts);
+        Assert.Contains("全选", texts);
+    }
+
+    [Fact]
+    public void PasswordBox_ContextMenu_HasOnlyPasteAndSelectAll()
+    {
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(new PasswordHost(), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+        var root = engine.Root!;
+        Layout(root);
+
+        var processor = new PointerInputEventProcessor();
+        SecondaryClick(processor, root, new Point(30, 16));
+        scheduler.RunFrame();
+
+        var anchor = FindAnchor(root);
+        Assert.True(anchor.IsOpen);
+        var texts = CollectTexts(anchor.ContentRoot);
+        Assert.Contains("粘贴", texts);
+        Assert.Contains("全选", texts);
+        Assert.DoesNotContain("剪切", texts);
+        Assert.DoesNotContain("复制", texts);
+    }
+
+
+    /// <summary>找浮层锚修饰符节点（挂在节点修饰符链上，非节点本身）。</summary>
+    static PopupAnchorModifierNode FindAnchor(Node root)
+    {
+        if (root.Modifiers.Find<PopupAnchorModifierNode>() is { } found)
+            return found;
+
+        foreach (var child in root.Children)
+        {
+            try { return FindAnchor(child); }
+            catch (InvalidOperationException) { }
+        }
+
+        if (root is ContainerNode container && container.Modifiers.Find<PopupAnchorModifierNode>() is { } hostFound)
+            return hostFound;
+
+        throw new InvalidOperationException("未找到 PopupAnchorModifierNode。");
+    }
+
     static void Layout(Node root)
     {
         root.Measure(Constraints.Loose(400, 200), new MeasureContext());
@@ -129,7 +248,7 @@ public sealed class TextFieldShellTests
         throw new InvalidOperationException($"未找到 {typeof(T).Name}。");
     }
 
-    static ComponentEngine Mount(TextFieldHost host)
+    static ComponentEngine Mount(TextBoxHost host)
     {
         var engine = new ComponentEngine(host, new FixedTextShaper(), scheduler: new ManualRecomposerScheduler());
         engine.Mount();
@@ -143,12 +262,12 @@ public sealed class TextFieldShellTests
         return list.Ops.ToList();
     }
 
-    private sealed record TextFieldHost(string initial, string placeholder) : Element, IComposableElement, IHasDelegatesElement
+    private sealed record TextBoxHost(string initial, string placeholder) : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx)
         {
             var (value, _) = ctx.UseState(initial);
-            return new Controls.TextField(value, _ => { }, Placeholder: placeholder);
+            return new Controls.TextBox(value, _ => { }, Placeholder: placeholder);
         }
     }
 

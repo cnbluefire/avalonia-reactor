@@ -957,7 +957,7 @@ public sealed class SemanticsBridgeTests
         node.Measure(new Constraints(200, 200, 40, 40), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
 
-        var client = new TextFieldTextInputMethodClient(new global::Avalonia.Controls.Border(), node);
+        var client = new TextBoxTextInputMethodClient(new global::Avalonia.Controls.Border(), node);
         Assert.Equal("hello", client.SurroundingText);
         Assert.True(client.SupportsPreedit);
 
@@ -966,9 +966,10 @@ public sealed class SemanticsBridgeTests
         Assert.Equal(3, node.SelectionEnd);
 
         var caret = client.CursorRectangle;
-        // 纯输入节点无内边距（壳层供应）：光标在偏移 3 → X = 3 字 × 8 = 24；Y = 0。
+        // 纯输入节点无内边距（壳层供应）：光标在偏移 3 → X = 3 字 × 8 = 24；
+        // 单行文本在 40 高节点内纵向居中：(40 − 16) / 2 = 12 → Y = 12。
         Assert.Equal(24, caret.X);
-        Assert.Equal(0, caret.Y);
+        Assert.Equal(12, caret.Y);
 
         client.SetPreeditText("X", 1);
         Assert.True(node.IsComposing);

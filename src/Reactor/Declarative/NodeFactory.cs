@@ -41,9 +41,9 @@ internal sealed class NodeFactory
         Node node = element switch
         {
             Text text => new TextNode(_textShaper, text.Value, Inherited(text.Style), text.MaxWidth),
-            TextInput field => new TextInputNode(
+            EditableText field => new TextInputNode(
                 _textShaper, field.Value, field.OnValueChange, Inherited(field.Style), field.Enabled, field.SingleLine, field.Password, field.OnDone,
-                interactionSource: field.InteractionSource),
+                interactionSource: field.InteractionSource, scrollState: field.ScrollState),
             Image image => new ImageNode(image.Value, image.ContentDescription)
             {
                 Stretch = image.Stretch,
@@ -202,7 +202,7 @@ internal sealed class NodeFactory
     internal static Type ExpectedNodeTypeFor(Element element) => element switch
     {
         Text => typeof(TextNode),
-        TextInput => typeof(TextInputNode),
+        EditableText => typeof(TextInputNode),
         Image => typeof(ImageNode),
         VectorImageElement => typeof(VectorImageNode),
         NumericUpDown => typeof(NumericUpDownNode),
@@ -294,7 +294,7 @@ internal sealed class NodeFactory
                 popupNode.InvalidateMeasure();
                 break;
 
-            case TextInput field when node is TextInputNode fieldNode:
+            case EditableText field when node is TextInputNode fieldNode:
                 fieldNode.Value = field.Value;
                 fieldNode.InteractionSource = field.InteractionSource;
                 fieldNode.Style = Inherited(field.Style);
@@ -303,6 +303,7 @@ internal sealed class NodeFactory
                 fieldNode.Password = field.Password;
                 fieldNode.OnDone = field.OnDone;
                 fieldNode.OnValueChange = field.OnValueChange;
+                fieldNode.ExternalScrollState = field.ScrollState;
                 break;
 
             case Image image when node is ImageNode imageNode:

@@ -4,7 +4,7 @@ using Reactor.Core;
 namespace Reactor.Declarative;
 
 /// <summary>带边框样式的文本字段（函数组件）：槽位持有交互源，组装容器画边框/底色，
-/// 子层为纯输入 <see cref="TextInput"/> 与空值占位符文本。对应 WinUI <c>TextBox</c> 模板形。</summary>
+/// 子层为纯输入 <see cref="EditableText"/> 与空值占位符文本。对应 WinUI <c>TextBox</c> 模板形。</summary>
 public static partial class Controls
 {
     // WinUI TextControlThemePadding / TextControlThemeMinHeight（原 TextFieldNode 内置几何，拆分后归壳层）。
@@ -12,14 +12,17 @@ public static partial class Controls
     private const double TextFieldMinHeight = 32;
 
     [Composable]
-    public static Element TextField_Render(
+    public static Element TextBox_Render(
         RenderContext ctx, string value, Action<string> onValueChange,
         string? placeholder = null, TextStyle style = default,
         bool enabled = true, bool singleLine = true, bool password = false,
         Action? onDone = null, bool squareBottomCorners = false)
     {
         var interaction = ctx.UseInteraction();
-        var slot = ctx.UseMemo(() => new TextFieldSlot(interaction));
+        var slot = ctx.UseMemo(() => new TextBoxSlot(interaction));
+        // 滚动状态归壳持有：纯输入 EditableText 只消费偏移，壳据此挂滚动条
+        // （单行横向、多行纵向；Auto 空时折叠）。无壳直用 EditableText 时节点内部自持。
+        var scrollState = ctx.UseMemo(() => new ScrollState());
         slot.Enabled = enabled;
         if (slot.SquareBottomCorners != squareBottomCorners)
         {
@@ -42,7 +45,7 @@ public static partial class Controls
         var showReveal = password && value.Length > 0;
         var masked = password && !revealed;
 
-        var input = new TextInput
+        var input = new EditableText
         {
             Value = value,
             OnValueChange = onValueChange,
@@ -52,6 +55,7 @@ public static partial class Controls
             Password = masked,
             OnDone = onDone,
             InteractionSource = interaction.Source,
+            ScrollState = scrollState,
         };
 
         Element content = input;
@@ -100,30 +104,91 @@ public static partial class Controls
                 Children = new Element[] { inputSlot, revealButton }};
         }
 
-        Element[] children = value.Length == 0 && placeholder is not null
-            ? new Element[]
-            {
-                content,
-                new Text { Value = placeholder, Style = effectiveStyle.WithColor(theme.TextFillColorSecondary) },
-            }
-            : new Element[] { content };
+        var childList = new System.Collections.Generic.List<Element> { content };
+        if (value.Length == 0 && placeholder is not null)
+        {
+            childList.Add(new Text { Value = placeholder, Style = effectiveStyle.WithColor(theme.TextFillColorSecondary) });
+        }
 
-        return new Box {
+        // 滚动条（WinUI TextBox 口径）：单行模式永不显示（横向溢出仅内部滚动跟随光标）；
+        // 多行模式按需显示右侧竖滚动条（Auto 空时折叠、覆盖式压边不占位）。
+        if (!singleLine)
+        {
+            var scrollbar = new Controls.Scrollbar(
+                scrollState, ScrollOrientation.Vertical, 12, null, null, ScrollbarVisibility.Auto);
+            childList.Add(scrollbar.AlignRight());
+        }
+
+        // 内容裁剪到边框圆角内（溢出文本/滚动条不画出框外，与边框绘制同半径口径）。
+        var shellCorner = squareBottomCorners
+            ? new CornerRadius(UiTheme.ControlCornerRadius, UiTheme.ControlCornerRadius, 0, 0)
+            : CornerRadius.All(UiTheme.ControlCornerRadius);
+        Element shell = new Box {
             // Stretch 排列：输入子层填满内容区（bounds 为整框、空白处点击亦聚焦），量测仍取自然尺寸；
             // 文本纵向居中由 TextInputNode 内部承担（拉高时居中、空文本亦占一行命中区）。
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             VerticalContentAlignment = VerticalAlignment.Stretch,
             Modifier = Modifier.Empty
                 .CustomDraw(slot, slot.Draw)
+                .Then(new ClipElement(radius: shellCorner))
                 .Then(new MinSizeElement(null, TextFieldMinHeight))
                 .Then(new PaddingElement(TextFieldPadding)),
-            Children = children};
+            Children = childList.ToArray()};
+
+        // 右键菜单归壳层（WinUI TextBox 飞层：剪切/复制/粘贴/全选；PasswordBox 仅粘贴/全选）。
+        // 壳自对齐 Stretch：菜单包装层为自然尺寸时无行为变化，包装层被撑满时壳随之填满（整框可点）。
+        return new Controls.ContextMenu(
+            shell.Align(HorizontalAlignment.Stretch, VerticalAlignment.Stretch),
+            BuildEditMenuItems(slot, password, enabled), FlyoutPlacementMode.Top, enabled);
+    }
+
+    /// <summary>编辑右键菜单项：动作经壳宿主子树找到纯输入节点执行（菜单点击时节点必已绘制挂载）。</summary>
+    static Element[] BuildEditMenuItems(TextBoxSlot slot, bool password, bool enabled)
+    {
+        Element Item(string text, string? shortcut, Action action) =>
+            new Controls.DropdownMenuItem(action, enabled,
+                Children: new Element[] { new Text { Value = text } }, ShortcutText: shortcut);
+
+        if (password)
+        {
+            return new Element[]
+            {
+                Item("粘贴", "Ctrl+V", () => { _ = FindInputNode(slot.Host)?.PasteAsync(); }),
+                Item("全选", "Ctrl+A", () => FindInputNode(slot.Host)?.SelectAll()),
+            };
+        }
+
+        return new Element[]
+        {
+            Item("剪切", "Ctrl+X", () => FindInputNode(slot.Host)?.CutSelection()),
+            Item("复制", "Ctrl+C", () => FindInputNode(slot.Host)?.CopySelection()),
+            Item("粘贴", "Ctrl+V", () => { _ = FindInputNode(slot.Host)?.PasteAsync(); }),
+            Item("全选", "Ctrl+A", () => FindInputNode(slot.Host)?.SelectAll()),
+        };
+    }
+
+    /// <summary>在壳子树中找纯输入节点（深搜；显钮行等包装层不影响）。</summary>
+    static TextInputNode? FindInputNode(Node? root)
+    {
+        if (root is null)
+            return null;
+
+        if (root is TextInputNode input)
+            return input;
+
+        foreach (var child in root.Children)
+        {
+            if (FindInputNode(child) is { } found)
+                return found;
+        }
+
+        return null;
     }
 
     /// <summary>样式壳槽位：交互源跨渲染稳定，边框绘制读其快照（聚焦/悬停/禁用）。</summary>
-    internal sealed class TextFieldSlot
+    internal sealed class TextBoxSlot
     {
-        internal TextFieldSlot(InteractionState interaction) => Interaction = interaction;
+        internal TextBoxSlot(InteractionState interaction) => Interaction = interaction;
 
         internal InteractionState Interaction { get; }
 

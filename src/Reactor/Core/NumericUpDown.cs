@@ -423,7 +423,7 @@ internal sealed class NumericUpDownNode : Node
         if (_enabled && _field.IsFocused)
         {
             // 聚焦下边框加粗为 Accent（同 TextBox 的 TextControlBorderThemeThicknessFocused）：
-            // 裁底部 2px 条描内缩圆角路径，底边随圆角弧收尾（同 TextField 壳口径）。
+            // 裁底部 2px 条描内缩圆角路径，底边随圆角弧收尾（同 TextBox 壳口径）。
             var accentRadius = new CornerRadius(
                 Math.Max(0, radius.TopLeft - 1),
                 Math.Max(0, radius.TopRight - 1),

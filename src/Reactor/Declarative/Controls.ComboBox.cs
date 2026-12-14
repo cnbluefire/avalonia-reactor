@@ -353,7 +353,7 @@ public static partial class Controls
                 slot.ExpandedState.Value = false;
         }));
 
-        var field = new TextInput
+        var field = new EditableText
         {
             Value = slot.CurrentText,
             OnValueChange = slot.EditTextHandler,

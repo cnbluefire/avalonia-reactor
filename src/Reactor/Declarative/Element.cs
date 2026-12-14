@@ -211,10 +211,10 @@ public sealed record Text : Element
 
 /// <summary>
 /// 纯文本输入元素（对应 Compose 的 <c>BasicTextField</c> 受控模型）：只负责排版/光标/选区/编辑，
-/// 不带边框、底色、占位符与内边距（那些归样式壳 TextField 函数组件组装）；Value 由调用方持有，
+/// 不带边框、底色、占位符与内边距（那些归样式壳 TextBox 函数组件组装）；Value 由调用方持有，
 /// 编辑经 <see cref="OnValueChange"/> 回写；光标/选区在节点内。单行（Enter 不插入换行）。
 /// </summary>
-public sealed record TextInput : Element
+public sealed record EditableText : Element
 {
 
     /// <summary>当前文本（受控）。</summary>
@@ -240,6 +240,10 @@ public sealed record TextInput : Element
 
     /// <summary>外部注入的交互源（样式壳与输入共用同一焦点/悬停快照以画边框；为空时节点自建）。</summary>
     public InteractionSource? InteractionSource { get; init; }
+
+    /// <summary>外部滚动状态（样式壳 TextBox 持有以挂滚动条；单行模式为横向滚动、多行为纵向滚动）。
+    /// 为空时节点内部自持滚动偏移（滚轮仍可滚、仅无可见滚动条）。</summary>
+    public ScrollState? ScrollState { get; init; }
 }
 
 /// <summary>

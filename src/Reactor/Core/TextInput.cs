@@ -10,7 +10,7 @@ namespace Reactor.Core;
 
 /// <summary>
 /// 纯文本输入节点（对应 Compose <c>BasicTextField</c> 的受控模型）：不负责边框/底色/占位符等样式，
-/// 那些归样式壳 TextField（函数组件）组装。文本由外部持有（<see cref="Value"/> + <see cref="OnValueChange"/> 回写），
+/// 那些归样式壳 TextBox（函数组件）组装。文本由外部持有（<see cref="Value"/> + <see cref="OnValueChange"/> 回写），
 /// 节点内握光标与选区——指针点选/拖选、键盘输入与删除/方向/Home/End/Ctrl+A（Shift 扩展选区）、
 /// 焦点闪烁光标、IME 组字、剪贴板、禁用态。
 /// 文本内边距由构造参数 <c>textInsets</c> 给出（元素路径恒零、由壳层 Padding 供应；
@@ -46,6 +46,19 @@ internal sealed class TextInputNode : Node
     private bool _password;
     private float _scrollOffsetY;
     private float _scrollOffsetX;
+
+    // 外部滚动状态（样式壳持有以挂滚动条；为空时偏移归内部两字段自持）。
+    private ScrollState? _scrollState;
+
+    // 光标跟随滚动：光标移动类操作置位（保证光标可见），滚轮/滚动条拖动后清零（不再与用户滚动争夺）。
+    private bool _ensureCaretVisible = true;
+
+    // 最近一次量测算出的本轴最大偏移（内容长 − 视口长），滚轮钳制用。
+    private float _maxScroll;
+
+    // 最近一次排列的内视口尺寸（尺寸变化时重新把光标滚进视口）。
+    private double _lastArrangeInnerWidth = double.NaN;
+    private double _lastArrangeInnerHeight = double.NaN;
     private double _shapeMaxWidth = double.NaN;
     private LayoutDirection _layoutDirection = LayoutDirection.Ltr;
     private string? _preeditText;
@@ -80,7 +93,8 @@ internal sealed class TextInputNode : Node
         bool password = false,
         Action? onDone = null,
         Thickness textInsets = default,
-        InteractionSource? interactionSource = null)
+        InteractionSource? interactionSource = null,
+        ScrollState? scrollState = null)
         : base(NodeKind.Custom)
     {
         ArgumentNullException.ThrowIfNull(shaper);
@@ -93,10 +107,11 @@ internal sealed class TextInputNode : Node
         _enabled = enabled;
         _singleLine = singleLine;
         _password = password;
+        _scrollState = scrollState;
         OnDone = onDone;
         OnValueChange = onValueChange;
 
-        _semantics.Role = SemanticsRole.TextField;
+        _semantics.Role = SemanticsRole.TextBox;
         UpdateSemanticsText();
         _semantics.SetText = enabled ? SetTextFromSemantics : null;
         _focusable.FocusStateChanged += OnFocusStateChanged;
@@ -133,12 +148,16 @@ internal sealed class TextInputNode : Node
         set
         {
             ArgumentNullException.ThrowIfNull(value);
+            if (!string.Equals(_value, value, StringComparison.Ordinal))
+                _ensureCaretVisible = true;
+
             _value = value;
             ClampSelection();
             if (_pendingCaret is { } pending)
             {
                 _caret = _anchor = Math.Clamp(pending, 0, value.Length);
                 _pendingCaret = null;
+                _ensureCaretVisible = true;
             }
 
             UpdateSemanticsText();
@@ -196,6 +215,8 @@ internal sealed class TextInputNode : Node
             _singleLine = value;
             _scrollOffsetY = 0;
             _scrollOffsetX = 0;
+            _ensureCaretVisible = true;
+            _scrollState?.ScrollTo(0f);
             InvalidateMeasure();
         }
     }
@@ -227,6 +248,50 @@ internal sealed class TextInputNode : Node
             if (value is not null)
                 _focusable.InteractionSource = value;
         }
+    }
+
+    /// <summary>外部滚动状态（样式壳 TextBox 持有以挂滚动条；单行取横向偏移、多行取纵向偏移）。
+    /// 为空时节点内部自持偏移。赋值时重置偏移归零（模式切换/重挂口径一致）。</summary>
+    internal ScrollState? ExternalScrollState
+    {
+        get => _scrollState;
+        set
+        {
+            if (ReferenceEquals(_scrollState, value))
+                return;
+
+            _scrollState = value;
+            _scrollOffsetX = 0;
+            _scrollOffsetY = 0;
+            _ensureCaretVisible = true;
+            if (value is not null)
+                value.ScrollTo(0f);
+        }
+    }
+
+    /// <summary>当前生效横向滚动偏移（仅单行模式非零；外部状态优先）。</summary>
+    internal float ActiveScrollX => _singleLine ? (_scrollState?.Offset ?? _scrollOffsetX) : 0f;
+
+    /// <summary>当前生效纵向滚动偏移（仅多行模式非零；外部状态优先）。</summary>
+    internal float ActiveScrollY => _singleLine ? 0f : (_scrollState?.Offset ?? _scrollOffsetY);
+
+    /// <summary>写本轴偏移（外部状态经 ScrollTo 钳制——调用方须先同步 MaxValue；内部模式直写字段）。</summary>
+    void SetActiveScroll(float value)
+    {
+        if (_scrollState is { } state)
+            state.ScrollTo(value);
+        else if (_singleLine)
+            _scrollOffsetX = value;
+        else
+            _scrollOffsetY = value;
+    }
+
+    /// <summary>全选（锚点归零、光标落文末；右键菜单与 Ctrl+A 共用）。</summary>
+    internal void SelectAll()
+    {
+        _anchor = 0;
+        _caret = _value.Length;
+        ResetBlink();
     }
 
     string MaskedText(string real) =>
@@ -293,8 +358,8 @@ internal sealed class TextInputNode : Node
 
         var rect = _query.GetCursorRect(EffectiveCaret);
         return new Rect(
-            Position.X + _padLeft - (_singleLine ? _scrollOffsetX : 0) + rect.X,
-            Position.Y + _padTop + TextVerticalOffset(Size.Height) + rect.Y - (_singleLine ? 0 : _scrollOffsetY),
+            Position.X + _padLeft - ActiveScrollX + rect.X,
+            Position.Y + _padTop + TextVerticalOffset(Size.Height) + rect.Y - ActiveScrollY,
             Math.Max(1.5, rect.Width),
             rect.Height);
     }
@@ -337,7 +402,11 @@ internal sealed class TextInputNode : Node
             _preeditText = null;
 
         if (focused)
+        {
+            // 聚焦（含 Tab 迁入）时把光标滚进视口。
+            _ensureCaretVisible = true;
             StartBlink();
+        }
         else
             StopBlink();
 
@@ -417,6 +486,8 @@ internal sealed class TextInputNode : Node
         if (_focused)
             StartBlink();
 
+        // 光标移动类操作统一置跟随旗：下一次排列按新光标滚入视口（滚轮拖动后不再抢滚动条）。
+        _ensureCaretVisible = true;
         InvalidateMeasure();
         InvalidateDraw();
     }
@@ -447,11 +518,22 @@ internal sealed class TextInputNode : Node
     private TextStyle _fallbackLineStyle;
     private double _fallbackLineHeight;
 
+    /// <summary>内容文本高度：布局高不含行尾换行后的空行（真机实测：文末 \n 后光标行高出布局高一行），
+    /// 取最后一行底边与布局高的较大者（滚动上限/量测高共用此口径）。</summary>
+    double ContentTextHeight()
+    {
+        var height = _layout!.Size.Height;
+        if (_query is not null && _query.LineCount > 0)
+            height = Math.Max(height, _query.GetLineBottom(_query.LineCount - 1));
+
+        return height;
+    }
+
     /// <summary>有效文本行高：空文本布局高为 0（Avalonia 空串无行高），以空格行高兜底（按当前样式缓存）。</summary>
     double EffectiveTextHeight()
     {
         if (_layout is not null && _layout.Size.Height > 0)
-            return _layout.Size.Height;
+            return ContentTextHeight();
 
         if (_fallbackLineHeight <= 0 || !_fallbackLineStyle.Equals(_style))
         {
@@ -477,8 +559,12 @@ internal sealed class TextInputNode : Node
         return result;
     }
 
-    /// <summary>按当前视口内尺寸修正滚动偏移（多行纵滚保证光标行可见；单行横滚保证光标可见）。</summary>
-    void AdjustScroll(double viewportInnerWidth, double viewportInnerHeight)
+    /// <summary>
+    /// 按当前视口内尺寸修正滚动偏移（多行纵滚保证光标行可见；单行横滚保证光标可见）。
+    /// 光标跟随只在光标移动类操作后执行（<paramref name="commit"/> 为排列趟时提交清旗；
+    /// 量测趟只试算不消费旗标，滚轮/滚动条拖动后不与用户滚动争夺）。外部状态同步 MaxValue。
+    /// </summary>
+    void AdjustScroll(double viewportInnerWidth, double viewportInnerHeight, bool commit)
     {
         if (_layout is null || _query is null)
             return;
@@ -488,30 +574,70 @@ internal sealed class TextInputNode : Node
         {
             _scrollOffsetX = 0;
             var viewportHeight = Math.Max(0, viewportInnerHeight);
-            if (caretRect.Y < _scrollOffsetY)
-                _scrollOffsetY = (float)caretRect.Y;
-            else if (caretRect.Bottom > _scrollOffsetY + viewportHeight)
-                _scrollOffsetY = (float)(caretRect.Bottom - viewportHeight);
+            var maxScroll = (float)Math.Max(0d, ContentTextHeight() - viewportHeight);
+            _maxScroll = maxScroll;
+            if (_scrollState is not null)
+                _scrollState.MaxValue = maxScroll;
 
-            var maxScroll = Math.Max(0d, _layout.Size.Height - viewportHeight);
-            _scrollOffsetY = Math.Clamp(_scrollOffsetY, 0f, (float)maxScroll);
+            if (_ensureCaretVisible)
+            {
+                if (commit)
+                    _ensureCaretVisible = false;
+
+                var offset = ActiveScrollY;
+                if (caretRect.Y < offset)
+                    offset = (float)caretRect.Y;
+                else if (caretRect.Bottom > offset + viewportHeight)
+                    offset = (float)(caretRect.Bottom - viewportHeight);
+
+                SetActiveScroll(Math.Clamp(offset, 0f, maxScroll));
+            }
+            else
+            {
+                var offset = Math.Clamp(ActiveScrollY, 0f, maxScroll);
+                if (offset != ActiveScrollY)
+                    SetActiveScroll(offset);
+            }
         }
         else
         {
             _scrollOffsetY = 0;
             if (viewportInnerWidth > 0 && !double.IsInfinity(viewportInnerWidth))
             {
-                if (caretRect.X < _scrollOffsetX)
-                    _scrollOffsetX = (float)caretRect.X;
-                else if (caretRect.Right > _scrollOffsetX + viewportInnerWidth)
-                    _scrollOffsetX = (float)(caretRect.Right - viewportInnerWidth);
+                var maxScroll = (float)Math.Max(0d, _layout.Size.Width - viewportInnerWidth);
+                _maxScroll = maxScroll;
+                if (_scrollState is not null)
+                    _scrollState.MaxValue = maxScroll;
 
-                var maxScrollX = Math.Max(0d, _layout.Size.Width - viewportInnerWidth);
-                _scrollOffsetX = Math.Clamp(_scrollOffsetX, 0f, (float)maxScrollX);
+                if (_ensureCaretVisible)
+                {
+                    if (commit)
+                        _ensureCaretVisible = false;
+
+                    var offset = ActiveScrollX;
+                    if (caretRect.X < offset)
+                        offset = (float)caretRect.X;
+                    else if (caretRect.Right > offset + viewportInnerWidth)
+                        offset = (float)(caretRect.Right - viewportInnerWidth);
+
+                    SetActiveScroll(Math.Clamp(offset, 0f, maxScroll));
+                }
+                else
+                {
+                    var offset = Math.Clamp(ActiveScrollX, 0f, maxScroll);
+                    if (offset != ActiveScrollX)
+                        SetActiveScroll(offset);
+                }
             }
             else
             {
-                _scrollOffsetX = 0;
+                _maxScroll = 0;
+                if (_scrollState is not null)
+                    _scrollState.MaxValue = 0;
+
+                SetActiveScroll(0f);
+                if (commit)
+                    _ensureCaretVisible = false;
             }
         }
     }
@@ -526,12 +652,21 @@ internal sealed class TextInputNode : Node
         if (_layout is not null)
         {
             var innerWidth = arrangedSize.Width - _padLeft - _padRight;
+            var innerHeight = arrangedSize.Height - _padTop - _padBottom;
             if (!_singleLine && innerWidth > 0 && !double.IsInfinity(innerWidth) && !innerWidth.Equals(_shapeMaxWidth))
                 Reshape(innerWidth);
 
+            // 视口尺寸变化后光标可能被挤出界：变化即重新跟随（把光标所在位置滚回视口内）。
+            if (innerWidth != _lastArrangeInnerWidth || innerHeight != _lastArrangeInnerHeight)
+            {
+                _lastArrangeInnerWidth = innerWidth;
+                _lastArrangeInnerHeight = innerHeight;
+                _ensureCaretVisible = true;
+            }
+
             AdjustScroll(
                 Math.Max(0, innerWidth),
-                Math.Max(0, arrangedSize.Height - _padTop - _padBottom));
+                Math.Max(0, innerHeight), commit: true);
         }
 
         base.ArrangeAt(x, y, arrangedSize);
@@ -556,7 +691,7 @@ internal sealed class TextInputNode : Node
 
         AdjustScroll(
             Math.Max(0, size.Width - _padLeft - _padRight),
-            Math.Max(0, size.Height - _padTop - _padBottom));
+            Math.Max(0, size.Height - _padTop - _padBottom), commit: false);
 
         var caretRect = _query!.GetCursorRect(Math.Clamp(EffectiveCaret, 0, _layoutText.Length));
 
@@ -571,11 +706,16 @@ internal sealed class TextInputNode : Node
             {
                 // 摆放闭包执行时重读当前光标矩形（量测缓存命中复用旧布局结果时光标位置仍须最新；
                 // 高度沿量测时尺寸，光标跨不同行高移动由文本变化时的重量测刷新）。
+                // 并按最终视口尺寸在此现算光标跟随：量测/排列趟次序与缓存命中不保证闭包执行前
+                // 偏移已按本趟布局更新（真机曾滞后一趟、光标差一行高），闭包内自洽计算根除之。
+                AdjustScroll(
+                    Math.Max(0, place.ParentWidth - _padLeft - _padRight),
+                    Math.Max(0, place.ParentHeight - _padTop - _padBottom), commit: true);
                 var current = _query!.GetCursorRect(Math.Clamp(EffectiveCaret, 0, _layoutText.Length));
                 place.Arrange(
                     caretPlaceable,
-                    _padLeft - (_singleLine ? _scrollOffsetX : 0) + current.X,
-                    _padTop + TextVerticalOffset(place.ParentHeight) - (_singleLine ? 0 : _scrollOffsetY) + current.Y,
+                    _padLeft - ActiveScrollX + current.X,
+                    _padTop + TextVerticalOffset(place.ParentHeight) - ActiveScrollY + current.Y,
                     caretPlaceable.MeasuredSize);
             },
             new Dictionary<AlignmentLine, double> { [TextNode.Baseline] = _padTop + TextVerticalOffset(size.Height) + result.FirstBaseline });
@@ -588,8 +728,8 @@ internal sealed class TextInputNode : Node
             return;
 
         var origin = new Point(
-            scope.SpaceOrigin.X + _padLeft - (_singleLine ? _scrollOffsetX : 0),
-            scope.SpaceOrigin.Y + _padTop + TextVerticalOffset(scope.SpaceBounds.Height) - (_singleLine ? 0 : _scrollOffsetY));
+            scope.SpaceOrigin.X + _padLeft - ActiveScrollX,
+            scope.SpaceOrigin.Y + _padTop + TextVerticalOffset(scope.SpaceBounds.Height) - ActiveScrollY);
         var lineHeight = _query.GetLineBottom(0) - _query.GetLineTop(0);
         var selectionColor = theme.AccentFillColorDefault.WithAlpha(0x66);
 
@@ -682,7 +822,50 @@ internal sealed class TextInputNode : Node
             case PointerEventType.Cancel:
                 _dragging = false;
                 break;
+
+            case PointerEventType.Scroll:
+                // 内容超出边界时滚轮滚动（单行只横滚、多行只纵滚）；到界不消费，留给外层容器。
+                if (_enabled && ApplyWheelScroll(pointerEvent, change))
+                    change.Consume();
+                break;
         }
+    }
+
+    /// <summary>
+    /// 滚轮滚动本轴偏移（单行读竖滚轮驱动横向、Shift 时读横向增量；多行只纵滚、Shift 时读横向增量，
+    /// 与通用滚动容器同口径）。实际滚了才返回真并清光标跟随旗（用户滚动优先于光标跟随）。
+    /// </summary>
+    bool ApplyWheelScroll(PointerEvent pointerEvent, PointerInputChange change)
+    {
+        if (_layout is null || _maxScroll <= 0)
+            return false;
+
+        var shift = (pointerEvent.KeyboardModifiers & KeyboardModifiers.Shift) != 0;
+        double axisDelta;
+        if (_singleLine)
+        {
+            axisDelta = shift
+                ? change.ScrollDelta.X
+                : change.ScrollDelta.Y != 0 ? change.ScrollDelta.Y : change.ScrollDelta.X;
+        }
+        else
+        {
+            axisDelta = shift ? change.ScrollDelta.X : change.ScrollDelta.Y;
+        }
+
+        if (axisDelta == 0)
+            return false;
+
+        var current = _singleLine ? ActiveScrollX : ActiveScrollY;
+        var pixels = (float)(-axisDelta * ScrollBehavior.WheelPixelsPerNotchValue);
+        var target = Math.Clamp(current + pixels, 0f, _maxScroll);
+        if (target == current)
+            return false;
+
+        _ensureCaretVisible = false;
+        SetActiveScroll(target);
+        InvalidateMeasure();
+        return true;
     }
 
     internal void OnPointerCancelled() => _dragging = false;
@@ -780,8 +963,8 @@ internal sealed class TextInputNode : Node
 
         return Math.Clamp(
             _query.GetOffsetForPosition(new Point(
-                localPosition.X - _padLeft + (_singleLine ? _scrollOffsetX : 0),
-                localPosition.Y - _padTop - TextVerticalOffset(Size.Height) + (_singleLine ? 0 : _scrollOffsetY))),
+                localPosition.X - _padLeft + ActiveScrollX,
+                localPosition.Y - _padTop - TextVerticalOffset(Size.Height) + ActiveScrollY)),
             0, _value.Length);
     }
 
@@ -795,9 +978,7 @@ internal sealed class TextInputNode : Node
         if (keyEvent.IsCtrlPressed &&
             string.Equals(keyEvent.Symbol, "a", StringComparison.OrdinalIgnoreCase))
         {
-            _anchor = 0;
-            _caret = _value.Length;
-            ResetBlink();
+            SelectAll();
             return true;
         }
 

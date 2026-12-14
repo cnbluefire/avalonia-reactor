@@ -325,7 +325,7 @@ public static partial class Controls
                     Value = "Hex",
                     Style = LocalTextStyle.Current with { Color = theme.TextFillColorSecondary },
                 },
-                new Controls.TextField(hexText, text =>
+                new Controls.TextBox(hexText, text =>
                 {
                     setHexOverride(text);
                     if (TryParseHex(text, out var parsed) && parsed != value)

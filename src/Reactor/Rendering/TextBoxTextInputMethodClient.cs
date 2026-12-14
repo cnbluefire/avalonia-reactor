@@ -11,7 +11,7 @@ namespace Reactor.Rendering.Avalonia;
 /// 向平台输入法提供周围文本、选区与光标矩形，并接收组字文本转发给 <see cref="TextInputNode"/>；
 /// 提交仍走既有 TextInput 插入路径，组字取消只清组字状态。
 /// </summary>
-internal sealed class TextFieldTextInputMethodClient(Visual textViewVisual, TextInputNode field) : TextInputMethodClient
+internal sealed class TextBoxTextInputMethodClient(Visual textViewVisual, TextInputNode field) : TextInputMethodClient
 {
     /// <summary>绑定的文本框节点。</summary>
     public TextInputNode Field { get; } = field ?? throw new ArgumentNullException(nameof(field));

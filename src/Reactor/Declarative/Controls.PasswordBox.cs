@@ -11,7 +11,7 @@ public static partial class Controls
         RenderContext ctx, string value, Action<string> onValueChange,
         string? placeholder = null, bool enabled = true, Action? onDone = null)
     {
-        return new Controls.TextField(
+        return new Controls.TextBox(
             value, onValueChange, placeholder, default, enabled, true, true, onDone);
     }
 }

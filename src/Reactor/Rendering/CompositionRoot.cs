@@ -97,7 +97,7 @@ public sealed class CompositionRoot : Control
 
         return false;
     }
-    private TextFieldTextInputMethodClient? _imeClient;
+    private TextBoxTextInputMethodClient? _imeClient;
 
     // 上次已通知 IME 管理器重查的焦点文本框（变化时才发重查事件，避免逐帧骚扰）。
     private TextInputNode? _imeField;
@@ -701,12 +701,12 @@ public sealed class CompositionRoot : Control
             e.Client = GetOrCreateImeClient(field);
     }
 
-    private TextFieldTextInputMethodClient GetOrCreateImeClient(TextInputNode field)
+    private TextBoxTextInputMethodClient GetOrCreateImeClient(TextInputNode field)
     {
         if (_imeClient is not null && ReferenceEquals(_imeClient.Field, field))
             return _imeClient;
 
-        return _imeClient = new TextFieldTextInputMethodClient(this, field);
+        return _imeClient = new TextBoxTextInputMethodClient(this, field);
     }
 
     /// <summary>当前顶层的平台剪贴板包装（未入视觉树/无顶层时为 null，文本框剪贴板快捷键随之为无操作）。</summary>
@@ -780,7 +780,7 @@ public sealed class CompositionRoot : Control
             e.Handled = true;
     }
 
-    /// <summary>文本输入直达焦点链（IME 提交文本同样经此）；TextField 以 KeyDown+Text 消费。</summary>
+    /// <summary>文本输入直达焦点链（IME 提交文本同样经此）；TextBox 以 KeyDown+Text 消费。</summary>
     protected override void OnTextInput(TextInputEventArgs e)
     {
         base.OnTextInput(e);

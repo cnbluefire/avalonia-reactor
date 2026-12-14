@@ -68,9 +68,9 @@ public sealed record AppComponent : Element, IComposableElement, IHasDelegatesEl
             {
                 Text("登录", 24, Foreground),
                 Text("演示账号：admin / 1234（密码框按 Enter 提交）", 12, Dim),
-                new Controls.TextField(user, setUser, Placeholder: "用户名")
+                new Controls.TextBox(user, setUser, Placeholder: "用户名")
                     .Size(320, 34).Clip(6).Background(Card),
-                new Controls.TextField(pass, setPass, Placeholder: "密码", Password: true, OnDone: tryLogin)
+                new Controls.TextBox(pass, setPass, Placeholder: "密码", Password: true, OnDone: tryLogin)
                     .Size(320, 34).Clip(6).Background(Card),
                 error.Length > 0
                     ? Text(error, 13, Danger)
@@ -100,7 +100,7 @@ public sealed record AppComponent : Element, IComposableElement, IHasDelegatesEl
                         Text($"欢迎，{user}", 16, Foreground),
                         new Controls.Button(ButtonVariant.Outlined, logout, true, false, new Element[] { Text("登出", 13, Foreground) }),
                     }},
-                new Controls.TextField(search, v =>
+                new Controls.TextBox(search, v =>
                     {
                         setSearch(v);
                         setSelected(null);

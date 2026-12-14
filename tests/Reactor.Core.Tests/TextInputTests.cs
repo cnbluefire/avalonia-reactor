@@ -125,12 +125,12 @@ public sealed class TextInputTests
     {
         var (node, _, _) = Build();
 
-        // 纯输入无占位符/最小高（归 TextField 样式壳）：空文本宽 = 构造内边距和，高 = 行高+上下内边距。
+        // 纯输入无占位符/最小高（归 TextBox 样式壳）：空文本宽 = 构造内边距和，高 = 行高+上下内边距。
         Assert.Equal(16, node.MeasuredSize.Width);
         Assert.Equal(27, node.MeasuredSize.Height);
     }
 
-    /// <summary>单行节点被拉高于内容时光标纵向居中（空文本亦然；TextField 壳恢复 Stretch 后由节点内部居中）。</summary>
+    /// <summary>单行节点被拉高于内容时光标纵向居中（空文本亦然；TextBox 壳恢复 Stretch 后由节点内部居中）。</summary>
     [Fact]
     public void SingleLine_Caret_Is_Vertically_Centered_When_Taller()
     {
@@ -613,6 +613,159 @@ public sealed class TextInputTests
         var narrow = node.GetCaretRectInRoot();
         Assert.True(narrow.X <= 10 + 40, $"caret should be within the arranged viewport, was {narrow.X}");
         Assert.True(narrow.X > wide.X - 200 && narrow.X < wide.X, $"hscroll should shift caret left, wide={wide.X} narrow={narrow.X}");
+    }
+
+    static (TextInputNode Node, FocusOwner Owner) BuildSized(
+        string initial, bool singleLine, Size tight, ScrollState? scrollState = null)
+    {
+        TextInputNode node = null!;
+        node = new TextInputNode(
+            new WrapShaper(), initial,
+            v => node.Value = v,
+            enabled: true, singleLine: singleLine, textInsets: new Thickness(10, 5, 6, 6),
+            scrollState: scrollState);
+        node.Measure(Constraints.Tight(tight.Width, tight.Height), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+        var owner = new FocusOwner(node);
+        var focusable = node.Modifiers.Find<Focusable>();
+        Assert.NotNull(focusable);
+        Assert.True(owner.RequestFocus(focusable!));
+
+        // 聚焦置跟随旗：一轮量测+摆放提交消费掉，后续断言隔离于其外。
+        node.Measure(Constraints.Tight(tight.Width, tight.Height), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+        return (node, owner);
+    }
+
+    static PointerInputChange SendWheel(PointerInputEventProcessor processor, Node root, Point delta)
+    {
+        var change = new PointerInputChange(
+            7, new Point(20, 10), new Point(20, 10),
+            pressed: false, previousPressed: false, scrollDelta: delta);
+        processor.Process(root, new PointerEvent(PointerEventType.Scroll, new[] { change }));
+        return change;
+    }
+
+    [Fact]
+    public void SingleLine_WheelScrollsHorizontally_AndCaretMovementRestoresViewport()
+    {
+        var (node, owner) = BuildSized(new string('a', 40), singleLine: true, new Size(96, 32));
+        var processor = new PointerInputEventProcessor();
+
+        // 竖滚轮一格驱动横向 +64（单行只横滚）；实际滚动才消费。
+        var change = SendWheel(processor, node, new Point(0, -1));
+        Assert.True(change.IsConsumed);
+        Assert.Equal(64, node.ActiveScrollX);
+
+        // 再量测/摆放不与滚轮争夺：光标在 0 处停留视口外也不被拉回。
+        node.Measure(Constraints.Tight(96, 32), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+        Assert.Equal(64, node.ActiveScrollX);
+
+        // 光标移动（End）：必须滚进视口——贴右缘即最大偏移 320−80=240。
+        Assert.True(PressKey(owner, Key.End));
+        node.Measure(Constraints.Tight(96, 32), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+        Assert.Equal(240, node.ActiveScrollX);
+
+        // 到界再滚不消费（事件留给外层容器），偏移不动。
+        var atEnd = SendWheel(processor, node, new Point(0, -1));
+        Assert.False(atEnd.IsConsumed);
+        Assert.Equal(240, node.ActiveScrollX);
+    }
+
+    [Fact]
+    public void MultiLine_WheelScrollsVertically_Only_AndTypingRestoresViewport()
+    {
+        var (node, owner) = BuildSized(new string('b', 100), singleLine: false, new Size(200, 60));
+        var processor = new PointerInputEventProcessor();
+
+        // 一格 +64 钳到最大偏移（5 行高 80 − 内高 49 = 31）；已到界不再消费。
+        var change = SendWheel(processor, node, new Point(0, -1));
+        Assert.True(change.IsConsumed);
+        Assert.Equal(31, node.ActiveScrollY);
+        Assert.False(SendWheel(processor, node, new Point(0, -1)).IsConsumed);
+
+        // 滚回顶部（光标在文末、视口外停留），输入字符使光标移动 → 跟随滚回（末行入视口 = 31）。
+        // 多行 End 键只到行尾、到文末用 FocusAndPlaceCaretAtEnd。
+        node.FocusAndPlaceCaretAtEnd();
+        node.Measure(Constraints.Tight(200, 60), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+        Assert.Equal(31, node.ActiveScrollY);
+        SendWheel(processor, node, new Point(0, 1));
+        Assert.Equal(0, node.ActiveScrollY);
+
+        Assert.True(Type(owner, "x"));
+        node.Measure(Constraints.Tight(200, 60), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+        Assert.Equal(31, node.ActiveScrollY);
+    }
+
+    [Fact]
+    public void ExternalScrollState_SyncsMaxOffsetAndHitInverse()
+    {
+        var state = new ScrollState();
+        var (node, _) = BuildSized(new string('a', 40), singleLine: true, new Size(96, 32), state);
+
+        // 量测同步 MaxValue = 内容宽 320 − 内宽 80。
+        Assert.Equal(240, state.MaxValue);
+
+        // 外部直写偏移即生效，且摆放不拉回（光标跟随旗已提交）。
+        state.ScrollTo(80);
+        node.Measure(Constraints.Tight(96, 32), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+        Assert.Equal(80, node.ActiveScrollX);
+        Assert.Equal(80, state.Offset);
+
+        // 命中反算带偏移：视口内 18px 处 → 文本坐标 18−10+80=88 → 第 11 字附近。
+        var processor = new PointerInputEventProcessor();
+        processor.Process(node, new PointerEvent(PointerEventType.Press, new[]
+        {
+            new PointerInputChange(1, new Point(18, 10), new Point(18, 10), pressed: true, previousPressed: false),
+        }));
+        Assert.InRange(node.CaretOffset, 10, 12);
+        processor.Process(node, new PointerEvent(PointerEventType.Release, new[]
+        {
+            new PointerInputChange(1, new Point(18, 10), new Point(18, 10), pressed: false, previousPressed: true),
+        }));
+
+        // 滚轮写回同一状态（80+64）。
+        Assert.True(SendWheel(processor, node, new Point(0, -1)).IsConsumed);
+        Assert.Equal(144, state.Offset);
+    }
+
+    /// <summary>回归：中段连续回车后光标须滚进视口——光标子节点（非仅偏移值）也要在节点边界内。</summary>
+    [Fact]
+    public void MultiLine_CaretChild_StaysInViewport_AfterMidDocumentReturns()
+    {
+        var (node, owner) = BuildSized(new string('b', 100), singleLine: false, new Size(200, 60));
+
+        for (var i = 0; i < 5; i++)
+            Assert.True(PressKey(owner, Key.Enter));
+
+        node.Measure(Constraints.Tight(200, 60), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+
+        var caretRect = node.GetCaretRectInRoot();
+        Assert.True(
+            caretRect.Y >= node.Position.Y && caretRect.Bottom <= node.Position.Y + node.Size.Height + 0.5,
+            $"caret rect {caretRect} outside node bounds Y={node.Position.Y} H={node.Size.Height}");
+
+        var caretChild = node.Children[0];
+        Assert.True(
+            caretChild.Position.Y >= node.Position.Y &&
+            caretChild.Position.Y + caretChild.Size.Height <= node.Position.Y + node.Size.Height + 0.5,
+            $"caret child Y={caretChild.Position.Y} H={caretChild.Size.Height} outside node H={node.Size.Height}");
+    }
+
+    [Fact]
+    public void SelectAll_Method_SelectsEverything()
+    {
+        var (node, _, _) = Build("hello");
+        node.SelectAll();
+        Assert.Equal(0, node.SelectionStart);
+        Assert.Equal(5, node.SelectionEnd);
+        Assert.Equal(5, node.CaretOffset);
     }
 
     /// <summary>内存剪贴板替身（同步完成任务，与真实平台的已完成快照同路）。</summary>
