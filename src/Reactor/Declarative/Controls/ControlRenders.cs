@@ -626,12 +626,9 @@ internal static class ControlRenders
             var textColor = !enabled
                 ? theme.TextFillColorDisabled
                 : selected ? theme.TextFillColorPrimary : theme.TextFillColorSecondary;
-            var icon = icons is not null && i < icons.Count ? icons[i]
-                : new Text
-                {
-                    Value = labels[i].Length > 0 ? labels[i][..1] : "?",
-                    Style = LocalTextStyle.Current with { Color = textColor },
-                };
+            // 无图标时胶囊留空（此前拿标签首字兜底当图标：胶囊里一个「第」字、其余在胶囊外，
+            // 与下方标签重复的观感即出于此）。图标由调用方经 Icons 传入（Segoe 字形）。
+            var icon = icons is not null && i < icons.Count ? icons[i] : null;
 
             var semantics = new SemanticsConfiguration();
             semantics.Set(SemanticsProperties.Role, SemanticsRole.Tab);
@@ -684,7 +681,7 @@ internal static class ControlRenders
                                     scope.Fill(bounds, pillRadius, theme.SubtleFillColorSecondary);
                             })
                             .Then(new SizeElement(56, 32)),
-                        Children = new Element[] { icon! }},
+                        Children = icon is null ? Array.Empty<Element>() : new Element[] { icon }},
                     new Text
                     {
                         Value = labels[i],

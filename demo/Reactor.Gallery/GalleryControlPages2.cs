@@ -698,9 +698,15 @@ public static partial class GalleryPages
                         Muted("底部导航：目标项图标胶囊 + 标签，选中态点亮。"),
                     }},
                 new Section(null, null,
-            "new Controls.NavigationBar(new[] { \"第一\", \"第二\", \"第三\" }, Icons: null, navSel,\n    i => setNavSel(i))",
-            new Controls.NavigationBar(new[] { "第一", "第二", "第三" }, Icons: null, navSel,
-                i => setNavSel(i))),
+            "new Controls.NavigationBar(new[] { \"第一\", \"第二\", \"第三\" },\n    Icons: new Element?[]\n    {\n        new Controls.Icon(IconImages.NavHome16),\n        new Controls.Icon(IconImages.NavSearch16),\n        new Controls.Icon(IconImages.NavSettings16),\n    },\n    navSel, i => setNavSel(i))",
+            new Controls.NavigationBar(new[] { "第一", "第二", "第三" },
+                Icons: new Element?[]
+                {
+                    new Controls.Icon(IconImages.NavHome16),
+                    new Controls.Icon(IconImages.NavSearch16),
+                    new Controls.Icon(IconImages.NavSettings16),
+                },
+                navSel, i => setNavSel(i))),
             }};
     }
 

@@ -453,6 +453,20 @@ public sealed class SimpleControlsTests
         var root = engine.Root!;
         Layout(root);
 
+        // 无图标时胶囊留空：不生成「第」单字兜底图标节点（此前胶囊里一个首字、其余在胶囊外，与标签重复）。
+        var texts = new List<string>();
+        void Collect(Node n)
+        {
+            if (n is TextNode tn)
+                texts.Add(tn.Text);
+            foreach (var c in n.Children)
+                Collect(c);
+        }
+
+        Collect(root);
+        Assert.DoesNotContain("第", texts);
+        Assert.Contains("第一", texts);
+
         Click(new PointerInputEventProcessor(), root, CenterOf(FindText(root, "第二")));
         scheduler.RunFrame();
         Assert.Equal(1, Selected);

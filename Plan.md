@@ -397,7 +397,7 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 - [x] 5. 级联滚动梳理：回弹只归链顶同轴容器（内层到头外层可滚→外层继续逻辑滚动、内层零回弹；内外都到头→外层回弹且续拉只加深外层，全链只有一个回弹）；反向增量新增前置释放阶段（链上唯一回弹存量先释放再逻辑滚动，不再被内层逻辑滚动吃掉而冻结）；飞行剩余速度有父级时只上传不本级吸收（消除内外双回弹）；顺带修复 SpringOverscrollEffect 反向释放消费量正负混加的既有 bug（剩余量错算）。三条旧规则测试（回弹归最内层）改新规则 + 两条级联场景回归（到头交接→外层回弹→反向先释放、内层存量回弹不被喂养）。Core 645 绿。
 - [x] 6. MenuBar Sample 改为级联（子菜单）示例：文件→导出方式（文本/JSON）、编辑→字体（放大/缩小）两组级联，页说明同步；展示代码串与实际代码逐字同步。新增 MenuBar_Cascade_SubmenuOpens_LeafCloses 回归（悬停延时展开→点子叶子回写→整菜单关闭）。
 - [x] 7. CommandBar 项补选中与点击效果（对照 microsoft-ui-xaml 2026 generic.xaml 的 AppBarButton/AppBarToggleButton 状态）：主命令项此前只有交互源、零状态绘制；现补四态——悬停 SubtleFillColorSecondary、按下 Tertiary、键盘焦点外环；CommandItem 新增 IsChecked/OnCheckedChanged（选中=Accent 底+反白前景、语义 ToggleableState、点击取反回调；溢出菜单里切换项带勾选框），溢出钮补焦点环。Gallery 示例加「粗体」切换项演示选中态。回归 CommandBar_PrimaryItem_HoverPressAndCheckedStates 锁定四态绘制与取反回调。
-- [ ] 8. NavigationBar 标签入胶囊不全（只有首字在胶囊内）——真机截图定位量测/对齐问题并修。
+- [x] 8. NavigationBar「只有第在胶囊里」：根因是无图标时框架拿标签首字兜底作图标（胶囊里一个「第」、标签「第一」在胶囊外，重复观感）；设计本就是图标入胶囊+标签在胶囊下（§7.3 Fluent bottom-nav）。修复：无图标时胶囊留空；Gallery 示例传入 Segoe 图标（Home/Search/Settings）展示正形。回归断言无单字「第」文本节点。
 - [ ] 9. SelectorBar 默认 Style 选中指示器应为胶囊（补圆角）。
 - [ ] 10. NavigationView 二级项胶囊与内容间距对齐 XAML 2026 模板源。
 - [ ] 11. 胶囊样式统一（三控件共用指示器规格）+ 选中展示动画：SelectorBar 默认 X 轴缩放、NavigationViewItem/ListViewItem Y 轴缩放（动画规格对照模板时长/缓动）。
