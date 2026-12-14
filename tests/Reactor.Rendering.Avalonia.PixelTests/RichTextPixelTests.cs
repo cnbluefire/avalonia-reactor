@@ -1,0 +1,189 @@
+using System;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using Reactor.Core;
+using Reactor.Declarative;
+using Reactor.Declarative.Controls;
+using Xunit;
+using RichInline = Reactor.Declarative.RichInline;
+
+namespace Reactor.Rendering.Avalonia.PixelTests;
+
+/// <summary>
+/// RichText/MarkdownText 真实窗口渲染：标题行高大于段落行、链接着色像素出现、拖选后高亮像素出现。
+/// </summary>
+public sealed class RichTextPixelTests
+{
+    [Fact]
+    public void RichTextAndMarkdown_Render_And_SelectionHighlights()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var host = new ReactorHost(new ProbeHost());
+            var window = new global::Avalonia.Controls.Window {
+                Width = 600,
+                Height = 420,
+                Background = new global::Avalonia.Media.SolidColorBrush(global::Avalonia.Media.Color.FromRgb(0, 0, 0)),
+                Content = host.View,
+            };
+            window.Styles.Add(new global::Avalonia.Themes.Fluent.FluentTheme());
+            window.Show();
+            try
+            {
+                var root = host.Root!;
+                for (var attempt = 0; attempt < 30 && root.Size.Width <= 0; attempt++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                    Dispatcher.UIThread.RunJobs();
+                }
+
+                void RenderFrames(int n)
+                {
+                    for (var i = 0; i < n; i++)
+                    {
+                        var f = HeadlessComposition.Render(window);
+                        f.Dispose();
+                    }
+                }
+
+                RenderFrames(3);
+
+                RichTextNode? FindRich(string needle)
+                {
+                    RichTextNode? found = null;
+                    void Search(Node node)
+                    {
+                        if (found is not null)
+                            return;
+                        if (node is RichTextNode rich && rich.LastTextResult?.Text.Text.Contains(needle) == true)
+                        {
+                            found = rich;
+                            return;
+                        }
+
+                        foreach (var c in node.Children)
+                            Search(c);
+                    }
+
+                    Search(root);
+                    return found;
+                }
+
+                static bool IsInk((byte B, byte G, byte R, byte A) p) =>
+                    p.A > 200 && p.R > 150 && p.G > 150 && p.B > 150;
+
+                static bool IsBlue((byte B, byte G, byte R, byte A) p) =>
+                    p.A > 200 && p.B > p.R + 40 && p.B > 80;
+
+                static (int W, int H) InkExtent(WriteableBitmap frame, int x0, int x1, int y0, int y1)
+                {
+                    x0 = Math.Max(0, x0);
+                    y0 = Math.Max(0, y0);
+                    x1 = Math.Min(frame.PixelSize.Width - 1, x1);
+                    y1 = Math.Min(frame.PixelSize.Height - 1, y1);
+                    var minX = int.MaxValue;
+                    var maxX = int.MinValue;
+                    var minY = int.MaxValue;
+                    var maxY = int.MinValue;
+                    for (var y = y0; y <= y1; y++)
+                    for (var x = x0; x <= x1; x++)
+                    {
+                        if (!IsInk(PixelReader.Read(frame, x, y)))
+                            continue;
+                        if (x < minX) minX = x;
+                        if (x > maxX) maxX = x;
+                        if (y < minY) minY = y;
+                        if (y > maxY) maxY = y;
+                    }
+
+                    return maxX >= minX ? (maxX - minX + 1, maxY - minY + 1) : (0, 0);
+                }
+
+                static int BlueCount(WriteableBitmap frame, int x0, int x1, int y0, int y1)
+                {
+                    x0 = Math.Max(0, x0);
+                    y0 = Math.Max(0, y0);
+                    x1 = Math.Min(frame.PixelSize.Width - 1, x1);
+                    y1 = Math.Min(frame.PixelSize.Height - 1, y1);
+                    var n = 0;
+                    for (var y = y0; y <= y1; y++)
+                    for (var x = x0; x <= x1; x++)
+                    {
+                        if (IsBlue(PixelReader.Read(frame, x, y)))
+                            n++;
+                    }
+
+                    return n;
+                }
+
+                using var frame = HeadlessComposition.Render(window);
+
+                var heading = FindRich("Heading");
+                var para = FindRich("Para ");
+                Assert.NotNull(heading);
+                Assert.NotNull(para);
+
+                var headingInk = InkExtent(frame,
+                    (int)heading!.Position.X - 4, (int)(heading.Position.X + heading.ArrangedSize.Width + 4),
+                    (int)heading.Position.Y - 4, (int)(heading.Position.Y + heading.ArrangedSize.Height + 8));
+                var paraInk = InkExtent(frame,
+                    (int)para!.Position.X - 4, (int)(para.Position.X + 200),
+                    (int)para.Position.Y - 2, (int)(para.Position.Y + para.ArrangedSize.Height + 4));
+                Assert.True(headingInk.H > paraInk.H + 2,
+                    $"标题墨迹高应大于段落（22 vs 14 字号）：heading={headingInk.H} para={paraInk.H}");
+
+                // 链接着色：段落行内应有强调蓝像素（链接文字）。
+                var linkBlue = BlueCount(frame,
+                    (int)para.Position.X, (int)(para.Position.X + 500),
+                    (int)para.Position.Y - 2, (int)(para.Position.Y + para.ArrangedSize.Height + 4));
+                Assert.True(linkBlue > 20, $"Markdown 链接应着强调色，蓝像素数={linkBlue}");
+
+                frame.Dispose();
+
+                // 拖选首行 RichText 文本：高亮像素出现。
+                var first = FindRich("Hello ");
+                Assert.NotNull(first);
+                var start = new global::Avalonia.Point(first!.Position.X + 2, first.Position.Y + 6);
+                var end = new global::Avalonia.Point(first.Position.X + 120, first.Position.Y + 6);
+                window.MouseMove(start);
+                window.MouseDown(start, MouseButton.Left);
+                window.MouseMove(end);
+                window.MouseUp(end, MouseButton.Left);
+                RenderFrames(2);
+
+                using var afterDrag = HeadlessComposition.Render(window);
+                var highlight = BlueCount(afterDrag,
+                    (int)first.Position.X - 2, (int)(first.Position.X + 160),
+                    (int)first.Position.Y - 2, (int)(first.Position.Y + first.ArrangedSize.Height + 2));
+                Assert.True(highlight > 50, $"拖选后应出现选区高亮像素，实际 {highlight}");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    private sealed record ProbeHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            return new Column {
+                Spacing = 8,
+                Children = new Element[]
+                {
+                    new RichText(new RichInline[]
+                    {
+                        new Run("Hello "),
+                        new Span(new SpanStyle(Weight: FontWeight.SemiBold), new RichInline[] { new Run("brave new world") }),
+                        new LineBreak(),
+                        new Run("second line here"),
+                    }),
+                    new MarkdownText("# Heading\n\nPara **bold** text with [link](https://example.com) end."),
+                }};
+        }
+    }
+}

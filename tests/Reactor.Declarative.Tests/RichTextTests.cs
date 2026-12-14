@@ -1,0 +1,291 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Reactor.Core;
+using Reactor.Declarative;
+using Reactor.Declarative.Controls;
+using Reactor.Testing;
+using Xunit;
+
+namespace Reactor.Declarative.Tests;
+
+/// <summary>
+/// RichText/MarkdownText 声明层：行内模型扁平化（样式层叠/行内容器占位）、选区右键菜单（复制可用态），
+/// 与 Markdown 解析器结构。
+/// </summary>
+public sealed class RichTextTests
+{
+    private static (ComponentEngine Engine, ManualRecomposerScheduler Scheduler, FakeClipboard Clipboard) MountRich(
+        Element host, FakeClipboard clipboard)
+    {
+        // 富文本走真实 Avalonia 整形（FakeTextShaper 不支持带 span 的 AnnotatedString）。
+        FontTestBootstrap.Ensure();
+        var scheduler = new ManualRecomposerScheduler();
+        var engine = new ComponentEngine(
+            host, new AvaloniaTextShaper(), scheduler: scheduler,
+            clipboardProvider: () => clipboard);
+        engine.Mount();
+        return (engine, scheduler, clipboard);
+    }
+
+    private static void Layout(Node root)
+    {
+        root.Measure(Constraints.Loose(500, 500), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+    }
+
+    private static void LayoutPopup(Node contentRoot)
+    {
+        contentRoot.Measure(Constraints.Loose(500, 500), new MeasureContext());
+        contentRoot.Place(Point.Zero, new PlacementContext());
+    }
+
+    private static T? FindNode<T>(Node node) where T : Node
+    {
+        if (node is T typed)
+            return typed;
+        foreach (var child in node.Children)
+        {
+            var found = FindNode<T>(child);
+            if (found is not null)
+                return found;
+        }
+
+        return null;
+    }
+
+    private static TextNode? FindText(Node node, string value)
+    {
+        if (node is TextNode text && text.Text == value)
+            return text;
+        foreach (var child in node.Children)
+        {
+            var found = FindText(child, value);
+            if (found is not null)
+                return found;
+        }
+
+        return null;
+    }
+
+    private static PopupAnchorModifierNode FindPopupAnchor(Node node)
+    {
+        if (node.Modifiers.Find<PopupAnchorModifierNode>() is { } anchor)
+            return anchor;
+        foreach (var child in node.Children)
+        {
+            try { return FindPopupAnchor(child); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException("未找到 PopupAnchorModifierNode。");
+    }
+
+    private static void Send(
+        PointerInputEventProcessor processor, Node root, PointerEventType type, Point position, PointerButtons buttons) =>
+        processor.Process(root, new PointerEvent(
+            type,
+            new[]
+            {
+                new PointerInputChange(
+                    1, position, position,
+                    pressed: type == PointerEventType.Press,
+                    previousPressed: type == PointerEventType.Release),
+            },
+            buttons));
+
+    private static void RightClick(PointerInputEventProcessor processor, Node root, Point position)
+    {
+        Send(processor, root, PointerEventType.Press, position, PointerButtons.Secondary);
+        Send(processor, root, PointerEventType.Release, position, PointerButtons.Secondary);
+    }
+
+    private static Clickable? MenuItemClickable(Node contentRoot, string label)
+    {
+        var text = FindText(contentRoot, label);
+        for (var n = text?.Parent; n is not null; n = n.Parent)
+        {
+            if (n.Modifiers.Find<Clickable>() is { } clickable)
+                return clickable;
+        }
+
+        return null;
+    }
+
+    [Fact]
+    public void RichText_FlattensStylesAndInlineContainer()
+    {
+        var clipboard = new FakeClipboard();
+        var (engine, _, _) = MountRich(new RichHost(), clipboard);
+        using var _engine = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var node = Assert.IsType<RichTextNode>(FindNode<RichTextNode>(root));
+        var text = node.LastTextResult!.Text;
+        Assert.Equal("Hello brave new\nworld \uFFFC end", text.Text);
+
+        // 加粗跨度覆盖 "brave new"，斜体覆盖 " new"（嵌套合并后两字段同在）。
+        var bold = Assert.Single(text.SpanStyles, r => text.Text[r.Start..r.End] == "brave new");
+        Assert.Equal(FontWeight.SemiBold, bold.Item.Weight);
+        var italic = Assert.Single(text.SpanStyles, r => text.Text[r.Start..r.End] == " new");
+        Assert.Equal(FontStyle.Italic, italic.Item.Style);
+
+        var inline = Assert.Single(text.InlineContents);
+        Assert.Equal(16, inline.Item.Placeholder.Width);
+        Assert.Equal(16, inline.Item.Placeholder.Height);
+        Assert.Equal(1, node.Children.Count);
+    }
+
+    [Fact]
+    public void ContextMenu_CopyEnabledOnlyWithSelection_ThenCopies()
+    {
+        var clipboard = new FakeClipboard();
+        var (engine, scheduler, _) = MountRich(new RichHost(), clipboard);
+        using var _engine = engine;
+        var root = engine.Root!;
+        Layout(root);
+        var node = Assert.IsType<RichTextNode>(FindNode<RichTextNode>(root));
+
+        var processor = new PointerInputEventProcessor();
+        var point = new Point(10, 8);
+
+        // 未选区：右键菜单有复制/全选，复制不可用。
+        RightClick(processor, root, point);
+        scheduler.RunFrame();
+        Layout(root);
+        var anchor = FindPopupAnchor(root);
+        Assert.NotEmpty(anchor.ContentRoot!.Children);
+        LayoutPopup(anchor.ContentRoot);
+        Assert.NotNull(FindText(anchor.ContentRoot, "全选"));
+        Assert.False(MenuItemClickable(anchor.ContentRoot, "复制")!.Enabled);
+
+        // 全选（节点 API）：选区快照刷新菜单，复制变可用，点击复制入剪贴板。
+        node.SelectAll();
+        scheduler.RunFrame();
+        Layout(root);
+        LayoutPopup(anchor.ContentRoot);
+        var copyItem = MenuItemClickable(anchor.ContentRoot, "复制");
+        Assert.True(copyItem!.Enabled);
+
+        var copyText = FindText(anchor.ContentRoot, "复制")!;
+        var copyCenter = new Point(
+            copyText.Position.X + copyText.ArrangedSize.Width / 2,
+            copyText.Position.Y + copyText.ArrangedSize.Height / 2);
+        Send(processor, anchor.ContentRoot, PointerEventType.Press, copyCenter, PointerButtons.Primary);
+        Send(processor, anchor.ContentRoot, PointerEventType.Release, copyCenter, PointerButtons.Primary);
+        scheduler.RunFrame();
+
+        Assert.Equal("Hello brave new\nworld  end", clipboard.Text);
+    }
+
+    [Fact]
+    public void Markdown_Parse_BlocksAndInlines()
+    {
+        var blocks = MarkdownParser.Parse(
+            "# Title\n\nPara with **bold**, *italic*, `code`, [link](https://example.com) and ~~gone~~.\n\n- one\n- two\n  - nested\n\n1. first\n2. second\n\n> quoted **text**\n\n```\nvar x = 1;\n```\n\n---\n\ntrailing  \nbreak");
+
+        Assert.Equal(8, blocks.Count);
+        var heading = Assert.IsType<MdHeading>(blocks[0]);
+        Assert.Equal(1, heading.Level);
+
+        var para = Assert.IsType<MdParagraph>(blocks[1]);
+        Assert.Contains(para.Inlines, i => i is MdStrong);
+        Assert.Contains(para.Inlines, i => i is MdEmphasis);
+        Assert.Contains(para.Inlines, i => i is MdCode);
+        Assert.Contains(para.Inlines, i => i is MdStrikethrough);
+        var link = Assert.Single(para.Inlines.OfType<MdLink>());
+        Assert.Equal("https://example.com", link.Url);
+
+        var bullets = Assert.IsType<MdListBlock>(blocks[2]);
+        Assert.False(bullets.Ordered);
+        Assert.Equal(2, bullets.Items.Count);
+        Assert.NotEmpty(bullets.Items[1].Children);
+
+        var numbered = Assert.IsType<MdListBlock>(blocks[3]);
+        Assert.True(numbered.Ordered);
+        Assert.Equal(1, numbered.Start);
+
+        var quote = Assert.IsType<MdQuote>(blocks[4]);
+        Assert.IsType<MdParagraph>(quote.Blocks[0]);
+
+        var code = Assert.IsType<MdCodeBlock>(blocks[5]);
+        Assert.Equal("var x = 1;", code.Text);
+
+        // 分隔线之后是含硬换行的尾段落（7 块含分隔线块本身，尾段落为第 8？——实际计数以分隔线分隔）
+        var tail = Assert.IsType<MdParagraph>(blocks[^1]);
+        Assert.Contains(tail.Inlines, i => i is MdLineBreak);
+    }
+
+    [Fact]
+    public void MarkdownText_RendersHeadingAndCodeBlockStyles()
+    {
+        var clipboard = new FakeClipboard();
+        var (engine, _, _) = MountRich(new MarkdownHost(), clipboard);
+        using var _engine = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var richNodes = new List<RichTextNode>();
+        void Collect(Node n)
+        {
+            if (n is RichTextNode rich)
+                richNodes.Add(rich);
+            foreach (var c in n.Children)
+                Collect(c);
+        }
+
+        Collect(root);
+        Assert.True(richNodes.Count >= 3, $"应有多个 RichText 块，实际 {richNodes.Count}");
+
+        // 首个为标题：字号 22（Toolkit H1 默认）、SemiBold。
+        Assert.Equal(22, richNodes[0].Style.FontSize);
+        Assert.Equal(FontWeight.SemiBold, richNodes[0].Style.Weight);
+
+        // 代码块为 Consolas。
+        Assert.Contains(richNodes, n => n.Style.FontFamily == "Consolas");
+    }
+
+    private sealed class FakeClipboard : IClipboard
+    {
+        public string? Text { get; private set; }
+
+        public Task<string?> GetTextAsync() => Task.FromResult(Text);
+
+        public Task SetTextAsync(string text)
+        {
+            Text = text;
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed record RichHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            return new RichText(new RichInline[]
+            {
+                new Run("Hello "),
+                new Span(new SpanStyle(Weight: FontWeight.SemiBold), new RichInline[]
+                {
+                    new Run("brave"),
+                    new Span(new SpanStyle(Style: FontStyle.Italic), new RichInline[] { new Run(" new") }),
+                }),
+                new LineBreak(),
+                new Run("world "),
+                new InlineUIContainer(new Icon(IconImages.NavHome16)),
+                new Run(" end"),
+            });
+        }
+    }
+
+    private sealed record MarkdownHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            return new MarkdownText("# Title\n\nPara **bold** text.\n\n```\nvar x = 1;\n```");
+        }
+    }
+}

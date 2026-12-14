@@ -405,4 +405,69 @@ public static partial class GalleryPages
                 new Button(ButtonVariant.Text, () => setClicks(clicks + 10), true, false, new Element[] { Txt("微妙 +10") }))),
             }};
     }
+
+    /// <summary>富文本页：Run/Span 嵌套样式 + 换行 + 行内容器（图标与按钮）混排，拖选后右键复制/全选。</summary>
+    [Composable]
+    public static Element RichTextControlPage_Render(RenderContext ctx)
+    {
+        var theme = ThemeAmbient.Current;
+        return new Column {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Spacing = 16,
+            Children = new Element[]
+            {
+                new Column {
+                    Spacing = 4,
+                    Children = new Element[]
+                    {
+                        Txt("RichText（富文本）", 28, bold: true),
+                        Muted("Run/Span 混排（Avalonia TextLayout 引擎排版）；拖选文本后右键复制、全选，双击选词、三击选行。"),
+                    }},
+                new Section(null, null,
+            "new RichText(new RichInline[]\n{\n    new Run(\"Hello \"),\n    new Span(new SpanStyle(Weight: FontWeight.SemiBold, Color: theme.AccentTextFillColorPrimary),\n        new RichInline[] { new Run(\"brave \"), new Span(new SpanStyle(Style: FontStyle.Italic), new RichInline[] { new Run(\"new\") }) }),\n    new LineBreak(),\n    new Run(\"second line \"),\n    new InlineUIContainer(new Icon(IconImages.NavHome16)),\n    new Run(\" inline end\"),\n})",
+            new RichText(new RichInline[]
+            {
+                new Run("Hello "),
+                new Span(new SpanStyle(Weight: FontWeight.SemiBold, Color: theme.AccentTextFillColorPrimary), new RichInline[]
+                {
+                    new Run("brave "),
+                    new Span(new SpanStyle(Style: FontStyle.Italic), new RichInline[] { new Run("new") }),
+                }),
+                new LineBreak(),
+                new Run("second line "),
+                new InlineUIContainer(new Icon(IconImages.NavHome16)),
+                new Run(" with a "),
+                new InlineUIContainer(new Button(ButtonVariant.Outlined, () => { }, true, false, new Element[] { Txt("按钮") })),
+                new Run(" inline."),
+            })),
+            }};
+    }
+
+    /// <summary>Markdown 页：子集解析（标题/段落/列表/引用/代码块/分隔线 + 强调/代码/链接行内）。</summary>
+    [Composable]
+    public static Element MarkdownTextControlPage_Render(RenderContext ctx)
+    {
+        return new Column {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Spacing = 16,
+            Children = new Element[]
+            {
+                new Column {
+                    Spacing = 4,
+                    Children = new Element[]
+                    {
+                        Txt("MarkdownText", 28, bold: true),
+                        Muted("Markdown 子集渲染：标题/列表/引用/代码块/分隔线 + 加粗/斜体/行内代码/链接。"),
+                    }},
+                new Section(null, null,
+            "new MarkdownText(\"# Title\\n\\nPara with **bold** and `code`.\\n\\n- one\\n- two\")",
+            new MarkdownText(
+                "# Title\n\n" +
+                "Para with **bold**, *italic*, `code`, [link](https://example.com) and ~~gone~~ text that wraps across lines in the sample area.\n\n" +
+                "- first item\n- second item\n  - nested item\n\n" +
+                "1. numbered one\n2. numbered two\n\n" +
+                "> quoted **text** here\n\n" +
+                "```\nvar x = 1;\nConsole.WriteLine(x);\n```\n\n---\n\nAfter the rule.")),
+            }};
+    }
 }

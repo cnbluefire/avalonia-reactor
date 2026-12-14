@@ -396,6 +396,54 @@ public sealed record DateTimePickerFlyoutPanel : Element
 }
 
 /// <summary>
+/// 富文本行内元素（对应 Avalonia TextBlock 的 Inline 家族）：
+/// <see cref="Run"/>（带样式文本）、<see cref="Span"/>（嵌套样式组）、<see cref="LineBreak"/>（强制换行）、
+/// <see cref="InlineUIContainer"/>（行内容器）。样式为可选覆盖（SpanStyle：null 字段继承），
+/// 与 <see cref="TextStyle"/> 的字段一一对应（字族/字重/字形/字号/颜色另有背景与装饰）。
+/// </summary>
+public abstract record RichInline;
+
+/// <summary>一段带样式覆盖的文本（Style 缺省=继承上下文样式）。</summary>
+public sealed record Run(string Text, SpanStyle Style = default, TextDecoration Decoration = TextDecoration.None) : RichInline;
+
+/// <summary>给子行内统一施加样式覆盖的分组（嵌套语义：后代覆盖前代同字段）。</summary>
+public sealed record Span(SpanStyle Style, IReadOnlyList<RichInline> Children, TextDecoration Decoration = TextDecoration.None) : RichInline;
+
+/// <summary>强制换行。</summary>
+public sealed record LineBreak : RichInline;
+
+/// <summary>
+/// 行内容器：Child 按量测尺寸占位参与排版（对应 Avalonia InlineUIContainer），
+/// BaselineAlignment 决定占位框在行内的纵向对齐（缺省 TextCenter：对齐相邻文字中心）。
+/// </summary>
+public sealed record InlineUIContainer(Element Child, PlaceholderVerticalAlign BaselineAlignment = PlaceholderVerticalAlign.TextCenter) : RichInline;
+
+/// <summary>选区快照（范围 + 纯文本，行内容器贡献空文本）：供声明层刷新右键菜单复制态与执行复制。</summary>
+public sealed record RichSelection(TextRange Range, string Text);
+
+/// <summary>
+/// 富文本面元素（<see cref="RichText"/> 函数组件的底层叶子）：行内模型 + 基础样式经工厂转入 RichTextNode，
+/// 行内容器子元素由工厂按序物化为节点自持子层（协调器不接管，见 Reconciler 自持子层名单）。
+/// </summary>
+public sealed record RichTextSurface : Element
+{
+    /// <summary>行内内容序列。</summary>
+    public required IReadOnlyList<RichInline> Inlines { get; init; }
+
+    /// <summary>基础文本样式（已与环境样式合并；逐 Run/Span 覆盖在其上）。</summary>
+    public TextStyle Style { get; init; }
+
+    /// <summary>是否可选中（拖选/双击选词/Ctrl+A；关时节点不进 Tab 序也不响应选区手势）。</summary>
+    public bool Selectable { get; init; } = true;
+
+    /// <summary>选区变化回调（拖选过程每次变更都通知，含折叠为空时）。</summary>
+    public Action<TextRange>? OnSelectionChanged { get; init; }
+
+    /// <summary>节点就绪回调（工厂创建/更新时以 RichTextNode 实例调用，供菜单动作反查宿主节点）。</summary>
+    internal Action<Node>? NodeCreated { get; init; }
+}
+
+/// <summary>
 /// 滚动元素：单子节点可滚动视口。滚动状态必须长期持有（经钩子保存后传入），
 /// 元素本身可丢弃；状态实例变化时按新状态重绑。
 /// </summary>

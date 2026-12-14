@@ -5726,6 +5726,275 @@ internal static class ControlRenders
             panelPadding: new Thickness(0, 0, 0, 0), entranceSlide: true, scrollable: false);
     }
 
+    /// <summary>富文本面槽位：选区快照（驱动右键菜单复制可用态）+ 宿主节点引用（菜单动作反查）。</summary>
+    private sealed class RichTextSlot
+    {
+        public SnapshotState<RichSelection> Selection { get; } = new(new RichSelection(TextRange.Zero, string.Empty));
+
+        public RichTextNode? Host { get; set; }
+    }
+
+    /// <summary>
+    /// 富文本（对应 Avalonia TextBlock + SelectableTextBlock）：行内模型（Run/Span/LineBreak/InlineUIContainer）
+    /// 经 Avalonia TextLayout 引擎排版（断行/行高/基线与 Avalonia 一致）。默认换行（Wrap，用户未指定时）；
+    /// selectable 时支持拖选/双击选词/三击选行（右键菜单复制/全选 + Ctrl+C/Ctrl+A）。
+    /// </summary>
+    [Composable]
+    public static Element RichText_Render(
+        RenderContext ctx, IReadOnlyList<RichInline> inlines, TextStyle style = default, bool selectable = true)
+    {
+        var slot = ctx.UseMemo(() => new RichTextSlot());
+        var effectiveStyle = style.MergeOver(LocalTextStyle.Current);
+        if (style.Wrapping == TextWrapping.Unspecified)
+            effectiveStyle = effectiveStyle with { Wrapping = TextWrapping.Wrap };
+
+        // 复制用纯文本与节点扁平文本同索引（行内容器占位 '\uFFFC'，复制时剔除）。
+        var plainText = FlattenRichPlainText(inlines);
+        var selection = slot.Selection.Value;
+
+        var surface = new RichTextSurface {
+            Inlines = inlines,
+            Style = effectiveStyle,
+            Selectable = selectable,
+            OnSelectionChanged = range =>
+            {
+                var text = range.Collapsed
+                    ? string.Empty
+                    : SafeSubstring(plainText, range).Replace("\uFFFC", string.Empty);
+                slot.Selection.Value = new RichSelection(range.Normalized, text);
+            },
+            NodeCreated = node => slot.Host = node as RichTextNode,
+        };
+        if (!selectable)
+            return surface;
+
+        var hasSelection = selection.Range.Length > 0;
+        Element Item(string text, string shortcut, Action action, bool itemEnabled = true) =>
+            new DropdownMenuItem(action, itemEnabled,
+                Children: new Element[] { new Text { Value = text } }, ShortcutText: shortcut);
+
+        return surface.ContextMenu(new Element[]
+        {
+            Item("复制", "Ctrl+C", () =>
+            {
+                var current = slot.Selection.Value;
+                if (current.Text.Length > 0)
+                    ctx.TrySetClipboardText(current.Text);
+            }, hasSelection),
+            Item("全选", "Ctrl+A", () => slot.Host?.SelectAll()),
+        }, true);
+    }
+
+    static string SafeSubstring(string text, TextRange range)
+    {
+        var start = Math.Clamp(range.Min, 0, text.Length);
+        var end = Math.Clamp(range.Max, start, text.Length);
+        return text[start..end];
+    }
+
+    /// <summary>行内模型 → 纯文本（索引与节点扁平文本一致：行内容器以 '\uFFFC' 占位）。</summary>
+    internal static string FlattenRichPlainText(IReadOnlyList<RichInline> inlines)
+    {
+        var sb = new System.Text.StringBuilder();
+        AppendRichPlainText(sb, inlines);
+        return sb.ToString();
+    }
+
+    static void AppendRichPlainText(System.Text.StringBuilder sb, IReadOnlyList<RichInline> inlines)
+    {
+        foreach (var inline in inlines)
+        {
+            switch (inline)
+            {
+                case Run run:
+                    sb.Append(run.Text);
+                    break;
+                case Span span:
+                    AppendRichPlainText(sb, span.Children);
+                    break;
+                case LineBreak:
+                    sb.Append('\n');
+                    break;
+                case InlineUIContainer:
+                    sb.Append('\uFFFC');
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Markdown 文本（对应 CommunityToolkit Labs <c>MarkdownTextBlock</c> 的渲染模型，但解析器为内置子集实现）：
+    /// 块（标题/段落/列表/引用/代码块/分隔线）映射为 RichText 与容器元素，行内（强调/加粗/删除线/行内代码 chip/
+    /// 链接）映射为 RichInline 树。主题口径取 Toolkit MarkdownThemes 默认值（标题 SemiBold 与字号阶梯、
+    /// Bold=SemiBold、段落边距 (0,8,0,8)、代码块内边距 8/圆角 4、引用左条 4px、分隔线边距 (0,12,0,12)）。
+    /// 链接仅着色+下划线（框架无浏览器导航面）。
+    /// </summary>
+    [Composable]
+    public static Element MarkdownText_Render(RenderContext ctx, string text, TextStyle style = default)
+    {
+        var theme = ThemeAmbient.Current;
+        var blocks = ctx.UseMemo(() => MarkdownParser.Parse(text), text);
+        var children = new System.Collections.Generic.List<Element>(blocks.Count);
+        foreach (var block in blocks)
+            children.Add(RenderMdBlock(block, style, theme, level: 0));
+        return new Column { Children = children };
+    }
+
+    private static Element RenderMdBlock(MdBlock block, TextStyle baseStyle, UiTheme theme, int level)
+    {
+        switch (block)
+        {
+            case MdParagraph paragraph:
+                return BoxOf(new RichText(ConvertMdInlines(paragraph.Inlines, theme), baseStyle), new Thickness(0, 8, 0, 8));
+            case MdHeading heading:
+            {
+                var (size, topMargin) = heading.Level switch
+                {
+                    1 => (22.0, 16.0),
+                    2 => (20.0, 16.0),
+                    3 => (18.0, 16.0),
+                    4 => (16.0, 16.0),
+                    5 => (14.0, 8.0),
+                    _ => (12.0, 8.0),
+                };
+                var headingStyle = baseStyle with { FontSize = size, Weight = FontWeight.SemiBold };
+                return BoxOf(new RichText(ConvertMdInlines(heading.Inlines, theme), headingStyle), new Thickness(0, topMargin, 0, 0));
+            }
+            case MdListBlock list:
+            {
+                var itemElements = new System.Collections.Generic.List<Element>(list.Items.Count);
+                for (var i = 0; i < list.Items.Count; i++)
+                {
+                    var item = list.Items[i];
+                    var marker = list.Ordered ? (list.Start + i).ToString(System.Globalization.CultureInfo.InvariantCulture) + "." : "•";
+                    var contentChildren = new System.Collections.Generic.List<Element>(1 + item.Children.Count);
+                    contentChildren.Add(new RichText(ConvertMdInlines(item.Inlines, theme), baseStyle).Weight(1));
+                    foreach (var child in item.Children)
+                        contentChildren.Add(RenderMdBlock(child, baseStyle, theme, level + 1));
+                    itemElements.Add(new Box {
+                        Modifier = Modifier.Empty.Then(new PaddingElement(new Thickness(level * 32, 0, 0, 0))),
+                        Children = new Element[]
+                        {
+                            new Row {
+                                Children = new Element[]
+                                {
+                                    new Box {
+                                        Modifier = Modifier.Empty.Then(new SizeElement(24, null)),
+                                        Children = new Element[] { new Text { Value = marker, Style = baseStyle } }},
+                                    new Column { Children = contentChildren }.Weight(1),
+                                }},
+                        }});
+                }
+
+                return BoxOf(new Column { Children = itemElements }, new Thickness(0, 4, 0, 4));
+            }
+            case MdQuote quote:
+            {
+                var inner = new System.Collections.Generic.List<Element>(quote.Blocks.Count);
+                foreach (var child in quote.Blocks)
+                    inner.Add(RenderMdBlock(child, baseStyle, theme, level));
+                return BoxOf(
+                    new Row {
+                        Children = new Element[]
+                        {
+                            new Box { Modifier = Modifier.Empty
+                                .Then(new BackgroundElement(theme.CardStrokeColorDefault))
+                                .Then(new SizeElement(4, null)) },
+                            new Box {
+                                Modifier = Modifier.Empty.Then(new PaddingElement(Thickness.All(4))),
+                                Children = new Element[] { new Column { Children = inner } }},
+                        }},
+                    new Thickness(0, 4, 0, 4));
+            }
+            case MdCodeBlock code:
+            {
+                var codeInlines = new System.Collections.Generic.List<RichInline>();
+                var codeLines = code.Text.Split('\n');
+                for (var i = 0; i < codeLines.Length; i++)
+                {
+                    if (i > 0)
+                        codeInlines.Add(new LineBreak());
+                    codeInlines.Add(new Run(codeLines[i]));
+                }
+
+                var monoStyle = baseStyle with { FontFamily = "Consolas" };
+                return BoxOf(
+                    new Box {
+                        Modifier = Modifier.Empty
+                            .Then(new ClipElement(radius: CornerRadius.All(4)))
+                            .Then(new BackgroundElement(theme.CardBackgroundFillColorSecondary, CornerRadius.All(4)))
+                            .Then(new BorderElement(theme.CardStrokeColorDefault, 1, CornerRadius.All(4)))
+                            .Then(new PaddingElement(Thickness.All(8))),
+                        Children = new Element[] { new RichText(codeInlines, monoStyle) }},
+                    new Thickness(0, 8, 0, 8));
+            }
+            case MdThematicBreak:
+                return BoxOf(new Divider(Color: theme.DividerStrokeColorDefault), new Thickness(0, 12, 0, 12));
+            default:
+                throw new InvalidOperationException($"未知 Markdown 块类型：{block.GetType().Name}");
+        }
+    }
+
+    private static Element BoxOf(Element content, Thickness margin)
+    {
+        if (margin.Left == 0 && margin.Top == 0 && margin.Right == 0 && margin.Bottom == 0)
+            return content;
+        return new Box {
+            Modifier = Modifier.Empty.Then(new PaddingElement(margin)),
+            Children = new Element[] { content }};
+    }
+
+    /// <summary>Markdown 行内中间模型 → RichInline 树（主题着色在此注入：链接强调色、行内代码 chip）。</summary>
+    private static IReadOnlyList<RichInline> ConvertMdInlines(IReadOnlyList<MdInline> inlines, UiTheme theme)
+    {
+        var result = new System.Collections.Generic.List<RichInline>(inlines.Count);
+        foreach (var inline in inlines)
+        {
+            switch (inline)
+            {
+                case MdText text:
+                    result.Add(new Run(text.Text));
+                    break;
+                case MdEmphasis emphasis:
+                    result.Add(new Span(new SpanStyle(Style: FontStyle.Italic), ConvertMdInlines(emphasis.Children, theme)));
+                    break;
+                case MdStrong strong:
+                    result.Add(new Span(new SpanStyle(Weight: FontWeight.SemiBold), ConvertMdInlines(strong.Children, theme)));
+                    break;
+                case MdStrikethrough strike:
+                    result.Add(new Span(new SpanStyle(Decoration: TextDecoration.LineThrough), ConvertMdInlines(strike.Children, theme)));
+                    break;
+                case MdCode code:
+                {
+                    // Toolkit 行内代码为带边框 chip（InlineUIContainer + Border），非样式 Run。
+                    var chip = new Box {
+                        Modifier = Modifier.Empty
+                            .Then(new ClipElement(radius: CornerRadius.All(2)))
+                            .Then(new BackgroundElement(theme.CardBackgroundFillColorSecondary, CornerRadius.All(2)))
+                            .Then(new BorderElement(theme.CardStrokeColorDefault, 1, CornerRadius.All(2))),
+                        Children = new Element[]
+                        {
+                            new Text {
+                                Value = code.Text,
+                                Style = new TextStyle(FontFamily: "Consolas", FontSize: 10, Color: theme.TextFillColorPrimary),
+                            }}};
+                    result.Add(new InlineUIContainer(chip, PlaceholderVerticalAlign.TextBottom));
+                    break;
+                }
+                case MdLink link:
+                    result.Add(new Span(
+                        new SpanStyle(Color: theme.AccentTextFillColorPrimary, Decoration: TextDecoration.Underline),
+                        ConvertMdInlines(link.Children, theme)));
+                    break;
+                case MdLineBreak:
+                    result.Add(new LineBreak());
+                    break;
+            }
+        }
+
+        return result;
+    }
+
     /// <summary>Date/Time 选择头分段（模板 FlyoutButtonContentGrid）：分段内边距 HostPadding(0,3,0,6)、
     /// 月段 MonthPadding(9,3,0,6)+左外边距 1；权重按模板星比（Date：78/132/78，Time 三等分）。</summary>
     static Element PickerSegment(string text, float weight, bool leftAligned, Color color, TextStyle style) =>

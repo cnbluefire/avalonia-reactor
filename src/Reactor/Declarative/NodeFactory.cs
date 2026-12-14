@@ -58,6 +58,7 @@ internal sealed class NodeFactory
             },
             NumericUpDown numeric => new NumericUpDownNode(_textShaper, numeric.Value, numeric.OnValueChange, numeric.Min, numeric.Max, numeric.Step, numeric.Enabled, numeric.Width, Inherited(numeric.Style), numeric.SpinButtonPlacementMode),
             DateTimePickerFlyoutPanel flyout => CreateFlyoutPanel(flyout),
+            RichTextSurface rich => CreateRichText(rich),
             CalendarGrid calendar => new CalendarGridNode(_textShaper, calendar.SelectedDate, calendar.Today ?? DateOnly.FromDateTime(DateTime.Today), calendar.OnDateSelected, calendar.Enabled, Inherited(calendar.Style)),
             Scroll scroll => new ScrollNode(scroll.State, scroll.Orientation, _frameClock, scroll.OverscrollEffect, scroll.NestedScrollConnection)
             {
@@ -124,6 +125,8 @@ internal sealed class NodeFactory
         // 剪贴板供给在组装尾部按节点类型接线（引擎层是唯一替换点，不再穿构造器）。
         if (node is TextInputNode directField)
             directField.ClipboardProvider = _clipboardProvider;
+        else if (node is RichTextNode richNode)
+            richNode.ClipboardProvider = _clipboardProvider;
         else if (node is NumericUpDownNode numericNode)
             numericNode.Field.ClipboardProvider = _clipboardProvider;
         node.Modifiers.Set(element.Modifier);
@@ -151,6 +154,110 @@ internal sealed class NodeFactory
             flyout.OnTimeAccepted,
             flyout.OnDismissed,
             flyout.OpenTick);
+
+    /// <summary>富文本节点组装：行内模型转换 + 行内容器宿主同步（复用同位同型宿主、其余新建）。</summary>
+    private RichTextNode CreateRichText(RichTextSurface surface)
+    {
+        var node = new RichTextNode(_textShaper);
+        ApplyRichText(node, surface);
+        return node;
+    }
+
+    void ApplyRichText(RichTextNode node, RichTextSurface surface)
+    {
+        var baseStyle = Inherited(surface.Style);
+        node.Style = baseStyle;
+        node.Selectable = surface.Selectable;
+        node.OnSelectionChanged = surface.OnSelectionChanged;
+        surface.NodeCreated?.Invoke(node);
+
+        var previousHosts = new System.Collections.Generic.List<Node>(node.Children);
+        var hosts = new System.Collections.Generic.List<Node>();
+        var coreInlines = ConvertInlines(surface.Inlines, default, hosts, previousHosts, node);
+        node.Inlines = coreInlines;
+
+        var unchanged = hosts.Count == previousHosts.Count;
+        if (unchanged)
+        {
+            for (var i = 0; i < hosts.Count; i++)
+            {
+                if (!ReferenceEquals(hosts[i], previousHosts[i]))
+                {
+                    unchanged = false;
+                    break;
+                }
+            }
+        }
+
+        if (!unchanged)
+            node.SetInlineHosts(hosts);
+    }
+
+    /// <summary>声明层行内 → 核心行内模型：样式随嵌套累积合并（Span/Run 的覆盖后代优先），
+    /// 行内容器按文档序登记宿主（同位同型复用并 Update，其余新建包装）。</summary>
+    private Reconciler? _richReconciler;
+    private readonly NodeMutator _richMutator = new();
+    private NodeIdentity? _richFallbackIdentity;
+
+    private System.Collections.Generic.List<Reactor.Core.RichInlineModel> ConvertInlines(
+        System.Collections.Generic.IReadOnlyList<RichInline> inlines,
+        SpanStyle inherited,
+        System.Collections.Generic.List<Node> hosts,
+        System.Collections.Generic.List<Node> previousHosts,
+        RichTextNode owner)
+    {
+        var core = new System.Collections.Generic.List<Reactor.Core.RichInlineModel>(inlines.Count);
+        foreach (var inline in inlines)
+        {
+            switch (inline)
+            {
+                case Run run:
+                {
+                    // 只传增量：节点扁平化时 Builder 栈自然层叠（Span 样式按出现序合并），工厂不再预合并，
+                    // 否则同段出现重复范围。装饰线并入增量。
+                    var style = run.Style;
+                    if (run.Decoration != TextDecoration.None)
+                        style = style with { Decoration = run.Decoration };
+                    core.Add(new RichTextRun(run.Text, style));
+                    break;
+                }
+                case Span span:
+                {
+                    var style = span.Style;
+                    if (span.Decoration != TextDecoration.None)
+                        style = style with { Decoration = span.Decoration };
+                    core.Add(new RichTextSpan(style, ConvertInlines(span.Children, style, hosts, previousHosts, owner)));
+                    break;
+                }
+                case LineBreak:
+                    core.Add(RichTextLineBreak.Instance);
+                    break;
+                case InlineUIContainer container:
+                {
+                    var hostIndex = hosts.Count;
+                    hosts.Add(SyncInlineHost(container.Child, hostIndex, previousHosts, owner));
+                    core.Add(new RichInlineBox(container.BaselineAlignment, hostIndex));
+                    break;
+                }
+            }
+        }
+
+        return core;
+    }
+
+    /// <summary>行内容器宿主同步：经协调器把块内子元素同步进包装节点（同 LazyList 物化器模式，
+    /// 支持可组合子元素展开）；同位复用包装、子层按身份增量更新。</summary>
+    private Node SyncInlineHost(Element childElement, int index, System.Collections.Generic.List<Node> previousHosts, RichTextNode owner)
+    {
+        var wrapper = index < previousHosts.Count && previousHosts[index] is ContainerNode existing
+            ? existing
+            : new ContainerNode(new BoxLayout());
+        var parentIdentity = owner.Identity ?? (_richFallbackIdentity ??= new NodeIdentity(null, "__rich_text__"));
+        (_richReconciler ??= new Reconciler(this)).ReconcileList(
+            wrapper, new[] { childElement }, 0,
+            new NodeIdentity(parentIdentity, "$inline" + index), _richMutator);
+        return wrapper;
+    }
 
     /// <summary>
     /// 糖形态浮层：零尺寸占位容器节点 + 钉住的 popup anchor modifier 节点（锚回落父级）；
@@ -231,6 +338,7 @@ internal sealed class NodeFactory
         NumericUpDown => typeof(NumericUpDownNode),
         CalendarGrid => typeof(CalendarGridNode),
         DateTimePickerFlyoutPanel => typeof(DateTimeFlyoutPanelNode),
+        RichTextSurface => typeof(RichTextNode),
         Scroll => typeof(ScrollNode),
         LazyList => typeof(LazyListNode),
         LazyGrid => typeof(LazyGridNode),
@@ -367,6 +475,10 @@ internal sealed class NodeFactory
 
             case DateTimePickerFlyoutPanel flyout when node is DateTimeFlyoutPanelNode flyoutNode:
                 ApplyFlyoutConfig(flyoutNode, flyout);
+                break;
+
+            case RichTextSurface rich when node is RichTextNode richNode:
+                ApplyRichText(richNode, rich);
                 break;
 
 

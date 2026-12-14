@@ -47,6 +47,8 @@ public static partial class GalleryPages
         new("chip", "Basics", "Chip（芯片家族）", "筛选芯片切换选中（对勾 + 强调底）；输入芯片带关闭钮，关闭后换恢复钮。"),
         new("color-picker", "Basics", "ColorPicker", "光谱拖动选饱和/明度 + 色相条 + 通道字段（Hex/R/G/B）同步回写。"),
         new("local-text-style", "Basics", "LocalTextStyle（环境样式）", "作用域内未指定字段逐级继承（Consolas 20)，自身指定胜出。"),
+        new("rich-text", "Basics", "RichText（富文本）", "Run/Span/换行/行内容器混排，拖选后右键复制或全选。"),
+        new("markdown-text", "Basics", "MarkdownText", "Markdown 子集渲染：标题/列表/引用/代码块/链接/强调删除线。"),
         // Collections
         new("lazy-list", "Collections", "LazyList（虚拟列表）", "只物化视口窗口行；任意层级嵌套自动借祖先可视区切片（内嵌模式）。"),
         new("lazy-grid", "Collections", "LazyGrid（虚拟网格）", "固定泳道虚拟网格，窗口外不建节点。"),
@@ -309,6 +311,8 @@ public static partial class GalleryPages
         "sliders" => new SlidersControlPage(),
         "combobox" => new ComboboxControlPage(),
         "text-field" => new TextFieldControlPage(),
+        "rich-text" => new RichTextControlPage(),
+        "markdown-text" => new MarkdownTextControlPage(),
         "number-box" => new NumberBoxControlPage(),
         "chip" => new ChipControlPage(),
         "color-picker" => new ColorPickerControlPage(),
