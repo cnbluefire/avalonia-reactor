@@ -5677,7 +5677,10 @@ internal static class ControlRenders
                 new Scroll
                 {
                     State = scrollState,
-                    FillCrossAxis = false,
+                    // 精确/跟随锚宽（AutoSuggest）：面板宽被锚宽顶死，内容列必须横向填满视口槽宽，
+                    // 否则项只按最宽项排列、右边留空（此前「下拉项没沾满框宽」即源于此）；
+                    // 内容自适应形态（菜单等）保持 false，面板宽即最宽项、项自然沾满。
+                    FillCrossAxis = anchorWidthExact || matchAnchorWidth,
                     Children = new Element[]
                     {
                         new Column {

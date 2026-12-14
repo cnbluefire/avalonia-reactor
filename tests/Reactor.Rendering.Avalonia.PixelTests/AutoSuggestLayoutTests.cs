@@ -14,7 +14,7 @@ using Xunit;
 namespace Reactor.Rendering.Avalonia.PixelTests;
 
 /// <summary>AutoSuggestBox 建议面板布局回归（真实字体量测）：展开后面板高 = 各行高之和 + 上下内边距，
-/// 行与行紧密排列（无均匀拉伸/多余间距），面板宽恒等于输入框宽。</summary>
+/// 行与行紧密排列（无均匀拉伸/多余间距），面板宽恒等于输入框宽，且每行沾满面板内宽（面板宽 − 左右内边距）。</summary>
 public sealed class AutoSuggestLayoutTests
 {
     [Fact]
@@ -69,6 +69,8 @@ public sealed class AutoSuggestLayoutTests
                 {
                     Assert.Equal(expectedTop, row.Bounds.Y, 1);
                     Assert.Equal(panel.Bounds.X + 4, row.Bounds.X, 1);
+                    // 行沾满面板内宽（此前 Scroll FillCrossAxis=false 时行只按最宽项宽、右边留空）。
+                    Assert.Equal(panel.Bounds.Width - 8, row.Bounds.Width, 1);
                     expectedTop += row.Bounds.Height;
                     sum += row.Bounds.Height;
                 }
@@ -124,8 +126,10 @@ public sealed class AutoSuggestLayoutTests
                 query, setQuery,
                 new[]
                 {
+                    // 过滤词 "butt" 后最宽项（DropDownButton / SplitButton）仍窄于面板宽 320：
+                    // 行宽断言只有在「行按最宽项排列」的旧行为下才会失败（长项折行撑满会掩盖该 bug）。
                     "Button", "HyperlinkButton / Hyperlink", "ToggleButton / RepeatButton",
-                    "DropDownButton / SplitButton", "IconButton", "Switch / CheckBox / RadioButtons",
+                    "DropDownButton / SplitButton", "IconButton", "TextBlock",
                 },
                 Width: 320);
         }

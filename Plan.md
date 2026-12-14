@@ -401,7 +401,7 @@ dotnet test avalonia-reactor/AvaloniaReactor.slnx --nologo
 - [x] 9. SelectorBar 默认 Style 选中 pill 半径 1→1.5（高的一半，真胶囊；模板 RadiusX/Y 限幅口径）。回归 SelectorBar_DefaultPill_IsCapsule 锁定 16×3 与半径 1.5。
 - [x] 10. NavigationView 二级项间距：根因是深度内边距加在整行（含指示条）上、且误用 36px；按 XAML 2026（c_itemIndentation=31、ContentGrid.Margin.Left=Depth*31、指示条不随深度移动）改为：指示条恒贴胶囊左缘、31px/级空占位只加在指示条之后的内容上。回归 NavigationView_Depth1_Pill_StaysAtCapsuleLeft。
 - [x] 11. 胶囊样式统一 + Y 轴展示动画：三控件共用 CapsuleRevealSpec（167ms、Spline(0,0,0,1)，源自 ComboBoxItemScaleAnimationDuration）与「4px 基线→16px + 不透明度」进度口径——SelectorBar 默认 pill 沿 X 轴（既有）、NavigationViewItem/ListViewItem 左侧 3×16 指示胶囊沿 Y 轴新增（ListViewItem 按下 0.625 缩放保留并乘入进度）；NavigationViewItem 指示条改由绘制层画（与 ListViewItem 同法）承载动画。回归 ListView_Pill_RevealAnimatesAlongY（三段高度断言）。Declarative 全套 225 绿。
-- [ ] 12. AutoSuggestBox 下拉项未沾满框宽（AttachSelectionPopup 面板体水平拉伸修复 + 行宽回归断言）。
+- [x] 12. AutoSuggestBox 下拉项未沾满框宽：根因是 AttachSelectionPopup 的 Scroll 恒 FillCrossAxis=false，内容列按最宽项量测宽排列，精确锚宽时行右边留空；改为精确/跟随锚宽时 FillCrossAxis=true（内容自适应形态保持 false）。真实字体回归加行宽断言（面板宽−8），并换掉会折行撑满掩盖 bug 的长项——回退修复验证失败（220.6 vs 312）。
 - [ ] 13. 调查虚拟化（LazyList/LazyGrid）性能问题并记录结论/修复。
 - [ ] 14. Gallery 文件命名去草率化（GalleryControlPages2/GalleryPages2 等改语义文件名）+ GalleryComponent 改用生成器（手写 Element 子类改 [Composable] 渲染体）。
 - [ ] 15. 去掉 `using Controls = Reactor.Declarative.Controls;` 别名：全量改直接 `using Reactor.Declarative.Controls;` + `Controls.X` 调用面改裸类型名（注意与 Core 同名类型冲突的消解），Gallery 示例代码串同步改裸名。
