@@ -105,6 +105,36 @@ public static partial class Controls
             VerticalContentAlignment = VerticalAlignment.Stretch,
             Modifier = Modifier.Empty
                 .CustomDraw(slot, slot.Draw)
+                .Then(new PointerHandlerElement((pointerEvent, pass, size) =>
+                {
+                    // 边框/内边距区点击转发（整框可点，对照 WinUI 模板整控件命中）：落在内容区内由
+                    // 输入节点自己处理（不在此重复落点，避免点击链双计）；区外转发落点并就近钳制。
+                    // 主键判定用按下标记（右键按下时 Pressed 为假、只带 Secondary 位）。
+                    if (pass != PointerEventPass.Main ||
+                        pointerEvent.Type != PointerEventType.Press ||
+                        pointerEvent.Changes.Count == 0 ||
+                        !pointerEvent.Changes[0].Pressed)
+                    {
+                        return;
+                    }
+
+                    var change = pointerEvent.Changes[0];
+                    var innerX = change.Position.X - TextFieldPadding.Left;
+                    var innerY = change.Position.Y - TextFieldPadding.Top;
+                    var contentWidth = Math.Max(0, size.Width - TextFieldPadding.Left - TextFieldPadding.Right);
+                    var contentHeight = Math.Max(0, size.Height - TextFieldPadding.Top - TextFieldPadding.Bottom);
+                    if (innerX >= 0 && innerY >= 0 && innerX < contentWidth && innerY < contentHeight)
+                        return;
+
+                    var input = FindInputNode(slot.Host);
+                    if (input is null || !input.Enabled)
+                        return;
+
+                    input.OnPointerPress(new Point(
+                        Math.Clamp(innerX, 0, contentWidth),
+                        Math.Clamp(innerY, 0, contentHeight)));
+                    change.Consume();
+                }))
                 .Then(new ClipElement(radius: shellCorner))
                 .Then(new MinSizeElement(null, TextFieldMinHeight))
                 .Then(new PaddingElement(TextFieldPadding)),

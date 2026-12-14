@@ -112,6 +112,38 @@ public sealed class TextBoxShellTests
         Assert.Contains(ops.OfType<PushClipOp>(), op => op.Radius == CornerRadius.All(UiTheme.ControlCornerRadius));
     }
 
+    /// <summary>整框可点回归：点击边框/内边距区（输入节点之外）应转发落点并聚焦，光标就近钳制，不失焦。</summary>
+    [Fact]
+    public void Shell_PaddingClick_FocusesInput_AndClampsCaret()
+    {
+        var engine = Mount(new TextBoxHost("hello", "PH"));
+        using var _ = engine;
+        var root = engine.Root!;
+        Layout(root);
+        DrawOps(root); // 绘制回填壳槽宿主（真机交互前必经绘制）
+        var processor = new PointerInputEventProcessor();
+        var owner = new FocusOwner(root);
+
+        var input = Find<TextInputNode>(root);
+        var midY = input.Position.Y + input.Size.Height / 2;
+
+        // 先点框内聚焦并落光标中段。
+        Click(processor, root, new Point(input.Position.X + 24, midY));
+        Assert.True(Find<TextInputNode>(root).IsFocused);
+
+        // 左内边距区（输入节点左界外 5px）：仍聚焦，光标钳到文首。
+        Click(processor, root, new Point(input.Position.X - 5, midY));
+        input = Find<TextInputNode>(root);
+        Assert.True(input.IsFocused);
+        Assert.Equal(0, input.CaretOffset);
+
+        // 右内边距区：仍聚焦，光标钳到文末。
+        Click(processor, root, new Point(input.Position.X + input.Size.Width + 3, midY));
+        input = Find<TextInputNode>(root);
+        Assert.True(input.IsFocused);
+        Assert.Equal(5, input.CaretOffset);
+    }
+
     /// <summary>分层契约：壳把同一 ScrollState 注入纯输入（滚动条与输入偏移同源），边框仍由壳槽绘制。</summary>
     [Fact]
     public void TextBox_WiresExternalScrollStateIntoInput()

@@ -758,6 +758,43 @@ public sealed class TextInputTests
             $"caret child Y={caretChild.Position.Y} H={caretChild.Size.Height} outside node H={node.Size.Height}");
     }
 
+    /// <summary>回归：量测视口（紧宽）与排列视口（拉伸宽）不一致时，量测趟试算不得把偏移写偏——
+    /// 点击右侧后文本不应左移、选区不应出现（真机 Gallery 320 紧宽量测 + 624 拉伸排列复现）。</summary>
+    [Fact]
+    public void TrialMeasure_DoesNotScroll_WhenArrangeViewportWider()
+    {
+        string? changed = null;
+        TextInputNode node = null!;
+        node = new TextInputNode(
+            new WrapShaper(), new string('a', 100),
+            v =>
+            {
+                changed = v;
+                node.Value = v;
+            },
+            enabled: true, singleLine: true, textInsets: new Thickness(10, 5, 6, 6));
+        node.Measure(Constraints.Tight(96, 32), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+        var owner = new FocusOwner(node);
+        Assert.True(owner.RequestFocus(node.Modifiers.Find<Focusable>()!));
+        node.Measure(Constraints.Tight(96, 32), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+        Assert.Equal(0, node.ActiveScrollX);
+
+        // 排列到宽槽（400）后点击右侧（x=390 → 偏移 (390−10)/8 ≈ 47，光标在宽视口内、无需滚动）。
+        node.ArrangeAt(0, 0, new Size(400, 32));
+        node.OnPointerPress(new Point(390, 10));
+        Assert.Equal(48, node.CaretOffset);
+
+        // 下一趟量测仍是紧宽（96）：试算不得滚动；再排列到宽槽后偏移仍须为 0、无选区。
+        node.Measure(Constraints.Tight(96, 32), new MeasureContext());
+        node.ArrangeAt(0, 0, new Size(400, 32));
+
+        Assert.Equal(0, node.ActiveScrollX);
+        Assert.Equal(node.SelectionStart, node.SelectionEnd);
+        Assert.Equal(48, node.CaretOffset);
+    }
+
     [Fact]
     public void SelectAll_Method_SelectsEverything()
     {

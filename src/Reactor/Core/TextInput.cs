@@ -562,7 +562,8 @@ internal sealed class TextInputNode : Node
     /// <summary>
     /// 按当前视口内尺寸修正滚动偏移（多行纵滚保证光标行可见；单行横滚保证光标可见）。
     /// 光标跟随只在光标移动类操作后执行（<paramref name="commit"/> 为排列趟时提交清旗；
-    /// 量测趟只试算不消费旗标，滚轮/滚动条拖动后不与用户滚动争夺）。外部状态同步 MaxValue。
+    /// 量测趟只同步 MaxValue、不动偏移——量测视口可能窄于排列视口，试算跟随会毒化偏移；
+    /// 滚轮/滚动条拖动后不与用户滚动争夺）。外部状态同步 MaxValue。
     /// </summary>
     void AdjustScroll(double viewportInnerWidth, double viewportInnerHeight, bool commit)
     {
@@ -579,10 +580,14 @@ internal sealed class TextInputNode : Node
             if (_scrollState is not null)
                 _scrollState.MaxValue = maxScroll;
 
+            // 量测试算趟（commit=false）只同步 MaxValue、不动偏移：量测视口可能与排列视口不同
+            // （紧宽量测 + 拉伸排列是真实宿主常态），试算跟随会把偏移毒化且提交趟拉不回来。
+            if (!commit)
+                return;
+
             if (_ensureCaretVisible)
             {
-                if (commit)
-                    _ensureCaretVisible = false;
+                _ensureCaretVisible = false;
 
                 var offset = ActiveScrollY;
                 if (caretRect.Y < offset)
@@ -609,10 +614,12 @@ internal sealed class TextInputNode : Node
                 if (_scrollState is not null)
                     _scrollState.MaxValue = maxScroll;
 
+                if (!commit)
+                    return;
+
                 if (_ensureCaretVisible)
                 {
-                    if (commit)
-                        _ensureCaretVisible = false;
+                    _ensureCaretVisible = false;
 
                     var offset = ActiveScrollX;
                     if (caretRect.X < offset)
@@ -635,9 +642,11 @@ internal sealed class TextInputNode : Node
                 if (_scrollState is not null)
                     _scrollState.MaxValue = 0;
 
+                if (!commit)
+                    return;
+
                 SetActiveScroll(0f);
-                if (commit)
-                    _ensureCaretVisible = false;
+                _ensureCaretVisible = false;
             }
         }
     }
