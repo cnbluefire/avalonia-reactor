@@ -2,7 +2,7 @@ using System;
 using System.Threading.Tasks;
 using Reactor.Core;
 using Reactor.Declarative;
-using Controls = Reactor.Declarative.Controls;
+using Reactor.Declarative.Controls;
 using Xunit;
 
 namespace Reactor.Core.Tests;
@@ -371,7 +371,7 @@ public sealed class ScrollbarTests
         ScrollState state, ScrollOrientation orientation, ScrollbarVisibility visibility) : Element, IComposableElement, IHasDelegatesElement
     {
 
-        public override Element? Render(RenderContext ctx) => new Controls.Scrollbar(state, orientation, Visibility: visibility);
+        public override Element? Render(RenderContext ctx) => new Scrollbar(state, orientation, Visibility: visibility);
     }
 
     static void Near((double Start, double Length) expected, (double Start, double Length) actual)

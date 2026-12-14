@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Reactor.Core;
 using Xunit;
+using Reactor.Declarative.Controls;
 
 namespace Reactor.Declarative.Tests;
 
@@ -809,7 +810,7 @@ public sealed class ComboBoxTests
         public override Element? Render(RenderContext ctx)
         {
             var (selected, setSelected) = ctx.UseState(initial);
-            Element combo = new Controls.ComboBox(
+            Element combo = new ComboBox(
                 new[] { "甲", "乙", "丙" }, selected,
                 index =>
                 {
@@ -831,7 +832,7 @@ public sealed class ComboBoxTests
         public override Element? Render(RenderContext ctx)
         {
             var (selected, setSelected) = ctx.UseState(6);
-            Element combo = new Controls.ComboBox(
+            Element combo = new ComboBox(
                 new[] { "甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸" }, selected,
                 index =>
                 {
@@ -852,7 +853,7 @@ public sealed class ComboBoxTests
         public override Element? Render(RenderContext ctx)
         {
             var (selected, setSelected) = ctx.UseState(0);
-            return new Controls.ComboBox(
+            return new ComboBox(
                 new[] { "甲", "乙", "丙" }, selected,
                 index =>
                 {
@@ -873,7 +874,7 @@ public sealed class ComboBoxTests
             for (var i = 0; i < count; i++)
                 options[i] = $"项{i:D3}";
 
-            Element combo = new Controls.ComboBox(
+            Element combo = new ComboBox(
                 options, selected,
                 index =>
                 {
@@ -898,7 +899,7 @@ public sealed class ComboBoxTests
             for (var i = 0; i < options.Length; i++)
                 options[i] = i == 77 ? "zz特殊" : $"项{i:D3}";
 
-            Element combo = new Controls.ComboBox(
+            Element combo = new ComboBox(
                 options, selected,
                 index =>
                 {
@@ -921,7 +922,7 @@ public sealed class ComboBoxTests
             var (selected, setSelected) = ctx.UseState(-1);
             var (text, setText) = ctx.UseState(string.Empty);
 
-            return new Controls.ComboBox(
+            return new ComboBox(
                 new[] { "甲", "乙", "丙" }, selected,
                 index =>
                 {

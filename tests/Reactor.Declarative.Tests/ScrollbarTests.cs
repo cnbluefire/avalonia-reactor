@@ -1,6 +1,7 @@
 using System;
 using Reactor.Core;
 using Xunit;
+using Reactor.Declarative.Controls;
 
 namespace Reactor.Declarative.Tests;
 
@@ -39,7 +40,7 @@ public sealed class ScrollbarTests
         {
             var (state, setState) = ctx.UseState(initial);
             Swap = setState;
-            return new Controls.Scrollbar(state);
+            return new Scrollbar(state);
         }
     }
 }

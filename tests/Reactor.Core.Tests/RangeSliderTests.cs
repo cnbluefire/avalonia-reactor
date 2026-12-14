@@ -4,7 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Reactor.Core;
 using Reactor.Declarative;
-using Controls = Reactor.Declarative.Controls;
+using Reactor.Declarative.Controls;
 using Xunit;
 
 namespace Reactor.Core.Tests;
@@ -324,7 +324,7 @@ public sealed class RangeSliderTests
 
 
         public override Element? Render(RenderContext ctx) =>
-            new Controls.RangeSlider(StartValue, EndValue, OnValueChange, Min, Max, Steps, OnValueChangeFinished, Enabled);
+            new RangeSlider(StartValue, EndValue, OnValueChange, Min, Max, Steps, OnValueChangeFinished, Enabled);
     }
 
     static void Layout(Node node, double width, double height)

@@ -2,7 +2,7 @@ using System;
 using System.Linq;
 using Reactor.Core;
 using Reactor.Declarative;
-using Controls = Reactor.Declarative.Controls;
+using Reactor.Declarative.Controls;
 
 namespace Reactor.AppDemo;
 
@@ -69,14 +69,14 @@ public sealed record AppComponent : Element, IComposableElement, IHasDelegatesEl
             {
                 Text("登录", 24, Foreground),
                 Text("演示账号：admin / 1234（密码框按 Enter 提交）", 12, Dim),
-                new Controls.TextBox(user, setUser, Placeholder: "用户名")
+                new TextBox(user, setUser, Placeholder: "用户名")
                     .Size(320, 34).Clip(6).Background(Card),
-                new Controls.PasswordBox(pass, setPass, Placeholder: "密码", OnDone: tryLogin)
+                new PasswordBox(pass, setPass, Placeholder: "密码", OnDone: tryLogin)
                     .Size(320, 34).Clip(6).Background(Card),
                 error.Length > 0
                     ? Text(error, 13, Danger)
                     : new Box(),
-                new Controls.Button(ButtonVariant.Filled, tryLogin, canSubmit, false, new Element[] { Text("登录", 14, ThemeAmbient.Peek.TextOnAccentFillColorPrimary) }),
+                new Button(ButtonVariant.Filled, tryLogin, canSubmit, false, new Element[] { Text("登录", 14, ThemeAmbient.Peek.TextOnAccentFillColorPrimary) }),
             }}.Padding(24);
     }
 
@@ -99,9 +99,9 @@ public sealed record AppComponent : Element, IComposableElement, IHasDelegatesEl
                     Children = new Element[]
                     {
                         Text($"欢迎，{user}", 16, Foreground),
-                        new Controls.Button(ButtonVariant.Outlined, logout, true, false, new Element[] { Text("登出", 13, Foreground) }),
+                        new Button(ButtonVariant.Outlined, logout, true, false, new Element[] { Text("登出", 13, Foreground) }),
                     }},
-                new Controls.TextBox(search, v =>
+                new TextBox(search, v =>
                     {
                         setSearch(v);
                         setSelected(null);
@@ -127,7 +127,7 @@ public sealed record AppComponent : Element, IComposableElement, IHasDelegatesEl
                                     KeySelector = i => filtered[i],
                                 },
                             }}.Size(400, 300).Clip(8).Background(Card),
-                        new Controls.Scrollbar(_listState, Visibility: ScrollbarVisibility.Auto),
+                        new Scrollbar(_listState, Visibility: ScrollbarVisibility.Auto),
                     }},
                 Text(selected is null ? "尚未选中条目" : $"详情：{selected}（第 {Array.IndexOf(AllItems, selected) + 1} 条）", 13, Dim),
             }}.Padding(16);

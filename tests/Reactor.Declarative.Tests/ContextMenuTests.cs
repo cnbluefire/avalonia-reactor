@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Reactor.Core;
 using Xunit;
+using Reactor.Declarative.Controls;
 
 namespace Reactor.Declarative.Tests;
 
@@ -407,16 +408,16 @@ public sealed class ContextMenuTests
             new Column {
                 Children = new Element[]
                 {
-                    new Controls.ContextMenu(
+                    new ContextMenu(
                         new Box {
                             Modifier = new SizeElement(200, 100),
                             Children = new Element[] { new Text { Value = "A" } }},
-                        new Element[] { new Controls.DropdownMenuItem(() => { }, true, Children: new Element[] { new Text { Value = "甲" } }) }),
-                    new Controls.ContextMenu(
+                        new Element[] { new DropdownMenuItem(() => { }, true, Children: new Element[] { new Text { Value = "甲" } }) }),
+                    new ContextMenu(
                         new Box {
                             Modifier = new SizeElement(200, 100),
                             Children = new Element[] { new Text { Value = "B" } }},
-                        new Element[] { new Controls.DropdownMenuItem(() => { }, true, Children: new Element[] { new Text { Value = "乙" } }) }),
+                        new Element[] { new DropdownMenuItem(() => { }, true, Children: new Element[] { new Text { Value = "乙" } }) }),
                 }};
     }
 
@@ -798,14 +799,14 @@ public sealed class ContextMenuTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new Controls.ContextMenu(
+            new ContextMenu(
                 new Box {
                     Modifier = new SizeElement(200, 100),
                     Children = new Element[] { new Text { Value = "右键此处" } }},
                 new Element[]
                 {
-                    new Controls.DropdownMenuItem(() => Activated = "甲", true, Children: new Element[] { new Text { Value = "甲" } }),
-                    new Controls.DropdownMenuItem(() => Activated = "乙", true, Children: new Element[] { new Text { Value = "乙" } }),
+                    new DropdownMenuItem(() => Activated = "甲", true, Children: new Element[] { new Text { Value = "甲" } }),
+                    new DropdownMenuItem(() => Activated = "乙", true, Children: new Element[] { new Text { Value = "乙" } }),
                 });
     }
 
@@ -817,8 +818,8 @@ public sealed class ContextMenuTests
                     Children = new Element[] { new Text { Value = "右键此处" } }}
                 .ContextMenu(new Element[]
                 {
-                    new Controls.DropdownMenuItem(() => Activated = "甲", true, Children: new Element[] { new Text { Value = "甲" } }),
-                    new Controls.DropdownMenuItem(() => Activated = "乙", true, Children: new Element[] { new Text { Value = "乙" } }),
+                    new DropdownMenuItem(() => Activated = "甲", true, Children: new Element[] { new Text { Value = "甲" } }),
+                    new DropdownMenuItem(() => Activated = "乙", true, Children: new Element[] { new Text { Value = "乙" } }),
                 });
     }
 
@@ -826,9 +827,9 @@ public sealed class ContextMenuTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new Controls.DropdownMenuItem(null, true, Children: new Element[] { new Text { Value = "父项很长很长很长" } }, SubmenuItems: new Element[]
+            new DropdownMenuItem(null, true, Children: new Element[] { new Text { Value = "父项很长很长很长" } }, SubmenuItems: new Element[]
                 {
-                    new Controls.DropdownMenuItem(() => Activated = "子", true, Children: new Element[] { new Text { Value = "子" } }),
+                    new DropdownMenuItem(() => Activated = "子", true, Children: new Element[] { new Text { Value = "子" } }),
                 });
     }
 
@@ -836,17 +837,17 @@ public sealed class ContextMenuTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new Controls.ContextMenu(
+            new ContextMenu(
                 new Box {
                     Modifier = new SizeElement(200, 100),
                     Children = new Element[] { new Text { Value = "右键此处" } }},
                 new Element[]
                 {
-                    new Controls.DropdownMenuItem(() => Activated = "宽", true, Children: new Element[] { new Text { Value = "宽项" } }, ShortcutText: "Ctrl+9"),
-                    new Controls.DropdownMenuItem(() => Activated = "窄", true, Children: new Element[] { new Text { Value = "窄" } }, ShortcutText: "Ctrl+0"),
-                    new Controls.DropdownMenuItem(null, true, Children: new Element[] { new Text { Value = "级联" } }, SubmenuItems: new Element[]
+                    new DropdownMenuItem(() => Activated = "宽", true, Children: new Element[] { new Text { Value = "宽项" } }, ShortcutText: "Ctrl+9"),
+                    new DropdownMenuItem(() => Activated = "窄", true, Children: new Element[] { new Text { Value = "窄" } }, ShortcutText: "Ctrl+0"),
+                    new DropdownMenuItem(null, true, Children: new Element[] { new Text { Value = "级联" } }, SubmenuItems: new Element[]
                         {
-                            new Controls.DropdownMenuItem(() => Activated = "子", true, Children: new Element[] { new Text { Value = "子" } }),
+                            new DropdownMenuItem(() => Activated = "子", true, Children: new Element[] { new Text { Value = "子" } }),
                         }),
                 });
     }
@@ -855,21 +856,21 @@ public sealed class ContextMenuTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new Controls.ContextMenu(
+            new ContextMenu(
                 new Box {
                     Modifier = new SizeElement(200, 100),
                     Children = new Element[] { new Text { Value = "右键此处" } }},
                 new Element[]
                 {
-                    new Controls.DropdownMenuItem(() => Activated = "计数+1", true, Children: new Element[] { new Text { Value = "计数 +1" } }, ShortcutText: "Ctrl+1"),
-                    new Controls.DropdownMenuItem(() => Activated = "清零", true, Children: new Element[] { new Text { Value = "清零" } }, ShortcutText: "Ctrl+0"),
-                    new Controls.DropdownMenuItem(null, true, Children: new Element[] { new Text { Value = "级联菜单" } }, SubmenuItems: new Element[]
+                    new DropdownMenuItem(() => Activated = "计数+1", true, Children: new Element[] { new Text { Value = "计数 +1" } }, ShortcutText: "Ctrl+1"),
+                    new DropdownMenuItem(() => Activated = "清零", true, Children: new Element[] { new Text { Value = "清零" } }, ShortcutText: "Ctrl+0"),
+                    new DropdownMenuItem(null, true, Children: new Element[] { new Text { Value = "级联菜单" } }, SubmenuItems: new Element[]
                         {
-                            new Controls.DropdownMenuItem(() => Activated = "计数+10", true, Children: new Element[] { new Text { Value = "计数 +10" } }),
-                            new Controls.DropdownMenuItem(null, true, Children: new Element[] { new Text { Value = "更多" } }, SubmenuItems: new Element[]
+                            new DropdownMenuItem(() => Activated = "计数+10", true, Children: new Element[] { new Text { Value = "计数 +10" } }),
+                            new DropdownMenuItem(null, true, Children: new Element[] { new Text { Value = "更多" } }, SubmenuItems: new Element[]
                                 {
-                                    new Controls.DropdownMenuItem(() => Activated = "计数+100", true, Children: new Element[] { new Text { Value = "计数+100" } }),
-                                    new Controls.DropdownMenuItem(() => Activated = "清零（深层）", true, Children: new Element[] { new Text { Value = "清零（深层）" } }),
+                                    new DropdownMenuItem(() => Activated = "计数+100", true, Children: new Element[] { new Text { Value = "计数+100" } }),
+                                    new DropdownMenuItem(() => Activated = "清零（深层）", true, Children: new Element[] { new Text { Value = "清零（深层）" } }),
                                 }),
                         }),
                 });

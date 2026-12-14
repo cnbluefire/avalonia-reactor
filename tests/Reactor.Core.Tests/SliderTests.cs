@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Reactor.Core;
 using Reactor.Declarative;
-using Controls = Reactor.Declarative.Controls;
+using Reactor.Declarative.Controls;
 using Xunit;
 
 namespace Reactor.Core.Tests;
@@ -267,7 +267,7 @@ public sealed class SliderTests
 
 
         public override Element? Render(RenderContext ctx) =>
-            new Controls.Slider(Value, OnValueChange, Min, Max, Steps, OnValueChangeFinished, Enabled);
+            new Slider(Value, OnValueChange, Min, Max, Steps, OnValueChangeFinished, Enabled);
     }
 
     static void Layout(Node node, double width, double height)

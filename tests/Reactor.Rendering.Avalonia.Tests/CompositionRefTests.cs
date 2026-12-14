@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using Avalonia.Rendering.Composition;
 using Reactor.Core;
 using Reactor.Declarative;
-using Controls = Reactor.Declarative.Controls;
+using Reactor.Declarative.Controls;
 using Xunit;
 using AvaloniaVector = global::Avalonia.Vector;
 
@@ -227,7 +227,7 @@ public sealed class CompositionRefTests
         {
             var (tick, setTick) = ctx.UseState(0);
             Refresh = () => setTick(tick + 1);
-            return new Controls.Progress(Kind, Progress);
+            return new Progress(Kind, Progress);
         }
     }
 

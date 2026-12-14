@@ -4,7 +4,7 @@ using Avalonia.Automation.Peers;
 using Avalonia.Automation.Provider;
 using Reactor.Core;
 using Reactor.Declarative;
-using Controls = Reactor.Declarative.Controls;
+using Reactor.Declarative.Controls;
 using Xunit;
 using AvaloniaExpandCollapseState = Avalonia.Automation.ExpandCollapseState;
 using AvaloniaToggleState = Avalonia.Automation.Provider.ToggleState;
@@ -1072,7 +1072,7 @@ public sealed class SemanticsBridgeTests
 
 
         public override Element? Render(RenderContext ctx) =>
-            new Controls.Slider(Value, OnValueChange, Min: Min, Max: Max, Steps: Steps, Enabled: Enabled);
+            new Slider(Value, OnValueChange, Min: Min, Max: Max, Steps: Steps, Enabled: Enabled);
     }
 
     private static ContainerNode FindProgress(Node root)
@@ -1093,7 +1093,7 @@ public sealed class SemanticsBridgeTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new Controls.Progress(kind, progress);
+            new Progress(kind, progress);
     }
 
     private static ContainerNode FindToggle(Node root)
@@ -1114,21 +1114,21 @@ public sealed class SemanticsBridgeTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new Controls.SelectorBar(new[] { "甲", "乙" }, 0, _ => onClick(), Style: SelectorBarStyle.TabRow);
+            new SelectorBar(new[] { "甲", "乙" }, 0, _ => onClick(), Style: SelectorBarStyle.TabRow);
     }
 
     private sealed record ButtonHost(Action onClick) : Element, IComposableElement, IHasDelegatesElement
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new Controls.Button(ButtonVariant.Filled, onClick, true, false, new Element[] { new Box { Modifier = new SizeElement(60, 20) } });
+            new Button(ButtonVariant.Filled, onClick, true, false, new Element[] { new Box { Modifier = new SizeElement(60, 20) } });
     }
 
     private sealed record MenuItemHost(Action onClick) : Element, IComposableElement, IHasDelegatesElement
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new Controls.DropdownMenuItem(onClick, true, Children: new Element[] { new Box { Modifier = new SizeElement(60, 20) } });
+            new DropdownMenuItem(onClick, true, Children: new Element[] { new Box { Modifier = new SizeElement(60, 20) } });
     }
 
     private sealed record ToggleHost(Action<bool> onChange) : Element, IComposableElement, IHasDelegatesElement
@@ -1142,7 +1142,7 @@ public sealed class SemanticsBridgeTests
         {
             var (tick, setTick) = ctx.UseState(0);
             Refresh = () => setTick(tick + 1);
-            return new Controls.Toggle(ToggleKind.Checkbox, Checked, Indeterminate, true, onChange);
+            return new Toggle(ToggleKind.Checkbox, Checked, Indeterminate, true, onChange);
         }
     }
 
@@ -1152,7 +1152,7 @@ public sealed class SemanticsBridgeTests
         public override Element? Render(RenderContext ctx)
         {
             var (selected, setSelected) = ctx.UseState(0);
-            return new Controls.ComboBox(new[] { "甲", "乙" }, selected, index => setSelected(index));
+            return new ComboBox(new[] { "甲", "乙" }, selected, index => setSelected(index));
         }
     }
 
@@ -1163,7 +1163,7 @@ public sealed class SemanticsBridgeTests
         {
             var (selected, setSelected) = ctx.UseState(0);
             var (text, setText) = ctx.UseState("甲");
-            return new Controls.ComboBox(new[] { "甲", "乙" }, selected, index => setSelected(index),
+            return new ComboBox(new[] { "甲", "乙" }, selected, index => setSelected(index),
                 IsEditable: true, Text: text, OnTextChange: value => setText(value));
         }
     }

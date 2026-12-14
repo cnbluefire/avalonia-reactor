@@ -3,7 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using Reactor.Core;
 using Reactor.Declarative;
-using Controls = Reactor.Declarative.Controls;
+using Reactor.Declarative.Controls;
 using Reactor.Rendering.Avalonia;
 
 namespace Reactor.Demo;

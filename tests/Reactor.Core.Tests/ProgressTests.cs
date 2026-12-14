@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Reactor.Core;
 using Reactor.Declarative;
-using Controls = Reactor.Declarative.Controls;
+using Reactor.Declarative.Controls;
 using Xunit;
 
 namespace Reactor.Core.Tests;
@@ -187,7 +187,7 @@ public sealed class ProgressTests
         {
             var (tick, setTick) = ctx.UseState(0);
             Refresh = () => setTick(tick + 1);
-            return new Controls.Progress(Kind, Progress);
+            return new Progress(Kind, Progress);
         }
     }
 

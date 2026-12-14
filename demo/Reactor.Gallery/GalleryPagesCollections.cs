@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Reactor.Core;
 using Reactor.Declarative;
-using Controls = Reactor.Declarative.Controls;
+using Reactor.Declarative.Controls;
 
 namespace Reactor.Gallery;
 
@@ -27,7 +27,7 @@ public static partial class GalleryPages
                         Muted("只物化视口窗口行；任意层级嵌套自动借祖先可视区切片（内嵌模式）。"),
                     }},
                 new Section(null, null,
-            "new Row {\n    Modifier = Modifier.Empty.Then(new SizeElement(332, 180)),\n    Children = new Element[]\n    {\n        new Box {\n            Modifier = Modifier.Empty.Then(new SizeElement(320, 180)).Then(new ClipElement(radius: CornerRadius.All(8))),\n            Children = new Element[]\n            {\n                new LazyList\n                {\n                    State = lazyState,\n                    ItemCount = () => 1000,\n                    ItemFactory = i => LazyRow($\"虚拟行 {i + 1}\"),\n                    KeySelector = i => i,\n                },\n        }},\n        new Controls.Scrollbar(lazyState, Visibility: ScrollbarVisibility.Auto),\n}}",
+            "new Row {\n    Modifier = Modifier.Empty.Then(new SizeElement(332, 180)),\n    Children = new Element[]\n    {\n        new Box {\n            Modifier = Modifier.Empty.Then(new SizeElement(320, 180)).Then(new ClipElement(radius: CornerRadius.All(8))),\n            Children = new Element[]\n            {\n                new LazyList\n                {\n                    State = lazyState,\n                    ItemCount = () => 1000,\n                    ItemFactory = i => LazyRow($\"虚拟行 {i + 1}\"),\n                    KeySelector = i => i,\n                },\n        }},\n        new Scrollbar(lazyState, Visibility: ScrollbarVisibility.Auto),\n}}",
             new Row {
                 Modifier = Modifier.Empty.Then(new SizeElement(332, 180)),
                 Children = new Element[]
@@ -44,7 +44,7 @@ public static partial class GalleryPages
                                 KeySelector = i => i,
                             },
                         }},
-                    new Controls.Scrollbar(lazyState, Visibility: ScrollbarVisibility.Auto),
+                    new Scrollbar(lazyState, Visibility: ScrollbarVisibility.Auto),
                 }}),
             }};
     }
@@ -67,7 +67,7 @@ public static partial class GalleryPages
                         Muted("固定泳道虚拟网格，窗口外不建节点。"),
                     }},
                 new Section(null, null,
-            "new Row {\n    Modifier = Modifier.Empty.Then(new SizeElement(332, 180)),\n    Children = new Element[]\n    {\n        new Box {\n            Modifier = Modifier.Empty.Then(new SizeElement(320, 180)).Then(new ClipElement(radius: CornerRadius.All(8))),\n            Children = new Element[]\n            {\n                new LazyGrid\n                {\n                    State = gridState,\n                    Cells = GridCells.Fixed(3),\n                    ItemCount = () => 1000,\n                    ItemFactory = i => LazyRow($\"格 {i + 1}\"),\n                    KeySelector = i => i,\n                },\n        }},\n        new Controls.Scrollbar(gridState, Visibility: ScrollbarVisibility.Auto),\n}}",
+            "new Row {\n    Modifier = Modifier.Empty.Then(new SizeElement(332, 180)),\n    Children = new Element[]\n    {\n        new Box {\n            Modifier = Modifier.Empty.Then(new SizeElement(320, 180)).Then(new ClipElement(radius: CornerRadius.All(8))),\n            Children = new Element[]\n            {\n                new LazyGrid\n                {\n                    State = gridState,\n                    Cells = GridCells.Fixed(3),\n                    ItemCount = () => 1000,\n                    ItemFactory = i => LazyRow($\"格 {i + 1}\"),\n                    KeySelector = i => i,\n                },\n        }},\n        new Scrollbar(gridState, Visibility: ScrollbarVisibility.Auto),\n}}",
             new Row {
                 Modifier = Modifier.Empty.Then(new SizeElement(332, 180)),
                 Children = new Element[]
@@ -85,7 +85,7 @@ public static partial class GalleryPages
                                 KeySelector = i => i,
                             },
                         }},
-                    new Controls.Scrollbar(gridState, Visibility: ScrollbarVisibility.Auto),
+                    new Scrollbar(gridState, Visibility: ScrollbarVisibility.Auto),
                 }}),
             }};
     }
@@ -109,7 +109,7 @@ public static partial class GalleryPages
                         Muted("分页吸附滚动（Fill 页填满 / Fixed 固定页宽多浏览），指示点点击跳页；翻页与轮播统一走 Pager。"),
                     }},
                 new Section(null, null,
-            "new Column {\n    Spacing = 8,\n    Children = new Element[]\n    {\n        new Box {\n            Modifier = Modifier.Empty.Then(new SizeElement(320, 120)).Then(new ClipElement(radius: CornerRadius.All(8))),\n            Children = new Element[]\n            {\n                new Pager\n                {\n                    State = pagerState,\n                    PageCount = () => 3,\n                    PageContent = i => new Box {\n                        HorizontalContentAlignment = HorizontalAlignment.Center,\n                        VerticalContentAlignment = VerticalAlignment.Center,\n                        Children = new Element[] { Text($\"第 {i + 1} 页\", 18, bold: true) }},\n                },\n        }},\n        new Controls.PipsPager(pagerState, PageCount: 3),\n        new Box {\n            Modifier = Modifier.Empty.Then(new SizeElement(420, 130)).Then(new ClipElement(radius: CornerRadius.All(8))),\n            Children = new Element[]\n            {\n                new Pager\n                {\n                    State = fixedPagerState,\n                    PageCount = () => 4,\n                    PageContent = i => new Box {\n                        HorizontalContentAlignment = HorizontalAlignment.Center,\n                        VerticalContentAlignment = VerticalAlignment.Center,\n                        Children = new Element[] { Text($\"页 {i + 1}\", 18, bold: true) }},\n                    PageSize = PageSize.Fixed(180),\n                },\n        }},\n        new Controls.PipsPager(fixedPagerState, PageCount: 4),\n}}",
+            "new Column {\n    Spacing = 8,\n    Children = new Element[]\n    {\n        new Box {\n            Modifier = Modifier.Empty.Then(new SizeElement(320, 120)).Then(new ClipElement(radius: CornerRadius.All(8))),\n            Children = new Element[]\n            {\n                new Pager\n                {\n                    State = pagerState,\n                    PageCount = () => 3,\n                    PageContent = i => new Box {\n                        HorizontalContentAlignment = HorizontalAlignment.Center,\n                        VerticalContentAlignment = VerticalAlignment.Center,\n                        Children = new Element[] { Text($\"第 {i + 1} 页\", 18, bold: true) }},\n                },\n        }},\n        new PipsPager(pagerState, PageCount: 3),\n        new Box {\n            Modifier = Modifier.Empty.Then(new SizeElement(420, 130)).Then(new ClipElement(radius: CornerRadius.All(8))),\n            Children = new Element[]\n            {\n                new Pager\n                {\n                    State = fixedPagerState,\n                    PageCount = () => 4,\n                    PageContent = i => new Box {\n                        HorizontalContentAlignment = HorizontalAlignment.Center,\n                        VerticalContentAlignment = VerticalAlignment.Center,\n                        Children = new Element[] { Text($\"页 {i + 1}\", 18, bold: true) }},\n                    PageSize = PageSize.Fixed(180),\n                },\n        }},\n        new PipsPager(fixedPagerState, PageCount: 4),\n}}",
             new Column {
                 Spacing = 8,
                 Children = new Element[]
@@ -128,7 +128,7 @@ public static partial class GalleryPages
                                     Children = new Element[] { Txt($"第 {i + 1} 页", 18, bold: true) }},
                             },
                         }},
-                    new Controls.PipsPager(pagerState, PageCount: 3),
+                    new PipsPager(pagerState, PageCount: 3),
                     new Box {
                         Modifier = Modifier.Empty.Then(new SizeElement(420, 130)).Then(new ClipElement(radius: CornerRadius.All(8))),
                         Children = new Element[]
@@ -144,7 +144,7 @@ public static partial class GalleryPages
                                 PageSize = PageSize.Fixed(180),
                             },
                         }},
-                    new Controls.PipsPager(fixedPagerState, PageCount: 4),
+                    new PipsPager(fixedPagerState, PageCount: 4),
                 }}),
             }};
     }
@@ -167,9 +167,9 @@ public static partial class GalleryPages
                         Muted("虚拟网格 + 选中同步与方向键导航（行列按 columns 走）。"),
                     }},
                 new Section(null, null,
-            "new Controls.GridView(new Element[]\n    {\n        Text(\"格一\"), Text(\"格二\"), Text(\"格三\"),\n        Text(\"格四\"), Text(\"格五\"), Text(\"格六\"),\n        Text(\"格七\"), Text(\"格八\"), Text(\"格九\"),\n    }, gridSel, i => setGridSel(i), Columns: 3).Size(320, 240),\nMuted($\"选中：{gridSel}\")",
+            "new GridView(new Element[]\n    {\n        Text(\"格一\"), Text(\"格二\"), Text(\"格三\"),\n        Text(\"格四\"), Text(\"格五\"), Text(\"格六\"),\n        Text(\"格七\"), Text(\"格八\"), Text(\"格九\"),\n    }, gridSel, i => setGridSel(i), Columns: 3).Size(320, 240),\nMuted($\"选中：{gridSel}\")",
             DemoRow(
-                new Controls.GridView(new Element[]
+                new GridView(new Element[]
                 {
                     Txt("格一"), Txt("格二"), Txt("格三"),
                     Txt("格四"), Txt("格五"), Txt("格六"),
@@ -197,9 +197,9 @@ public static partial class GalleryPages
                         Muted("虚拟化列表 + 选中行同步与方向键选择（ListView 带行强调条，ListBox 为纯底选中）。"),
                     }},
                 new Section(null, null,
-            "new Controls.ListView(new Element[]\n    {\n        Text(\"行甲\"),\n        Text(\"行乙\"),\n        Text(\"行丙\"),\n        Text(\"行丁\"),\n    }, listSel, i => setListSel(i)).Size(220, 160),\nMuted($\"选中：{listSel}\")",
+            "new ListView(new Element[]\n    {\n        Text(\"行甲\"),\n        Text(\"行乙\"),\n        Text(\"行丙\"),\n        Text(\"行丁\"),\n    }, listSel, i => setListSel(i)).Size(220, 160),\nMuted($\"选中：{listSel}\")",
             DemoRow(
-                new Controls.ListView(new Element[]
+                new ListView(new Element[]
                 {
                     Txt("行甲"),
                     Txt("行乙"),
@@ -208,9 +208,9 @@ public static partial class GalleryPages
                 }, listSel, i => setListSel(i)).Size(220, 160),
                 Muted($"选中：{listSel}"))),
                 new Section(null, null,
-            "new Controls.ListBox(new Element[]\n    {\n        Text(\"盒甲\"),\n        Text(\"盒乙\"),\n        Text(\"盒丙\"),\n    }, listSel, i => setListSel(i)).Size(220, 160),\nMuted($\"选中：{listSel}\")",
+            "new ListBox(new Element[]\n    {\n        Text(\"盒甲\"),\n        Text(\"盒乙\"),\n        Text(\"盒丙\"),\n    }, listSel, i => setListSel(i)).Size(220, 160),\nMuted($\"选中：{listSel}\")",
             DemoRow(
-                new Controls.ListBox(new Element[]
+                new ListBox(new Element[]
                 {
                     Txt("盒甲"),
                     Txt("盒乙"),
@@ -238,9 +238,9 @@ public static partial class GalleryPages
                         Muted("展开/收起子节点与节点选择。"),
                     }},
                 new Section(null, null,
-            "new Controls.TreeView(new[]\n    {\n        new TreeItem(\"根节点\", new[]\n            {\n                new TreeItem(\"子项一\"),\n                new TreeItem(\"子项二\"),\n        }),\n        new TreeItem(\"另一根\"),\n    }, item => setTreeHit(item.Header)),\nMuted($\"选中节点：{treeHit}\")",
+            "new TreeView(new[]\n    {\n        new TreeItem(\"根节点\", new[]\n            {\n                new TreeItem(\"子项一\"),\n                new TreeItem(\"子项二\"),\n        }),\n        new TreeItem(\"另一根\"),\n    }, item => setTreeHit(item.Header)),\nMuted($\"选中节点：{treeHit}\")",
             DemoRow(
-                new Controls.TreeView(new[]
+                new TreeView(new[]
                 {
                     new TreeItem("根节点", new[]
                     {

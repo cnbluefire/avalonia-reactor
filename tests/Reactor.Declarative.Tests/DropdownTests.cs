@@ -2,7 +2,7 @@ using System;
 using System.Linq;
 using Reactor.Core;
 using Reactor.Declarative;
-using Controls = Reactor.Declarative.Controls;
+using Reactor.Declarative.Controls;
 using Xunit;
 
 namespace Reactor.Declarative.Tests;
@@ -32,7 +32,7 @@ public sealed class DropdownTests
 
         // 菜单项是组件元素：面板直接子层是组件包装节点，组装根在其下——按子树数菜单项状态持有者。
         static int CountMenuItems(Node node) =>
-            ((node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.ControlRenders.DropdownMenuItemSlot) ? 1 : 0) +
+            ((node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ControlRenders.DropdownMenuItemSlot) ? 1 : 0) +
             node.Children.Sum(CountMenuItems);
 
         Assert.Equal(2, CountMenuItems(panel));
@@ -158,7 +158,7 @@ public sealed class DropdownTests
 
     static Node FindMenuItemHost(Node node)
     {
-        if (node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.ControlRenders.DropdownMenuItemSlot)
+        if (node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ControlRenders.DropdownMenuItemSlot)
             return node;
 
         foreach (var child in node.Children)
@@ -214,7 +214,7 @@ public sealed class DropdownTests
             var (open, setOpen) = ctx.UseState(false);
             var (value, setValue) = ctx.UseState(new TimeOnly(10, 30));
 
-            return new Controls.TimePicker(value, open, () => setOpen(!open), picked =>
+            return new TimePicker(value, open, () => setOpen(!open), picked =>
                 {
                     PickedTime = picked;
                     setValue(picked);
@@ -233,7 +233,7 @@ public sealed class DropdownTests
             var (open, setOpen) = ctx.UseState(false);
             var (selected, setSelected) = ctx.UseState<DateOnly?>(new DateOnly(2026, 12, 15));
 
-            return new Controls.DatePicker(selected, open, () => setOpen(!open), date =>
+            return new DatePicker(selected, open, () => setOpen(!open), date =>
                 {
                     PickedDate = date;
                     setSelected(date);
@@ -272,8 +272,8 @@ public sealed class DropdownTests
                                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
                                 Children = new Element[]
                                 {
-                                    new Controls.DropdownMenuItem(() => Pick("甲"), Enabled: true, LeadingIcon: new Text { Value = "甲" }, Children: new Element[] { }),
-                                    new Controls.DropdownMenuItem(() => Pick("乙"), Enabled: true, LeadingIcon: new Text { Value = "乙" }, Children: new Element[] { }),
+                                    new DropdownMenuItem(() => Pick("甲"), Enabled: true, LeadingIcon: new Text { Value = "甲" }, Children: new Element[] { }),
+                                    new DropdownMenuItem(() => Pick("乙"), Enabled: true, LeadingIcon: new Text { Value = "乙" }, Children: new Element[] { }),
                                 }}.Padding(new Thickness(0, 2, 0, 2)),
                         }},
                 }}.Padding(ThemeShadow.MediumExtent);
@@ -296,7 +296,7 @@ public sealed class DropdownTests
         {
             foreach (var child in subtree.Children)
             {
-                if ((child.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.ControlRenders.DropdownMenuItemSlot) &&
+                if ((child.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ControlRenders.DropdownMenuItemSlot) &&
                     child.Modifiers.Find<Focusable>()!.RequestFocus())
                     return true;
 

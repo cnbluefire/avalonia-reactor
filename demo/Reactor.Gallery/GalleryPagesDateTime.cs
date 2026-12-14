@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Reactor.Core;
 using Reactor.Declarative;
-using Controls = Reactor.Declarative.Controls;
+using Reactor.Declarative.Controls;
 
 namespace Reactor.Gallery;
 
@@ -28,8 +28,8 @@ public static partial class GalleryPages
                         Muted("点选择头展开月历，点日期回写并关闭；展开后方向键移动、Space 选定。"),
                     }},
                 new Section(null, null,
-            "new Controls.DatePicker(pickedDate, dateOpen, () => setDateOpen(!dateOpen), date =>\n    {\n        setPickedDate(date);\n        setDateOpen(false);\n    },\n    OnDismissRequest: () => setDateOpen(false),\n    Placeholder: \"选择日期\")",
-            new Controls.DatePicker(pickedDate, dateOpen, () => setDateOpen(!dateOpen), date =>
+            "new DatePicker(pickedDate, dateOpen, () => setDateOpen(!dateOpen), date =>\n    {\n        setPickedDate(date);\n        setDateOpen(false);\n    },\n    OnDismissRequest: () => setDateOpen(false),\n    Placeholder: \"选择日期\")",
+            new DatePicker(pickedDate, dateOpen, () => setDateOpen(!dateOpen), date =>
                 {
                     setPickedDate(date);
                     setDateOpen(false);
@@ -58,8 +58,8 @@ public static partial class GalleryPages
                         Muted("日历日期选择：选中即回写并收起浮层。"),
                     }},
                 new Section(null, null,
-            "new Controls.CalendarDatePicker(calPicked, calOpen, () => setCalOpen(!calOpen),\n    date =>\n    {\n        setCalPicked(date);\n        setCalOpen(false);\n    },\n    OnDismissRequest: () => setCalOpen(false),\n    Placeholder: \"选择日期\")",
-            new Controls.CalendarDatePicker(calPicked, calOpen, () => setCalOpen(!calOpen),
+            "new CalendarDatePicker(calPicked, calOpen, () => setCalOpen(!calOpen),\n    date =>\n    {\n        setCalPicked(date);\n        setCalOpen(false);\n    },\n    OnDismissRequest: () => setCalOpen(false),\n    Placeholder: \"选择日期\")",
+            new CalendarDatePicker(calPicked, calOpen, () => setCalOpen(!calOpen),
                 date =>
                 {
                     setCalPicked(date);
@@ -89,8 +89,8 @@ public static partial class GalleryPages
                         Muted("点选择头展开时分步进面板，步进即回写；展开后方向键按列步进、Space 确认。"),
                     }},
                 new Section(null, null,
-            "new Controls.TimePicker(pickedTime, timeOpen, () => setTimeOpen(!timeOpen), value =>\n    {\n        setPickedTime(value);\n        setTimeOpen(false);\n    },\n    OnDismissRequest: () => setTimeOpen(false),\n    MinuteStep: 15)",
-            new Controls.TimePicker(pickedTime, timeOpen, () => setTimeOpen(!timeOpen), value =>
+            "new TimePicker(pickedTime, timeOpen, () => setTimeOpen(!timeOpen), value =>\n    {\n        setPickedTime(value);\n        setTimeOpen(false);\n    },\n    OnDismissRequest: () => setTimeOpen(false),\n    MinuteStep: 15)",
+            new TimePicker(pickedTime, timeOpen, () => setTimeOpen(!timeOpen), value =>
                 {
                     setPickedTime(value);
                     setTimeOpen(false);
@@ -118,8 +118,8 @@ public static partial class GalleryPages
                         Muted("月历视图元素面：选中日回写，打开行为由宿主（Popup 锚点）承担。"),
                     }},
                 new Section(null, null,
-            "new Controls.CalendarView(calSelected, d => setCalSelected(d))",
-            DemoRow(new Controls.CalendarView(calSelected, d => setCalSelected(d)))),
+            "new CalendarView(calSelected, d => setCalSelected(d))",
+            DemoRow(new CalendarView(calSelected, d => setCalSelected(d)))),
             }};
     }
 }

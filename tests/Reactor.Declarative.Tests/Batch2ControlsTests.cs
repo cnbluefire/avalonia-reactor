@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Reactor.Core;
 using Xunit;
+using Reactor.Declarative.Controls;
 
 namespace Reactor.Declarative.Tests;
 
@@ -620,7 +621,7 @@ public sealed class Batch2ControlsTests
         public override Element? Render(RenderContext ctx)
         {
             var (bold, setBold) = ctx.UseState(false);
-            return new Controls.CommandBar(new[]
+            return new CommandBar(new[]
             {
                 new CommandItem("粗体", IsChecked: bold, OnCheckedChanged: v =>
                 {
@@ -636,7 +637,7 @@ public sealed class Batch2ControlsTests
     {
         public override Element? Render(RenderContext ctx)
         {
-            var bar = new Controls.CommandBar(
+            var bar = new CommandBar(
                 new[]
                 {
                     new CommandItem("新建"),
@@ -895,9 +896,9 @@ public sealed class Batch2ControlsTests
         return null;
     }
 
-    static Controls.ControlRenders.TextBoxSlot FindTextBoxSlot(Node node)
+    static ControlRenders.TextBoxSlot FindTextBoxSlot(Node node)
     {
-        if (node.Modifiers.Find<CustomDrawModifierNode>()?.Holder is Controls.ControlRenders.TextBoxSlot slot)
+        if (node.Modifiers.Find<CustomDrawModifierNode>()?.Holder is ControlRenders.TextBoxSlot slot)
             return slot;
 
         foreach (var child in node.Children)
@@ -1004,7 +1005,7 @@ public sealed class Batch2ControlsTests
         public override Element? Render(RenderContext ctx)
         {
             var (open, setOpen) = ctx.UseState(false);
-            return new Controls.ContentDialog(
+            return new ContentDialog(
                 IsOpen: open,
                 Title: "确认",
                 Content: new Text { Value = "内容" },
@@ -1015,7 +1016,7 @@ public sealed class Batch2ControlsTests
                     Closed = true;
                     setOpen(false);
                 },
-                AnchorContent: new Controls.Button(ButtonVariant.Outlined, () => setOpen(true), true, false, new Element[] { new Text { Value = "打开对话框" } }));
+                AnchorContent: new Button(ButtonVariant.Outlined, () => setOpen(true), true, false, new Element[] { new Text { Value = "打开对话框" } }));
         }
     }
 
@@ -1024,8 +1025,8 @@ public sealed class Batch2ControlsTests
         public override Element? Render(RenderContext ctx)
         {
             var (open, setOpen) = ctx.UseState(false);
-            var anchor = new Controls.Button(ButtonVariant.Outlined, () => setOpen(!open), true, false, new Element[] { new Text { Value = "锚点" } });
-            return new Controls.TeachingTip(anchor, "标题", "副标题", new Text { Value = "教学内容" },
+            var anchor = new Button(ButtonVariant.Outlined, () => setOpen(!open), true, false, new Element[] { new Text { Value = "锚点" } });
+            return new TeachingTip(anchor, "标题", "副标题", new Text { Value = "教学内容" },
                 IsOpen: open, OnCloseRequest: () => setOpen(false));
         }
     }
@@ -1039,7 +1040,7 @@ public sealed class Batch2ControlsTests
                 Spacing = 16,
                 Children = new Element[]
                 {
-                    new Controls.ListView(new Element[]
+                    new ListView(new Element[]
                     {
                         new Text { Value = "行甲" },
                         new Text { Value = "行乙" },
@@ -1049,7 +1050,7 @@ public sealed class Batch2ControlsTests
                         Selected = i;
                         setSel(i);
                     }).Size(300, 140),
-                    new Controls.ListBox(new Element[]
+                    new ListBox(new Element[]
                     {
                         new Text { Value = "盒甲" },
                         new Text { Value = "盒乙" },
@@ -1065,7 +1066,7 @@ public sealed class Batch2ControlsTests
     private sealed record TreeHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Controls.TreeView(new[]
+            new TreeView(new[]
             {
                 new TreeItem("根节点", new[]
                 {
@@ -1079,7 +1080,7 @@ public sealed class Batch2ControlsTests
     private sealed record MenuBarHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Controls.MenuBar(new[]
+            new MenuBar(new[]
             {
                 new MenuBarItem("文件", new[]
                 {
@@ -1100,7 +1101,7 @@ public sealed class Batch2ControlsTests
         public override Element? Render(RenderContext ctx)
         {
             var (query, setQuery) = ctx.UseState("");
-            return new Controls.AutoSuggestBox(query, v => setQuery(v),
+            return new AutoSuggestBox(query, v => setQuery(v),
                 new[] { "Apple", "Banana", "Apricot" },
                 OnSuggestionChosen: s => Chosen = s,
                 Placeholder: "搜索");
@@ -1116,11 +1117,11 @@ public sealed class Batch2ControlsTests
             return new Column {
                 Children = new Element[]
                 {
-                    new Controls.AutoSuggestBox(query, v => setQuery(v),
+                    new AutoSuggestBox(query, v => setQuery(v),
                         new[] { "Apple", "Banana", "Apricot" },
                         OnSuggestionChosen: s => Chosen = s,
                         Placeholder: "搜索"),
-                    new Controls.Button(ButtonVariant.Filled, () => { }, true, false, new Element[] { new Text { Value = "后继按钮" } }),
+                    new Button(ButtonVariant.Filled, () => { }, true, false, new Element[] { new Text { Value = "后继按钮" } }),
                 }};
         }
     }
@@ -1133,7 +1134,7 @@ public sealed class Batch2ControlsTests
             var suggestions = new List<string> { "Ap" + new string('x', 50) };
             for (var i = 0; i < 30; i++)
                 suggestions.Add("Ap" + i);
-            return new Controls.AutoSuggestBox(query, v => setQuery(v),
+            return new AutoSuggestBox(query, v => setQuery(v),
                 suggestions,
                 OnSuggestionChosen: s => Chosen = s,
                 Placeholder: "搜索");
@@ -1147,7 +1148,7 @@ public sealed class Batch2ControlsTests
         public override Element? Render(RenderContext ctx)
         {
             var (sel, setSel) = ctx.UseState(0);
-            return new Controls.TabView(new[]
+            return new TabView(new[]
             {
                 new TabData("甲页签", new Text { Value = "甲页内容" }),
                 new TabData("乙页签", new Text { Value = "乙页内容" }),
@@ -1164,7 +1165,7 @@ public sealed class Batch2ControlsTests
         public override Element? Render(RenderContext ctx)
         {
             var (open, setOpen) = ctx.UseState(true);
-            return new Controls.Snackbar("已保存", open, OnDismissRequest: () =>
+            return new Snackbar("已保存", open, OnDismissRequest: () =>
             {
                 Closed = true;
                 setOpen(false);
@@ -1175,7 +1176,7 @@ public sealed class Batch2ControlsTests
     private sealed record CalendarViewHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Controls.CalendarView(DateOnly.FromDateTime(DateTime.Today), d => PickedDate = d);
+            new CalendarView(DateOnly.FromDateTime(DateTime.Today), d => PickedDate = d);
     }
 
     private sealed record NavigationHost : Element, IComposableElement, IHasDelegatesElement
@@ -1191,7 +1192,7 @@ public sealed class Batch2ControlsTests
                 new NavigationItem("第二", Tag: "b", Content: new Text { Value = "第二页内容" }),
             };
             Element content = sel == "b" ? items[1].Content! : items[0].Content!;
-            return new Controls.NavigationView(items, content,
+            return new NavigationView(items, content,
                 SelectedTag: sel,
                 OnSelectionChanged: tag =>
                 {

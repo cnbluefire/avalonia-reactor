@@ -4,7 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Reactor.Core;
 using Reactor.Declarative;
-using Controls = Reactor.Declarative.Controls;
+using Reactor.Declarative.Controls;
 using Xunit;
 
 namespace Reactor.Core.Tests;
@@ -367,7 +367,7 @@ public sealed class ToggleTests
         {
             var (tick, setTick) = ctx.UseState(0);
             Refresh = () => setTick(tick + 1);
-            return new Controls.Toggle(Kind, Checked, Indeterminate, Enabled, OnChange);
+            return new Toggle(Kind, Checked, Indeterminate, Enabled, OnChange);
         }
     }
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using Reactor.Core;
+using Reactor.Declarative.Controls;
 
 namespace Reactor.Declarative;
 
@@ -443,7 +444,7 @@ public static class ElementFluentExtensions
         var link = new ContextMenuLink();
         // 渲染期读脉冲建立观察：节点开关（脉冲递增）由此排程重组，协调器再据节点开态同步内容。
         _ = link.Pulse.Value;
-        var decorated = Controls.ControlRenders.BuildContextMenuSurface(items, link.Close);
+        var decorated = ControlRenders.BuildContextMenuSurface(items, link.Close);
         var anchored = With(element, new PopupAnchorElement
         {
             Content = decorated,

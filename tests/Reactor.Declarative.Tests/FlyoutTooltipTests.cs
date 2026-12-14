@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using Reactor.Core;
 using Xunit;
+using Reactor.Declarative.Controls;
 
 namespace Reactor.Declarative.Tests;
 
@@ -168,7 +169,7 @@ public sealed class FlyoutTooltipTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new Controls.Flyout(
+            new Flyout(
                 new Box {
                     Modifier = new SizeElement(100, 32),
                     Children = new Element[] { new Text { Value = "锚点" } }},
@@ -181,7 +182,7 @@ public sealed class FlyoutTooltipTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new Controls.Tooltip(
+            new Tooltip(
                 new Box {
                     Modifier = new SizeElement(100, 32),
                     Children = new Element[] { new Text { Value = "悬停此处" } }},

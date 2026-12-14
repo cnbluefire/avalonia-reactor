@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Reactor.Core;
 using Reactor.Declarative;
-using Controls = Reactor.Declarative.Controls;
+using Reactor.Declarative.Controls;
 using Xunit;
 
 namespace Reactor.Core.Tests;
@@ -132,7 +132,7 @@ public sealed class ButtonTests
 
     static ContainerNode FindButton(Node root)
     {
-        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.ControlRenders.ButtonState)
+        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ControlRenders.ButtonState)
             return (ContainerNode)root;
 
         foreach (var child in root.Children)
@@ -148,7 +148,7 @@ public sealed class ButtonTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new Controls.Button(variant, onClick, enabled, false, new Element[] { new Box { Modifier = new SizeElement(40, 16) } });
+            new Button(variant, onClick, enabled, false, new Element[] { new Box { Modifier = new SizeElement(40, 16) } });
     }
 
     static Color SolidOf(Brush brush) => Assert.IsType<SolidColor>(brush).Color;

@@ -2,6 +2,7 @@ using System;
 using Reactor.Core;
 using Reactor.Gallery;
 using Xunit;
+using Reactor.Declarative.Controls;
 
 namespace Reactor.Declarative.Tests;
 
@@ -140,7 +141,7 @@ public sealed class NavViewAlignmentTests
         {
             var (open, setOpen) = ctx.UseState(true);
             SetPaneOpen = setOpen;
-            return new Controls.NavigationView(
+            return new NavigationView(
                 new[] { new NavigationItem("样例项") },
                 new Text { Value = "内容区" },
                 SelectedTag: "样例项",

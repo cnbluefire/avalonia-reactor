@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Reactor.Core;
+using Reactor.Declarative.Controls;
 
 namespace Reactor.Declarative;
 
@@ -187,7 +188,7 @@ public sealed record Spacer : Element
 
 /// <summary>环境文本样式作用域（对应 Compose 的 <c>LocalTextStyle</c> 提供者）：
 /// Style 为部分样式，子树同步期间压栈与外层合并，子孙文本逐字段继承（更近者胜）。
-/// 构建器面为 Controls.TextStyleProvider。</summary>
+/// 构建器面为 TextStyleProvider。</summary>
 public sealed record TextStyleScope : Element
 {
     /// <summary>要压栈的部分样式（未指定字段透传外层/回落）。</summary>
@@ -294,7 +295,7 @@ public sealed record VectorImageElement : Element
 /// <summary>
 /// 数值步进框元素（对应 WinUI <c>NumberBox</c>）：文本可直接编辑，
 /// 右侧双箭头与 ↑/↓ 步进，Value 受控并钳到 [Min, Max]。
-/// 仅供 <see cref="Controls.NumberBox"/> 壳内部使用，不再作为公开控件面暴露（§7 去重：只保留 NumberBox）。
+/// 仅供 <see cref="NumberBox"/> 壳内部使用，不再作为公开控件面暴露（§7 去重：只保留 NumberBox）。
 /// </summary>
 internal sealed record NumericUpDown : Element
 {

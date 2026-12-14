@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Reactor.Core;
 using Reactor.Declarative;
-using Controls = Reactor.Declarative.Controls;
+using Reactor.Declarative.Controls;
 
 namespace Reactor.Gallery;
 
@@ -96,7 +96,7 @@ public static partial class GalleryPages
     public static GalleryControl[] ControlsOf(string categoryKey) => ControlItems.Where(c => c.CategoryKey == categoryKey).ToArray();
 
     public static Element CategoryIcon(RenderContext ctx, string categoryKey, double size = 16) =>
-        new Controls.Icon(categoryKey switch
+        new Icon(categoryKey switch
         {
             "Collections" => IconImages.CatCollections16,
             "DateTime" => IconImages.CatDateTime16,
@@ -198,9 +198,9 @@ public static partial class GalleryPages
                 Txt("Avalonia Reactor Gallery", 28, bold: true),
                 Muted("自建 C# UI 框架的控件展示：全部控件用本框架声明组合并绘制（Avalonia 仅作合成后端）。"),
                 Txt("浏览分类", 14, bold: true),
-                new Controls.UniformGrid(categoryCards, Columns: 3, Spacing: 12),
+                new UniformGrid(categoryCards, Columns: 3, Spacing: 12),
                 Txt("最近添加", 14, bold: true),
-                new Controls.UniformGrid(recentCards, Columns: 3, Spacing: 12),
+                new UniformGrid(recentCards, Columns: 3, Spacing: 12),
             }};
     }
 
@@ -225,7 +225,7 @@ public static partial class GalleryPages
                         Txt(category.Label, 28, bold: true),
                         Muted($"本分类共 {controls.Length} 个控件"),
                     }},
-                new Controls.UniformGrid(cards, Columns: 3, Spacing: 12),
+                new UniformGrid(cards, Columns: 3, Spacing: 12),
             }};
     }
 
@@ -291,10 +291,10 @@ public static partial class GalleryPages
                 Txt("设置", 28, bold: true),
                 SettingsCard("外观",
                     SettingRow("深色模式", "与标题栏主题按钮同步；切换立即应用于全窗口（含样例与浮层）。",
-                        new Controls.Toggle(ToggleKind.Switch, dark, false, true, v => onDarkChanged(v)))),
+                        new Toggle(ToggleKind.Switch, dark, false, true, v => onDarkChanged(v)))),
                 SettingsCard("诊断",
                     SettingRow("帧率统计浮层", "在窗口左上角显示帧耗时与绘制合并统计（FrameStats overlay）。",
-                        new Controls.Toggle(ToggleKind.Switch, frameStats, false, true, v => onFrameStatsChanged(v)))),
+                        new Toggle(ToggleKind.Switch, frameStats, false, true, v => onFrameStatsChanged(v)))),
             }};
     }
 

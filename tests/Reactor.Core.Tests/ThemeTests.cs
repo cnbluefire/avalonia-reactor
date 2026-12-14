@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Reactor.Core;
 using Reactor.Declarative;
-using Controls = Reactor.Declarative.Controls;
+using Reactor.Declarative.Controls;
 using Xunit;
 
 namespace Reactor.Core.Tests;
@@ -202,7 +202,7 @@ public sealed class ThemeTests
     private sealed record SwitchHost : Element, IComposableElement, IHasDelegatesElement
     {
 
-        public override Element? Render(RenderContext ctx) => new Controls.Toggle(ToggleKind.Switch, false, false, true, null);
+        public override Element? Render(RenderContext ctx) => new Toggle(ToggleKind.Switch, false, false, true, null);
     }
 
     static (ComponentEngine Engine, ContainerNode Node) MountButton()
@@ -215,7 +215,7 @@ public sealed class ThemeTests
 
     static ContainerNode FindButton(Node root)
     {
-        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.ControlRenders.ButtonState)
+        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ControlRenders.ButtonState)
             return (ContainerNode)root;
 
         foreach (var child in root.Children)
@@ -231,6 +231,6 @@ public sealed class ThemeTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new Controls.Button(ButtonVariant.Filled, null, true, false, new Element[] { new Box { Modifier = new SizeElement(40, 16) } });
+            new Button(ButtonVariant.Filled, null, true, false, new Element[] { new Box { Modifier = new SizeElement(40, 16) } });
     }
 }

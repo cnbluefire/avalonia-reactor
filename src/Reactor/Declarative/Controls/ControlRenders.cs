@@ -8,7 +8,7 @@ using Reactor.Core;
 
 namespace Reactor.Declarative.Controls;
 
-/// <summary>全部函数组件渲染体（自原 Controls.*.cs 并入本文件）：生成 Element 类型经生成器落到本命名空间
+/// <summary>全部函数组件渲染体（自原 *.cs 并入本文件）：生成 Element 类型经生成器落到本命名空间
 /// （Reactor.Declarative.Controls.* 顶级类型）；本类 internal 仅作渲染体容器，不对外。</summary>
 /// <summary>NavigationView 设置项标记（框架与 Gallery 外壳约定键）。</summary>
 public static class NavigationViewTags
@@ -197,7 +197,7 @@ internal static class ControlRenders
                 continue;
 
             var captured = suggestion;
-            var item = new Controls.DropdownMenuItem(
+            var item = new DropdownMenuItem(
                 () =>
                 {
                     if (!enabled)
@@ -222,7 +222,7 @@ internal static class ControlRenders
         var expanded = open && filtered.Count > 0;
 
         // 不挂开焦桥接：展开时逻辑焦点保留在文本框（继续输入）；方向键导航与失焦隐藏经槽位（附加在头本身）。
-        var headerBase = new Controls.TextBox(
+        var headerBase = new TextBox(
             query,
             value =>
             {
@@ -262,7 +262,7 @@ internal static class ControlRenders
             var index = i;
             if (i > 0)
             {
-                children.Add(new Controls.Icon(
+                children.Add(new Icon(
                     IconImages.ChevronRight12, 12, theme.TextFillColorTertiary, enabled));
             }
 
@@ -1268,7 +1268,7 @@ internal static class ControlRenders
 
         // 前导视觉：可选型选中时对勾替换前导图标（Material3 FilterChip/InputChip 语义）。
         Element? leadVisual = selected && selectable
-            ? new Controls.Icon(IconImages.Check16, 16, theme.TextOnAccentFillColorPrimary, true)
+            ? new Icon(IconImages.Check16, 16, theme.TextOnAccentFillColorPrimary, true)
             : leading;
         var hasLead = leadVisual is not null;
 
@@ -1735,7 +1735,7 @@ internal static class ControlRenders
                                 Style = LocalTextStyle.Current with { Color = theme.TextFillColorSecondary },
                             },
                         }},
-                    new Controls.NumberBox(
+                    new NumberBox(
                         channel, v => setChannel(Math.Clamp(v, 0, 255)),
                         0, 255, 1, null,
                         NumberBoxSpinButtonPlacementMode.Hidden, enabled, 92, default),
@@ -1752,7 +1752,7 @@ internal static class ControlRenders
                     Value = "Hex",
                     Style = LocalTextStyle.Current with { Color = theme.TextFillColorSecondary },
                 },
-                new Controls.TextBox(hexText, text =>
+                new TextBox(hexText, text =>
                 {
                     setHexOverride(text);
                     if (TryParseHex(text, out var parsed) && parsed != value)
@@ -2088,7 +2088,7 @@ internal static class ControlRenders
     static Element ItemElement(ComboBoxSlot slot, int index, IReadOnlyList<string> displayOptions, TextStyle style)
     {
         var option = displayOptions[index];
-        return new Controls.ComboBoxItem(
+        return new ComboBoxItem(
             () => SelectOption(slot, option),
             slot.Enabled,
             new Element[] { new Text { Value = option, Style = style } },
@@ -2541,7 +2541,7 @@ internal static class ControlRenders
         var theme = ThemeAmbient.Current;
 
         Element? primaryButton = primaryText is null ? null
-            : new Controls.Button(ButtonVariant.Filled, () =>
+            : new Button(ButtonVariant.Filled, () =>
             {
                 if (enabled)
                 {
@@ -2551,7 +2551,7 @@ internal static class ControlRenders
             }, enabled, IsDefault: true, new Element[] { TxtElement(primaryText, theme.TextOnAccentFillColorPrimary) });
 
         Element? secondaryButton = secondaryText is null ? null
-            : new Controls.Button(ButtonVariant.Outlined, () =>
+            : new Button(ButtonVariant.Outlined, () =>
             {
                 if (enabled)
                 {
@@ -2561,7 +2561,7 @@ internal static class ControlRenders
             }, enabled, false, new Element[] { TxtElement(secondaryText, theme.TextFillColorPrimary) });
 
         Element? closeButton = closeText is null ? null
-            : new Controls.Button(ButtonVariant.Outlined, () =>
+            : new Button(ButtonVariant.Outlined, () =>
             {
                 if (enabled)
                 {
@@ -2867,7 +2867,7 @@ internal static class ControlRenders
             Cells = GridCells.Fixed(Math.Max(1, columns)),
             Orientation = orientation,
             ItemCount = () => items.Count,
-            ItemFactory = i => new Controls.GridViewItem(
+            ItemFactory = i => new GridViewItem(
                 selectedIndex == i, enabled,
                 () =>
                 {
@@ -2879,7 +2879,7 @@ internal static class ControlRenders
             Spacing = spacing,
             CrossSpacing = crossSpacing,
         };
-        var scrollbar = new Controls.Scrollbar(state, orientation);
+        var scrollbar = new Scrollbar(state, orientation);
 
         Element core = orientation == ScrollOrientation.Vertical
             ? new Row {
@@ -3000,7 +3000,7 @@ internal static class ControlRenders
 
         if (!string.IsNullOrEmpty(actionText))
         {
-            rowChildren.Add(new Controls.Button(ButtonVariant.Text, onActionClick, enabled, false, new Element[]
+            rowChildren.Add(new Button(ButtonVariant.Text, onActionClick, enabled, false, new Element[]
                 {
                     new Text
                     {
@@ -3177,7 +3177,7 @@ internal static class ControlRenders
             State = state,
             Orientation = orientation,
             ItemCount = () => items.Count,
-            ItemFactory = i => new Controls.ListItem(selectedIndex == i, enabled, plain, () =>
+            ItemFactory = i => new ListItem(selectedIndex == i, enabled, plain, () =>
                 {
                     if (enabled)
                         onSelectionChanged?.Invoke(i);
@@ -3185,7 +3185,7 @@ internal static class ControlRenders
             KeySelector = i => i,
         };
 
-        var scrollbar = new Controls.Scrollbar(state, orientation);
+        var scrollbar = new Scrollbar(state, orientation);
 
         return orientation == ScrollOrientation.Vertical
             ? new Row {
@@ -3493,7 +3493,7 @@ internal static class ControlRenders
                     Modifier = new PaddingElement(new Thickness(24, 0, 0, 0)),
                     Children = new Element[]
                     {
-                        new Controls.Icon(IconImages.ChevronRight12, 12, theme.TextFillColorSecondary, enabled),
+                        new Icon(IconImages.ChevronRight12, 12, theme.TextFillColorSecondary, enabled),
                     }});
             }
         }
@@ -3762,7 +3762,7 @@ internal static class ControlRenders
         {
             var hasSubmenu = items[i] switch
             {
-                Controls.DropdownMenuItem generated => generated.SubmenuItems is { Count: > 0 },
+                DropdownMenuItem generated => generated.SubmenuItems is { Count: > 0 },
                 _ => false,
             };
             wrappedItems[i] = new Box {
@@ -4051,7 +4051,7 @@ internal static class ControlRenders
             submenu = list.ToArray();
         }
 
-        return new Controls.DropdownMenuItem(
+        return new DropdownMenuItem(
             () =>
             {
                 leaf.OnClick?.Invoke();
@@ -4288,7 +4288,7 @@ internal static class ControlRenders
             {
                 var captured = command;
                 var capturedToggle = captured.OnCheckedChanged is not null || captured.IsChecked;
-                leaves.Add(new Controls.DropdownMenuItem(
+                leaves.Add(new DropdownMenuItem(
                     () =>
                     {
                         if (enabled)
@@ -4362,7 +4362,7 @@ internal static class ControlRenders
                     .Then(new MinSizeElement(48, 48)),
                 Children = new Element[]
                 {
-                    new Controls.Icon(IconImages.More16, 20,
+                    new Icon(IconImages.More16, 20,
                         enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled, enabled),
                 }};
 
@@ -4680,7 +4680,7 @@ internal static class ControlRenders
         var expandedStyle = mode == NavDisplayMode.Expanded || isPaneOpen;
         var settingsItem = isSettingsVisible
             ? new NavigationItem(settingsItemLabel ?? "Settings", Tag: NavigationViewTags.Settings,
-                Icon: new Controls.Icon(IconImages.NavSettings16, 16, theme.TextFillColorPrimary, true))
+                Icon: new Icon(IconImages.NavSettings16, 16, theme.TextFillColorPrimary, true))
             : null;
 
         void Select(NavigationItem item)
@@ -4897,7 +4897,7 @@ internal static class ControlRenders
                             .Then(new SizeElement(40, null)),
                         Children = new Element[]
                         {
-                            new Controls.Icon(
+                            new Icon(
                                 isExpandedGroup ? IconImages.ChevronDown12 : IconImages.ChevronRight12,
                                 12, theme.TextFillColorSecondary, enabled),
                         }});
@@ -5045,7 +5045,7 @@ internal static class ControlRenders
                     .Then(new SizeElement(40, 36)),
                 Children = new Element[]
                 {
-                    new Controls.Icon(IconImages.NavHamburger16, 16,
+                    new Icon(IconImages.NavHamburger16, 16,
                         enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled, enabled),
                 }};
         }
@@ -5068,7 +5068,7 @@ internal static class ControlRenders
                     .Then(new SizeElement(40, 40)),
                 Children = new Element[]
                 {
-                    new Controls.Icon(IconImages.NavBack16, 16,
+                    new Icon(IconImages.NavBack16, 16,
                         enabled && isBackEnabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
                         enabled && isBackEnabled),
                 }};
@@ -5147,7 +5147,7 @@ internal static class ControlRenders
                         .Then(new SizeElement(48, 40)),
                     Children = new Element[]
                     {
-                        new Controls.Icon(IconImages.NavSearch16, 16, theme.TextFillColorPrimary, enabled),
+                        new Icon(IconImages.NavSearch16, 16, theme.TextFillColorPrimary, enabled),
                     }});
             }
 
@@ -5689,7 +5689,7 @@ internal static class ControlRenders
                     },
                 },
                 // 覆盖式竖滚动条（Auto 空时折叠）：压在内容右缘之上，不占面板宽（WinUI ScrollView 浮条口径）。
-                new Controls.Scrollbar(scrollState, ScrollOrientation.Vertical, 12, null, null, ScrollbarVisibility.Auto)
+                new Scrollbar(scrollState, ScrollOrientation.Vertical, 12, null, null, ScrollbarVisibility.Auto)
                     .AlignRight(),
             }};
         // Stretch：精确锚宽（AutoSuggest）时面板须按装饰层排列宽收口（短项不缩窄、长项不溢出）；
@@ -6019,7 +6019,7 @@ internal static class ControlRenders
                 }) { Enabled = enabled },
                 Children = new Element[]
                 {
-                    new Controls.Toggle(
+                    new Toggle(
                         ToggleKind.RadioButton, selectedIndex == i, false, enabled,
                         _ => onSelectionChanged?.Invoke(index)),
                     new Text
@@ -6972,7 +6972,7 @@ internal static class ControlRenders
 
         if (actionText is not null)
         {
-            children.Add(new Controls.Button(ButtonVariant.Text, () =>
+            children.Add(new Button(ButtonVariant.Text, () =>
                 {
                     if (enabled)
                     {
@@ -7366,12 +7366,12 @@ internal static class ControlRenders
             };
             if (actionText is not null)
             {
-                actions.Add(new Controls.Button(ButtonVariant.Filled, onActionClick, enabled, false, new Element[] { TxtElement(actionText, theme.TextOnAccentFillColorPrimary) }));
+                actions.Add(new Button(ButtonVariant.Filled, onActionClick, enabled, false, new Element[] { TxtElement(actionText, theme.TextOnAccentFillColorPrimary) }));
             }
 
             if (onCloseRequest is not null)
             {
-                actions.Add(new Controls.Button(ButtonVariant.Outlined, () =>
+                actions.Add(new Button(ButtonVariant.Outlined, () =>
                     {
                         if (enabled)
                             onCloseRequest.Invoke();
@@ -7607,7 +7607,7 @@ internal static class ControlRenders
         // 多行模式按需显示右侧竖滚动条（Auto 空时折叠、覆盖式压边不占位）。
         if (!singleLine)
         {
-            var scrollbar = new Controls.Scrollbar(
+            var scrollbar = new Scrollbar(
                 scrollState, ScrollOrientation.Vertical, 12, null, null, ScrollbarVisibility.Auto);
             childList.Add(scrollbar.AlignRight());
         }
@@ -7667,7 +7667,7 @@ internal static class ControlRenders
     internal static Element[] BuildEditMenuItems(TextBoxSlot slot, bool passwordOnly, bool enabled)
     {
         Element Item(string text, string? shortcut, Action action) =>
-            new Controls.DropdownMenuItem(action, enabled,
+            new DropdownMenuItem(action, enabled,
                 Children: new Element[] { new Text { Value = text } }, ShortcutText: shortcut);
 
         if (passwordOnly)
@@ -7842,7 +7842,7 @@ internal static class ControlRenders
                             .Then(new SizeElement(40, height - 4)),
                         Children = new Element[]
                         {
-                            new Controls.Icon(IconImages.NavBack16, 16,
+                            new Icon(IconImages.NavBack16, 16,
                                 enabled && isBackEnabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
                                 enabled && isBackEnabled),
                         }},
@@ -7885,7 +7885,7 @@ internal static class ControlRenders
                             .Then(new SizeElement(40, height - 4)),
                         Children = new Element[]
                         {
-                            new Controls.Icon(IconImages.NavHamburger16, 16,
+                            new Icon(IconImages.NavHamburger16, 16,
                                 enabled && isPaneToggleEnabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled,
                                 enabled && isPaneToggleEnabled),
                         }},

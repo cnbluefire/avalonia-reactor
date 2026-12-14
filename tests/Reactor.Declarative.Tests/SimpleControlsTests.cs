@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Reactor.Core;
 using Xunit;
+using Reactor.Declarative.Controls;
 
 namespace Reactor.Declarative.Tests;
 
@@ -522,7 +523,7 @@ public sealed class SimpleControlsTests
     private sealed record HyperlinkHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Controls.HyperlinkButton(() => Clicks++, Children: new Element[]
+            new HyperlinkButton(() => Clicks++, Children: new Element[]
             {
                 new Text { Value = "链接" },
             });
@@ -533,7 +534,7 @@ public sealed class SimpleControlsTests
         public override Element? Render(RenderContext ctx)
         {
             var (value, setValue) = ctx.UseState(false);
-            return new Controls.ToggleButton(value, v =>
+            return new ToggleButton(value, v =>
             {
                 CheckedValues.Add(v);
                 setValue(v);
@@ -544,20 +545,20 @@ public sealed class SimpleControlsTests
     private sealed record RepeatHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Controls.RepeatButton(() => Clicks++, DelayMillis: 100, IntervalMillis: 50,
+            new RepeatButton(() => Clicks++, DelayMillis: 100, IntervalMillis: 50,
                 Children: new Element[] { new Text { Value = "按住" } });
     }
 
     private sealed record DropDownHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Controls.DropDownButton(Content: new Text { Value = "面板内容" }, Children: new Element[] { new Text { Value = "下拉" } });
+            new DropDownButton(Content: new Text { Value = "面板内容" }, Children: new Element[] { new Text { Value = "下拉" } });
     }
 
     private sealed record SplitHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Controls.SplitButton(() => Clicks++, Content: new Text { Value = "菜单内容" }, Children: new Element[] { new Text { Value = "主操作" } });
+            new SplitButton(() => Clicks++, Content: new Text { Value = "菜单内容" }, Children: new Element[] { new Text { Value = "主操作" } });
     }
 
     private sealed record RadioButtonsHost : Element, IComposableElement, IHasDelegatesElement
@@ -565,7 +566,7 @@ public sealed class SimpleControlsTests
         public override Element? Render(RenderContext ctx)
         {
             var (selected, setSelected) = ctx.UseState(0);
-            return new Controls.RadioButtons(new[] { "甲", "乙", "丙" }, selected, i =>
+            return new RadioButtons(new[] { "甲", "乙", "丙" }, selected, i =>
             {
                 Selected = i;
                 setSelected(i);
@@ -576,12 +577,12 @@ public sealed class SimpleControlsTests
     private sealed record PasswordHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Controls.PasswordBox("secret", _ => { });
+            new PasswordBox("secret", _ => { });
     }
 
     private sealed record DividerHost : Element, IComposableElement, IHasDelegatesElement
     {
-        public override Element? Render(RenderContext ctx) => new Controls.Divider();
+        public override Element? Render(RenderContext ctx) => new Divider();
     }
 
     private sealed record CardHost : Element, IComposableElement, IHasDelegatesElement
@@ -591,11 +592,11 @@ public sealed class SimpleControlsTests
                 Spacing = 12,
                 Children = new Element[]
                 {
-                    new Controls.Card(CardVariant.Outlined, () => Clicks++, Children: new Element[]
+                    new Card(CardVariant.Outlined, () => Clicks++, Children: new Element[]
                     {
                         new Text { Value = "卡片" },
                     }),
-                    new Controls.IconButton(() => Clicks++, Children: new Element[]
+                    new IconButton(() => Clicks++, Children: new Element[]
                     {
                         new Text { Value = "图" },
                     }),
@@ -605,7 +606,7 @@ public sealed class SimpleControlsTests
     private sealed record BadgeHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Controls.Badge(Content: "99");
+            new Badge(Content: "99");
     }
 
     private sealed record InfoBarHost : Element, IComposableElement, IHasDelegatesElement
@@ -613,7 +614,7 @@ public sealed class SimpleControlsTests
         public override Element? Render(RenderContext ctx)
         {
             var (open, setOpen) = ctx.UseState(true);
-            return new Controls.InfoBar(InfoBarSeverity.Success, "标题", Message: "消息",
+            return new InfoBar(InfoBarSeverity.Success, "标题", Message: "消息",
                 IsOpen: open,
                 OnCloseRequest: () =>
                 {
@@ -630,9 +631,9 @@ public sealed class SimpleControlsTests
                 Spacing = 8,
                 Children = new Element[]
                 {
-                    new Controls.BreadcrumbBar(new[] { "甲", "乙", "丙" }, i => Selected = i),
-                    new Controls.SelectorBar(new[] { "一", "二", "三" }, 0, i => Selected = i),
-                    new Controls.SelectorBar(new[] { "段A", "段B" }, 0, i => Selected = i, Style: SelectorBarStyle.Segmented),
+                    new BreadcrumbBar(new[] { "甲", "乙", "丙" }, i => Selected = i),
+                    new SelectorBar(new[] { "一", "二", "三" }, 0, i => Selected = i),
+                    new SelectorBar(new[] { "段A", "段B" }, 0, i => Selected = i, Style: SelectorBarStyle.Segmented),
                 }};
     }
 
@@ -643,7 +644,7 @@ public sealed class SimpleControlsTests
         public override Element? Render(RenderContext ctx)
         {
             var (value, setValue) = ctx.UseState(2f);
-            return new Controls.RatingControl(value, v =>
+            return new RatingControl(value, v =>
             {
                 LastValue = v;
                 setValue(v);
@@ -658,12 +659,12 @@ public sealed class SimpleControlsTests
                 Spacing = 8,
                 Children = new Element[]
                 {
-                    new Controls.Rectangle(40, 30, Fill: Color.Hex(0xFF0000)),
-                    new Controls.Ellipse(40, 30, Fill: Color.Hex(0x00FF00)),
-                    new Controls.Polygon(
+                    new Rectangle(40, 30, Fill: Color.Hex(0xFF0000)),
+                    new Ellipse(40, 30, Fill: Color.Hex(0x00FF00)),
+                    new Polygon(
                         new Point[] { new(10, 25), new(20, 5), new(30, 25) },
                         Stroke: Color.Hex(0x0000FF), StrokeWidth: 2),
-                    new Controls.Path("M0,30 L15,5 L30,30", 30, 30, Stroke: Color.Hex(0xFFFFFF), StrokeWidth: 2),
+                    new global::Reactor.Declarative.Controls.Path("M0,30 L15,5 L30,30", 30, 30, Stroke: Color.Hex(0xFFFFFF), StrokeWidth: 2),
                 }};
     }
 
@@ -672,7 +673,7 @@ public sealed class SimpleControlsTests
         public override Element? Render(RenderContext ctx)
         {
             var (expanded, setExpanded) = ctx.UseState(false);
-            return new Controls.Expander("展开头", new Text { Value = "内容区" }, expanded, setExpanded);
+            return new Expander("展开头", new Text { Value = "内容区" }, expanded, setExpanded);
         }
     }
 
@@ -686,7 +687,7 @@ public sealed class SimpleControlsTests
                 Spacing = 8,
                 Children = new Element[]
                 {
-                    new Controls.NavigationBar(new[] { "第一", "第二", "第三" }, Icons: null, selected, i =>
+                    new NavigationBar(new[] { "第一", "第二", "第三" }, Icons: null, selected, i =>
                     {
                         Selected = i;
                         setSelected(i);

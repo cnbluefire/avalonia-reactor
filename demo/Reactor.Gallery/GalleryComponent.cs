@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Reactor.Core;
 using Reactor.Declarative;
-using Controls = Reactor.Declarative.Controls;
+using Reactor.Declarative.Controls;
 
 namespace Reactor.Gallery;
 
@@ -77,7 +77,7 @@ public static partial class GalleryShell
                     setFrameStats(value);
                     onFrameStatsToggle?.Invoke(value);
                 });
-            selectedTag = Controls.NavigationViewTags.Settings;
+            selectedTag = NavigationViewTags.Settings;
         }
         else if (route.StartsWith(CategoryPrefix, StringComparison.Ordinal))
         {
@@ -94,7 +94,7 @@ public static partial class GalleryShell
 
         var menuItems = new List<NavigationItem>
         {
-            new("主页", Tag: HomeTag, Icon: new Controls.Icon(IconImages.NavHome16)),
+            new("主页", Tag: HomeTag, Icon: new Icon(IconImages.NavHome16)),
         };
         foreach (var category in GalleryPages.Categories)
         {
@@ -109,14 +109,14 @@ public static partial class GalleryShell
             .Concat(GalleryPages.Categories.Select(c => c.Label))
             .ToArray();
 
-        var titleBar = new Controls.TitleBar(
+        var titleBar = new TitleBar(
             "Avalonia Reactor Gallery",
             HeaderContent: new Row {
                 Spacing = 8,
                 VerticalContentAlignment = VerticalAlignment.Center,
                 Children = new Element[]
                 {
-                    new Controls.AutoSuggestBox(
+                    new AutoSuggestBox(
                         searchQuery,
                         value => setSearchQuery(value),
                         searchSuggestions,
@@ -135,14 +135,14 @@ public static partial class GalleryShell
                         },
                         Placeholder: "搜索控件…",
                         Width: 320),
-                    new Controls.IconButton(() =>
+                    new IconButton(() =>
                     {
                         var next = !dark;
                         setDark(next);
                         onThemeToggle(next);
                     }, Children: new Element[]
                     {
-                        new Controls.Icon(dark ? IconImages.ThemeSun16 : IconImages.ThemeMoon16),
+                        new Icon(dark ? IconImages.ThemeSun16 : IconImages.ThemeMoon16),
                     }),
                 }},
             IsBackButtonVisible: true,
@@ -173,11 +173,11 @@ public static partial class GalleryShell
                     HorizontalContentAlignment = HorizontalAlignment.Right,
                     Children = new Element[]
                     {
-                        new Controls.Scrollbar(scrollState, Visibility: ScrollbarVisibility.Auto),
+                        new Scrollbar(scrollState, Visibility: ScrollbarVisibility.Auto),
                     }}.FillMax(),
             }};
 
-        var navigationView = new Controls.NavigationView(
+        var navigationView = new NavigationView(
             menuItems,
             pageContent,
             SelectedTag: selectedTag,
@@ -193,7 +193,7 @@ public static partial class GalleryShell
                 {
                     Navigate(HomeTag);
                 }
-                else if (tag == Controls.NavigationViewTags.Settings)
+                else if (tag == NavigationViewTags.Settings)
                 {
                     Navigate(SettingsRoute);
                 }

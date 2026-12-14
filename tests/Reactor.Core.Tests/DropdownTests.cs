@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Reactor.Core;
 using Reactor.Declarative;
-using Controls = Reactor.Declarative.Controls;
+using Reactor.Declarative.Controls;
 using Xunit;
 
 namespace Reactor.Core.Tests;
@@ -49,7 +49,7 @@ public sealed class DropdownTests
 
     static ContainerNode FindDropdownMenuItem(Node root)
     {
-        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.ControlRenders.DropdownMenuItemSlot)
+        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ControlRenders.DropdownMenuItemSlot)
             return (ContainerNode)root;
 
         foreach (var child in root.Children)
@@ -65,7 +65,7 @@ public sealed class DropdownTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new Controls.DropdownMenuItem(onClick, Enabled: enabled, LeadingIcon: new Box { Modifier = new SizeElement(40, 16) }, Children: new Element[] { });
+            new DropdownMenuItem(onClick, Enabled: enabled, LeadingIcon: new Box { Modifier = new SizeElement(40, 16) }, Children: new Element[] { });
     }
 
     static void Layout(Node node, double width, double height)

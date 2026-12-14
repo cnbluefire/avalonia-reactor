@@ -1,5 +1,6 @@
 using System;
 using Reactor.Core;
+using Reactor.Declarative.Controls;
 
 namespace Reactor.Declarative;
 
@@ -177,7 +178,7 @@ internal sealed class NodeFactory
 
     static PopupDefaultButton? FindDefaultButton(Node node)
     {
-        if (node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.ControlRenders.ButtonState { IsDefault: true } buttonState)
+        if (node.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ControlRenders.ButtonState { IsDefault: true } buttonState)
             return new PopupDefaultButton(buttonState.Focusable, buttonState.Activate, buttonState.Enabled);
 
 

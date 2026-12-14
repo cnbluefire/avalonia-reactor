@@ -7,7 +7,7 @@ using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
 using Reactor.Core;
 using Reactor.Declarative;
-using Controls = Reactor.Declarative.Controls;
+using Reactor.Declarative.Controls;
 using Xunit;
 
 namespace Reactor.Rendering.Avalonia.PixelTests;
@@ -99,7 +99,7 @@ public sealed class TextDragAutoScrollTests
         public override Element? Render(RenderContext ctx)
         {
             var (value, setValue) = ctx.UseState(new string('a', 100));
-            return new Controls.TextBox(value, setValue).Size(220, 32);
+            return new global::Reactor.Declarative.Controls.TextBox(value, setValue).Size(220, 32);
         }
     }
 }

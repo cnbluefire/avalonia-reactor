@@ -1,6 +1,7 @@
 using System;
 using Reactor.Core;
 using Xunit;
+using Reactor.Declarative.Controls;
 
 namespace Reactor.Declarative.Tests;
 
@@ -122,7 +123,7 @@ public sealed class AssembledControlTests
         {
             var (value, set) = ctx.UseState(false);
             SetChecked = set;
-            return new Controls.Toggle(ToggleKind.Switch, value, false, true, null);
+            return new Toggle(ToggleKind.Switch, value, false, true, null);
         }
     }
 
@@ -136,7 +137,7 @@ public sealed class AssembledControlTests
             var (tick, set) = ctx.UseState(0);
             SetTick = set;
             _ = tick;
-            return new Controls.Progress(ProgressKind.Circular, null);
+            return new Progress(ProgressKind.Circular, null);
         }
     }
 }

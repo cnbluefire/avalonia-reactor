@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Reactor.Core;
 using Xunit;
+using Reactor.Declarative.Controls;
 
 namespace Reactor.Declarative.Tests;
 
@@ -181,7 +182,7 @@ public sealed class Batch3ControlsTests
         {
             var (value, setValue) = ctx.UseState(10f);
             LastNumber = value;
-            return new Controls.NumberBox(value, v =>
+            return new NumberBox(value, v =>
             {
                 LastNumber = v;
                 setValue(v);
@@ -225,7 +226,7 @@ public sealed class Batch3ControlsTests
         {
             var (expanded, setExpanded) = ctx.UseState(false);
             var (date, setDate) = ctx.UseState<DateOnly?>(new DateOnly(2026, 1, 1));
-            return new Controls.CalendarDatePicker(
+            return new CalendarDatePicker(
                 date, expanded,
                 () => setExpanded(!expanded),
                 picked =>
@@ -268,7 +269,7 @@ public sealed class Batch3ControlsTests
                 Modifier = Modifier.Empty.Then(new SizeElement(300, 240)),
                 Children = new Element[]
                 {
-                    new Controls.GridView(items, selected, index =>
+                    new GridView(items, selected, index =>
                     {
                         GridSelected = index;
                         setSelected(index);
@@ -320,7 +321,7 @@ public sealed class Batch3ControlsTests
                 Modifier = Modifier.Empty.Then(new SizeElement(600, 300)),
                 Children = new Element[]
                 {
-                    new Controls.SplitView(
+                    new SplitView(
                         new Text { Value = "PANE" },
                         new Text { Value = "CONTENT" },
                         Open, DisplayMode: Mode),
@@ -390,7 +391,7 @@ public sealed class Batch3ControlsTests
     private sealed record FilterChipSelectedHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Controls.FilterChip("筛选", true, _ => { });
+            new FilterChip("筛选", true, _ => { });
     }
 
     private sealed record FilterChipHost : Element, IComposableElement, IHasDelegatesElement
@@ -398,7 +399,7 @@ public sealed class Batch3ControlsTests
         public override Element? Render(RenderContext ctx)
         {
             var (selected, setSelected) = ctx.UseState(false);
-            return new Controls.FilterChip("筛选", selected, value =>
+            return new FilterChip("筛选", selected, value =>
             {
                 FilterSelected = value;
                 setSelected(value);
@@ -409,7 +410,7 @@ public sealed class Batch3ControlsTests
     private sealed record InputChipHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Controls.InputChip("标签",
+            new InputChip("标签",
                 OnClick: () => ChipClicks++,
                 OnClose: () => ChipCloses++);
     }
@@ -435,7 +436,7 @@ public sealed class Batch3ControlsTests
     private sealed record UniformGridHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Controls.UniformGrid(
+            new UniformGrid(
                 new Element[]
                 {
                     new Text { Value = "格0" },
@@ -470,7 +471,7 @@ public sealed class Batch3ControlsTests
     private sealed record TitleBarHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Controls.TitleBar(
+            new TitleBar(
                 "我的应用", "副标题",
                 ShowCaptionButtons: true,
                 OnClose: () => TitleBarCloses++);
@@ -672,7 +673,7 @@ public sealed class Batch3ControlsTests
         Click(processor, root, CenterOf(FindText(root, "Settings")));
         scheduler.RunFrame();
 
-        Assert.Equal(Controls.NavigationViewTags.Settings, NavInvoked);
+        Assert.Equal(NavigationViewTags.Settings, NavInvoked);
     }
 
     [Fact]
@@ -781,7 +782,7 @@ public sealed class Batch3ControlsTests
                 VerticalContentAlignment = VerticalAlignment.Stretch,
                 Children = new Element[]
                 {
-                    new Controls.NavigationView(
+                    new NavigationView(
                         new[]
                         {
                             new NavigationItem("Alpha", Tag: "alpha"),
@@ -807,7 +808,7 @@ public sealed class Batch3ControlsTests
         public override Element? Render(RenderContext ctx)
         {
             var (selected, setSelected) = ctx.UseState<string?>(null);
-            return new Controls.NavigationView(
+            return new NavigationView(
                 new[]
                 {
                     new NavigationItem("分组", Tag: "group")
@@ -832,7 +833,7 @@ public sealed class Batch3ControlsTests
         public override Element? Render(RenderContext ctx)
         {
             var (selected, setSelected) = ctx.UseState<string?>(null);
-            return new Controls.NavigationView(
+            return new NavigationView(
                 new[] { new NavigationItem("主页", Tag: "home") },
                 new Text { Value = "内容" },
                 SelectedTag: selected,
@@ -849,7 +850,7 @@ public sealed class Batch3ControlsTests
         {
             var (color, setColor) = ctx.UseState(Color.FromRgb(255, 0, 0));
             PickerColor = color;
-            return new Controls.ColorPicker(color, next =>
+            return new ColorPicker(color, next =>
             {
                 PickerColor = next;
                 setColor(next);

@@ -5,7 +5,7 @@ using Avalonia.Headless;
 using Avalonia.Media.Imaging;
 using Reactor.Core;
 using Reactor.Declarative;
-using Controls = Reactor.Declarative.Controls;
+using Reactor.Declarative.Controls;
 using Xunit;
 
 namespace Reactor.Rendering.Avalonia.PixelTests;
@@ -327,7 +327,7 @@ public sealed class CompositionPixelTests
     private sealed record TextBoxHost(bool SquareBottomCorners) : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Controls.TextBox("x", _ => { }, SquareBottomCorners: SquareBottomCorners);
+            new TextBox("x", _ => { }, SquareBottomCorners: SquareBottomCorners);
     }
 
     [Fact]
@@ -1316,7 +1316,7 @@ public sealed class CompositionPixelTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new Controls.Progress(ProgressKind.Circular, progress);
+            new Progress(ProgressKind.Circular, progress);
     }
 
     /// <summary>

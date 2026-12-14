@@ -1,6 +1,7 @@
 using System;
 using Reactor.Core;
 using Xunit;
+using Reactor.Declarative.Controls;
 
 namespace Reactor.Declarative.Tests;
 
@@ -145,6 +146,6 @@ public sealed class LocalTextStyleTests
     private sealed record ButtonHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            new Controls.Button(ButtonVariant.Filled, () => { }, true, false, new Element[] { new Text { Value = "按钮标签" } });
+            new Button(ButtonVariant.Filled, () => { }, true, false, new Element[] { new Text { Value = "按钮标签" } });
     }
 }

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Reactor.Core;
 using Reactor.Declarative;
-using Controls = Reactor.Declarative.Controls;
+using Reactor.Declarative.Controls;
 
 namespace Reactor.Gallery;
 
@@ -140,7 +140,7 @@ public static partial class GalleryPages
                         HorizontalContentAlignment = HorizontalAlignment.Right,
                         Children = new Element[]
                         {
-                            new Controls.Icon(expanded ? IconImages.ChevronUp12 : IconImages.ChevronDown12,
+                            new Icon(expanded ? IconImages.ChevronUp12 : IconImages.ChevronDown12,
                                 12, theme.TextFillColorSecondary, true),
                         }},
                 }},
@@ -164,7 +164,7 @@ public static partial class GalleryPages
                                 Children = new Element[]
                                 {
                                     new Spacer(),
-                                    new Controls.Button(ButtonVariant.Text, () => ctx.TrySetClipboardText(code), true, false, new Element[] { Txt("Copy", 12) }),
+                                    new Button(ButtonVariant.Text, () => ctx.TrySetClipboardText(code), true, false, new Element[] { Txt("Copy", 12) }),
                                 }},
                             new Box {
                                 Modifier = Modifier.Empty.Then(new MaxSizeElement(null, 420)),

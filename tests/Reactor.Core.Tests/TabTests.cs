@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Reactor.Core;
 using Reactor.Declarative;
-using Controls = Reactor.Declarative.Controls;
+using Reactor.Declarative.Controls;
 using Xunit;
 
 namespace Reactor.Core.Tests;
@@ -135,7 +135,7 @@ public sealed class TabTests
 
     static ContainerNode FindTab(Node root)
     {
-        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is Controls.ControlRenders.TabState)
+        if (root.Modifiers.Find<KeyActivateModifierNode>()?.Holder is ControlRenders.TabState)
             return (ContainerNode)root;
 
         foreach (var child in root.Children)
@@ -166,7 +166,7 @@ public sealed class TabTests
         {
             var (tick, setTick) = ctx.UseState(0);
             Refresh = () => setTick(tick + 1);
-            return new Controls.Tab(Selected, OnClick, Enabled, new Element[] { new Box { Modifier = new SizeElement(40, 10) } });
+            return new Tab(Selected, OnClick, Enabled, new Element[] { new Box { Modifier = new SizeElement(40, 10) } });
         }
     }
 
@@ -174,7 +174,7 @@ public sealed class TabTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            new Controls.SelectorBar(new[] { "甲", "乙" }, 0, _ => { }, Style: SelectorBarStyle.TabRow);
+            new SelectorBar(new[] { "甲", "乙" }, 0, _ => { }, Style: SelectorBarStyle.TabRow);
     }
 
     static List<DrawOp> DrawOps(Node node)

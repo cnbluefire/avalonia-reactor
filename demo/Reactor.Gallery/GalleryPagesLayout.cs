@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Reactor.Core;
 using Reactor.Declarative;
-using Controls = Reactor.Declarative.Controls;
+using Reactor.Declarative.Controls;
 
 namespace Reactor.Gallery;
 
@@ -29,11 +29,11 @@ public static partial class GalleryPages
                         Muted("卡面三变体：投影（Elevated）/ 填充（Filled）/ 描边（Outlined），可点击。"),
                     }},
                 new Section(null, null,
-            "new Controls.Card(CardVariant.Elevated, null, true, 16, new Element[] { Text(\"Elevated\") }),\nnew Controls.Card(CardVariant.Filled, null, true, 16, new Element[] { Text(\"Filled\") }),\nnew Controls.Card(CardVariant.Outlined, null, true, 16, new Element[] { Text(\"Outlined\") })",
+            "new Card(CardVariant.Elevated, null, true, 16, new Element[] { Text(\"Elevated\") }),\nnew Card(CardVariant.Filled, null, true, 16, new Element[] { Text(\"Filled\") }),\nnew Card(CardVariant.Outlined, null, true, 16, new Element[] { Text(\"Outlined\") })",
             DemoRow(
-                new Controls.Card(CardVariant.Elevated, null, true, 16, new Element[] { Txt("Elevated") }),
-                new Controls.Card(CardVariant.Filled, null, true, 16, new Element[] { Txt("Filled") }),
-                new Controls.Card(CardVariant.Outlined, null, true, 16, new Element[] { Txt("Outlined") }))),
+                new Card(CardVariant.Elevated, null, true, 16, new Element[] { Txt("Elevated") }),
+                new Card(CardVariant.Filled, null, true, 16, new Element[] { Txt("Filled") }),
+                new Card(CardVariant.Outlined, null, true, 16, new Element[] { Txt("Outlined") }))),
             }};
     }
 
@@ -59,8 +59,8 @@ public static partial class GalleryPages
                         Muted("标题行点按展开/收起内容区。"),
                     }},
                 new Section(null, null,
-            "new Controls.Expander(\"展开器标题\", Text(\"展开后的内容区\"), expanded, v => setExpanded(v))",
-            new Controls.Expander("展开器标题", Txt("展开后的内容区"), expanded, v => setExpanded(v))),
+            "new Expander(\"展开器标题\", Text(\"展开后的内容区\"), expanded, v => setExpanded(v))",
+            new Expander("展开器标题", Txt("展开后的内容区"), expanded, v => setExpanded(v))),
             }};
     }
 
@@ -84,8 +84,8 @@ public static partial class GalleryPages
                         Muted("等分行列的均匀格子（列数可定，行自动均分）。"),
                     }},
                 new Section(null, null,
-            "new Controls.UniformGrid(new Element[]\n    {\n        Text(\"一\"), Text(\"二\"), Text(\"三\"), Text(\"四\"), Text(\"五\"), Text(\"六\"),\n    }, Columns: 3, Spacing: 6, Width: 420, Height: 120)",
-            new Controls.UniformGrid(new Element[]
+            "new UniformGrid(new Element[]\n    {\n        Text(\"一\"), Text(\"二\"), Text(\"三\"), Text(\"四\"), Text(\"五\"), Text(\"六\"),\n    }, Columns: 3, Spacing: 6, Width: 420, Height: 120)",
+            new UniformGrid(new Element[]
             {
                 Txt("一"), Txt("二"), Txt("三"), Txt("四"), Txt("五"), Txt("六"),
             }, Columns: 3, Spacing: 6, Width: 420, Height: 120)),
@@ -114,14 +114,14 @@ public static partial class GalleryPages
                         Muted("窗格 + 内容拆分：紧凑内嵌（关时 48 推挤、开时全宽）；窗格内钮切换开合。"),
                     }},
                 new Section(null, null,
-            "new Controls.SplitView(\n    new Column {\n        Spacing = 8,\n        Children = new Element[]\n        {\n            Text(\"窗格内容\", bold: true),\n            new Controls.Button(ButtonVariant.Outlined, () => setSplitOpen(!splitOpen), true, false, new Element[] { Text(splitOpen ? \"收起窗格\" : \"展开窗格\") }),\n    }}.Padding(new Thickness(16, 16, 16, 16)),\n    Text(\"内容区（窗格开合时宽度变化）\"),\n    splitOpen,\n    PaneLength: 200, CompactPaneLength: 64,\n    DisplayMode: SplitViewDisplayMode.CompactInline).Size(560, 170)",
-            new Controls.SplitView(
+            "new SplitView(\n    new Column {\n        Spacing = 8,\n        Children = new Element[]\n        {\n            Text(\"窗格内容\", bold: true),\n            new Button(ButtonVariant.Outlined, () => setSplitOpen(!splitOpen), true, false, new Element[] { Text(splitOpen ? \"收起窗格\" : \"展开窗格\") }),\n    }}.Padding(new Thickness(16, 16, 16, 16)),\n    Text(\"内容区（窗格开合时宽度变化）\"),\n    splitOpen,\n    PaneLength: 200, CompactPaneLength: 64,\n    DisplayMode: SplitViewDisplayMode.CompactInline).Size(560, 170)",
+            new SplitView(
                 new Column {
                     Spacing = 8,
                     Children = new Element[]
                     {
                         Txt("窗格内容", bold: true),
-                        new Controls.Button(ButtonVariant.Outlined, () => setSplitOpen(!splitOpen), true, false, new Element[] { Txt(splitOpen ? "收起窗格" : "展开窗格") }),
+                        new Button(ButtonVariant.Outlined, () => setSplitOpen(!splitOpen), true, false, new Element[] { Txt(splitOpen ? "收起窗格" : "展开窗格") }),
                     }}.Padding(new Thickness(16, 16, 16, 16)),
                 Txt("内容区（窗格开合时宽度变化）"),
                 splitOpen,
@@ -150,8 +150,8 @@ public static partial class GalleryPages
                         Muted("标题栏：窗格切换/返回钮 + 图标标题副标题 + 头内容 + 标题栏按钮（回调面）。"),
                     }},
                 new Section(null, null,
-            "new Controls.TitleBar(\"示例应用\", \"副标题说明\",\n    IsBackButtonVisible: true,\n    IsPaneToggleButtonVisible: true,\n    ShowCaptionButtons: true).Size(560, 48)",
-            new Controls.TitleBar("示例应用", "副标题说明",
+            "new TitleBar(\"示例应用\", \"副标题说明\",\n    IsBackButtonVisible: true,\n    IsPaneToggleButtonVisible: true,\n    ShowCaptionButtons: true).Size(560, 48)",
+            new TitleBar("示例应用", "副标题说明",
                 IsBackButtonVisible: true,
                 IsPaneToggleButtonVisible: true,
                 ShowCaptionButtons: true).Size(560, 48)),
@@ -178,13 +178,13 @@ public static partial class GalleryPages
                         Muted("水平/垂直分割线（主题分隔色）。"),
                     }},
                 new Section(null, null,
-            "new Column {\n    Spacing = 4,\n    Children = new Element[]\n    {\n        Text(\"上方\"),\n        new Controls.Divider(),\n        Text(\"下方\"),\n}}",
+            "new Column {\n    Spacing = 4,\n    Children = new Element[]\n    {\n        Text(\"上方\"),\n        new Divider(),\n        Text(\"下方\"),\n}}",
             new Column {
                 Spacing = 4,
                 Children = new Element[]
                 {
                     Txt("上方"),
-                    new Controls.Divider(),
+                    new Divider(),
                     Txt("下方"),
                 }}),
             }};
@@ -210,23 +210,23 @@ public static partial class GalleryPages
                         Muted("矩形/椭圆/折线/多边形/路径：填写与描边走通用路径原语，无专属节点。"),
                     }},
                 new Section(null, null,
-            "new Controls.Rectangle(72, 48, Fill: Color.Hex(0x2E7D32))",
+            "new Rectangle(72, 48, Fill: Color.Hex(0x2E7D32))",
             DemoRow(
-                new Controls.Rectangle(72, 48, Fill: Color.Hex(0x2E7D32)))),
+                new Rectangle(72, 48, Fill: Color.Hex(0x2E7D32)))),
                 new Section(null, null,
-            "new Controls.Ellipse(72, 48, Fill: Color.Hex(0x1565C0))",
+            "new Ellipse(72, 48, Fill: Color.Hex(0x1565C0))",
             DemoRow(
-                new Controls.Ellipse(72, 48, Fill: Color.Hex(0x1565C0)))),
+                new Ellipse(72, 48, Fill: Color.Hex(0x1565C0)))),
                 new Section(null, null,
-            "new Controls.Polygon(\n    new Point[] { new(20, 44), new(40, 6), new(60, 44) },\n    Stroke: Color.Hex(0xEF6C00), StrokeWidth: 2)",
+            "new Polygon(\n    new Point[] { new(20, 44), new(40, 6), new(60, 44) },\n    Stroke: Color.Hex(0xEF6C00), StrokeWidth: 2)",
             DemoRow(
-                new Controls.Polygon(
+                new Polygon(
                     new Point[] { new(20, 44), new(40, 6), new(60, 44) },
                     Stroke: Color.Hex(0xEF6C00), StrokeWidth: 2))),
                 new Section(null, null,
-            "new Controls.Path(\"M4,44 L28,8 L52,44 L76,8\", 80, 48,\n    Stroke: Color.Hex(0x8E24AA), StrokeWidth: 2)",
+            "new Path(\"M4,44 L28,8 L52,44 L76,8\", 80, 48,\n    Stroke: Color.Hex(0x8E24AA), StrokeWidth: 2)",
             DemoRow(
-                new Controls.Path("M4,44 L28,8 L52,44 L76,8", 80, 48,
+                new global::Reactor.Declarative.Controls.Path("M4,44 L28,8 L52,44 L76,8", 80, 48,
                     Stroke: Color.Hex(0x8E24AA), StrokeWidth: 2))),
             }};
     }
@@ -251,14 +251,14 @@ public static partial class GalleryPages
                         Muted("圆形头像（单字缩写）与徽章（圆点/计数胶囊）。"),
                     }},
                 new Section(null, null,
-            "new Controls.PersonPicture(\"A\", 44),\nnew Controls.PersonPicture(\"张\", 44, Color.Hex(0x6A1B9A)),\nnew Controls.Badge(),\nnew Controls.Badge(\"3\"),\nnew Controls.Badge(\"99\"),\nnew Controls.Badge(\"!\", Background: Color.Hex(0xEF6C00))",
+            "new PersonPicture(\"A\", 44),\nnew PersonPicture(\"张\", 44, Color.Hex(0x6A1B9A)),\nnew Badge(),\nnew Badge(\"3\"),\nnew Badge(\"99\"),\nnew Badge(\"!\", Background: Color.Hex(0xEF6C00))",
             DemoRow(
-                new Controls.PersonPicture("A", 44),
-                new Controls.PersonPicture("张", 44, Color.Hex(0x6A1B9A)),
-                new Controls.Badge(),
-                new Controls.Badge("3"),
-                new Controls.Badge("99"),
-                new Controls.Badge("!", Background: Color.Hex(0xEF6C00)))),
+                new PersonPicture("A", 44),
+                new PersonPicture("张", 44, Color.Hex(0x6A1B9A)),
+                new Badge(),
+                new Badge("3"),
+                new Badge("99"),
+                new Badge("!", Background: Color.Hex(0xEF6C00)))),
             }};
     }
 

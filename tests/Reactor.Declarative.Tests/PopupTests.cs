@@ -1,7 +1,7 @@
 using System;
 using Reactor.Core;
 using Reactor.Declarative;
-using Controls = Reactor.Declarative.Controls;
+using Reactor.Declarative.Controls;
 using Xunit;
 
 namespace Reactor.Declarative.Tests;
@@ -242,7 +242,7 @@ public sealed class PopupTests
         {
             switch (current.Modifiers.Find<KeyActivateModifierNode>()?.Holder)
             {
-                case Controls.ControlRenders.ButtonState state:
+                case ControlRenders.ButtonState state:
                     result.Add(new FoundButton(state.Focusable, state.IsDefault));
                     break;
             }
@@ -261,7 +261,7 @@ public sealed class PopupTests
         {
             var (open, setOpen) = ctx.UseState(true);
 
-            var confirm = new Controls.Button(ButtonVariant.Filled, () =>
+            var confirm = new Button(ButtonVariant.Filled, () =>
                 {
                     Confirmed = true;
                     setOpen(false);
@@ -277,7 +277,7 @@ public sealed class PopupTests
                     Content = new Column {
                         Children = new Element[]
                         {
-                            new Controls.Button(ButtonVariant.Filled, () => OtherClicked = true, true, false, new Element[] { new Text { Value = "其他" } }),
+                            new Button(ButtonVariant.Filled, () => OtherClicked = true, true, false, new Element[] { new Text { Value = "其他" } }),
                             confirm,
                         }},
                 })};

@@ -8,7 +8,7 @@ using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
 using Reactor.Core;
 using Reactor.Declarative;
-using Controls = Reactor.Declarative.Controls;
+using Reactor.Declarative.Controls;
 using Xunit;
 
 namespace Reactor.Rendering.Avalonia.PixelTests;
@@ -122,7 +122,7 @@ public sealed class AutoSuggestLayoutTests
         public override Element? Render(RenderContext ctx)
         {
             var (query, setQuery) = ctx.UseState("");
-            return new Controls.AutoSuggestBox(
+            return new AutoSuggestBox(
                 query, setQuery,
                 new[]
                 {

@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Reactor.Core;
 using Xunit;
+using Reactor.Declarative.Controls;
 
 namespace Reactor.Declarative.Tests;
 
@@ -358,7 +359,7 @@ public sealed class TextBoxShellTests
         public override Element? Render(RenderContext ctx)
         {
             var (value, _) = ctx.UseState(initial);
-            return new Controls.TextBox(value, _ => { }, Placeholder: placeholder);
+            return new TextBox(value, _ => { }, Placeholder: placeholder);
         }
     }
 
@@ -367,7 +368,7 @@ public sealed class TextBoxShellTests
         public override Element? Render(RenderContext ctx)
         {
             var (value, _) = ctx.UseState("secret");
-            return new Controls.PasswordBox(value, _ => { });
+            return new PasswordBox(value, _ => { });
         }
     }
 
@@ -376,7 +377,7 @@ public sealed class TextBoxShellTests
         public override Element? Render(RenderContext ctx)
         {
             var (value, setValue) = ctx.UseState("");
-            return new Controls.PasswordBox(value, setValue, Placeholder: "密码");
+            return new PasswordBox(value, setValue, Placeholder: "密码");
         }
     }
 }

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Reactor.Core;
 using Reactor.Declarative;
-using Controls = Reactor.Declarative.Controls;
+using Reactor.Declarative.Controls;
 
 namespace Reactor.Gallery;
 
@@ -27,10 +27,10 @@ public static partial class GalleryPages
                         Muted("超链接按钮悬停显示下划线；内联链接带常下划线强调色文本。"),
                     }},
                 new Section(null, null,
-            "new Controls.HyperlinkButton(() => setClicks(clicks + 1), true, new Element[] { Text(\"超链接按钮\") }),\nnew Controls.Hyperlink(\"内联链接\", () => setClicks(clicks + 1))",
+            "new HyperlinkButton(() => setClicks(clicks + 1), true, new Element[] { Text(\"超链接按钮\") }),\nnew Hyperlink(\"内联链接\", () => setClicks(clicks + 1))",
             DemoRow(
-                new Controls.HyperlinkButton(() => setClicks(clicks + 1), true, new Element[] { Txt("超链接按钮") }),
-                new Controls.Hyperlink("内联链接", () => setClicks(clicks + 1)))),
+                new HyperlinkButton(() => setClicks(clicks + 1), true, new Element[] { Txt("超链接按钮") }),
+                new Hyperlink("内联链接", () => setClicks(clicks + 1)))),
             }};
     }
 
@@ -53,13 +53,13 @@ public static partial class GalleryPages
                         Muted("切换按钮保持选中态；重复按钮按住后按延迟+间隔连发。"),
                     }},
                 new Section(null, null,
-            "new Controls.ToggleButton(toggleOn, v => setToggleOn(v), true, new Element[] { Text(toggleOn ? \"已开\" : \"已关\") })",
+            "new ToggleButton(toggleOn, v => setToggleOn(v), true, new Element[] { Text(toggleOn ? \"已开\" : \"已关\") })",
             DemoRow(
-                new Controls.ToggleButton(toggleOn, v => setToggleOn(v), true, new Element[] { Txt(toggleOn ? "已开" : "已关") }))),
+                new ToggleButton(toggleOn, v => setToggleOn(v), true, new Element[] { Txt(toggleOn ? "已开" : "已关") }))),
                 new Section(null, null,
-            "new Controls.RepeatButton(() => setRepeatCount(repeatCount + 1), true, 400, 50, new Element[] { Text($\"连发 {repeatCount}\") })",
+            "new RepeatButton(() => setRepeatCount(repeatCount + 1), true, 400, 50, new Element[] { Text($\"连发 {repeatCount}\") })",
             DemoRow(
-                new Controls.RepeatButton(() => setRepeatCount(repeatCount + 1), true, 400, 50, new Element[] { Txt($"连发 {repeatCount}") }))),
+                new RepeatButton(() => setRepeatCount(repeatCount + 1), true, 400, 50, new Element[] { Txt($"连发 {repeatCount}") }))),
             }};
     }
 
@@ -82,19 +82,19 @@ public static partial class GalleryPages
                         Muted("点击展开浮层内容；分离按钮主段执行、箭头段展开（内容选择后由调用方处理）。"),
                     }},
                 new Section(null, null,
-            "new Controls.DropDownButton(Text(\"下拉\"), true, null, Children: new Element[] { new Column {\n            Children = new Element[]\n            {\n                new Controls.DropdownMenuItem(() => setMenuChoice(\"选项甲\"), true, Children: new Element[] { Text(\"选项甲\") }),\n                new Controls.DropdownMenuItem(() => setMenuChoice(\"选项乙\"), true, Children: new Element[] { Text(\"选项乙\") }),\n        }} }),\nMuted($\"菜单选择：{menuChoice}\")",
+            "new DropDownButton(Text(\"下拉\"), true, null, Children: new Element[] { new Column {\n            Children = new Element[]\n            {\n                new DropdownMenuItem(() => setMenuChoice(\"选项甲\"), true, Children: new Element[] { Text(\"选项甲\") }),\n                new DropdownMenuItem(() => setMenuChoice(\"选项乙\"), true, Children: new Element[] { Text(\"选项乙\") }),\n        }} }),\nMuted($\"菜单选择：{menuChoice}\")",
             DemoRow(
-                new Controls.DropDownButton(Txt("下拉"), true, null, Children: new Element[] { new Column {
+                new DropDownButton(Txt("下拉"), true, null, Children: new Element[] { new Column {
                     Children = new Element[]
                     {
-                        new Controls.DropdownMenuItem(() => setMenuChoice("选项甲"), true, Children: new Element[] { Txt("选项甲") }),
-                        new Controls.DropdownMenuItem(() => setMenuChoice("选项乙"), true, Children: new Element[] { Txt("选项乙") }),
+                        new DropdownMenuItem(() => setMenuChoice("选项甲"), true, Children: new Element[] { Txt("选项甲") }),
+                        new DropdownMenuItem(() => setMenuChoice("选项乙"), true, Children: new Element[] { Txt("选项乙") }),
                     }} }),
                 Muted($"菜单选择：{menuChoice}"))),
                 new Section(null, null,
-            "new Controls.SplitButton(() => setClicks(clicks + 1), Text(\"分离菜单内容\"), true, new Element[] { Text(\"主操作\") }),\nMuted($\"主操作点击：{clicks}\")",
+            "new SplitButton(() => setClicks(clicks + 1), Text(\"分离菜单内容\"), true, new Element[] { Text(\"主操作\") }),\nMuted($\"主操作点击：{clicks}\")",
             DemoRow(
-                new Controls.SplitButton(() => setClicks(clicks + 1), Txt("分离菜单内容"), true, new Element[] { Txt("主操作") }),
+                new SplitButton(() => setClicks(clicks + 1), Txt("分离菜单内容"), true, new Element[] { Txt("主操作") }),
                 Muted($"主操作点击：{clicks}"))),
             }};
     }
@@ -117,10 +117,10 @@ public static partial class GalleryPages
                         Muted("透明底方形图标按钮，悬停/按下显示微妙底色。"),
                     }},
                 new Section(null, null,
-            "new Controls.IconButton(() => setClicks(clicks + 1), true, new Element[] { Text(\"★\", 18) }),\nnew Controls.IconButton(() => setClicks(clicks + 1), true, new Element[] { Text(\"♥\", 18) })",
+            "new IconButton(() => setClicks(clicks + 1), true, new Element[] { Text(\"★\", 18) }),\nnew IconButton(() => setClicks(clicks + 1), true, new Element[] { Text(\"♥\", 18) })",
             DemoRow(
-                new Controls.IconButton(() => setClicks(clicks + 1), true, new Element[] { Txt("★", 18) }),
-                new Controls.IconButton(() => setClicks(clicks + 1), true, new Element[] { Txt("♥", 18) }))),
+                new IconButton(() => setClicks(clicks + 1), true, new Element[] { Txt("★", 18) }),
+                new IconButton(() => setClicks(clicks + 1), true, new Element[] { Txt("♥", 18) }))),
             }};
     }
 
@@ -145,13 +145,13 @@ public static partial class GalleryPages
                         Muted("开关三件套（受控）与单选组（组头 + 纵向排列）。"),
                     }},
                 new Section(null, null,
-            "new Controls.Toggle(ToggleKind.Switch, switchOn, false, true, v => setSwitchOn(v)),\nnew Controls.Toggle(ToggleKind.Checkbox, checkOn, false, true, v => setCheckOn(v)),\nnew Controls.Toggle(ToggleKind.RadioButton, radioSel == 0, false, true, _ => setRadioSel(0)),\nnew Controls.Toggle(ToggleKind.RadioButton, radioSel == 1, false, true, _ => setRadioSel(1)),\nnew Controls.RadioButtons(new[] { \"甲\", \"乙\", \"丙\" }, groupSel, i => setGroupSel(i), Header: \"单选组\")",
+            "new Toggle(ToggleKind.Switch, switchOn, false, true, v => setSwitchOn(v)),\nnew Toggle(ToggleKind.Checkbox, checkOn, false, true, v => setCheckOn(v)),\nnew Toggle(ToggleKind.RadioButton, radioSel == 0, false, true, _ => setRadioSel(0)),\nnew Toggle(ToggleKind.RadioButton, radioSel == 1, false, true, _ => setRadioSel(1)),\nnew RadioButtons(new[] { \"甲\", \"乙\", \"丙\" }, groupSel, i => setGroupSel(i), Header: \"单选组\")",
             DemoRow(
-                new Controls.Toggle(ToggleKind.Switch, switchOn, false, true, v => setSwitchOn(v)),
-                new Controls.Toggle(ToggleKind.Checkbox, checkOn, false, true, v => setCheckOn(v)),
-                new Controls.Toggle(ToggleKind.RadioButton, radioSel == 0, false, true, _ => setRadioSel(0)),
-                new Controls.Toggle(ToggleKind.RadioButton, radioSel == 1, false, true, _ => setRadioSel(1)),
-                new Controls.RadioButtons(new[] { "甲", "乙", "丙" }, groupSel, i => setGroupSel(i), Header: "单选组"))),
+                new Toggle(ToggleKind.Switch, switchOn, false, true, v => setSwitchOn(v)),
+                new Toggle(ToggleKind.Checkbox, checkOn, false, true, v => setCheckOn(v)),
+                new Toggle(ToggleKind.RadioButton, radioSel == 0, false, true, _ => setRadioSel(0)),
+                new Toggle(ToggleKind.RadioButton, radioSel == 1, false, true, _ => setRadioSel(1)),
+                new RadioButtons(new[] { "甲", "乙", "丙" }, groupSel, i => setGroupSel(i), Header: "单选组"))),
             }};
     }
 
@@ -176,18 +176,18 @@ public static partial class GalleryPages
                         Muted("滑杆拖动即回写；评分点击星位设分，方向键增减。"),
                     }},
                 new Section(null, null,
-            "new Controls.Slider(sliderVal, v => setSliderVal(v), Min: 0f, Max: 100f),\nText($\"{sliderVal:0}\")",
-            DemoRow(new Controls.Slider(sliderVal, v => setSliderVal(v), Min: 0f, Max: 100f), Txt($"{sliderVal:0}"))),
+            "new Slider(sliderVal, v => setSliderVal(v), Min: 0f, Max: 100f),\nText($\"{sliderVal:0}\")",
+            DemoRow(new Slider(sliderVal, v => setSliderVal(v), Min: 0f, Max: 100f), Txt($"{sliderVal:0}"))),
                 new Section(null, null,
-            "new Controls.RangeSlider(rangeStart, rangeEnd, (a, b) =>\n    {\n        setRangeStart(a);\n        setRangeEnd(b);\n    }, Min: 0f, Max: 100f),\nText($\"{rangeStart:0}–{rangeEnd:0}\")",
-            DemoRow(new Controls.RangeSlider(rangeStart, rangeEnd, (a, b) =>
+            "new RangeSlider(rangeStart, rangeEnd, (a, b) =>\n    {\n        setRangeStart(a);\n        setRangeEnd(b);\n    }, Min: 0f, Max: 100f),\nText($\"{rangeStart:0}–{rangeEnd:0}\")",
+            DemoRow(new RangeSlider(rangeStart, rangeEnd, (a, b) =>
             {
                 setRangeStart(a);
                 setRangeEnd(b);
             }, Min: 0f, Max: 100f), Txt($"{rangeStart:0}–{rangeEnd:0}"))),
                 new Section(null, null,
-            "new Controls.RatingControl(ratingVal, v => setRatingVal(v)),\nText($\"评分 {ratingVal:0}\")",
-            DemoRow(new Controls.RatingControl(ratingVal, v => setRatingVal(v)), Txt($"评分 {ratingVal:0}"))),
+            "new RatingControl(ratingVal, v => setRatingVal(v)),\nText($\"评分 {ratingVal:0}\")",
+            DemoRow(new RatingControl(ratingVal, v => setRatingVal(v)), Txt($"评分 {ratingVal:0}"))),
             }};
     }
 
@@ -209,8 +209,8 @@ public static partial class GalleryPages
                         Muted("点选择头展开面板，选中项居中对齐展开；支持键盘方向与打字跳转。"),
                     }},
                 new Section(null, null,
-            "new Controls.ComboBox(\n    new[] { \"苹果\", \"香蕉\", \"橙子\", \"葡萄\", \"芒果\", \"草莓\" },\n    comboSel, i => setComboSel(i))",
-            DemoRow(new Controls.ComboBox(
+            "new ComboBox(\n    new[] { \"苹果\", \"香蕉\", \"橙子\", \"葡萄\", \"芒果\", \"草莓\" },\n    comboSel, i => setComboSel(i))",
+            DemoRow(new ComboBox(
                 new[] { "苹果", "香蕉", "橙子", "葡萄", "芒果", "草莓" },
                 comboSel, i => setComboSel(i)))),
             }};
@@ -237,20 +237,20 @@ public static partial class GalleryPages
                         Muted("样式壳文本字段（边框/占位/密码掩码），Enter 回调经 onDone。"),
                     }},
                 new Section(null, null,
-            "new Controls.TextBox(textVal, v => setTextVal(v), Placeholder: \"输入文本…\")\n    .Size(320, 34)",
-            new Controls.TextBox(textVal, v => setTextVal(v), Placeholder: "输入文本…")
+            "new TextBox(textVal, v => setTextVal(v), Placeholder: \"输入文本…\")\n    .Size(320, 34)",
+            new TextBox(textVal, v => setTextVal(v), Placeholder: "输入文本…")
                 .Size(320, 34)),
                 new Section(null, null,
-            "new Controls.PasswordBox(passVal, v => setPassVal(v), Placeholder: \"密码（掩码显示）\")\n    .Size(320, 34)",
-            new Controls.PasswordBox(passVal, v => setPassVal(v), Placeholder: "密码（掩码显示）")
+            "new PasswordBox(passVal, v => setPassVal(v), Placeholder: \"密码（掩码显示）\")\n    .Size(320, 34)",
+            new PasswordBox(passVal, v => setPassVal(v), Placeholder: "密码（掩码显示）")
                 .Size(320, 34)),
                 new Section(null, null,
-            "new Controls.TextBox(longVal, v => setLongVal(v), Placeholder: \"长文本…\")\n    .Size(220, 34)",
-            new Controls.TextBox(longVal, v => setLongVal(v), Placeholder: "长文本…")
+            "new TextBox(longVal, v => setLongVal(v), Placeholder: \"长文本…\")\n    .Size(220, 34)",
+            new TextBox(longVal, v => setLongVal(v), Placeholder: "长文本…")
                 .Size(220, 34)),
                 new Section(null, null,
-            "new Controls.TextBox(multiVal, v => setMultiVal(v), SingleLine: false)\n    .Size(320, 120)",
-            new Controls.TextBox(multiVal, v => setMultiVal(v), SingleLine: false)
+            "new TextBox(multiVal, v => setMultiVal(v), SingleLine: false)\n    .Size(320, 120)",
+            new TextBox(multiVal, v => setMultiVal(v), SingleLine: false)
                 .Size(320, 120)),
             }};
     }
@@ -273,18 +273,18 @@ public static partial class GalleryPages
                         Muted("数值框：步进钮三模式（紧凑并排常驻 / 内嵌竖排序时浮现），文本可编辑提交。"),
                     }},
                 new Section(null, null,
-            "new Column {\n    Spacing = 6,\n    Children = new Element[]\n    {\n        new Controls.NumberBox(numberVal, v => setNumberVal(v), Header: \"紧凑 Compact\", Width: 200),\n        Muted($\"值：{numberVal:0}\"),\n}}",
+            "new Column {\n    Spacing = 6,\n    Children = new Element[]\n    {\n        new NumberBox(numberVal, v => setNumberVal(v), Header: \"紧凑 Compact\", Width: 200),\n        Muted($\"值：{numberVal:0}\"),\n}}",
             new Column {
                 Spacing = 6,
                 Children = new Element[]
                 {
-                    new Controls.NumberBox(numberVal, v => setNumberVal(v), Header: "紧凑 Compact", Width: 200),
+                    new NumberBox(numberVal, v => setNumberVal(v), Header: "紧凑 Compact", Width: 200),
                     Muted($"值：{numberVal:0}"),
                 }}),
                 new Section(null, null,
-            "new Controls.NumberBox(numberVal, v => setNumberVal(v),\n    SpinButtonPlacementMode: NumberBoxSpinButtonPlacementMode.Inline, Width: 200),\nMuted($\"值：{numberVal:0}\")",
+            "new NumberBox(numberVal, v => setNumberVal(v),\n    SpinButtonPlacementMode: NumberBoxSpinButtonPlacementMode.Inline, Width: 200),\nMuted($\"值：{numberVal:0}\")",
             DemoRow(
-                new Controls.NumberBox(numberVal, v => setNumberVal(v),
+                new NumberBox(numberVal, v => setNumberVal(v),
                     SpinButtonPlacementMode: NumberBoxSpinButtonPlacementMode.Inline, Width: 200),
                 Muted($"值：{numberVal:0}"))),
             }};
@@ -309,23 +309,23 @@ public static partial class GalleryPages
                         Muted("筛选芯片切换选中（对勾 + 强调底）；输入芯片带关闭钮，关闭后换恢复钮。"),
                     }},
                 new Section(null, null,
-            "new Controls.FilterChip(\"筛选\", chipSel, v => setChipSel(v))",
+            "new FilterChip(\"筛选\", chipSel, v => setChipSel(v))",
             DemoRow(
-                new Controls.FilterChip("筛选", chipSel, v => setChipSel(v)))),
+                new FilterChip("筛选", chipSel, v => setChipSel(v)))),
                 new Section(null, null,
-            "new Controls.AssistChip(\"辅助\", () => setChipSel(false))",
+            "new AssistChip(\"辅助\", () => setChipSel(false))",
             DemoRow(
-                new Controls.AssistChip("辅助", () => setChipSel(false)))),
+                new AssistChip("辅助", () => setChipSel(false)))),
                 new Section(null, null,
-            "new Controls.SuggestionChip(\"建议\", () => setChipSel(true))",
+            "new SuggestionChip(\"建议\", () => setChipSel(true))",
             DemoRow(
-                new Controls.SuggestionChip("建议", () => setChipSel(true)))),
+                new SuggestionChip("建议", () => setChipSel(true)))),
                 new Section(null, null,
-            "inputChipText == \"标记已选\"\n? new Controls.InputChip(inputChipText, OnClose: () => setInputChipText(\"已移除\"))\n: new Controls.AssistChip(\"恢复标签\", () => setInputChipText(\"标记已选\"))",
+            "inputChipText == \"标记已选\"\n? new InputChip(inputChipText, OnClose: () => setInputChipText(\"已移除\"))\n: new AssistChip(\"恢复标签\", () => setInputChipText(\"标记已选\"))",
             DemoRow(
                 inputChipText == "标记已选"
-                    ? new Controls.InputChip(inputChipText, OnClose: () => setInputChipText("已移除"))
-                    : new Controls.AssistChip("恢复标签", () => setInputChipText("标记已选")))),
+                    ? new InputChip(inputChipText, OnClose: () => setInputChipText("已移除"))
+                    : new AssistChip("恢复标签", () => setInputChipText("标记已选")))),
             }};
     }
 
@@ -347,9 +347,9 @@ public static partial class GalleryPages
                         Muted("光谱拖动选饱和/明度 + 色相条 + 通道字段（Hex/R/G/B）同步回写。"),
                     }},
                 new Section(null, null,
-            "new Controls.ColorPicker(pickerColor, c => setPickerColor(c)),\nMuted($\"当前：{pickerColor}\")",
+            "new ColorPicker(pickerColor, c => setPickerColor(c)),\nMuted($\"当前：{pickerColor}\")",
             DemoRow(
-                new Controls.ColorPicker(pickerColor, c => setPickerColor(c)),
+                new ColorPicker(pickerColor, c => setPickerColor(c)),
                 Muted($"当前：{pickerColor}"))),
             }};
     }
@@ -370,11 +370,11 @@ public static partial class GalleryPages
                         Muted("作用域内未指定字段逐级继承（Consolas 20)，自身指定胜出。"),
                     }},
                 new Section(null, null,
-            "new Controls.TextStyleProvider(new TextStyle(\"Consolas\", 20), new Element[]\n    {\n        DemoRow(\n            new Controls.Button(ButtonVariant.Filled, () => { }, true, false, new Element[] { Text(\"继承字体按钮\") }),\n            Text(\"本行亦为继承字体字号\")),\n})",
-            new Controls.TextStyleProvider(new TextStyle("Consolas", 20), new Element[]
+            "new TextStyleProvider(new TextStyle(\"Consolas\", 20), new Element[]\n    {\n        DemoRow(\n            new Button(ButtonVariant.Filled, () => { }, true, false, new Element[] { Text(\"继承字体按钮\") }),\n            Text(\"本行亦为继承字体字号\")),\n})",
+            new TextStyleProvider(new TextStyle("Consolas", 20), new Element[]
             {
                 DemoRow(
-                    new Controls.Button(ButtonVariant.Filled, () => { }, true, false, new Element[] { Txt("继承字体按钮") }),
+                    new Button(ButtonVariant.Filled, () => { }, true, false, new Element[] { Txt("继承字体按钮") }),
                     Txt("本行亦为继承字体字号")),
             })),
             }};
@@ -398,11 +398,11 @@ public static partial class GalleryPages
                         Muted("强调 / 标准 / 微妙三变体，支持默认按钮（回车触发）与键盘空格激活。"),
                     }},
                 new Section(null, null,
-            "new Controls.Button(ButtonVariant.Filled, () => setClicks(clicks + 1), true, false, new Element[] { Text($\"点我 +1 ({clicks})\") }),\nnew Controls.Button(ButtonVariant.Outlined, () => setClicks(0), true, false, new Element[] { Text(\"重置\") }),\nnew Controls.Button(ButtonVariant.Text, () => setClicks(clicks + 10), true, false, new Element[] { Text(\"微妙 +10\") })",
+            "new Button(ButtonVariant.Filled, () => setClicks(clicks + 1), true, false, new Element[] { Text($\"点我 +1 ({clicks})\") }),\nnew Button(ButtonVariant.Outlined, () => setClicks(0), true, false, new Element[] { Text(\"重置\") }),\nnew Button(ButtonVariant.Text, () => setClicks(clicks + 10), true, false, new Element[] { Text(\"微妙 +10\") })",
             DemoRow(
-                new Controls.Button(ButtonVariant.Filled, () => setClicks(clicks + 1), true, false, new Element[] { Txt($"点我 +1 ({clicks})") }) ,
-                new Controls.Button(ButtonVariant.Outlined, () => setClicks(0), true, false, new Element[] { Txt("重置") }),
-                new Controls.Button(ButtonVariant.Text, () => setClicks(clicks + 10), true, false, new Element[] { Txt("微妙 +10") }))),
+                new Button(ButtonVariant.Filled, () => setClicks(clicks + 1), true, false, new Element[] { Txt($"点我 +1 ({clicks})") }) ,
+                new Button(ButtonVariant.Outlined, () => setClicks(0), true, false, new Element[] { Txt("重置") }),
+                new Button(ButtonVariant.Text, () => setClicks(clicks + 10), true, false, new Element[] { Txt("微妙 +10") }))),
             }};
     }
 }
