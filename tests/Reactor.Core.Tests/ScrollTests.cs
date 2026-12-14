@@ -500,6 +500,105 @@ public sealed class ScrollTests
             $"反向一格应释放回弹并略入内，实际展示 {Display(inner)} vs Max {innerState.MaxValue}");
     }
 
+    /// <summary>
+    /// 鼠标整数格嵌套（用户复现）：滚轮把内层滚到尽头、等速度动画播完停稳后，再滚一格必须由外层接住。
+    /// 触控板分数路径有 Nested_Wheel_Falls_To_Outer_* 覆盖，但整数格的速度脉冲路径（触底清速度、下一格返回
+    /// false 留外层）此前无嵌套到底停稳的组合断言——停稳瞬间残留的越界存量/速度状态都可能把下一格吞掉。
+    /// </summary>
+    [Fact]
+    public async Task Nested_MouseWheel_AtInnerLimit_AfterSettle_OuterScrolls()
+    {
+        var clock = new ManualFrameClock();
+        var outerState = new ScrollState();
+        var innerState = new ScrollState();
+        var outer = BuildNested(outerState, innerState, clock);
+        var processor = new PointerInputEventProcessor();
+
+        // 整数格连滚把内层推到尽头（内层可滚 150；每格名义 64，速度脉冲叠加）。
+        for (var k = 0; k < 5; k++)
+        {
+            SendWheel(processor, outer, new Point(10, 50), new Point(0, -1));
+            clock.Advance(33_000_000);
+            await Task.Delay(2);
+        }
+
+        // 等动画播完：无论状态如何标志，推进足够帧时让速度回路与回弹弹簧都收尾。
+        for (var i = 0; i < 60; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(5);
+            if (!innerState.IsScrollInProgress && !outerState.IsScrollInProgress)
+                break;
+        }
+
+        Assert.True(Math.Abs(innerState.Offset - innerState.MaxValue) < 1,
+            $"内层应停稳在尽头：off={innerState.Offset} max={innerState.MaxValue} 外层off={outerState.Offset}");
+        var outerBefore = outerState.Offset;
+
+        // 停稳后再滚一格：内层到界不消费，外层必须接住（立即截断 + 后续速度续行）。
+        var change = SendWheel(processor, outer, new Point(10, 50), new Point(0, -1));
+        for (var i = 0; i < 60 && outerState.IsScrollInProgress; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(5);
+        }
+
+        Assert.True(outerState.Offset > outerBefore,
+            $"停稳后再滚一格外层应滚动：before={outerBefore} after={outerState.Offset} consumed={change.IsConsumed} 内层off={innerState.Offset}");
+    }
+
+    /// <summary>向上对称用例：内层停稳在顶（offset=0）后继续向上滚，外层必须接住上滚（偏移减小）。
+    /// 与向下用例同源怀疑面（速度尾步清零/越界存量残留），方向相反单独锁定。</summary>
+    [Fact]
+    public async Task Nested_MouseWheel_AtInnerTop_AfterSettle_OuterScrollsUp()
+    {
+        var clock = new ManualFrameClock();
+        var outerState = new ScrollState();
+        var innerState = new ScrollState();
+        var outer = BuildNested(outerState, innerState, clock);
+        var processor = new PointerInputEventProcessor();
+
+        // 外层先滚下去 30（内层仍停在顶）。
+        outerState.ScrollTo(30);
+
+        // 内层向下两格再向上滚回顶（整数格速度脉冲），等动画播完。
+        for (var k = 0; k < 2; k++)
+        {
+            SendWheel(processor, outer, new Point(10, 50), new Point(0, -1));
+            clock.Advance(33_000_000);
+            await Task.Delay(2);
+        }
+
+        for (var k = 0; k < 4; k++)
+        {
+            SendWheel(processor, outer, new Point(10, 50), new Point(0, 1));
+            clock.Advance(33_000_000);
+            await Task.Delay(2);
+        }
+
+        for (var i = 0; i < 60; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(5);
+            if (!innerState.IsScrollInProgress && !outerState.IsScrollInProgress)
+                break;
+        }
+
+        Assert.True(innerState.Offset < 1,
+            $"内层应停稳在顶：off={innerState.Offset} 外层off={outerState.Offset}");
+        var outerBefore = outerState.Offset;
+
+        var change = SendWheel(processor, outer, new Point(10, 50), new Point(0, 1));
+        for (var i = 0; i < 60 && outerState.IsScrollInProgress; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(5);
+        }
+
+        Assert.True(outerState.Offset < outerBefore,
+            $"停稳后继续向上外层应上滚：before={outerBefore} after={outerState.Offset} consumed={change.IsConsumed} 内层off={innerState.Offset}");
+    }
+
     [Fact]
     public void Ancestor_Connection_PreScroll_Consumes_Before_Inner_Scrolls()
     {
