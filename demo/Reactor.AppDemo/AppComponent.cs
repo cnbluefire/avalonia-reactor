@@ -70,7 +70,7 @@ public sealed record AppComponent : Element, IComposableElement, IHasDelegatesEl
                 Text("演示账号：admin / 1234（密码框按 Enter 提交）", 12, Dim),
                 new Controls.TextBox(user, setUser, Placeholder: "用户名")
                     .Size(320, 34).Clip(6).Background(Card),
-                new Controls.TextBox(pass, setPass, Placeholder: "密码", Password: true, OnDone: tryLogin)
+                new Controls.PasswordBox(pass, setPass, Placeholder: "密码", OnDone: tryLogin)
                     .Size(320, 34).Clip(6).Background(Card),
                 error.Length > 0
                     ? Text(error, 13, Danger)

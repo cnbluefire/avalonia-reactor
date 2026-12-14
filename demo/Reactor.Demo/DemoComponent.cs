@@ -391,7 +391,7 @@ public sealed record DemoComponent(
                         new Controls.TextBox(draft, v => setDraft(v), Placeholder: "点击输入…", SingleLine: false)
                             .Size(320, 72).Clip(6).Background(ButtonColor),
                         Text($"密码框（显示掩码 {password.Length} 字，复制/剪切禁用，粘贴可用）：", 12, Dim),
-                        new Controls.TextBox(password, v => setPassword(v), Placeholder: "输入密码…", Password: true)
+                        new Controls.PasswordBox(password, v => setPassword(v), Placeholder: "输入密码…")
                             .Size(320, 32).Clip(6).Background(ButtonColor),
                         OutlinedButton(ctx, "滚到标记行（BringIntoView）", () => _markerRequester.BringIntoView()),
                         Text("图片 Stretch（同一 96×96 位图）：", 12, Dim),

@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using Reactor.Core;
 
 namespace Reactor.Declarative;
 
 /// <summary>带边框样式的文本字段（函数组件）：槽位持有交互源，组装容器画边框/底色，
-/// 子层为纯输入 <see cref="EditableText"/> 与空值占位符文本。对应 WinUI <c>TextBox</c> 模板形。</summary>
+/// 子层为纯输入 <see cref="EditableText"/> 与空值占位符文本。对应 WinUI <c>TextBox</c> 模板形。
+/// 与 PasswordBox 平级：共用壳组装见 <see cref="BuildTextControlShell"/>，密码形态归 PasswordBox 文件。</summary>
 public static partial class Controls
 {
     // WinUI TextControlThemePadding / TextControlThemeMinHeight（原 TextFieldNode 内置几何，拆分后归壳层）。
@@ -15,14 +17,31 @@ public static partial class Controls
     public static Element TextBox_Render(
         RenderContext ctx, string value, Action<string> onValueChange,
         string? placeholder = null, TextStyle style = default,
-        bool enabled = true, bool singleLine = true, bool password = false,
+        bool enabled = true, bool singleLine = true,
         Action? onDone = null, bool squareBottomCorners = false)
     {
         var interaction = ctx.UseInteraction();
         var slot = ctx.UseMemo(() => new TextBoxSlot(interaction));
         // 滚动状态归壳持有：纯输入 EditableText 只消费偏移，壳据此挂滚动条
-        // （单行横向、多行纵向；Auto 空时折叠）。无壳直用 EditableText 时节点内部自持。
+        // （单行永不显示、多行按需竖条；无壳直用 EditableText 时节点内部自持）。
         var scrollState = ctx.UseMemo(() => new ScrollState());
+
+        return BuildTextControlShell(
+            slot, scrollState, value, onValueChange, placeholder, style,
+            enabled, singleLine, masked: false, onDone, squareBottomCorners,
+            revealButton: null, BuildEditMenuItems(slot, passwordOnly: false, enabled));
+    }
+
+    /// <summary>文本控件共用壳组装（TextBox/PasswordBox 共用）：边框槽 + 圆角裁剪 + 内边距、
+    /// 纯输入 <see cref="EditableText"/>、占位符、多行滚动条与右键菜单挂载。
+    /// 形态差异（掩码、显示钮、菜单项集）由调用方传入，本件不感知明文/密码概念。</summary>
+    internal static Element BuildTextControlShell(
+        TextBoxSlot slot, ScrollState scrollState,
+        string value, Action<string> onValueChange, string? placeholder,
+        TextStyle style, bool enabled, bool singleLine, bool masked,
+        Action? onDone, bool squareBottomCorners,
+        Element? revealButton, IReadOnlyList<Element> menuItems)
+    {
         slot.Enabled = enabled;
         if (slot.SquareBottomCorners != squareBottomCorners)
         {
@@ -34,17 +53,6 @@ public static partial class Controls
         var theme = ThemeAmbient.Current;
         var effectiveStyle = style.MergeOver(LocalTextStyle.Current);
 
-        // PasswordBox 显示切换（模板 RevealButton）：有文本时帧内眼钮切换掩码，清空即复位。
-        var revealInteraction = ctx.UseInteraction();
-        var (revealed, setRevealed) = ctx.UseState(false);
-        ctx.UseEffect(() =>
-        {
-            if (value.Length == 0 && revealed)
-                setRevealed(false);
-        }, value.Length == 0);
-        var showReveal = password && value.Length > 0;
-        var masked = password && !revealed;
-
         var input = new EditableText
         {
             Value = value,
@@ -54,46 +62,13 @@ public static partial class Controls
             SingleLine = singleLine,
             Password = masked,
             OnDone = onDone,
-            InteractionSource = interaction.Source,
+            InteractionSource = slot.Interaction.Source,
             ScrollState = scrollState,
         };
 
         Element content = input;
-        if (showReveal)
+        if (revealButton is not null)
         {
-            // 帧内切换钮：32 宽、无边框（模板 Margin 0,4,4,4 的眼钮改由行拉伸给出高度，字形 U+F78D 16px）。
-            var revealSemantics = new SemanticsConfiguration();
-            revealSemantics.Set(SemanticsProperties.Role, SemanticsRole.Button);
-            var revealButton = new Box {
-                VerticalContentAlignment = VerticalAlignment.Stretch,
-                Modifier = Modifier.Empty
-                    .CustomDraw(revealInteraction.Source, scope =>
-                    {
-                        var b = scope.SpaceBounds;
-                        var st = revealInteraction.Source.CaptureState(ThemeAmbient.Current, enabled);
-                        if (enabled && (st.Hovered || st.Pressed))
-                        {
-                            scope.Fill(
-                                new Rect(b.X + 2, b.Y + 4, Math.Max(0, b.Width - 6), Math.Max(0, b.Height - 8)),
-                                CornerRadius.All(UiTheme.ControlCornerRadius),
-                                st.Pressed ? ThemeAmbient.Current.SubtleFillColorTertiary : ThemeAmbient.Current.SubtleFillColorSecondary);
-                        }
-
-                        scope.FillGlyph(
-                            IconGlyphs.Eye16,
-                            new Point(b.X + b.Width / 2, b.Y + b.Height / 2),
-                            !enabled ? ThemeAmbient.Current.TextFillColorDisabled
-                                : revealed ? ThemeAmbient.Current.AccentFillColorDefault
-                                : ThemeAmbient.Current.TextFillColorSecondary,
-                            1);
-                    })
-                    .Then(new ClickableElement(() =>
-                    {
-                        if (enabled)
-                            setRevealed(!revealed);
-                    }) { Enabled = enabled, InteractionSource = revealInteraction.Source })
-                    .Then(new SemanticsElement(revealSemantics))
-                    .Then(new SizeElement(32, null))};
             // 输入槽占满剩余宽（Weight 1）：显示钮恒贴最右侧（WinUI RevealButton 右内边距布局），不跟文本走位。
             var inputSlot = new Box {
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
@@ -104,7 +79,7 @@ public static partial class Controls
                 Children = new Element[] { inputSlot, revealButton }};
         }
 
-        var childList = new System.Collections.Generic.List<Element> { content };
+        var childList = new List<Element> { content };
         if (value.Length == 0 && placeholder is not null)
         {
             childList.Add(new Text { Value = placeholder, Style = effectiveStyle.WithColor(theme.TextFillColorSecondary) });
@@ -135,21 +110,22 @@ public static partial class Controls
                 .Then(new PaddingElement(TextFieldPadding)),
             Children = childList.ToArray()};
 
-        // 右键菜单归壳层（WinUI TextBox 飞层：剪切/复制/粘贴/全选；PasswordBox 仅粘贴/全选）。
-        // 壳自对齐 Stretch：菜单包装层为自然尺寸时无行为变化，包装层被撑满时壳随之填满（整框可点）。
+        // 右键菜单归壳层（菜单项集由调用方按形态构建）。壳自对齐 Stretch：
+        // 菜单包装层为自然尺寸时无行为变化，包装层被撑满时壳随之填满（整框可点）。
         return new Controls.ContextMenu(
             shell.Align(HorizontalAlignment.Stretch, VerticalAlignment.Stretch),
-            BuildEditMenuItems(slot, password, enabled), FlyoutPlacementMode.Top, enabled);
+            menuItems, FlyoutPlacementMode.Top, enabled);
     }
 
-    /// <summary>编辑右键菜单项：动作经壳宿主子树找到纯输入节点执行（菜单点击时节点必已绘制挂载）。</summary>
-    static Element[] BuildEditMenuItems(TextBoxSlot slot, bool password, bool enabled)
+    /// <summary>编辑右键菜单项构建：动作经壳宿主子树找到纯输入节点执行（菜单点击时节点必已绘制挂载）。
+    /// passwordOnly 时仅粘贴/全选（PasswordBox 口径，剪切/复制在结构上不存在）；否则剪切/复制/粘贴/全选。</summary>
+    internal static Element[] BuildEditMenuItems(TextBoxSlot slot, bool passwordOnly, bool enabled)
     {
         Element Item(string text, string? shortcut, Action action) =>
             new Controls.DropdownMenuItem(action, enabled,
                 Children: new Element[] { new Text { Value = text } }, ShortcutText: shortcut);
 
-        if (password)
+        if (passwordOnly)
         {
             return new Element[]
             {
@@ -220,7 +196,7 @@ public static partial class Controls
             if (state.Focused && Enabled)
             {
                 // 聚焦底边加粗为 Accent（对照 WinUI BorderElement：同一圆角边框、聚焦只加厚底边 2px，
-                // 底边随圆角弧收尾）：裁出底部 2px 条带再描内缩 1px 的整圈圆角路径，弧段自然跟随底角；
+                // 底边随圆角弧收尾）：裁底部 2px 条 + 内缩圆角路径描边随弧收尾，弧段自然跟随底角；
                 // 方角拼接态底半径为 0，条带内底边贯通贴边。
                 var accentRadius = new CornerRadius(
                     Math.Max(0, radius.TopLeft - 1),

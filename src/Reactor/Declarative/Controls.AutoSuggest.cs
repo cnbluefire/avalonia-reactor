@@ -46,7 +46,7 @@ public static partial class Controls
                 onQueryChanged(value);
                 setOpen(true);
             },
-            placeholder, default, enabled, true, false, null, SquareBottomCorners: expanded)
+            placeholder, default, enabled, true, null, SquareBottomCorners: expanded)
         {
             Modifier = Modifier.Empty
                 .Then(new SizeElement(width, null)),
