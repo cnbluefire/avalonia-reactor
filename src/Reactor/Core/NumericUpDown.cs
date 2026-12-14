@@ -534,7 +534,10 @@ internal sealed class NumericUpDownNode : Node
                 break;
 
             case PointerEventType.Press:
-                if (button < 0 || change.IsConsumed)
+                // 次键（右键）不步进（仅菜单唤起；次键专有判定同 Clickable）。
+                if (button < 0 || change.IsConsumed ||
+                    (pointerEvent.Buttons.HasFlag(PointerButtons.Secondary) &&
+                     !pointerEvent.Buttons.HasFlag(PointerButtons.Primary)))
                     break;
 
                 _spinnerPressed = button;

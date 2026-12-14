@@ -292,7 +292,10 @@ public sealed class Clickable : PointerInputModifierNode
 
             case PointerEventType.Press:
                 // Compose 的 detectTapGestures 默认要求未被消费的 down。
-                if (IsConsumed(pointerEvent))
+                // 次键（右键）不触发点击：仅菜单唤起归 ContextMenu 一类处理器（次键专有：带 Secondary 位且无 Primary 位）。
+                if (IsConsumed(pointerEvent) ||
+                    (pointerEvent.Buttons.HasFlag(PointerButtons.Secondary) &&
+                     !pointerEvent.Buttons.HasFlag(PointerButtons.Primary)))
                     break;
 
                 _pressed = true;

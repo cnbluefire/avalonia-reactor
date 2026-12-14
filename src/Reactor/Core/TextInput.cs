@@ -807,6 +807,16 @@ internal sealed class TextInputNode : Node
                 if (!_enabled)
                     return;
 
+                // 次键（右键）：只聚焦，不动光标/选区、不启动拖拽（菜单唤起归 ContextMenuModifierNode；
+                // 右键拖动也不选中、不自动滚动）。
+                if (pointerEvent.Buttons.HasFlag(PointerButtons.Secondary) &&
+                    !pointerEvent.Buttons.HasFlag(PointerButtons.Primary))
+                {
+                    _preeditText = null;
+                    _focusable.RequestFocus();
+                    return;
+                }
+
                 var chained = change.TimestampNanos > 0 &&
                     _lastPressTimestamp > 0 &&
                     change.TimestampNanos - _lastPressTimestamp <= DoubleClickTimeNanos &&
@@ -815,8 +825,7 @@ internal sealed class TextInputNode : Node
                 _clickChain = chained ? Math.Min(_clickChain + 1, 3) : 1;
                 _lastPressTimestamp = change.TimestampNanos;
                 _lastPressPosition = change.Position;
-                OnPointerPress(change.Position, _clickChain >= 2, _clickChain >= 3,
-                    pointerEvent.Buttons.HasFlag(PointerButtons.Secondary));
+                OnPointerPress(change.Position, _clickChain >= 2, _clickChain >= 3);
                 _dragging = true;
                 _trackedId = change.Id;
                 change.Consume();
@@ -884,8 +893,8 @@ internal sealed class TextInputNode : Node
     internal void OnPointerCancelled() => _dragging = false;
 
     /// <summary>指针按下：聚焦并按点击链定选区（单击定光标、双击选词、三击选行段）。
-    /// 次键按下且落点在已有选区内时保留选区（右键菜单的复制/剪切作用于选区），仅聚焦。</summary>
-    internal void OnPointerPress(Point localPosition, bool doubleClick = false, bool tripleClick = false, bool secondary = false)
+    /// 次键按下不走此路（见 OnPointer：只聚焦、不动光标选区）。</summary>
+    internal void OnPointerPress(Point localPosition, bool doubleClick = false, bool tripleClick = false)
     {
         if (!_enabled)
             return;
@@ -894,13 +903,6 @@ internal sealed class TextInputNode : Node
         _focusable.RequestFocus();
         _lastDragPosition = localPosition;
         var offset = OffsetForPosition(localPosition);
-        if (secondary && !doubleClick && !tripleClick &&
-            SelectionStart < SelectionEnd &&
-            offset >= SelectionStart && offset <= SelectionEnd)
-        {
-            ResetBlink();
-            return;
-        }
         if (tripleClick)
         {
             SelectParagraph(offset);

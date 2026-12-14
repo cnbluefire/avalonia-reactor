@@ -80,6 +80,31 @@ public sealed class ScrollTests
     }
 
     [Fact]
+    public void SecondaryDrag_Does_Not_Scroll()
+    {
+        var state = new ScrollState();
+        var node = BuildScrollNode(state, contentHeight: 1000);
+        Layout(node);
+        var processor = new PointerInputEventProcessor();
+
+        void SendSecondary(PointerEventType type, Point position, bool pressed, bool previousPressed) =>
+            processor.Process(node, new PointerEvent(
+                type,
+                new[] { new PointerInputChange(1, position, position, pressed, previousPressed) },
+                PointerButtons.Secondary));
+
+        // 右键按下并拖动：不启动滚动拖拽（仅菜单唤起归 ContextMenu 一类处理器）。
+        SendSecondary(PointerEventType.Press, new Point(10, 50), false, false);
+        SendSecondary(PointerEventType.Move, new Point(10, 20), false, true);
+        Assert.Equal(0, state.Offset);
+
+        // 对照：主键拖动仍滚动。
+        Send(processor, node, PointerEventType.Press, new Point(10, 50), pressed: true, previousPressed: false, timestamp: 32_000_000);
+        Send(processor, node, PointerEventType.Move, new Point(10, 20), pressed: true, previousPressed: true, timestamp: 48_000_000);
+        Assert.Equal(30, state.Offset);
+    }
+
+    [Fact]
     public async Task Fling_Settles_After_Release_With_Velocity()
     {
         var clock = new ManualFrameClock();

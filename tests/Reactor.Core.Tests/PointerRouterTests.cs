@@ -137,6 +137,32 @@ public sealed class PointerRouterTests
     }
 
     [Fact]
+    public void Clickable_SecondaryPress_Does_Not_Invoke_Click()
+    {
+        var clicks = 0;
+        var node = new FixedNode(new Size(100, 40));
+        node.Modifiers.Add(new Clickable(() => clicks++));
+        Layout(node);
+        var processor = new PointerInputEventProcessor();
+
+        void Send(PointerEventType type, PointerButtons buttons, bool pressed, bool previousPressed) =>
+            processor.Process(node, new PointerEvent(
+                type,
+                new[] { new PointerInputChange(1, new Point(10, 10), new Point(10, 10), pressed, previousPressed) },
+                buttons));
+
+        // 右键完整手势：不触发点击（仅归菜单唤起）。
+        Send(PointerEventType.Press, PointerButtons.Secondary, false, false);
+        Send(PointerEventType.Release, PointerButtons.Secondary, false, true);
+        Assert.Equal(0, clicks);
+
+        // 对照：主键完整手势仍触发一次。
+        Send(PointerEventType.Press, PointerButtons.Primary, true, false);
+        Send(PointerEventType.Release, PointerButtons.Primary, false, true);
+        Assert.Equal(1, clicks);
+    }
+
+    [Fact]
     public void Inner_Clickable_Consumption_Prevents_Outer_Press()
     {
         var innerClickable = new Clickable();

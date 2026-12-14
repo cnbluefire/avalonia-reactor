@@ -1019,6 +1019,11 @@ internal sealed class ScrollDragTracker
         switch (pointerEvent.Type)
         {
             case PointerEventType.Press:
+                // 次键（右键）不启动拖拽滚动（仅菜单唤起归 ContextMenu 一类处理器；次键专有判定同 Clickable）。
+                if (pointerEvent.Buttons.HasFlag(PointerButtons.Secondary) &&
+                    !pointerEvent.Buttons.HasFlag(PointerButtons.Primary))
+                    break;
+
                 // 不看消费标记：嵌套时内外都要登记起点，后续交接靠 Move 的实际滚动与否决定。
                 _dragging = true;
                 _trackedId = change.Id;

@@ -831,33 +831,42 @@ public sealed class TextInputTests
             $"caret {caretRect} outside viewport");
     }
 
-    /// <summary>回归：右键点在已有选区内须保留选区（菜单动作作用于选区）；点在区外才收起选区并落光标。</summary>
+    /// <summary>回归：右键不修改光标位置——区内区外都不动光标/选区、不启动拖拽（仅聚焦；菜单唤起归 ContextMenu）。</summary>
     [Fact]
-    public void SecondaryPress_InsideSelection_KeepsSelection_OutsideCollapses()
+    public void SecondaryPress_NeverMovesCaretOrSelection()
     {
         var (node, _, _) = Build("hello world");
         node.SelectAll();
         var processor = new PointerInputEventProcessor();
 
-        void SecondaryPress(double x) =>
+        void Secondary(PointerEventType type, double x) =>
             processor.Process(node, new PointerEvent(
-                PointerEventType.Press,
+                type,
                 new[]
                 {
-                    new PointerInputChange(1, new Point(x, 10), new Point(x, 10), pressed: false, previousPressed: false),
+                    new PointerInputChange(
+                        1, new Point(x, 10), new Point(x, 10),
+                        pressed: type == PointerEventType.Press, previousPressed: type == PointerEventType.Release),
                 },
                 PointerButtons.Secondary));
 
-        // 选区内右键（x=24 → 偏移 2）：选区保留。
-        SecondaryPress(24);
+        // 选区内右键（x=24 → 偏移 2）：选区与光标原样保留。
+        Secondary(PointerEventType.Press, 24);
+        Assert.Equal(0, node.SelectionStart);
+        Assert.Equal(11, node.SelectionEnd);
+        Assert.Equal(11, node.CaretOffset);
+
+        // 右键按下后拖动：不启动拖拽选区（选区仍原样）。
+        Secondary(PointerEventType.Move, 90);
         Assert.Equal(0, node.SelectionStart);
         Assert.Equal(11, node.SelectionEnd);
 
-        // 区外右键：部分选区 [2,5] 之外落点（x=90 → 偏移 10）→ 收起选区并落光标。
+        // 区外右键：部分选区 [2,5] 之外落点（x=90）同样不动光标与选区。
         node.SetSelectionFromIme(2, 5);
-        SecondaryPress(90);
-        Assert.Equal(10, node.CaretOffset);
-        Assert.Equal(node.SelectionStart, node.SelectionEnd);
+        Secondary(PointerEventType.Press, 90);
+        Assert.Equal(2, node.SelectionStart);
+        Assert.Equal(5, node.SelectionEnd);
+        Assert.Equal(5, node.CaretOffset);
     }
 
     [Fact]
