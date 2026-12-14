@@ -1469,6 +1469,55 @@ public sealed class CompositionPixelTests
         });
     }
 
+    /// <summary>节点跨页复用后撤掉 DropShadow：旧掩膜阴影槽必须清除，不得在新内容上残留残影。</summary>
+    [Fact]
+    public void RemovedDropShadow_Leaves_No_Residual_Shadow()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var shaper = new AvaloniaTextShaper();
+            var text = new TextNode(shaper, "Elevated", TextStyle.Default);
+            var card = new ContainerNode(new BoxLayout());
+            card.Modifiers.Add(new Background(Color.FromRgb(255, 255, 255)));
+            card.Modifiers.Add(new DropShadow(CornerRadius.All(8), ThemeShadow.Medium(false)));
+            card.Add(text);
+
+            var root = new ContainerNode(new BoxLayout());
+            root.Add(card);
+
+            var control = new CompositionRoot(shaper);
+            control.SetRoot(root);
+
+            var window = HeadlessComposition.Show(control, 200, 120);
+            try
+            {
+                // 白底：黑阴影才可见（黑底上探针恒为 0 无区分度）。
+                window.Background = new global::Avalonia.Media.SolidColorBrush(
+                    global::Avalonia.Media.Color.FromRgb(255, 255, 255));
+                using var before = HeadlessComposition.Render(window);
+                var cardBottom = (int)Math.Ceiling(card.Position.Y + card.ArrangedSize.Height);
+                var probeX = (int)(card.Position.X + card.ArrangedSize.Width / 2);
+                var probeY = cardBottom + 3;
+                var shadowPixel = PixelReader.Read(before, probeX, probeY);
+                // 阴影存在时探针点（卡下缘外）应被压暗（非纯白窗底）。
+                Assert.False(shadowPixel.R == 255 && shadowPixel.G == 255 && shadowPixel.B == 255,
+                    $"expected shadow pixel below card, got {shadowPixel}");
+
+                card.Modifiers.Set(Modifier.Empty);
+                card.InvalidateDraw();
+                control.InvalidateMeasure();
+
+                using var after = HeadlessComposition.Render(window);
+                var clearedPixel = PixelReader.Read(after, probeX, probeY);
+                AssertPixel(clearedPixel, 255, 255, 255, tolerance: 0);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     private static void AssertPixel(
         (byte B, byte G, byte R, byte A) pixel,
         byte r,

@@ -826,9 +826,11 @@ public sealed class SizeModifierNode : LayoutModifierNode
             Width ?? placeable.Width,
             Height ?? placeable.Height));
 
+        // 量测期定宽只定义期望尺寸；排列期内容空间跟随实际槽位尺寸（与 Min/MaxSize 节点同口径）：
+        // 父槽拉大时内容（如选择头行内权重分配）按最终尺寸重排，绘制空间与布局空间一致。
         return scope.Layout(size.Width, size.Height, s => s.Arrange(
             placeable, 0, 0,
-            new Size(Width ?? s.ParentWidth, Height ?? s.ParentHeight)));
+            new Size(s.ParentWidth, s.ParentHeight)));
     }
 
 }

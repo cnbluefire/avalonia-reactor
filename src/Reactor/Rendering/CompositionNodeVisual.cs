@@ -293,9 +293,13 @@ public sealed class CompositionNodeVisual
             }
             else
             {
+                // 本趟无阴影组（含 DropShadow 修饰器已被移除的节点复用）：旧掩膜/合成 op 必须清掉，
+                // 否则槽永远 HasContent、旧阴影在新内容上残留（跨页复用卡片组件即可见残影）。
+                // 仍有掩膜候选的节点由同趟后段 RebuildMask 重新合成，不受影响。
                 slot.RectOps = new DrawList();
-                if (slot.MaskBitmap is null)
-                    slot.Extent = default;
+                slot.Synthesized = null;
+                slot.MaskBitmap = null;
+                slot.Extent = default;
             }
 
             RefreshSlotSnapshot(slot, origin, size);

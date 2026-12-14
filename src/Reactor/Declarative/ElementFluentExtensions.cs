@@ -220,6 +220,11 @@ public static class ModifierFluentExtensions
     /// <summary>Row/Column 子项主轴权重（对应 Compose 的 RowScope/ColumnScope.weight）：量测期按比例分剩余主轴空间。</summary>
     public static Modifier Weight(this Modifier modifier, float weight = 1, bool fill = true) =>
         modifier.Then(new WeightElement(weight, fill));
+
+    /// <summary>Grid 子项定位（对应 WinUI Grid.Row/Column 附加属性）：行/列（0 起）与跨度；格内对齐归子项 Align 修饰器。</summary>
+    public static Modifier GridCell(
+        this Modifier modifier, int row = 0, int column = 0, int rowSpan = 1, int columnSpan = 1) =>
+        modifier.Then(new GridCellElement(row, column, rowSpan, columnSpan));
 }
 
 /// <summary>
@@ -448,4 +453,9 @@ public static class ElementFluentExtensions
     /// <summary>Row/Column 子项主轴权重（元素版，对应 Compose 的 RowScope/ColumnScope.weight）。</summary>
     public static T Weight<T>(this T element, float weight = 1, bool fill = true) where T : Element =>
         With(element, new WeightElement(weight, fill));
+
+    /// <summary>Grid 子项定位（元素版，对应 WinUI Grid.Row/Column 附加属性）。</summary>
+    public static T GridCell<T>(
+        this T element, int row = 0, int column = 0, int rowSpan = 1, int columnSpan = 1) where T : Element =>
+        With(element, new GridCellElement(row, column, rowSpan, columnSpan));
 }

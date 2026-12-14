@@ -162,6 +162,16 @@ public sealed class ColumnLayout : MeasurePolicy
 
         return scope.Layout(size.Width, size.Height, s =>
         {
+            // 排列期拉伸再分配：父槽大于量测期望时，多出主轴空间按 Fill 权重比例补给加权子项
+            // （Compose 无排列拉伸阶段，此为本框架 WinUI 排列契约下的对应补位，如选择头被拉宽后箭头贴右）。
+            var totalFillWeight = 0f;
+            for (var i = 0; i < count; i++)
+            {
+                if (fills[i] && weights[i] > 0)
+                    totalFillWeight += weights[i];
+            }
+
+            var leftover = Math.Max(0, s.ParentHeight - height);
             var y = 0.0;
             for (var i = 0; i < count; i++)
             {
@@ -170,13 +180,17 @@ public sealed class ColumnLayout : MeasurePolicy
                 var arrangedWidth = effectiveHorizontal == HorizontalAlignment.Stretch
                     ? s.ParentWidth
                     : placeable.Width;
-                var arrangedSize = new Size(arrangedWidth, placeable.Height);
+                var arrangedHeight = placeable.Height +
+                    (totalFillWeight > 0 && fills[i] && weights[i] > 0
+                        ? leftover * weights[i] / totalFillWeight
+                        : 0);
+                var arrangedSize = new Size(arrangedWidth, arrangedHeight);
                 var x = HorizontalOffset(s.ParentWidth, arrangedWidth, effectiveHorizontal);
                 if (effectiveHorizontal is HorizontalAlignment.Start or HorizontalAlignment.End)
                     s.ArrangeRelative(placeable, x, y, arrangedSize);
                 else
                     s.Arrange(placeable, x, y, arrangedSize);
-                y += placeable.Height;
+                y += arrangedHeight;
                 if (i < count - 1)
                     y += Spacing;
             }
@@ -272,6 +286,15 @@ public sealed class RowLayout : MeasurePolicy
 
         return scope.Layout(size.Width, size.Height, s =>
         {
+            // 排列期拉伸再分配（与 Column 对偶）：多出主轴空间按 Fill 权重比例补给加权子项。
+            var totalFillWeight = 0f;
+            for (var i = 0; i < count; i++)
+            {
+                if (fills[i] && weights[i] > 0)
+                    totalFillWeight += weights[i];
+            }
+
+            var leftover = Math.Max(0, s.ParentWidth - width);
             var x = 0.0;
             for (var i = 0; i < count; i++)
             {
@@ -280,9 +303,13 @@ public sealed class RowLayout : MeasurePolicy
                 var arrangedHeight = effectiveVertical == VerticalAlignment.Stretch
                     ? s.ParentHeight
                     : placeable.Height;
+                var arrangedWidth = placeable.Width +
+                    (totalFillWeight > 0 && fills[i] && weights[i] > 0
+                        ? leftover * weights[i] / totalFillWeight
+                        : 0);
                 var y = VerticalOffset(s.ParentHeight, arrangedHeight, effectiveVertical);
-                s.ArrangeRelative(placeable, x, y, new Size(placeable.Width, arrangedHeight));
-                x += placeable.Width;
+                s.ArrangeRelative(placeable, x, y, new Size(arrangedWidth, arrangedHeight));
+                x += arrangedWidth;
                 if (i < count - 1)
                     x += Spacing;
             }

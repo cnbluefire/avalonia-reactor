@@ -60,6 +60,23 @@ public sealed class AlignmentWeightTests
         Assert.Equal(new Point(30, 0), b.Position);
     }
 
+    /// <summary>排列期拉伸再分配：量测按 300 界分配后被父槽拉到 500，加权子项吃多出的 200，
+    /// 其后兄弟随之贴右缘（选择头被容器拉宽时箭头跟随的既有契约，如 ComboBox 面板跟随拉伸宽）。</summary>
+    [Fact]
+    public void Row_Weight_Redistributes_ArrangeStretch()
+    {
+        var a = new FixedNode(new Size(50, 10));
+        var w = Weighted(new Size(10, 10), 1);
+        var b = new FixedNode(new Size(50, 10));
+        var row = new ContainerNode(new RowLayout()).Add(a, w, b);
+
+        row.Measure(Constraints.Loose(300, 100), new MeasureContext());
+        row.ArrangeAt(0, 0, new Size(500, 10));
+
+        Assert.Equal(new Size(400, 10), w.ArrangedSize);
+        Assert.Equal(new Point(450, 0), b.Position);
+    }
+
     [Fact]
     public void Row_Weight_Ignored_When_MainAxis_Infinite()
     {
