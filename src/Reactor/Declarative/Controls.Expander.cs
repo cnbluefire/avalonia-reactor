@@ -3,7 +3,7 @@ using Reactor.Core;
 
 namespace Reactor.Declarative;
 
-/// <summary>展开器、翻页视图与页指示点（函数组件）。</summary>
+/// <summary>展开器（函数组件）：标题行 + 可展开内容。</summary>
 public static partial class Controls
 {
     private sealed class ExpanderSlot
@@ -72,42 +72,4 @@ public static partial class Controls
             Children = children};
     }
 
-    [Composable]
-    public static Element PipsPager_Render(
-        RenderContext ctx, PagerState state, int pageCount,
-        double dotSize = 6, double spacing = 5, bool enabled = true)
-    {
-        _ = state.Offset;
-        var current = state.CurrentPage;
-        var theme = ThemeAmbient.Current;
-
-        var dots = new System.Collections.Generic.List<Element>(pageCount);
-        for (var i = 0; i < pageCount; i++)
-        {
-            var index = i;
-            var selected = i == current;
-            var w = selected ? dotSize * 2.4 : dotSize;
-            dots.Add(new Box {
-                Modifier = Modifier.Empty
-                    .Then(new CustomDrawElement(null, scope =>
-                    {
-                        var bounds = scope.SpaceBounds;
-                        scope.Fill(
-                            bounds,
-                            CornerRadius.All(bounds.Height / 2),
-                            selected ? theme.AccentFillColorDefault : theme.ControlStrongStrokeColorDefault);
-                    }))
-                    .Then(new ClickableElement(() =>
-                    {
-                        if (enabled)
-                            state.ScrollToItem(index);
-                    }) { Enabled = enabled })
-                    .Then(new SizeElement(w, dotSize))});
-        }
-
-        return new Row {
-            Spacing = spacing,
-            VerticalContentAlignment = VerticalAlignment.Center,
-            Children = dots};
-    }
 }

@@ -3,8 +3,7 @@ using Reactor.Core;
 
 namespace Reactor.Declarative;
 
-/// <summary>单选组与密码框（函数组件）：RadioButtons 纵/横排列一组单选并带可选组头；
-/// PasswordBox 即样式壳 TextField 的密码形态。</summary>
+/// <summary>单选组（函数组件）：纵/横排列一组单选并带可选组头。</summary>
 public static partial class Controls
 {
     [Composable]
@@ -69,12 +68,4 @@ public static partial class Controls
             }};
     }
 
-    [Composable]
-    public static Element PasswordBox_Render(
-        RenderContext ctx, string value, Action<string> onValueChange,
-        string? placeholder = null, bool enabled = true, Action? onDone = null)
-    {
-        return new Controls.TextField(
-            value, onValueChange, placeholder, default, enabled, true, true, onDone);
-    }
 }
