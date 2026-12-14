@@ -291,6 +291,39 @@ internal class ScrollBehavior
     internal float ApplyScroll(float delta, NestedScrollSource source) =>
         OverscrollEffect.ApplyToScroll(delta, source, ContainerAxis, PerformLogical);
 
+    /// <summary>链上是否还有同朝向的滚动祖先（经 ParentResolver，PopupNode 屏障已在其内处理）。
+    /// 回弹归属规则：仅链顶同轴容器吃回弹（内外都到头时外层回弹）；内层到头而外层可滚时剩余量外传，
+    /// 内层不显示回弹。</summary>
+    internal bool IsOutermostSameAxisInChain()
+    {
+        foreach (var ancestor in AncestorBehaviors())
+        {
+            if (ancestor.Orientation == Orientation)
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>链式派发中本级滚动结算：逻辑滚动钳界内消化，剩余外传。
+    /// 有越界存量时：反向先经效果释放（非链顶时以 Fling 来源结算，抑制释放后在反向界外再吃回弹）；
+    /// 同向且非链顶不累积本级回弹（剩余外传、本级存量交还弹簧收回），同向且链顶经效果吃成回弹。</summary>
+    internal float ApplyScrollInChain(float delta, NestedScrollSource source, bool isOutermostSameAxis)
+    {
+        var current = OverscrollEffect.CurrentOverscroll;
+        if (current == 0f)
+            return PerformLogical(delta);
+
+        if (!isOutermostSameAxis && Math.Sign(delta) == Math.Sign(current))
+        {
+            var consumed = PerformLogical(delta);
+            OverscrollEffect.AnimateBack();
+            return consumed;
+        }
+
+        return ApplyScroll(delta, isOutermostSameAxis ? source : NestedScrollSource.Fling);
+    }
+
     /// <summary>
     /// 拖动逻辑滚动（Main 趟）：经嵌套连接派发（<see cref="DispatchRawDelta"/>，来源 UserInput）。
     /// 无越界存量时逻辑位移只钳界内、越界深度不在此结算——内层先行，到顶不消费留给外层；
@@ -457,7 +490,7 @@ internal class ScrollBehavior
         var remaining = delta - consumedPre;
 
         var consumedChild = OverscrollEffect.CurrentOverscroll != 0f
-            ? ApplyScroll(remaining, source)
+            ? ApplyScrollInChain(remaining, source, IsOutermostSameAxisInChain())
             : PerformLogical(remaining);
 
         var leftover = remaining - consumedChild;
@@ -504,6 +537,41 @@ internal class ScrollBehavior
             remaining -= pre;
         }
 
+        // 反向释放前置：链上唯一的越界存量（无论在哪一级持有）先反向释放再逻辑滚动。
+        // 否则内层逻辑滚动先吃掉全部反向增量，外层回弹量被冻结（松手后又突然弹回，
+        // 或继续同向拖时内外两层一起回弹）。
+        if (remaining != 0f)
+        {
+            ScrollBehavior? holder = null;
+            if (OverscrollEffect.CurrentOverscroll != 0f &&
+                Math.Sign(OverscrollEffect.CurrentOverscroll) != Math.Sign(remaining))
+            {
+                holder = this;
+            }
+            else
+            {
+                foreach (var ancestor in ancestors)
+                {
+                    var amount = ancestor.OverscrollEffect.CurrentOverscroll;
+                    if (amount != 0f && Math.Sign(amount) != Math.Sign(remaining))
+                    {
+                        holder = ancestor;
+                        break;
+                    }
+                }
+            }
+
+            if (holder is not null)
+            {
+                var release = Math.Min(
+                    Math.Abs(remaining), Math.Abs(holder.OverscrollEffect.CurrentOverscroll));
+                var released = holder.ApplyScroll(
+                    Math.Sign(remaining) * release, NestedScrollSource.Fling);
+                consumed += released;
+                remaining -= released;
+            }
+        }
+
         var ownConsumed = DispatchRawDelta(remaining, source);
         consumed += ownConsumed;
         remaining -= ownConsumed;
@@ -521,8 +589,18 @@ internal class ScrollBehavior
             if (remaining == 0f)
                 break;
 
+            var outermost = true;
+            for (var j = ancestors.IndexOf(ancestor) + 1; j < ancestors.Count; j++)
+            {
+                if (ancestors[j].Orientation == ancestor.Orientation)
+                {
+                    outermost = false;
+                    break;
+                }
+            }
+
             var scrolled = ancestor.OverscrollEffect.CurrentOverscroll != 0f
-                ? ancestor.ApplyScroll(remaining, source)
+                ? ancestor.ApplyScrollInChain(remaining, source, outermost)
                 : ancestor.PerformLogical(remaining);
             consumed += scrolled;
             remaining -= scrolled;
@@ -680,6 +758,11 @@ internal class ScrollBehavior
     /// </summary>
     internal bool TryApplyOverscroll(float deltaPixels, NestedScrollSource source)
     {
+        // 回弹只归链顶同轴容器：链上还有同朝向祖先时本级不吃回弹（内外都到头时外层回弹，
+        // 内层到头而外层可滚时剩余量已在 Main 趟交给外层逻辑滚动）。
+        if (!IsOutermostSameAxisInChain())
+            return false;
+
         var beyond = OverscrollEffect.CurrentOverscroll != 0f ||
             (deltaPixels > 0f && State.Offset >= State.MaxValue) ||
             (deltaPixels < 0f && State.Offset <= 0f);
@@ -772,6 +855,17 @@ internal class ScrollBehavior
     {
         if (OverscrollEffect.CurrentOverscroll != 0f)
         {
+            if (ParentResolver?.Invoke() is not null)
+            {
+                // 有父级链：剩余速度只上传、不在本级吸收为回弹（回弹只在链顶端出现一次，
+                // 否则内外两层同时回弹）；本级已有存量零速收回。
+                var chainedLeftover = StartLogicalFling(
+                    offsetVelocityPxPerSec, chainOnComplete: false, leftoverTransform: null);
+                OverscrollEffect.AnimateBack();
+                ChainToParent(leftoverTransform?.Invoke(chainedLeftover) ?? chainedLeftover);
+                return;
+            }
+
             float leftover = 0f;
             OverscrollEffect.ApplyToFling(offsetVelocityPxPerSec, v =>
             {
@@ -881,9 +975,10 @@ internal class ScrollBehavior
 /// <summary>
 /// 滚动拖动追踪器（纯状态对象）：拖动跟随——按下记录起点，移动按轴向增量滚动并估速，
 /// 松手按速度交接惯性飞行（或越界弹簧收尾）；滚轮滚动——同一 Main 趟逻辑滚动；
-/// 移动/滚轮的越界回弹在 Final 趟经效果装饰结算（内层先行吃下剩余量）。
+/// 移动/滚轮的越界回弹在 Final 趟经效果装饰结算（链顶同轴容器吃下剩余量）。
 /// 嵌套规则：按下内外两层都登记；移动实际滚了才消费（内层先行），到顶不消费留给外层；
-/// 全部滚不动时由最内层容器的效果吃成回弹，避免多层同时拉伸。
+/// 全部滚不动时回弹只归链顶同轴容器一层（内层到头而外层可滚时外层继续逻辑滚动、内层不回弹；
+/// 内外都到头时外层回弹；反向增量先释放链上唯一的回弹存量再逻辑滚动）。
 /// 事件经通用 <see cref="PointerHandlerModifierNode"/> 转发至此（宿主节点由针脚闭包捕获）。
 /// </summary>
 internal sealed class ScrollDragTracker
@@ -970,15 +1065,12 @@ internal sealed class ScrollDragTracker
 
         var change = pointerEvent.Changes[0];
 
-        // 越界回弹：Main 趟逻辑让位（内→外）全部滚不动时，Final 趟（外→内）由最内层容器的效果吃下
-        // （路径里有更深滚动容器时外层让位，避免整页拉伸）。BeginFling/停滚收回收尾见行为层。
+        // 越界回弹：Main 趟逻辑让位（内→外）全部滚不动时，Final 趟（外→内）由链顶同轴容器的效果吃下
+        // （TryApplyOverscroll 内按祖先链守卫：内层到头不回弹、内外都到头外层回弹，全链只有一个回弹）。
+        // BeginFling/停滚收回收尾见行为层。
         if (pass == PointerEventPass.Final)
         {
             if (change.IsConsumed)
-                return;
-
-            // 路径里有更深的滚动容器时让位（回弹归被拖动/被命中的最内层容器，不归整页）。
-            if (HitPathTracker.CurrentDispatch?.HasDeeperScrollViewport(selfNode) == true)
                 return;
 
             var vertical = _behavior.Orientation == ScrollOrientation.Vertical;

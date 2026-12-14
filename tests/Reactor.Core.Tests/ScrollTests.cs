@@ -466,7 +466,7 @@ public sealed class ScrollTests
     }
 
     [Fact]
-    public void Nested_Wheel_Falls_To_Outer_Partially_Then_Bounces_At_Inner_Limit()
+    public void Nested_Wheel_Falls_To_Outer_Partially_Then_Bounces_At_Outer_Limit()
     {
         var outerState = new ScrollState();
         var innerState = new ScrollState();
@@ -483,16 +483,18 @@ public sealed class ScrollTests
         Assert.True(second.IsConsumed);
         Assert.Equal(outerState.MaxValue, outerState.Offset);
 
-        // 两层都到顶：Final 趟回弹归最内层（被滚轮命中的容器），外层逻辑位置不动。
+        // 两层都到顶：回弹归链顶（外层），内层不显示回弹。
         var inner = InnerOf(outer);
         var third = SendWheel(processor, outer, new Point(10, 50), new Point(0, -0.5));
         Assert.True(third.IsConsumed);
-        Assert.True(Display(inner) > innerState.MaxValue, $"内层应越界回弹，实际展示 {Display(inner)} vs Max {innerState.MaxValue}");
+        Assert.True(Display(outer) > outerState.MaxValue, $"外层应越界回弹，实际展示 {Display(outer)} vs Max {outerState.MaxValue}");
+        Assert.Equal(innerState.MaxValue, Display(inner));
         Assert.Equal(outerState.MaxValue, outerState.Offset);
 
-        // 反向滚一格：先释放越界量（展示空间 1:1），余量继续逻辑滚动（回弹释放+入内一气呵成）。
+        // 反向滚一格：先释放外层回弹存量（无论持有在哪一级），余量再逻辑滚动入内。
         var fourth = SendWheel(processor, outer, new Point(10, 50), new Point(0, 0.5));
         Assert.True(fourth.IsConsumed);
+        Assert.Equal(outerState.MaxValue, Display(outer));
         Assert.True(
             Display(inner) < innerState.MaxValue && Display(inner) > innerState.MaxValue - 16,
             $"反向一格应释放回弹并略入内，实际展示 {Display(inner)} vs Max {innerState.MaxValue}");
@@ -608,7 +610,7 @@ public sealed class ScrollTests
     }
 
     [Fact]
-    public async Task Nested_Drag_At_Inner_Top_Bounces_Inner_Not_Outer()
+    public async Task Nested_Drag_At_Inner_Top_Bounces_Outer_Not_Inner()
     {
         var clock = new ManualFrameClock();
         var outerState = new ScrollState();
@@ -617,28 +619,31 @@ public sealed class ScrollTests
         var inner = InnerOf(outer);
         var processor = new PointerInputEventProcessor();
 
-        // 在内层顶部继续下拉 30px：回弹归最内层（被拖动的那个），整页不拉伸。
+        // 两层都在顶界继续下拉 30px：回弹归链顶（外层），内层不拉伸。
         Send(processor, outer, PointerEventType.Press, new Point(10, 50), pressed: true, previousPressed: false, timestamp: 0);
         Send(processor, outer, PointerEventType.Move, new Point(10, 80), pressed: true, previousPressed: true, timestamp: 16_000_000, previousPosition: new Point(10, 50));
 
-        Assert.True(Display(inner) < 0, $"内层应回弹（负展示偏移），实际 {Display(inner)}");
+        Assert.True(Display(outer) < 0, $"外层应回弹（负展示偏移），实际 {Display(outer)}");
+        Assert.Equal(0, Display(inner));
         Assert.Equal(0, outerState.Offset);
 
-        // 继续下拉 20px：越界存续中经效果累积，回弹更深（展示单调跟手）。
-        var afterFirst = Display(inner);
+        // 继续下拉 20px：只有外层回弹继续累积（全链只有一个回弹），内层不动。
+        var afterFirst = Display(outer);
         Send(processor, outer, PointerEventType.Move, new Point(10, 100), pressed: true, previousPressed: true, timestamp: 32_000_000, previousPosition: new Point(10, 80));
-        Assert.True(Display(inner) < afterFirst, $"续拉应更深：{afterFirst} -> {Display(inner)}");
+        Assert.True(Display(outer) < afterFirst, $"续拉外层应更深：{afterFirst} -> {Display(outer)}");
+        Assert.Equal(0, Display(inner));
         Assert.Equal(0, outerState.Offset);
 
         // 松手回弹后滚轮向下应立即响应（原始量只记逻辑位，不留幻影死区）。
         Send(processor, outer, PointerEventType.Release, new Point(10, 100), pressed: false, previousPressed: true, timestamp: 48_000_000, previousPosition: new Point(10, 80));
 
-        for (var i = 0; i < 100 && (innerState.IsScrollInProgress || Display(inner) != 0f); i++)
+        for (var i = 0; i < 100 && (innerState.IsScrollInProgress || Display(outer) != 0f); i++)
         {
             clock.Advance(50_000_000);
             await Task.Delay(2);
         }
 
+        Assert.Equal(0, Display(outer));
         Assert.Equal(0, Display(inner));
 
         var wheel = SendWheel(processor, outer, new Point(10, 50), new Point(0, -0.5));
@@ -646,8 +651,88 @@ public sealed class ScrollTests
         Assert.Equal(32, innerState.Offset);
     }
 
+    /// <summary>用户场景级联结算：内层先到头、外层还能滚时外层继续滚且内层不回弹；
+    /// 外层也到头后只有外层回弹且续拉只加深外层；反向拖先释放外层回弹再入内滚动。</summary>
     [Fact]
-    public void Nested_TouchpadWheel_At_Inner_Top_Bounces_Inner_Not_Outer()
+    public void Nested_Drag_Cascade_InnerLimitOuterScrollsThenOuterBounces()
+    {
+        var clock = new ManualFrameClock();
+        var outerState = new ScrollState();
+        var innerState = new ScrollState();
+        var outer = BuildNested(outerState, innerState, clock);
+        var inner = InnerOf(outer);
+        innerState.ScrollTo(innerState.MaxValue);
+        var processor = new PointerInputEventProcessor();
+
+        Send(processor, outer, PointerEventType.Press, new Point(10, 50), pressed: true, previousPressed: false, timestamp: 0);
+
+        // 内层已到头、外层尚有 50px 余量：上拉 30 → 外层滚 30，内层展示纹丝不动（零回弹）。
+        Send(processor, outer, PointerEventType.Move, new Point(10, 20), pressed: true, previousPressed: true, timestamp: 16_000_000, previousPosition: new Point(10, 50));
+        Assert.Equal(30, outerState.Offset);
+        Assert.Equal(innerState.MaxValue, Display(inner));
+
+        // 再上拉 30：外层滚满剩余 20 到头（本步不回弹，下一增量才回弹）。
+        Send(processor, outer, PointerEventType.Move, new Point(10, -10), pressed: true, previousPressed: true, timestamp: 32_000_000, previousPosition: new Point(10, 20));
+        Assert.Equal(outerState.MaxValue, outerState.Offset);
+        Assert.Equal(innerState.MaxValue, Display(inner));
+
+        // 再上拉 30：两层都到头 → 只有外层回弹。
+        Send(processor, outer, PointerEventType.Move, new Point(10, -40), pressed: true, previousPressed: true, timestamp: 48_000_000, previousPosition: new Point(10, -10));
+        Assert.True(Display(outer) > outerState.MaxValue, $"外层应回弹，实际 {Display(outer)}");
+        Assert.Equal(innerState.MaxValue, Display(inner));
+
+        // 继续上拉 20：回弹只在外层加深，内层仍不回弹（无双层拉伸）。
+        var afterFirst = Display(outer);
+        Send(processor, outer, PointerEventType.Move, new Point(10, -60), pressed: true, previousPressed: true, timestamp: 64_000_000, previousPosition: new Point(10, -40));
+        Assert.True(Display(outer) > afterFirst, $"续拉外层应更深：{afterFirst} -> {Display(outer)}");
+        Assert.Equal(innerState.MaxValue, Display(inner));
+
+        // 反向（下拉）30：先释放外层回弹存量，余量再逻辑滚动入内（内层离开底界）。
+        Send(processor, outer, PointerEventType.Move, new Point(10, -30), pressed: true, previousPressed: true, timestamp: 80_000_000, previousPosition: new Point(10, -60));
+        Assert.Equal(outerState.MaxValue, Display(outer));
+        Assert.True(
+            Display(inner) < innerState.MaxValue && Display(inner) > innerState.MaxValue - 30,
+            $"反向应释放回弹并略入内，实际内层展示 {Display(inner)} vs Max {innerState.MaxValue}");
+
+        Send(processor, outer, PointerEventType.Cancel, new Point(10, -30), pressed: false, previousPressed: true, timestamp: 96_000_000);
+    }
+
+    /// <summary>内层持有回弹存量（历史/迁移态）时同向拖动不再喂养内层回弹：
+    /// 剩余量外传给可滚的外层，本级存量交还弹簧收回。</summary>
+    [Fact]
+    public async Task Nested_Drag_InnerHeldBounce_NotFed_OuterScrolls()
+    {
+        var clock = new ManualFrameClock();
+        var outerState = new ScrollState();
+        var innerState = new ScrollState();
+        var outer = BuildNested(outerState, innerState, clock);
+        var inner = InnerOf(outer);
+        innerState.ScrollTo(innerState.MaxValue);
+        inner.Behavior.OverscrollEffect.SetOverscroll(20f);
+        var processor = new PointerInputEventProcessor();
+
+        Send(processor, outer, PointerEventType.Press, new Point(10, 50), pressed: true, previousPressed: false, timestamp: 0);
+        Send(processor, outer, PointerEventType.Move, new Point(10, 40), pressed: true, previousPressed: true, timestamp: 16_000_000, previousPosition: new Point(10, 50));
+
+        // 同向 10px：外层逻辑滚动接住（不是继续加深内层回弹），内层逻辑位仍在底界。
+        Assert.Equal(10, outerState.Offset);
+        Assert.Equal(innerState.MaxValue, innerState.Offset);
+
+        Send(processor, outer, PointerEventType.Cancel, new Point(10, 40), pressed: false, previousPressed: true, timestamp: 32_000_000);
+
+        // 内层存量回弹被交还弹簧收回（推进时钟后展示回到逻辑底界，无残留）。
+        for (var i = 0; i < 100 && Display(inner) != innerState.MaxValue; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(2);
+        }
+
+        Assert.Equal(innerState.MaxValue, Display(inner));
+        Assert.Equal(10, outerState.Offset);
+    }
+
+    [Fact]
+    public void Nested_TouchpadWheel_At_Inner_Top_Bounces_Outer_Not_Inner()
     {
         var clock = new ManualFrameClock();
         var outerState = new ScrollState();
@@ -658,7 +743,8 @@ public sealed class ScrollTests
         var change = SendWheel(processor, outer, new Point(10, 50), new Point(0, 0.5));
 
         Assert.True(change.IsConsumed);
-        Assert.True(Display(InnerOf(outer)) < 0, $"内层应回弹（负展示偏移），实际 {Display(InnerOf(outer))}");
+        Assert.True(Display(outer) < 0, $"外层应回弹（负展示偏移），实际 {Display(outer)}");
+        Assert.Equal(0, Display(InnerOf(outer)));
         Assert.Equal(0, outerState.Offset);
     }
 

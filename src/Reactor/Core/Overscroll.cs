@@ -138,7 +138,9 @@ public sealed class SpringOverscrollEffect : IOverscrollEffect
             var released = current - Math.Sign(current) * release;
             _amount.SnapTo(released);
             remaining -= Math.Sign(delta) * release;
-            consumed += release;
+            // 消费量与 delta 同号（逻辑消费也是带号量）：此前释放计正值使总数正负混加，
+            // 调用方按 remaining-consumed 算剩余会错（反向滚出逻辑空间而非结清）。
+            consumed += Math.Sign(delta) * release;
             current = released;
         }
 
