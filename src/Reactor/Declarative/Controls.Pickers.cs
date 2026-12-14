@@ -197,6 +197,7 @@ public static partial class Controls
             panelModifier = panelModifier.Then(new MinSizeElement(minPopupWidth, null));
 
         var panelBody = new Box {
+            VerticalContentAlignment = VerticalAlignment.Stretch,
             Modifier = panelModifier,
             Children = new Element[]
             {
@@ -211,6 +212,9 @@ public static partial class Controls
                             Children = items}.Padding(new Thickness(4, 4, 4, 4)),
                     },
                 },
+                // 覆盖式竖滚动条（Auto 空时折叠）：压在内容右缘之上，不占面板宽（WinUI ScrollView 浮条口径）。
+                new Controls.Scrollbar(scrollState, ScrollOrientation.Vertical, 12, null, null, ScrollbarVisibility.Auto)
+                    .AlignRight(),
             }};
         // Stretch：精确锚宽（AutoSuggest）时面板须按装饰层排列宽收口（短项不缩窄、长项不溢出）；
         // 其余形态装饰层量测宽即面板固有宽，Stretch 与固有宽同值、无行为变化。

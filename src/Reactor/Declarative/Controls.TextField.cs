@@ -21,7 +21,12 @@ public static partial class Controls
         var interaction = ctx.UseInteraction();
         var slot = ctx.UseMemo(() => new TextFieldSlot(interaction));
         slot.Enabled = enabled;
-        slot.SquareBottomCorners = squareBottomCorners;
+        if (slot.SquareBottomCorners != squareBottomCorners)
+        {
+            slot.SquareBottomCorners = squareBottomCorners;
+            // 角半径变了必须失效绘制（仅改字段不重绘会留住上次的直角/圆角填充缓存）。
+            slot.Host?.InvalidateDraw();
+        }
 
         var theme = ThemeAmbient.Current;
         var effectiveStyle = style.MergeOver(LocalTextStyle.Current);
@@ -125,8 +130,12 @@ public static partial class Controls
         /// <summary>底角直角（AutoSuggestBox 展开与建议面板拼成整块时，由组装层置位）。</summary>
         internal bool SquareBottomCorners { get; set; }
 
+        /// <summary>绘制宿主节点（状态变化时失效绘制用，绘制期回填）。</summary>
+        internal Node? Host { get; set; }
+
         internal void Draw(DrawScope scope)
         {
+            Host = scope.Node;
             // 边框/底色/聚焦下边：自原 TextFieldNode chrome 绘制逐条移植（WinUI TextBox 模板令牌）。
             var theme = ThemeAmbient.Current;
             var bounds = scope.SpaceBounds;
@@ -143,11 +152,25 @@ public static partial class Controls
             scope.Stroke(bounds, radius, theme.ControlStrokeColorDefault, 1);
             if (state.Focused && Enabled)
             {
-                // 聚焦下边框加粗为 Accent（TextControlBorderThemeThicknessFocused 底边 2px 的近似）。
-                scope.Fill(
-                    new Rect(bounds.X + 1, bounds.Bottom - 3, Math.Max(0, bounds.Width - 2), 2),
-                    CornerRadius.Zero,
-                    theme.AccentFillColorDefault);
+                // 聚焦底边加粗为 Accent（对照 WinUI BorderElement：同一圆角边框、聚焦只加厚底边 2px，
+                // 底边随圆角弧收尾）：裁出底部 2px 条带再描内缩 1px 的整圈圆角路径，弧段自然跟随底角；
+                // 方角拼接态底半径为 0，条带内底边贯通贴边。
+                var accentRadius = new CornerRadius(
+                    Math.Max(0, radius.TopLeft - 1),
+                    Math.Max(0, radius.TopRight - 1),
+                    Math.Max(0, radius.BottomRight - 1),
+                    Math.Max(0, radius.BottomLeft - 1));
+                scope.PushClip(
+                    new Rect(bounds.X, bounds.Bottom - 2, bounds.Width, 2),
+                    CornerRadius.Zero);
+                try
+                {
+                    scope.Stroke(bounds.Inflate(Thickness.All(-1)), accentRadius, theme.AccentFillColorDefault, 2);
+                }
+                finally
+                {
+                    scope.Pop();
+                }
             }
         }
     }

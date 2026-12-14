@@ -222,6 +222,113 @@ public sealed class CompositionPixelTests
         });
     }
 
+    /// <summary>TextField 聚焦底边（accent 2px）：圆角态两端须按半径内缩（角内为填充色），
+    /// 方角态（AutoSuggestBox 展开拼接）才可贯通贴边。方角 accent 矩形顶满时圆角底角被盖方。</summary>
+    [Fact]
+    public void TextField_FocusAccent_Follows_CornerRadius()
+    {
+        foreach (var square in new[] { false, true })
+        {
+            HeadlessComposition.Run(() =>
+            {
+                var engine = new ComponentEngine(
+                    new TextFieldHost(square), new AvaloniaTextShaper(),
+                    scheduler: new ManualRecomposerScheduler());
+                using var _ = engine;
+                engine.Mount();
+                var root = engine.Root!;
+
+                var control = new CompositionRoot(new AvaloniaTextShaper());
+                control.SetRoot(root);
+
+                var window = HeadlessComposition.Show(control, 200, 80);
+                try
+                {
+                    var input = FindNode<TextInputNode>(root);
+                    var owner = new FocusOwner(root);
+                    Assert.True(owner.RequestFocus(input.Modifiers.Find<Focusable>()!));
+                    control.InvalidateReactor();
+
+                    using var frame = HeadlessComposition.Render(window);
+                    if (square)
+                    {
+                        // 外壳占 (0,0)-(200,32)：直角态左下贴边像素 (1,30) 应在 accent 带上。
+                        var pixel = PixelReader.Read(frame, 1, 30);
+                        Assert.True(pixel.G > 120, $"直角态底边应贯通贴边（accent 蓝），实际 {pixel}");
+                    }
+                    else
+                    {
+                        // 圆角态：accent 带沿圆弧居中于半径 3 路径，弧心内侧像素 (3,29) 应为填充色
+                        //（方角矩形 accent 会覆盖该点）。与内缩矩形方案的差别正在弧段跟随角部。
+                        var pixel = PixelReader.Read(frame, 3, 29);
+                        Assert.True(pixel.G < 80, $"圆角态 accent 应沿弧跟随、弧内为填充色，实际 {pixel}");
+                    }
+                }
+                finally
+                {
+                    window.Close();
+                }
+            });
+        }
+    }
+
+    /// <summary>TextField 外壳四角圆角（未聚焦、无 accent 干扰）：红底下四角极端像素应露出红色底
+    ///（填充弧裁剪），角内应为填充色。底角方正即填充/描边回放丢了底角半径。</summary>
+    [Fact]
+    public void TextField_FillCorners_Cut_On_Red_Backdrop()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var engine = new ComponentEngine(
+                new TextFieldHost(false), new AvaloniaTextShaper(),
+                scheduler: new ManualRecomposerScheduler());
+            using var _ = engine;
+            engine.Mount();
+            var root = engine.Root!;
+
+            var control = new CompositionRoot(new AvaloniaTextShaper());
+            control.SetRoot(root);
+
+            var window = HeadlessComposition.Show(control, 200, 80);
+            window.Background = new global::Avalonia.Media.SolidColorBrush(
+                global::Avalonia.Media.Color.FromRgb(255, 0, 0));
+            try
+            {
+                using var frame = HeadlessComposition.Render(window);
+                // 外壳自左上起、宽为内容量测宽（远小于 200）：左两角极端像素在圆弧外应见红底，
+                // 右两角以实测外壳宽右缘为准——取文本节点右缘外推的近似列不可靠，故只钉左列并以
+                // 角内填充（非纯红）反证描边存在。
+                Assert.True(PixelReader.Read(frame, 0, 0).R > 200, $"左上={PixelReader.Read(frame, 0, 0)}");
+                Assert.True(PixelReader.Read(frame, 0, 31).R > 200, $"左下={PixelReader.Read(frame, 0, 31)}");
+                Assert.True(PixelReader.Read(frame, 10, 16).G > 5, $"角内填充={PixelReader.Read(frame, 10, 16)}");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    static T FindNode<T>(Node node) where T : Node
+    {
+        if (node is T match)
+            return match;
+
+        foreach (var child in node.Children)
+        {
+            try { return FindNode<T>(child); }
+            catch (InvalidOperationException) { }
+        }
+
+        throw new InvalidOperationException($"未找到 {typeof(T).Name}。");
+    }
+
+    private sealed record TextFieldHost(bool SquareBottomCorners) : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx) =>
+            new Controls.TextField("x", _ => { }, SquareBottomCorners: SquareBottomCorners);
+    }
+
     [Fact]
     public void Post_Content_Border_Paints_Above_Child_Visuals()
     {

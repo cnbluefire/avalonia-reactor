@@ -136,6 +136,31 @@ public sealed class FakePopupPresenterTests
         Assert.Equal(1, dismiss1);
     }
 
+    /// <summary>锚点本体点击不算外点：AutoSuggestBox 展开时点回文本框继续输入，浮层保留
+    ///（不发关闭请求）；点在锚外仍关闭最上层。</summary>
+    [Fact]
+    public void OutsideDismiss_Skips_Press_On_Anchor_Bounds()
+    {
+        var (_, mod, _) = BuildHost();
+        mod.ContentRoot.Add(new FixedNode(new Size(80, 40)));
+        var dismiss = 0;
+        mod.State.OnDismissRequest = () => dismiss++;
+
+        var fake = new FakePopupPresenter();
+        fake.SyncPopup(mod);
+        fake.Pump();
+        Assert.True(fake.IsOpenFor(mod));
+
+        var anchorBounds = mod.ResolveAnchorBounds();
+        var insideAnchor = new Point(anchorBounds.X + 5, anchorBounds.Y + 5);
+        Assert.False(fake.RequestDismissFromOutside(insideAnchor));
+        Assert.Equal(0, dismiss);
+        Assert.True(fake.IsOpenFor(mod));
+
+        Assert.True(fake.RequestDismissFromOutside(new Point(500, 500)));
+        Assert.Equal(1, dismiss);
+    }
+
     [Fact]
     public void FollowSync_Recomputes_Placement_After_ContentInvalidation()
     {

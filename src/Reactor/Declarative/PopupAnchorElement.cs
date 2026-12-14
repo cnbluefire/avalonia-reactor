@@ -69,6 +69,9 @@ public sealed class PopupAnchorElement : ModifierNodeElement<PopupAnchorModifier
     /// <summary>内容宽恒等于锚宽（AutoSuggestBox 建议容器）；与 <see cref="MatchAnchorWidth"/> 可并用，精确优先于下限。</summary>
     public bool AnchorWidthExact { get; init; }
 
+    /// <summary>强制应用内叠层弹窗（不建独立窗、不夺锚点焦点；AutoSuggestBox 用，焦点陷阱对话框恒叠层）。</summary>
+    public bool UseOverlayLayer { get; init; }
+
     /// <summary>焦点陷阱（对话框语义；默认关）。</summary>
     public bool FocusTrapping { get; init; }
 
@@ -101,6 +104,7 @@ public sealed class PopupAnchorElement : ModifierNodeElement<PopupAnchorModifier
         state.OnClosed = OnClosed;
         state.MatchAnchorWidth = MatchAnchorWidth;
         state.AnchorWidthExact = AnchorWidthExact;
+        state.UseOverlayLayer = UseOverlayLayer;
         state.FocusTrapping = FocusTrapping;
     }
 
@@ -124,6 +128,7 @@ public sealed class PopupAnchorElement : ModifierNodeElement<PopupAnchorModifier
         other.IsLightDismissEnabled == IsLightDismissEnabled &&
         other.MatchAnchorWidth == MatchAnchorWidth &&
         other.AnchorWidthExact == AnchorWidthExact &&
+        other.UseOverlayLayer == UseOverlayLayer &&
         ReferenceEquals(other.DefaultButton, DefaultButton) &&
         other.FocusTrapping == FocusTrapping &&
         Equals(other.OnDismissRequest, OnDismissRequest) &&
@@ -146,6 +151,7 @@ public sealed class PopupAnchorElement : ModifierNodeElement<PopupAnchorModifier
         hash.Add(IsLightDismissEnabled);
         hash.Add(MatchAnchorWidth);
         hash.Add(AnchorWidthExact);
+        hash.Add(UseOverlayLayer);
         hash.Add(DefaultButton);
         hash.Add(FocusTrapping);
         hash.Add(OnDismissRequest);

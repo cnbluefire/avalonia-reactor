@@ -232,8 +232,9 @@ public sealed class FakePopupPresenter : IPopupPresenter
                 _syncing = true;
                 try
                 {
-                    // 每次打开先试原生：回退标志先复位，NativeOpenFails 时本轮落叠层回退。
-                    state.OverlayFallback = NativeOpenFails;
+                    // 每次打开先试原生：回退标志先复位，NativeOpenFails 时本轮落叠层回退；
+                    // 声明强制叠层（UseOverlayLayer）恒叠层，与真实实现同口径。
+                    state.OverlayFallback = NativeOpenFails || node.State.UseOverlayLayer;
                     state.IsOpen = true;
                 }
                 finally
@@ -247,7 +248,7 @@ public sealed class FakePopupPresenter : IPopupPresenter
         }
     }
 
-    public bool RequestDismissFromOutside()
+    public bool RequestDismissFromOutside(Point? hostPosition = null)
     {
         for (var i = _openOrder.Count - 1; i >= 0; i--)
         {
@@ -256,6 +257,12 @@ public sealed class FakePopupPresenter : IPopupPresenter
                 continue;
             if (!candidate.State.IsLightDismissEnabled)
                 continue;
+
+            // 锚点本体不算外点（与真实实现同口径，见 AvaloniaPopupPresenter）。
+            if (hostPosition is { } point &&
+                candidate.HostTreeTop() is not PopupNode &&
+                candidate.ResolveAnchorBounds().Contains(point))
+                return false;
 
             candidate.ContentRoot.RequestDismiss();
             return true;

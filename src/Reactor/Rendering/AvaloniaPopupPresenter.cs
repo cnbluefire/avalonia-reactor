@@ -269,10 +269,10 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
                 _syncing = true;
                 try
                 {
-                    // 焦点陷阱（模态）恒用应用内叠层 Popup（铺满客户区、烟雾+本体两层同树）；
+                    // 焦点陷阱（模态）与声明强制叠层（AutoSuggestBox 建议下拉保焦点连续）恒用应用内叠层 Popup；
                     // 其余浮层每次打开都先试平台弹窗窗：上次回退置的叠层标志不得粘到下次打开（钳制界同步复位）。
-                    popup.ShouldUseOverlayLayer = node.State.FocusTrapping;
-                    state.OverlayFallback = node.State.FocusTrapping;
+                    popup.ShouldUseOverlayLayer = node.State.FocusTrapping || node.State.UseOverlayLayer;
+                    state.OverlayFallback = node.State.FocusTrapping || node.State.UseOverlayLayer;
                     popup.IsOpen = true;
                 }
                 catch (Exception ex) when (ex is System.Runtime.InteropServices.ExternalException or InvalidOperationException)
@@ -315,7 +315,7 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
     /// 只翻声明状态——退场保留与真正关窗由后续同步收尾（见 SyncPopup/Hide），不直接关窗。
     /// 返回是否命中（命中时宿主吞掉此次输入，行为与模态守卫一致）。
     /// </summary>
-    public bool RequestDismissFromOutside()
+    public bool RequestDismissFromOutside(global::Reactor.Core.Point? hostPosition = null)
     {
         for (var i = _openOrder.Count - 1; i >= 0; i--)
         {
@@ -325,8 +325,29 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
             if (!candidate.State.IsLightDismissEnabled)
                 continue;
 
+            // 锚点本体不算外点（点回文本框继续输入、点回选择头由其自身切换处理）：
+            // 仅宿主树内的锚适用（弹窗树内级联锚的按下走弹窗内容根转发，不经此路）。
+            if (hostPosition is { } point &&
+                candidate.HostTreeTop() is not PopupNode &&
+                candidate.ResolveAnchorBounds().Contains(point))
+                return false;
+
             candidate.ContentRoot.RequestDismiss();
             return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>是否有打开中的原生弹窗窗正激活（宿主失活是被弹窗窗抢激活时跳过离场关闭）。</summary>
+    bool AnyPopupWindowActive()
+    {
+        foreach (var state in _states.Values)
+        {
+            if (state.Popup.IsOpen &&
+                TopLevel.GetTopLevel(state.ContentRoot) is WindowBase popupWindow &&
+                popupWindow.IsActive)
+                return true;
         }
 
         return false;
@@ -378,6 +399,10 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
 
         EventHandler handler = (_, _) =>
         {
+            // 点回宿主窗口（锚点所在窗激活，如点回 AutoSuggestBox 文本框继续输入）不算离场：
+            // 宿主窗正激活时只是窗际切换、不关浮层；点到别的应用（宿主也失活）才关。
+            if (TopLevel.GetTopLevel(_hostRoot) is WindowBase activeHost && activeHost.IsActive)
+                return;
             if (!_syncing && state.Popup.IsOpen && node.State.IsLightDismissEnabled)
                 node.ContentRoot.RequestDismiss();
         };
@@ -796,7 +821,12 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         // 宿主窗失活（切换到其它应用/窗口）：打开中的轻Dismiss 浮层请求关闭（镜像 Avalonia 自身信号，
         // 平台轻Dismiss 已关、关闭统一走声明层翻转 + 退场保留）。top 为 WindowBase 时可用公共事件。
         if (top is WindowBase hostWindow)
-            hostWindow.Deactivated += (_, _) => RequestDismissFromOutside();
+            hostWindow.Deactivated += (_, _) =>
+            {
+                // 弹窗窗自身激活导致的宿主失活不算离场（有打开中的原生弹窗窗正激活时跳过）。
+                if (!AnyPopupWindowActive())
+                    RequestDismissFromOutside();
+            };
         _hostRoot.SizeChanged += (_, _) => QueueAllSyncs();
         if (top.Screens is { } screens)
             screens.Changed += (_, _) => QueueAllSyncs();

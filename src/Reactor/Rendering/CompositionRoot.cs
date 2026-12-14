@@ -387,6 +387,8 @@ public sealed class CompositionRoot : Control
         context.FillRectangle(Brushes.Transparent, new global::Avalonia.Rect(Bounds.Size));
     }
 
+    private static global::Reactor.Core.Point ToCorePoint(global::Avalonia.Point point) => new(point.X, point.Y);
+
     /// <summary>本次按下是否含右键（外点守卫分流用：右键关旧浮层但放行派发）。</summary>
     private bool IsSecondaryPress(PointerPressedEventArgs e) =>
         e.GetCurrentPoint(this).Properties.IsRightButtonPressed;
@@ -398,9 +400,12 @@ public sealed class CompositionRoot : Control
         // 外点关闭转发优先于模态守卫：来源是宿主本身（叠层模式下按进浮层子元素者 Source 不等本控件，
         // 不误吞面板内点击）时对最上层轻Dismiss 浮层发请求关闭；左键吞掉（元素不激活），
         // 右键不吞、继续派发——右键菜单以弹起为触发，同元素重按必须能到达元素处理器（按下关旧、松手开新）。
+        // 左键按下点在浮层锚点本体上时不算外点（点回文本框继续输入），位置豁免在呈现器内判定；
+        // 右键不带位置（同元素重按关旧开新语义不变）。
         if (!IsPopupContentRoot &&
             ReferenceEquals(e.Source, this) &&
-            _popupPresenter?.RequestDismissFromOutside() == true &&
+            _popupPresenter?.RequestDismissFromOutside(
+                IsSecondaryPress(e) ? null : ToCorePoint(e.GetPosition(this))) == true &&
             !IsSecondaryPress(e))
         {
             e.Handled = true;
@@ -461,10 +466,11 @@ public sealed class CompositionRoot : Control
     {
         base.OnPointerWheelChanged(e);
 
-        // 浮层打开时滚轮落在宿主上：先尝试请求关闭（优先于模态守卫），未命中再吞噬。
+        // 浮层打开时滚轮落在宿主上：先尝试请求关闭（优先于模态守卫，未命中再吞噬）；
+        // 滚轮点在锚点本体上同样不算外点（位置豁免与按下同口径）。
         if (!IsPopupContentRoot &&
             ReferenceEquals(e.Source, this) &&
-            _popupPresenter?.RequestDismissFromOutside() == true)
+            _popupPresenter?.RequestDismissFromOutside(ToCorePoint(e.GetPosition(this))) == true)
         {
             e.Handled = true;
             return;

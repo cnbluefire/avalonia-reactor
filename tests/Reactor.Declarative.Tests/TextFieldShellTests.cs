@@ -40,8 +40,8 @@ public sealed class TextFieldShellTests
             op.Fill is SolidColor color && color.Color == theme.ControlFillColorInputActive);
         Assert.Contains(before.OfType<StrokeRoundedRectOp>(), op =>
             op.Stroke is SolidColor color && color.Color == theme.ControlStrokeColorDefault);
-        Assert.DoesNotContain(before.OfType<FillRoundedRectOp>(), op =>
-            op.Fill is SolidColor color && color.Color == theme.AccentFillColorDefault && op.Rect.Height == 2);
+        Assert.DoesNotContain(before.OfType<StrokeRoundedRectOp>(), op =>
+            op.Stroke is SolidColor color && color.Color == theme.AccentFillColorDefault && op.Width == 2);
 
         var owner = new FocusOwner(root);
         Assert.True(owner.MoveFocus(FocusDirection.Next));
@@ -49,8 +49,11 @@ public sealed class TextFieldShellTests
         var after = DrawOps(root);
         Assert.Contains(after.OfType<FillRoundedRectOp>(), op =>
             op.Fill is SolidColor color && color.Color == theme.ControlFillColorInputActive);
-        Assert.Contains(after.OfType<FillRoundedRectOp>(), op =>
-            op.Fill is SolidColor color && color.Color == theme.AccentFillColorDefault && op.Rect.Height == 2);
+        // 聚焦底边（WinUI BorderElement 口径）：裁底部 2px 条 + 内缩圆角路径描边随弧收尾。
+        Assert.Contains(after.OfType<StrokeRoundedRectOp>(), op =>
+            op.Stroke is SolidColor color && color.Color == theme.AccentFillColorDefault && op.Width == 2 &&
+            op.Radius == new CornerRadius(3, 3, 3, 3));
+        Assert.Contains(after.OfType<PushClipOp>(), op => op.Rect.Height == 2);
     }
 
     /// <summary>PasswordBox 回归（§7.3）：眼钮切换掩码（模板 RevealButton），文本值不变；再点复原。</summary>

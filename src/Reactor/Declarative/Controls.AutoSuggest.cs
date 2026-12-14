@@ -7,20 +7,6 @@ namespace Reactor.Declarative;
 /// <summary>自动建议框（函数组件）：文本输入外的建议下拉（调用方提供全量建议，构建器按查询过滤）。</summary>
 public static partial class Controls
 {
-    static bool FocusFirstFocusable(Node subtree)
-    {
-        if (subtree.Modifiers.Find<Focusable>() is { } focusable && focusable.RequestFocus())
-            return true;
-
-        foreach (var child in subtree.Children)
-        {
-            if (FocusFirstFocusable(child))
-                return true;
-        }
-
-        return false;
-    }
-
     [Composable]
     public static Element AutoSuggestBox_Render(
         RenderContext ctx, string query, Action<string> onQueryChanged,
@@ -52,6 +38,7 @@ public static partial class Controls
         var scrollState = ctx.UseMemo(() => new ScrollState());
         var expanded = open && filtered.Count > 0;
 
+        // 不挂开焦桥接：展开时逻辑焦点保留在文本框（继续输入），不落到首个建议项。
         var header = new Controls.TextField(
             query,
             value =>
@@ -62,7 +49,6 @@ public static partial class Controls
             placeholder, default, enabled, true, false, null, SquareBottomCorners: expanded)
         {
             Modifier = Modifier.Empty
-                .Then(new PopupFocusBridgeElement(FocusFirstFocusable))
                 .Then(new SizeElement(width, null)),
         };
 

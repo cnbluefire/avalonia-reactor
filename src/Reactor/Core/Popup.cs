@@ -67,8 +67,10 @@ internal interface IPopupPresenter
     /// <summary>
     /// 外点关闭（宿主根转发/窗失活时调用）：对最上层打开中且允许轻Dismiss 的浮层发请求关闭
     ///（只翻声明状态，退场与真关由后续同步收尾）。返回是否命中（命中时宿主吞掉此次输入）。
+    /// <paramref name="hostPosition"/> 为宿主根坐标下的按下/滚轮点（无点=失活等无位置来源）：
+    /// 点落在最上层浮层锚点本体上时不算外点（如点回 AutoSuggestBox 文本框继续输入），直接返回未命中。
     /// </summary>
-    bool RequestDismissFromOutside();
+    bool RequestDismissFromOutside(Point? hostPosition = null);
 
     /// <summary>
     /// 请求关闭链上最深的已开合格浮层（焦点不在浮层内时的 Escape 兜底）：合格 = 自身轻Dismiss 开启，
@@ -180,6 +182,13 @@ internal sealed class PopupState
     /// 量测仍取固有尺寸（长项按面板宽排列裁剪、不折行），摆放尺寸宽钳到锚宽 + 装饰边距。
     /// </summary>
     public bool AnchorWidthExact { get; set; }
+
+    /// <summary>
+    /// 强制应用内叠层弹窗（不建独立平台窗、不触发窗体激活/失活夺焦）。
+    /// AutoSuggestBox 用：建议下拉须保留文本框焦点与输入连续性，独立窗激活会夺焦、
+    /// 点回文本框又触发失活关闭。摆放钳制界改宿主窗口界（同叠层回退口径）。
+    /// </summary>
+    public bool UseOverlayLayer { get; set; }
 
     /// <summary>焦点陷阱（对话框语义；默认关）：打开聚焦首项、Tab 内循环、关闭恢复原焦点。</summary>
     public bool FocusTrapping { get; set; }
@@ -1347,6 +1356,13 @@ internal sealed class PopupNode : Node
             // 焦点陷阱（模态对话框）：烟雾层须填满宿主客户区，沿用可用界量测（内容 FillMax 吃界）。
             var trappedConstraints = Constraints.Loose(maxWidth, maxHeight) with { MinWidth = minWidth };
             popupPlaceable = scope.Measure(Children[0], trappedConstraints);
+        }
+        else if (exactWidth is { } exactMeasureWidth)
+        {
+            // 锚宽精确：以精确宽紧约束量测（内容在面板宽内量测布局，滚动视口=面板宽、
+            // 行右内边距完整保留；NoWrap 长文本按行宽裁剪，不把内容列按固有宽撑超面板）。
+            var exactConstraints = new Constraints(exactMeasureWidth, exactMeasureWidth, 0, maxHeight);
+            popupPlaceable = scope.Measure(Children[0], exactConstraints);
         }
         else
         {

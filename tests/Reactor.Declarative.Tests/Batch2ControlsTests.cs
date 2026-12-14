@@ -538,6 +538,14 @@ public sealed class Batch2ControlsTests
         var decorated = anchor.ContentRoot.Children[0];
         var panelWidth = decorated.Children[0].Size.Width;
         Assert.Equal(textBoxWidth, panelWidth, 1);
+        // 内容在面板宽内量测：滚动视口宽等于面板宽（长项不把内容列撑超面板宽、右内边距不被裁）。
+        var scroll = decorated.Children[0].Children[0];
+        Assert.Equal(textBoxWidth, scroll.Size.Width, 1);
+        // 内容超高时面板内有覆盖式竖滚动条（全高、厚度宽，Auto 空时折叠）。
+        var scrollbar = FindScrollbarNode(decorated.Children[0]);
+        Assert.NotNull(scrollbar);
+        Assert.Equal(12, scrollbar!.Size.Width, 1);
+        Assert.Equal(decorated.Children[0].Size.Height, scrollbar.Size.Height, 1);
         var panelHeight = decorated.Children[0].Size.Height;
         Assert.True(panelHeight <= 378 + 1, $"panel height {panelHeight} exceeds AutoSuggestListMaxHeight cap 378");
     }
@@ -557,6 +565,9 @@ public sealed class Batch2ControlsTests
         Assert.False(slotBefore.SquareBottomCorners);
 
         var input = Find<TextInputNode>(root);
+        var owner = new FocusOwner(root);
+        Assert.True(owner.RequestFocus(input.Modifiers.Find<Focusable>()!));
+
         input.OnValueChange!("Ap");
         scheduler.RunFrame();
         Layout(root);
@@ -567,6 +578,8 @@ public sealed class Batch2ControlsTests
         var anchor = FindPopupAnchor(root);
         Assert.Single(anchor.ContentRoot!.Children);
         LayoutPopup(anchor.ContentRoot);
+        // 展开不夺焦：焦点仍在文本框（不落到首个建议项），继续输入不断流。
+        Assert.True(input.Modifiers.Find<Focusable>()!.IsFocused);
         var panel = anchor.ContentRoot.Children[0].Children[0];
 
         var clip = panel.Modifiers.Find<Clip>();
@@ -581,6 +594,26 @@ public sealed class Batch2ControlsTests
         var border = panel.Modifiers.Find<Border>();
         Assert.NotNull(border);
         Assert.Equal(new CornerRadius(0, 0, 8, 8), border!.Radius);
+
+        // 关闭后状态须复位（底角恢复圆角）。
+        anchor.State.OnDismissRequest?.Invoke();
+        scheduler.RunFrame();
+        Layout(root);
+        Assert.False(FindTextFieldSlot(root).SquareBottomCorners);
+    }
+
+    static Node? FindScrollbarNode(Node node)
+    {
+        if (node.Modifiers.Find<CustomDrawModifierNode>()?.Holder?.GetType().Name == "ScrollbarState")
+            return node;
+
+        foreach (var child in node.Children)
+        {
+            if (FindScrollbarNode(child) is { } found)
+                return found;
+        }
+
+        return null;
     }
 
     static Controls.TextFieldSlot FindTextFieldSlot(Node node)

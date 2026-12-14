@@ -35,7 +35,7 @@ public sealed class PopupPresenterTreeTests
         public List<PopupAnchorModifierNode> Closed { get; } = new();
         public void SyncPopup(PopupAnchorModifierNode anchor) => Synced.Add(anchor);
         public void ClosePopup(PopupAnchorModifierNode anchor) => Closed.Add(anchor);
-        public bool RequestDismissFromOutside() => false;
+        public bool RequestDismissFromOutside(Point? hostPosition = null) => false;
         public bool RequestDismissDeepest() => false;
         public bool HasModalPopup => false;
         public bool HasHoverSuppressingPopup => false;
