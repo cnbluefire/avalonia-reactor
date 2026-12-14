@@ -7,6 +7,8 @@
     <Nullable>enable</Nullable>
     <AssemblyName>Reactor.AppDemo</AssemblyName>
     <RootNamespace>Reactor.AppDemo</RootNamespace>
+    <!-- 发布 AOT：dotnet publish -r win-x64 -->
+    <PublishAot>true</PublishAot>
   </PropertyGroup>
 
   <ItemGroup>

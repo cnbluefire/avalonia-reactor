@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.IO.Pipes;
 using System.Linq;
@@ -593,6 +594,7 @@ public static class ReactorDebug
         writer.WriteEndObject();
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "调试转储反射读元素属性：AOT/Trim 下读不到即降级略过，不影响运行时功能。")]
     private static void WriteElementObject(
         Utf8JsonWriter writer, Element element, int depth, ref int budget, HashSet<object> seen)
     {
@@ -635,6 +637,7 @@ public static class ReactorDebug
         writer.WriteEndObject();
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "调试转储反射读属性：AOT/Trim 下读不到即降级略过，不影响运行时功能。")]
     private static void WriteElementValue(
         Utf8JsonWriter writer, object? value, int depth, ref int budget, HashSet<object> seen)
     {
@@ -1031,6 +1034,7 @@ public static class ReactorDebug
         writer.WriteEndArray();
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "调试转储反射兜底读 Bounds：AOT/Trim 下读不到即略过该字段。")]
     private static (double X, double Y, double Width, double Height)? TryGetGeometryBounds(object geometry)
     {
         try
@@ -1057,6 +1061,7 @@ public static class ReactorDebug
         return null;
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "调试转储反射读 Effect：AOT/Trim 下读不到即略过该字段。")]
     private static void WriteEffectSummary(Utf8JsonWriter writer, CompositionVisual visual)
     {
         // CompositionVisual.Effect 在本版本非公开（服务端经内部通道读取）：反射兜底，读不到即略过。

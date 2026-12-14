@@ -17,6 +17,8 @@
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- AOT/Trim 兼容标记：启用修剪与 AOT 分析器（IL2xxx 警告须清零或显式标注），库须可被 NativeAOT 应用引用。 -->
+    <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
 
 </Project>
