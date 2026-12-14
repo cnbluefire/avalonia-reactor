@@ -4548,6 +4548,10 @@ internal static class ControlRenders
         public bool Selected { get; set; }
         public bool ItemEnabled { get; set; } = true;
 
+        /// <summary>项深度：指示胶囊左缘随深度右移（内容起点 = 行左+4+深度×31，用户 2026-12-15 拍板；
+        /// 与 WinUI 模板恒贴 LayoutRoot 左缘的口径不同，此为本框架设计决定）。</summary>
+        public int Depth { get; set; }
+
         /// <summary>左侧指示胶囊的展示动画（与 SelectorBar/ListViewItem 共用 CapsuleRevealSpec，沿 Y 轴）。</summary>
         public Animatable<float, AnimationVector1D>? Reveal { get; set; }
         public bool WasSelected { get; set; }
@@ -4579,6 +4583,7 @@ internal static class ControlRenders
 
             // 左侧指示胶囊（3×16、半径 1.5 满圆端、强调色居中）：选中翻转时沿 Y 轴展示动画
             // （高度 4→16 + 不透明度，CapsuleRevealSpec），按下纵向缩至 0.625（与 ListViewItem 同口径）。
+            // 左缘对齐内容起点（rect 左 + 深度×31）：深度项的条随内容缩进右移（用户拍板，见 Depth 注释）。
             if (Selected && Reveal is not null)
             {
                 var progress = Math.Clamp(Reveal.Value, 0f, 1f);
@@ -4586,7 +4591,7 @@ internal static class ControlRenders
                 {
                     var pillHeight = (4 + 12 * progress) * (state.Pressed ? 0.625f : 1f);
                     var pill = new Rect(
-                        rect.X,
+                        rect.X + Depth * 31,
                         rect.Y + (rect.Height - pillHeight) / 2,
                         3,
                         pillHeight);
@@ -4845,6 +4850,7 @@ internal static class ControlRenders
             var drawState = slot.DrawFor(key);
             drawState.Selected = selected;
             drawState.ItemEnabled = itemEnabled;
+            drawState.Depth = depth;
             var reveal = drawState.Reveal ??= new Animatable<float, AnimationVector1D>(
                 0f, TwoWayConverters.Float, ctx.FrameClock);
             if (selected && !drawState.WasSelected)

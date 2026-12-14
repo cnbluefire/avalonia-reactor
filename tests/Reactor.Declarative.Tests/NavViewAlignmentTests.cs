@@ -96,10 +96,10 @@ public sealed class NavViewAlignmentTests
         Assert.True(bottom >= 750 - 8, $"页脚项底边 {bottom:F0} 距窗底过远（空挡），行 Rect={row.Bounds}");
     }
 
-    /// <summary>深度1选中子项的指示胶囊同样贴行左缘（模板：指示条在 LayoutRoot 左缘、边距 4，
-    /// 不随深度缩进；只有内容缩进 Depth×31）且行内居中。此前顺序槽位实现曾把深度缩进叠到条上。</summary>
+    /// <summary>深度1选中子项的指示胶囊对齐内容起点（行左 + 4 + 深度×31，用户拍板）且行内居中；
+    /// 文本位仍在条右 4px（ContentPresenter 左距）。深度0 项不变（行左+4）。</summary>
     [Fact]
-    public void SelectedChild_Pill_AtRowLeftPlus4_Centered()
+    public void SelectedChild_Pill_AtContentStart_Centered()
     {
         FontTestBootstrap.Ensure();
         var scheduler = new ManualRecomposerScheduler();
@@ -121,7 +121,8 @@ public sealed class NavViewAlignmentTests
         var theme = ThemeAmbient.Current;
         var pill = Assert.Single(list.Ops.OfType<FillRoundedRectOp>(), op =>
             op.Fill is SolidColor c && c.Color == theme.AccentFillColorDefault && op.Rect.Width == 3 && op.Rect.Height == 16);
-        Assert.Equal(row.Position.X + 4, pill.Rect.X, 1);
+        // 内容起点 = 行左 + 4（LayoutRoot 边距）+ 31（深度1 缩进）。
+        Assert.Equal(row.Position.X + 35, pill.Rect.X, 1);
         var pillCenterY = pill.Rect.Y + pill.Rect.Height / 2;
         Assert.True(Math.Abs(pillCenterY - CenterY(row)) <= 1.5,
             $"子项指示胶囊中心 Y={pillCenterY:F1}，行中心 Y={CenterY(row):F1}");

@@ -729,10 +729,11 @@ public sealed class Batch3ControlsTests
         Assert.Equal(rowBox.Position.X + 4, pill.Rect.X, 1);
     }
 
-    /// <summary>二级项指示胶囊对齐（对照 NavigationViewItem 模板）：深度缩进只加在内容上（31px/级），
-    /// 左侧指示胶囊恒贴胶囊背景左缘（此前整行加深度内边距把指示条推离 36px）。</summary>
+    /// <summary>二级项指示胶囊对齐内容起点（用户拍板，2026-12-15）：指示条左缘 = 行左 + 4（LayoutRoot 边距）
+    /// + 深度×31（内容缩进），文本位再 + ContentPresenter 左距 4 = 39（无图标列时）。
+    /// 此前整行加深度内边距曾把条推离 36px；WinUI 模板为恒贴行左缘，本框架按用户决定改为对齐内容起点。</summary>
     [Fact]
-    public void NavigationView_Depth1_Pill_StaysAtCapsuleLeft()
+    public void NavigationView_Depth1_Pill_AtContentStart()
     {
         NavInvoked = null;
         NavSelected = null;
@@ -760,9 +761,9 @@ public sealed class Batch3ControlsTests
         var pill = Assert.Single(list.Ops.OfType<FillRoundedRectOp>(), op =>
             op.Fill is SolidColor c && c.Color == theme.AccentFillColorDefault && op.Rect.Width == 3);
 
-        // 指示胶囊贴背景左缘（行左 +4），16 高、半径 1.5；二级项文本位按模板：
+        // 指示胶囊左缘对齐内容起点（行左 + 4 + 深度31 = +35），16 高、半径 1.5；二级项文本位：
         // LayoutRoot 左距 4 + ContentGrid 缩进 31 + ContentPresenter 左距 4 = 39（无图标列时）。
-        Assert.Equal(rowBox.Position.X + 4, pill.Rect.X, 2);
+        Assert.Equal(rowBox.Position.X + 35, pill.Rect.X, 2);
         Assert.Equal(16, pill.Rect.Height);
         Assert.Equal(1.5, pill.Radius.TopLeft, 0.01);
         Assert.Equal(39, label.Position.X - rowBox.Position.X, 1);
