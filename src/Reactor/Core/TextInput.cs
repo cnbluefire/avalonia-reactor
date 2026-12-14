@@ -441,7 +441,27 @@ internal sealed class TextInputNode : Node
             return 0;
 
         var contentHeight = totalHeight - _padTop - _padBottom;
-        return Math.Max(0, (contentHeight - _layout.Size.Height) / 2);
+        return Math.Max(0, (contentHeight - EffectiveTextHeight()) / 2);
+    }
+
+    private TextStyle _fallbackLineStyle;
+    private double _fallbackLineHeight;
+
+    /// <summary>有效文本行高：空文本布局高为 0（Avalonia 空串无行高），以空格行高兜底（按当前样式缓存）。</summary>
+    double EffectiveTextHeight()
+    {
+        if (_layout is not null && _layout.Size.Height > 0)
+            return _layout.Size.Height;
+
+        if (_fallbackLineHeight <= 0 || !_fallbackLineStyle.Equals(_style))
+        {
+            _fallbackLineStyle = _style;
+            _fallbackLineHeight = _measurer
+                .Measure(new AnnotatedString(" "), _style, _shapeMaxWidth, _layoutDirection)
+                .Layout.Size.Height;
+        }
+
+        return _fallbackLineHeight;
     }
 
     /// <summary>按给定排版宽重排版（量测与排列重排共用；Measurer 自带缓存）。</summary>
@@ -528,12 +548,7 @@ internal sealed class TextInputNode : Node
         var result = Reshape(shapeMaxWidth);
 
         // 空文本布局高为 0（Avalonia 空串无行高）：以空格行高兜底占一行，量测不塌陷（命中区/光标行高稳定）。
-        var textHeight = _layout!.Size.Height;
-        if (textHeight <= 0)
-        {
-            var space = _measurer.Measure(new AnnotatedString(" "), _style, shapeMaxWidth, _layoutDirection);
-            textHeight = space.Layout.Size.Height;
-        }
+        var textHeight = EffectiveTextHeight();
 
         var size = constraints.Constrain(new Size(
             _layout.Size.Width + _padLeft + _padRight,
