@@ -70,10 +70,17 @@ internal static class StaggeredPacking
 
     /// <summary>打包 count 项（尺寸由 sizeOf 给出），返回每项的落位。</summary>
     internal static List<Placement> Pack(
-        int count, int laneCount, Func<int, int>? selector, Func<int, float> sizeOf, float spacing)
+        int count, int laneCount, Func<int, int>? selector, Func<int, float> sizeOf, float spacing) =>
+        PackInto(new List<Placement>(count), count, laneCount, selector, sizeOf, spacing);
+
+    /// <summary>同 Pack，但复用传入列表（节点按趟缓存缓冲，避免每趟量测整表分配）。</summary>
+    internal static List<Placement> PackInto(
+        List<Placement> result, int count, int laneCount, Func<int, int>? selector, Func<int, float> sizeOf, float spacing)
     {
         var laneEnds = new float[Math.Max(1, laneCount)];
-        var result = new List<Placement>(count);
+        result.Clear();
+        if (result.Capacity < count)
+            result.Capacity = count;
         for (var i = 0; i < count; i++)
         {
             var span = SpanOf(selector, i, laneCount);
@@ -221,6 +228,9 @@ internal sealed class LazyStaggeredGridNode : Node, IScrollViewport
     private readonly CollectionItemSemanticsTracker _itemSemantics = new();
     private int _lastCount = -1;
     private int _materializedFirst;
+
+    /// <summary>装箱结果缓冲（PackAll 多趟复用同一列表，免每趟整表分配；同步消费、不用跨趟持有）。</summary>
+    private readonly List<StaggeredPacking.Placement> _placementsBuffer = [];
     private int _materializedLast = -1;
     private float _lastMeasureOffset;
     private bool _hasMeasured;
@@ -379,7 +389,7 @@ internal sealed class LazyStaggeredGridNode : Node, IScrollViewport
         var count = Math.Max(0, Materializer.Count);
         if (count != _lastCount)
         {
-            state.SizeCache.Clear();
+            state.ClearSizeCache();
             _lastCount = count;
             _materializedFirst = 0;
             _materializedLast = -1;
@@ -649,8 +659,8 @@ internal sealed class LazyStaggeredGridNode : Node, IScrollViewport
         state.SizeCache.TryGetValue(index, out var size) ? size : state.AverageItemSize;
 
     List<StaggeredPacking.Placement> PackAll(int count, LazyStaggeredGridState state) =>
-        StaggeredPacking.Pack(
-            count, state.LastLaneCount, SpanSelector, i => SizeOf(state, i), (float)Spacing);
+        StaggeredPacking.PackInto(
+            _placementsBuffer, count, state.LastLaneCount, SpanSelector, i => SizeOf(state, i), (float)Spacing);
 
     static float TotalOf(List<StaggeredPacking.Placement> placements) =>
         placements.Count == 0 ? 0f : placements.Max(p => p.MainEnd);
@@ -736,9 +746,9 @@ internal sealed class LazyStaggeredGridNode : Node, IScrollViewport
             if (index > last)
                 break;
 
-            state.SizeCache[index] = vertical
+            state.SetCachedSize(index, vertical
                 ? (float)children[k].MeasuredSize.Height
-                : (float)children[k].MeasuredSize.Width;
+                : (float)children[k].MeasuredSize.Width);
         }
     }
 }

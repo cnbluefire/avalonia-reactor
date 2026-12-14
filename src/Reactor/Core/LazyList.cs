@@ -22,8 +22,100 @@ public class LazyListState : ScrollState
     /// <summary>动画定位的默认规格（弹簧，对应 Compose AnimationState.animateTo 的默认规格）。</summary>
     private static readonly SpringSpec<float> DefaultScrollToItemSpec = new();
 
-    /// <summary>项索引 → 沿滚动轴的实测尺寸。项数变化时由所属列表节点整表清空（索引语义失效）。</summary>
+    /// <summary>项索引 → 沿滚动轴的实测尺寸。项数变化时由所属列表节点整表清空（索引语义失效）。
+    /// 写入/清空一律经 <see cref="SetCachedSize"/>/<see cref="ClearSizeCache"/>，与总量和
+    /// Fenwick 前缀和同步（此前总量/均值/窗口起点每次量测全表 O(n) 扫描，10 万项时单次量测 ~19ms）。</summary>
     internal Dictionary<int, float> SizeCache { get; } = new();
+
+    /// <summary>SizeCache 全部尺寸之和（均值与总量估算 O(1) 取用；与字典同步维护）。</summary>
+    private float _cachedSizeSum;
+
+    /// <summary>Fenwick 树（1-based）：尺寸和与已缓存计数的前缀和，支撑起点估算 O(log n)。</summary>
+    private float[] _sizeBit = Array.Empty<float>();
+    private int[] _countBit = Array.Empty<int>();
+
+    /// <summary>登记/更新一项的实测尺寸（同步总量与前缀和）。容量不足时扩容并整表重建。</summary>
+    internal void SetCachedSize(int index, float size)
+    {
+        EnsureBitCapacity(index + 1);
+        var had = SizeCache.TryGetValue(index, out var previous);
+        SizeCache[index] = size;
+        _cachedSizeSum += size - (had ? previous : 0f);
+        BitAdd(_sizeBit, index, size - (had ? previous : 0f));
+        if (!had)
+            BitAdd(_countBit, index, 1);
+    }
+
+    /// <summary>整表清空尺寸知识（项数变化时由所属节点调用）。</summary>
+    internal void ClearSizeCache()
+    {
+        SizeCache.Clear();
+        _cachedSizeSum = 0f;
+        Array.Clear(_sizeBit);
+        Array.Clear(_countBit);
+    }
+
+    /// <summary>[0, index) 内已缓存项的尺寸和（Fenwick 前缀查询，O(log n)）。</summary>
+    internal float CachedSizePrefix(int indexExclusive) => BitPrefix(_sizeBit, indexExclusive);
+
+    /// <summary>[0, index) 内已缓存项的个数（Fenwick 前缀查询，O(log n)）。</summary>
+    internal int CachedCountPrefix(int indexExclusive) => BitPrefix(_countBit, indexExclusive);
+
+    void EnsureBitCapacity(int needed)
+    {
+        if (_sizeBit.Length > needed)
+            return;
+
+        var capacity = 16;
+        while (capacity <= needed)
+            capacity *= 2;
+
+        var newSizeBit = new float[capacity + 2];
+        var newCountBit = new int[capacity + 2];
+        foreach (var (index, size) in SizeCache)
+        {
+            BitAdd(newSizeBit, index, size);
+            BitAdd(newCountBit, index, 1);
+        }
+
+        _sizeBit = newSizeBit;
+        _countBit = newCountBit;
+    }
+
+    static void BitAdd(float[] bit, int index, float delta)
+    {
+        for (var i = index + 1; i < bit.Length; i += i & -i)
+            bit[i] += delta;
+    }
+
+    static void BitAdd(int[] bit, int index, int delta)
+    {
+        for (var i = index + 1; i < bit.Length; i += i & -i)
+            bit[i] += delta;
+    }
+
+    static float BitPrefix(float[] bit, int indexExclusive)
+    {
+        if (bit.Length == 0 || indexExclusive <= 0)
+            return 0f;
+
+        // 查询越过当前容量时即全表前缀（容量恒覆盖已缓存的最大索引）。
+        var sum = 0f;
+        for (var i = Math.Min(indexExclusive, bit.Length - 1); i > 0; i -= i & -i)
+            sum += bit[i];
+        return sum;
+    }
+
+    static int BitPrefix(int[] bit, int indexExclusive)
+    {
+        if (bit.Length == 0 || indexExclusive <= 0)
+            return 0;
+
+        var sum = 0;
+        for (var i = Math.Min(indexExclusive, bit.Length - 1); i > 0; i -= i & -i)
+            sum += bit[i];
+        return sum;
+    }
 
     /// <summary>当前首个可见项索引（由所属列表节点在每次测量时更新；列表为空时为 0）。</summary>
     public int FirstVisibleIndex { get; internal set; }
@@ -60,22 +152,20 @@ public class LazyListState : ScrollState
 
     internal override void OnExternalScrollJump() => PendingScrollToItem = null;
 
-    /// <summary>未实测项的尺寸估算：已实测项均值；一项未测时用默认估算（与总量估算同源）。</summary>
+    /// <summary>未实测项的尺寸估算：已实测项均值；一项未测时用默认估算（与总量估算同源）。O(1)（维护中的尺寸和）。</summary>
     internal float AverageItemSize =>
-        SizeCache.Count > 0 ? SizeCache.Values.Average() : LazyListNode.DefaultItemEstimate;
+        SizeCache.Count > 0 ? _cachedSizeSum / SizeCache.Count : LazyListNode.DefaultItemEstimate;
 
-    /// <summary>某项在全量内容中的估算起点（像素）：其前各项实测尺寸（未测用均值）加间距之和。虚拟网格按行重写。</summary>
+    /// <summary>某项在全量内容中的估算起点（像素）：其前各项实测尺寸（未测用均值）加间距之和。虚拟网格按行重写。
+    /// 前缀和经 Fenwick 查询 O(log n)（此前逐项扫描 O(index)）。</summary>
     internal virtual float EstimateItemStartPx(int index)
     {
-        var average = AverageItemSize;
-        var sum = 0f;
-        for (var i = 0; i < index; i++)
-        {
-            sum += (SizeCache.TryGetValue(i, out var size) ? size : average) +
-                   (i == 0 ? 0f : LastSpacing);
-        }
+        if (index <= 0)
+            return 0f;
 
-        return sum;
+        var average = AverageItemSize;
+        var cached = CachedCountPrefix(index);
+        return CachedSizePrefix(index) + (index - cached) * average + LastSpacing * (index - 1);
     }
 
     /// <summary>
@@ -487,7 +577,7 @@ internal sealed class LazyListNode : Node, IScrollViewport
         var count = Math.Max(0, Materializer.Count);
         if (count != _lastCount)
         {
-            state.SizeCache.Clear();
+            state.ClearSizeCache();
             _lastCount = count;
             _materializedFirst = 0;
             _materializedLast = -1;
@@ -649,9 +739,7 @@ internal sealed class LazyListNode : Node, IScrollViewport
         // 窗口首项在全量内容中的绝对起点：摆放时内容子节点从本地 0 堆叠，
         // 须按 (偏移 − 窗口起点) 平移（直接按 -偏移 会把整个窗口再上移一个窗口起点，偏移越大错位越大、窗口全飞出框外）。
         var average = AverageEstimate(state);
-        var windowStart = 0f;
-        for (var i = 0; i < _materializedFirst; i++)
-            windowStart += ItemOccupancy(state, average, i);
+        var windowStart = PrefixStartPx(state, average, _materializedFirst);
 
         // 总量随真实尺寸修正后同步给滚动状态（与循环内最后一次一致，此处确保偏移钳制后的值生效）。
         var total = EstimateTotal(count, state);
@@ -783,8 +871,23 @@ internal sealed class LazyListNode : Node, IScrollViewport
         (state.SizeCache.TryGetValue(index, out var size) ? size : average) +
         (index == 0 ? 0f : (float)Spacing);
 
-    float AverageEstimate(LazyListState state) =>
-        state.SizeCache.Count > 0 ? state.SizeCache.Values.Average() : DefaultItemEstimate;
+    float AverageEstimate(LazyListState state) => state.AverageItemSize;
+
+    /// <summary>第 index 项起点的前缀和（其前各项占用之和，经 Fenwick 查询）：与逐项累计 ItemOccupancy 同值。</summary>
+    float PrefixStartPx(LazyListState state, float average, int index)
+    {
+        if (index <= 0)
+            return 0f;
+
+        var cached = state.CachedCountPrefix(index);
+        return state.CachedSizePrefix(index) + (index - cached) * average + (float)Spacing * (index - 1);
+    }
+
+    /// <summary>第 index 项的终点（起点 + 本项占用）。</summary>
+    float PrefixEndPx(LazyListState state, float average, int index) =>
+        PrefixStartPx(state, average, index) +
+        (state.SizeCache.TryGetValue(index, out var size) ? size : average) +
+        (index == 0 ? 0f : (float)Spacing);
 
     /// <summary>
     /// ahead 预取窗口（像素）：Compose 默认缓存窗口口径（`DynamicLazyLayoutCacheWindow`）——
@@ -825,21 +928,26 @@ internal sealed class LazyListNode : Node, IScrollViewport
         var average = AverageEstimate(state);
 
         // 锚点：首个越过偏移的项及其内偏移（对应 Compose 的 firstVisibleItemIndex/firstVisibleItemScrollOffset）。
+        // 二分搜索（此前从 0 线性扫描，深滚动时主导量测成本）：找首个终点越过 offset 的项；
+        // 偏移超过总量时回退末项（与旧线性扫描的 i==count−1 回退同值）。
         var firstVisible = count - 1;
-        var firstVisibleScrollOffset = 0f;
-        var pos = 0f;
-        for (var i = 0; i < count; i++)
+        var lo = 0;
+        var hi = count - 1;
+        while (lo <= hi)
         {
-            var occupancy = ItemOccupancy(state, average, i);
-            if (pos + occupancy > offset || i == count - 1)
+            var mid = lo + ((hi - lo) / 2);
+            if (PrefixEndPx(state, average, mid) > offset)
             {
-                firstVisible = i;
-                firstVisibleScrollOffset = offset - pos;
-                break;
+                firstVisible = mid;
+                hi = mid - 1;
             }
-
-            pos += occupancy;
+            else
+            {
+                lo = mid + 1;
+            }
         }
+
+        var firstVisibleScrollOffset = offset - PrefixStartPx(state, average, firstVisible);
 
         // 向前填满视口：从首项起点（相对视口为 −firstVisibleScrollOffset）逐项累计至越过视口尾沿。
         var lastVisible = firstVisible;
@@ -881,13 +989,18 @@ internal sealed class LazyListNode : Node, IScrollViewport
         return (first, last, firstVisible, lastVisible);
     }
 
+    /// <summary>估算总量 O(1)：已测尺寸和 + 未测项按均值补齐 + 间距 ×(count−1)。
+    /// 前提：尺寸缓存的索引都落在 [0,count) 内（项数变化时节点先整表清空，前缀和口径一致；
+    /// 此前逐项扫描全表 O(count) 且每趟量测多次调用，是深列表量测线性的主因）。</summary>
     float EstimateTotal(int count, LazyListState state)
     {
-        var average = AverageEstimate(state);
-        var total = 0f;
-        for (var i = 0; i < count; i++)
-            total += ItemOccupancy(state, average, i);
-        return total;
+        if (count <= 0)
+            return 0f;
+
+        var cachedCount = state.CachedCountPrefix(count);
+        return state.CachedSizePrefix(count)
+            + (count - cachedCount) * AverageEstimate(state)
+            + (float)Spacing * (count - 1);
     }
 
     void UpdateSizeCache(LazyListState state, int first, int last)
@@ -900,9 +1013,9 @@ internal sealed class LazyListNode : Node, IScrollViewport
             if (index > last)
                 break;
 
-            state.SizeCache[index] = vertical
+            state.SetCachedSize(index, vertical
                 ? (float)children[k].MeasuredSize.Height
-                : (float)children[k].MeasuredSize.Width;
+                : (float)children[k].MeasuredSize.Width);
         }
     }
 

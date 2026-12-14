@@ -306,6 +306,15 @@ internal sealed class LazyGridNode : Node, IScrollViewport
     private readonly Semantics _semantics = new();
     private readonly CollectionItemSemanticsTracker _itemSemantics = new();
     private int _lastCount = -1;
+
+    /// <summary>行边界缓存（[Start,EndExclusive) 序列）：只依赖项数/泳道数/span 选择器实例，
+    /// 三者不变时复用，免每趟量测全量 PackRows 的 O(count) 选择器调用与分配
+    /// （10 万项时全量打包主导量测成本）。选择器实例变化即重建。</summary>
+    private List<(int Start, int EndExclusive)>? _cachedBoundaries;
+    private int _cachedBoundaryCount = -1;
+    private int _cachedBoundaryLanes;
+    private Func<int, int>? _cachedBoundarySelector;
+
     private int _materializedFirst;
     private int _materializedLast = -1;
     private float _lastMeasureOffset;
@@ -465,7 +474,7 @@ internal sealed class LazyGridNode : Node, IScrollViewport
         var count = Math.Max(0, Materializer.Count);
         if (count != _lastCount)
         {
-            state.SizeCache.Clear();
+            state.ClearSizeCache();
             _lastCount = count;
             _materializedFirst = 0;
             _materializedLast = -1;
@@ -616,23 +625,54 @@ internal sealed class LazyGridNode : Node, IScrollViewport
         _semantics.CollectionInfo = vertical
             ? new CollectionInfo(rows.Count, laneCount)
             : new CollectionInfo(laneCount, rows.Count);
-        for (var r = 0; r < rows.Count; r++)
+        // 只遍历窗口所在行（此前全行全项扫描，深列表时每趟量测 O(count) 次 SpanOf 调用）。
+        if (rows.Count > 0 && desired.First <= desired.Last)
         {
-            var laneCursor = 0;
-            for (var i = rows[r].Start; i < rows[r].EndExclusive; i++)
+            // 窗口首项所在行（二分查找 rows 按 Start 升序）。
+            var lo = 0;
+            var hi = rows.Count - 1;
+            var firstRow = -1;
+            while (lo <= hi)
             {
-                var span = GridPacking.SpanOf(SpanSelector, i, laneCount);
-                var childIndex = i - desired.First;
-                if (childIndex >= 0 && childIndex < _content.Children.Count)
+                var mid = lo + ((hi - lo) / 2);
+                if (rows[mid].Start <= desired.First)
                 {
-                    _itemSemantics.Update(
-                        _content.Children[childIndex],
-                        vertical
-                            ? new CollectionItemInfo(r, 1, laneCursor, span)
-                            : new CollectionItemInfo(laneCursor, span, r, 1));
+                    firstRow = mid;
+                    lo = mid + 1;
                 }
+                else
+                {
+                    hi = mid - 1;
+                }
+            }
 
-                laneCursor += span;
+            if (firstRow >= 0 && desired.First < rows[firstRow].EndExclusive)
+            {
+                var laneCursor = 0;
+                for (var i = rows[firstRow].Start; i < desired.First; i++)
+                    laneCursor += GridPacking.SpanOf(SpanSelector, i, laneCount);
+
+                for (var r = firstRow; r < rows.Count && rows[r].Start <= desired.Last; r++)
+                {
+                    if (r > firstRow)
+                        laneCursor = 0;
+
+                    for (var i = Math.Max(rows[r].Start, desired.First); i < rows[r].EndExclusive && i <= desired.Last; i++)
+                    {
+                        var span = GridPacking.SpanOf(SpanSelector, i, laneCount);
+                        var childIndex = i - desired.First;
+                        if (childIndex >= 0 && childIndex < _content.Children.Count)
+                        {
+                            _itemSemantics.Update(
+                                _content.Children[childIndex],
+                                vertical
+                                    ? new CollectionItemInfo(r, 1, laneCursor, span)
+                                    : new CollectionItemInfo(laneCursor, span, r, 1));
+                        }
+
+                        laneCursor += span;
+                    }
+                }
             }
         }
 
@@ -750,21 +790,60 @@ internal sealed class LazyGridNode : Node, IScrollViewport
     /// <summary>一行（行高为当前尺寸知识下的估算/实测行高，StartPx 为行起点）。</summary>
     private readonly record struct GridRowInfo(int Start, int EndExclusive, float Height, float StartPx);
 
-    /// <summary>按当前尺寸缓存（未测用均值）打包全量行并算行高/行起点。</summary>
+    /// <summary>行边界（PackRows 结果）：项数/泳道数/span 选择器实例不变时复用缓存，
+    /// 免每趟量测全量打包的 O(count) 选择器调用与行表分配。</summary>
+    List<(int Start, int EndExclusive)> GetBoundaries(int count, int laneCount)
+    {
+        if (_cachedBoundaries is not null &&
+            _cachedBoundaryCount == count &&
+            _cachedBoundaryLanes == laneCount &&
+            ReferenceEquals(_cachedBoundarySelector, SpanSelector))
+        {
+            return _cachedBoundaries;
+        }
+
+        var packed = GridPacking.PackRows(count, laneCount, SpanSelector);
+        _cachedBoundaries = packed;
+        _cachedBoundaryCount = count;
+        _cachedBoundaryLanes = laneCount;
+        _cachedBoundarySelector = SpanSelector;
+        return packed;
+    }
+
+    /// <summary>按当前尺寸缓存（未测用均值）打包全量行并算行高/行起点。
+    /// 行高只扫已缓存项分组求行内最大（再与均值取max当行内有未测项），
+    /// 不再逐项全表查缓存——深列表时每趟量测由 O(count) 降为 O(cached + rows)。</summary>
     List<GridRowInfo> PackRowHeights(int count, int laneCount, LazyGridState state)
     {
         var average = state.AverageItemSize;
-        var packed = GridPacking.PackRows(count, laneCount, SpanSelector);
+        var packed = GetBoundaries(count, laneCount);
+
+        // 已缓存项按行分组（数组按行号索引）：行内最大已测尺寸 + 已测项数
+        //（行长 − 已测数 > 0 即行内有未测项）。
+        var rowMax = new float[packed.Count];
+        var rowCachedCount = new int[packed.Count];
+        foreach (var (index, size) in state.SizeCache)
+        {
+            if (index < 0 || index >= count)
+                continue;
+
+            var row = RowOfIndex(packed, index);
+            if (row < 0)
+                continue;
+
+            if (size > rowMax[row])
+                rowMax[row] = size;
+            rowCachedCount[row]++;
+        }
+
         var rows = new List<GridRowInfo>(packed.Count);
         var pos = 0f;
-        foreach (var (start, end) in packed)
+        for (var r = 0; r < packed.Count; r++)
         {
-            var height = 0f;
-            for (var i = start; i < end; i++)
-            {
-                var size = state.SizeCache.TryGetValue(i, out var cached) ? cached : average;
-                height = Math.Max(height, size);
-            }
+            var (start, end) = packed[r];
+            var height = rowMax[r];
+            if (rowCachedCount[r] < end - start)
+                height = Math.Max(height, average);
 
             rows.Add(new GridRowInfo(start, end, height, pos));
             pos += height + (float)Spacing;
@@ -773,16 +852,53 @@ internal sealed class LazyGridNode : Node, IScrollViewport
         return rows;
     }
 
+    /// <summary>索引所在行在边界表中的下标（二分查找，边界按 Start 升序）。</summary>
+    static int RowOfIndex(List<(int Start, int EndExclusive)> packed, int index)
+    {
+        var lo = 0;
+        var hi = packed.Count - 1;
+        var result = -1;
+        while (lo <= hi)
+        {
+            var mid = lo + ((hi - lo) / 2);
+            if (packed[mid].Start <= index)
+            {
+                result = mid;
+                lo = mid + 1;
+            }
+            else
+            {
+                hi = mid - 1;
+            }
+        }
+
+        return result >= 0 && index < packed[result].EndExclusive ? result : -1;
+    }
+
     static float TotalOf(List<GridRowInfo> rows) =>
         rows.Count == 0 ? 0f : rows[^1].StartPx + rows[^1].Height;
 
     float RowStartOfFirst(List<GridRowInfo> rows, int firstIndex)
     {
-        foreach (var row in rows)
+        var lo = 0;
+        var hi = rows.Count - 1;
+        var found = -1;
+        while (lo <= hi)
         {
-            if (firstIndex >= row.Start && firstIndex < row.EndExclusive)
-                return row.StartPx;
+            var mid = lo + ((hi - lo) / 2);
+            if (rows[mid].Start <= firstIndex)
+            {
+                found = mid;
+                lo = mid + 1;
+            }
+            else
+            {
+                hi = mid - 1;
+            }
         }
+
+        if (found >= 0 && firstIndex >= rows[found].Start && firstIndex < rows[found].EndExclusive)
+            return rows[found].StartPx;
 
         return rows.Count > 0 ? rows[^1].StartPx + rows[^1].Height : 0f;
     }
@@ -801,13 +917,35 @@ internal sealed class LazyGridNode : Node, IScrollViewport
             return (0, count - 1, 0, count - 1);
 
         // 锚行：首个行尾越过偏移的行（行内偏移即 Compose 的 firstVisibleItemScrollOffset）。
+        // 行尾随行号单调（间距非负时二分；负间距退化线性保持旧语义）。
         var anchorRow = rows.Count - 1;
-        for (var r = 0; r < rows.Count; r++)
+        if (Spacing >= 0)
         {
-            if (rows[r].StartPx + rows[r].Height > offset)
+            var lo = 0;
+            var hi = rows.Count - 1;
+            while (lo <= hi)
             {
-                anchorRow = r;
-                break;
+                var mid = lo + ((hi - lo) / 2);
+                if (rows[mid].StartPx + rows[mid].Height > offset)
+                {
+                    anchorRow = mid;
+                    hi = mid - 1;
+                }
+                else
+                {
+                    lo = mid + 1;
+                }
+            }
+        }
+        else
+        {
+            for (var r = 0; r < rows.Count; r++)
+            {
+                if (rows[r].StartPx + rows[r].Height > offset)
+                {
+                    anchorRow = r;
+                    break;
+                }
             }
         }
 
@@ -878,9 +1016,9 @@ internal sealed class LazyGridNode : Node, IScrollViewport
             if (index > last)
                 break;
 
-            state.SizeCache[index] = vertical
+            state.SetCachedSize(index, vertical
                 ? (float)children[k].MeasuredSize.Height
-                : (float)children[k].MeasuredSize.Width;
+                : (float)children[k].MeasuredSize.Width);
         }
     }
 }
