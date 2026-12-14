@@ -630,7 +630,7 @@ internal sealed class TextInputNode : Node
                         offset = (float)(caretRect.Right - viewportInnerWidth);
 
                     SetActiveScroll(Math.Clamp(offset, 0f, maxScroll));
-                ContinueDragScroll();
+                    ContinueDragScroll();
                 }
                 else
                 {
@@ -977,9 +977,13 @@ internal sealed class TextInputNode : Node
         _lastDragPosition = localPosition;
         _caret = OffsetForPosition(localPosition);
 
-        // 拖出视口边缘：置跟随旗，布局趟把光标滚进视口；指针静止时由布局提交续推（见 ContinueDragScroll）。
+        // 拖出视口边缘：置跟随旗并失效量测（只有绘制失效不会有下一趟布局、跟随永远不执行）；
+        // 指针静止时由布局提交续推（见 ContinueDragScroll）。
         if (IsCaretOutsideViewport())
+        {
             _ensureCaretVisible = true;
+            InvalidateMeasure();
+        }
 
         InvalidateDraw();
     }

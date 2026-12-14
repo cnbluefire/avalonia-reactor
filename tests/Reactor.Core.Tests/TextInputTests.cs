@@ -812,8 +812,8 @@ public sealed class TextInputTests
             }));
 
         Send(PointerEventType.Press, 50, 10);
-        // 拖出右缘（节点宽 96 之外）：后续不再发指针事件，仅靠布局趟续推。
-        node.OnPointerDrag(new Point(200, 10));
+        // 拖出右缘（节点宽 96 之外）：经处理器捕获路径派发 Move，后续不再发指针事件，仅靠布局趟续推。
+        Send(PointerEventType.Move, 200, 10);
 
         for (var i = 0; i < 40 && node.ActiveScrollX < 720; i++)
         {
