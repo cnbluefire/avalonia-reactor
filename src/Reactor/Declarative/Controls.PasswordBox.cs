@@ -26,14 +26,16 @@ public static partial class Controls
                 setRevealed(false);
         }, value.Length == 0);
 
-        Element? revealButton = value.Length > 0
+        // 尾随槽恒在（空值时零宽占位）：输入行结构不随首字输入增删，输入节点身份/焦点/光标不丢
+        // （显钮出现换掉整行曾导致首字后失焦）。
+        Element trailing = value.Length > 0
             ? BuildRevealButton(revealInteraction, enabled, revealed, () => setRevealed(!revealed))
-            : null;
+            : new Box();
 
         return BuildTextControlShell(
             slot, scrollState, value, onValueChange, placeholder, default,
             enabled, singleLine: true, masked: !revealed, onDone,
-            squareBottomCorners: false, revealButton,
+            squareBottomCorners: false, trailing,
             BuildEditMenuItems(slot, passwordOnly: true, enabled));
     }
 

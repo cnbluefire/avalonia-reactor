@@ -75,6 +75,7 @@ internal sealed class TextInputNode : Node
     // 指针拖选跟踪状态（原 TextFieldPointerNode 的字段，逻辑搬回宿主、经通用指针处理器转发）。
     private bool _dragging;
     private long _trackedId;
+    private Point _lastDragPosition;
     private long _lastPressTimestamp;
     private Point _lastPressPosition;
     private int _clickChain;
@@ -596,6 +597,7 @@ internal sealed class TextInputNode : Node
                     offset = (float)(caretRect.Bottom - viewportHeight);
 
                 SetActiveScroll(Math.Clamp(offset, 0f, maxScroll));
+                ContinueDragScroll();
             }
             else
             {
@@ -628,6 +630,7 @@ internal sealed class TextInputNode : Node
                         offset = (float)(caretRect.Right - viewportInnerWidth);
 
                     SetActiveScroll(Math.Clamp(offset, 0f, maxScroll));
+                ContinueDragScroll();
                 }
                 else
                 {
@@ -812,7 +815,8 @@ internal sealed class TextInputNode : Node
                 _clickChain = chained ? Math.Min(_clickChain + 1, 3) : 1;
                 _lastPressTimestamp = change.TimestampNanos;
                 _lastPressPosition = change.Position;
-                OnPointerPress(change.Position, _clickChain >= 2, _clickChain >= 3);
+                OnPointerPress(change.Position, _clickChain >= 2, _clickChain >= 3,
+                    pointerEvent.Buttons.HasFlag(PointerButtons.Secondary));
                 _dragging = true;
                 _trackedId = change.Id;
                 change.Consume();
@@ -879,15 +883,24 @@ internal sealed class TextInputNode : Node
 
     internal void OnPointerCancelled() => _dragging = false;
 
-    /// <summary>指针按下：聚焦并按点击链定选区（单击定光标、双击选词、三击选行段）。</summary>
-    internal void OnPointerPress(Point localPosition, bool doubleClick = false, bool tripleClick = false)
+    /// <summary>指针按下：聚焦并按点击链定选区（单击定光标、双击选词、三击选行段）。
+    /// 次键按下且落点在已有选区内时保留选区（右键菜单的复制/剪切作用于选区），仅聚焦。</summary>
+    internal void OnPointerPress(Point localPosition, bool doubleClick = false, bool tripleClick = false, bool secondary = false)
     {
         if (!_enabled)
             return;
 
         _preeditText = null;
         _focusable.RequestFocus();
+        _lastDragPosition = localPosition;
         var offset = OffsetForPosition(localPosition);
+        if (secondary && !doubleClick && !tripleClick &&
+            SelectionStart < SelectionEnd &&
+            offset >= SelectionStart && offset <= SelectionEnd)
+        {
+            ResetBlink();
+            return;
+        }
         if (tripleClick)
         {
             SelectParagraph(offset);
@@ -961,8 +974,47 @@ internal sealed class TextInputNode : Node
         if (!_enabled)
             return;
 
+        _lastDragPosition = localPosition;
         _caret = OffsetForPosition(localPosition);
+
+        // 拖出视口边缘：置跟随旗，布局趟把光标滚进视口；指针静止时由布局提交续推（见 ContinueDragScroll）。
+        if (IsCaretOutsideViewport())
+            _ensureCaretVisible = true;
+
         InvalidateDraw();
+    }
+
+    /// <summary>当前光标矩形是否在视口外（拖拽自动滚动的触发判定）。</summary>
+    bool IsCaretOutsideViewport()
+    {
+        if (_query is null)
+            return false;
+
+        var rect = _query.GetCursorRect(Math.Clamp(EffectiveCaret, 0, _layoutText.Length));
+        if (_singleLine)
+        {
+            var viewportWidth = Math.Max(0, Size.Width - _padLeft - _padRight);
+            return rect.X < ActiveScrollX || rect.Right > ActiveScrollX + viewportWidth;
+        }
+
+        var viewportHeight = Math.Max(0, Size.Height - _padTop - _padBottom);
+        return rect.Y < ActiveScrollY || rect.Bottom > ActiveScrollY + viewportHeight;
+    }
+
+    /// <summary>拖拽自动滚动续推：指针静止拖在视口外时，布局提交后以同一指针位置按新偏移重映射光标，
+    /// 光标还有进展则再失效量测（下一趟继续滚动），到文界停。</summary>
+    void ContinueDragScroll()
+    {
+        if (!_dragging)
+            return;
+
+        var remapped = OffsetForPosition(_lastDragPosition);
+        if (remapped != _caret)
+        {
+            _caret = remapped;
+            _ensureCaretVisible = true;
+            InvalidateMeasure();
+        }
     }
 
     int OffsetForPosition(Point localPosition)

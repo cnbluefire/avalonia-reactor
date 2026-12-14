@@ -795,6 +795,71 @@ public sealed class TextInputTests
         Assert.Equal(48, node.CaretOffset);
     }
 
+    /// <summary>回归：拖选拖出右缘后视口须自动滚动跟随（静止指针跨布局趟续推），直到光标入视口/到文末。</summary>
+    [Fact]
+    public void DragBeyondEdge_AutoScrollsViewportFollowCaret()
+    {
+        var (node, owner) = BuildSized(new string('a', 100), singleLine: true, new Size(96, 32));
+        var processor = new PointerInputEventProcessor();
+
+        void Send(PointerEventType type, double x, double y) =>
+            processor.Process(node, new PointerEvent(type, new[]
+            {
+                new PointerInputChange(
+                    1, new Point(x, y), new Point(x, y),
+                    pressed: type == PointerEventType.Press,
+                    previousPressed: type == PointerEventType.Release),
+            }));
+
+        Send(PointerEventType.Press, 50, 10);
+        // 拖出右缘（节点宽 96 之外）：后续不再发指针事件，仅靠布局趟续推。
+        node.OnPointerDrag(new Point(200, 10));
+
+        for (var i = 0; i < 40 && node.ActiveScrollX < 720; i++)
+        {
+            node.Measure(Constraints.Tight(96, 32), new MeasureContext());
+            node.Place(Point.Zero, new PlacementContext());
+        }
+
+        // 文本宽 800、内宽 80：最大偏移 720，光标到文末且在视口内。
+        Assert.Equal(720, node.ActiveScrollX);
+        Assert.Equal(100, node.CaretOffset);
+
+        var caretRect = node.GetCaretRectInRoot();
+        Assert.True(
+            caretRect.X >= node.Position.X && caretRect.Right <= node.Position.X + node.Size.Width,
+            $"caret {caretRect} outside viewport");
+    }
+
+    /// <summary>回归：右键点在已有选区内须保留选区（菜单动作作用于选区）；点在区外才收起选区并落光标。</summary>
+    [Fact]
+    public void SecondaryPress_InsideSelection_KeepsSelection_OutsideCollapses()
+    {
+        var (node, _, _) = Build("hello world");
+        node.SelectAll();
+        var processor = new PointerInputEventProcessor();
+
+        void SecondaryPress(double x) =>
+            processor.Process(node, new PointerEvent(
+                PointerEventType.Press,
+                new[]
+                {
+                    new PointerInputChange(1, new Point(x, 10), new Point(x, 10), pressed: false, previousPressed: false),
+                },
+                PointerButtons.Secondary));
+
+        // 选区内右键（x=24 → 偏移 2）：选区保留。
+        SecondaryPress(24);
+        Assert.Equal(0, node.SelectionStart);
+        Assert.Equal(11, node.SelectionEnd);
+
+        // 区外右键：部分选区 [2,5] 之外落点（x=90 → 偏移 10）→ 收起选区并落光标。
+        node.SetSelectionFromIme(2, 5);
+        SecondaryPress(90);
+        Assert.Equal(10, node.CaretOffset);
+        Assert.Equal(node.SelectionStart, node.SelectionEnd);
+    }
+
     [Fact]
     public void SelectAll_Method_SelectsEverything()
     {

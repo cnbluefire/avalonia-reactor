@@ -29,18 +29,19 @@ public static partial class Controls
         return BuildTextControlShell(
             slot, scrollState, value, onValueChange, placeholder, style,
             enabled, singleLine, masked: false, onDone, squareBottomCorners,
-            revealButton: null, BuildEditMenuItems(slot, passwordOnly: false, enabled));
+            trailing: null, BuildEditMenuItems(slot, passwordOnly: false, enabled));
     }
 
     /// <summary>文本控件共用壳组装（TextBox/PasswordBox 共用）：边框槽 + 圆角裁剪 + 内边距、
     /// 纯输入 <see cref="EditableText"/>、占位符、多行滚动条与右键菜单挂载。
-    /// 形态差异（掩码、显示钮、菜单项集）由调用方传入，本件不感知明文/密码概念。</summary>
+    /// 形态差异（掩码、尾随钮、菜单项集）由调用方传入，本件不感知明文/密码概念。
+    /// <paramref name="trailing"/> 非空时输入行包 Row（尾随元素恒在：密码框空值传零宽占位保结构恒定）。</summary>
     internal static Element BuildTextControlShell(
         TextBoxSlot slot, ScrollState scrollState,
         string value, Action<string> onValueChange, string? placeholder,
         TextStyle style, bool enabled, bool singleLine, bool masked,
         Action? onDone, bool squareBottomCorners,
-        Element? revealButton, IReadOnlyList<Element> menuItems)
+        Element? trailing, IReadOnlyList<Element> menuItems)
     {
         slot.Enabled = enabled;
         if (slot.SquareBottomCorners != squareBottomCorners)
@@ -67,7 +68,7 @@ public static partial class Controls
         };
 
         Element content = input;
-        if (revealButton is not null)
+        if (trailing is not null)
         {
             // 输入槽占满剩余宽（Weight 1）：显示钮恒贴最右侧（WinUI RevealButton 右内边距布局），不跟文本走位。
             var inputSlot = new Box {
@@ -76,7 +77,7 @@ public static partial class Controls
                 Children = new Element[] { input }}.Weight(1);
             content = new Row {
                 VerticalContentAlignment = VerticalAlignment.Stretch,
-                Children = new Element[] { inputSlot, revealButton }};
+                Children = new Element[] { inputSlot, trailing }};
         }
 
         var childList = new List<Element> { content };

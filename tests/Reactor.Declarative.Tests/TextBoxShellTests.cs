@@ -278,6 +278,37 @@ public sealed class TextBoxShellTests
         Assert.Equal(panel.MeasuredSize.Height + extent.Vertical, decorated.MeasuredSize.Height, 1);
     }
 
+    /// <summary>回归：密码框输入首字显钮出现不得换掉输入节点（焦点与光标须连续保留）。</summary>
+    [Fact]
+    public void PasswordBox_FirstChar_KeepsNodeFocusAndCaret()
+    {
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(new EmptyPasswordHost(), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+        var root = engine.Root!;
+        Layout(root);
+        DrawOps(root);
+        var owner = new FocusOwner(root);
+        var processor = new PointerInputEventProcessor();
+
+        var before = Find<TextInputNode>(root);
+        Click(processor, root, new Point(before.Position.X + 20, before.Position.Y + 10));
+        scheduler.RunFrame();
+        var focused = Find<TextInputNode>(root);
+        Assert.True(focused.IsFocused);
+
+        Assert.True(owner.DispatchKeyEvent(
+            new KeyEvent(Key.Unknown, KeyEventType.KeyDown, KeyboardModifiers.None, "a")));
+        scheduler.RunFrame();
+        Layout(root);
+
+        var after = Find<TextInputNode>(root);
+        Assert.Same(focused, after);
+        Assert.True(after.IsFocused);
+        Assert.Equal(1, after.CaretOffset);
+        Assert.Equal("a", after.Value);
+    }
+
     static void Layout(Node root)
     {
         root.Measure(Constraints.Loose(400, 200), new MeasureContext());
@@ -337,6 +368,15 @@ public sealed class TextBoxShellTests
         {
             var (value, _) = ctx.UseState("secret");
             return new Controls.PasswordBox(value, _ => { });
+        }
+    }
+
+    private sealed record EmptyPasswordHost() : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            var (value, setValue) = ctx.UseState("");
+            return new Controls.PasswordBox(value, setValue, Placeholder: "密码");
         }
     }
 }
