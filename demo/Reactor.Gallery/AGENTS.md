@@ -61,16 +61,14 @@ public static Element ButtonControlPage_Render(RenderContext ctx)
 {
     var (clicks, setClicks) = ctx.UseState(0);
 
-    return new Container
+    return new Column
     {
-        Layout = LayoutKind.Column,
-        HorizontalAlignment = HorizontalAlignment.Stretch,
+        HorizontalContentAlignment = HorizontalAlignment.Stretch,
         Spacing = 16,
         Children = new Element[]
         {
-            new Container
+            new Column
             {
-                Layout = LayoutKind.Column,
                 Spacing = 4,
                 Children = new Element[]
                 {
@@ -101,7 +99,7 @@ public static Element ButtonControlPage_Render(RenderContext ctx)
 ## 设置页（§7.5）
 
 - 由 NavigationView 内置设置项进入（`isSettingsVisible: true`，保留 Tag `Controls.NavigationViewSettingsTag` = `__settings`）；窗格左下角最底即设置项——页脚**不再放主题切换项**（主题切换只走 TitleBar 钮与本页「深色模式」开关，与参考一致）。
-- 深色模式开关与 TitleBar 主题钮**共用同一 `dark` 状态**（双向同步，单一事实源在 `GalleryComponent`）。设置卡为参考形态：卡宽上限 600 左对齐、标题 + 分隔线 + 内容行（框架侧注意：父列设 Stretch 时子项排列满宽、MaxSize 只压测量——设置根列勿设 Stretch，卡内列才设）。
+- 深色模式开关与 TitleBar 主题钮**共用同一 `dark` 状态**（双向同步，单一事实源在 `GalleryComponent`）。设置卡为参考形态：卡宽上限 600 左对齐、标题 + 分隔线 + 内容行（框架侧注意：父列 HorizontalContentAlignment=Stretch 时子项排列满宽、MaxSize 只压测量——设置根列勿设 Stretch，卡内列才设）。
 - 帧率浮层开关经 `GalleryComponent` 的 `onFrameStatsToggle` 回调直连宿主 `ReactorHost.FrameStatsOverlayEnabled`（`GalleryWindow` 接线）。
 - 其余设置项预留、不要加。
 
@@ -128,7 +126,7 @@ public static Element ButtonControlPage_Render(RenderContext ctx)
 ## 已知怪癖（别误判为 bug）
 
 - 页面 ScrollNode 的排布矩形可比根客户区高出标题栏 48px（内容区在TitleBar 下方起算），`bring_into_view` 的 Minimal 可能据排布矩形判定"已可见"而实际在视觉下缘；需要强制到位时用 `alignment: "start"`。
-- Grid（UniformGrid）Star 格内文本换行依赖框架两趟测量（格约束复量，2026-12-14 已修）；Icon 作 Row 直接子项会被剩余宽拉伸，长相不对先查 dump 的 ArrangedSize 再怀疑字形。
+- Grid（UniformGrid）走 Avalonia Grid 算法移植（Plan §7.7 阶段 4）：空定义默认单星轨道、子项按格约束量测、期望尺寸是各轨道 MinSize 之和而填满发生在排列期；排查格内子项先查 dump 的 ArrangedSize 再怀疑。
 - 图标显粗多半出在渲染层而非字形：VectorImage 的 tint 曾凭空给每条路径加 1 单位描边（2026-12-14 已修为「tint 只重着色、默认不描边」）；字形本身与 WinUI FontIcon 同源同尺寸（em 制缩放）。
-- 列 Stretch 是容器级策略（ColumnLayout.HorizontalAlignment 决定全部子项排列宽）：子项自身 HorizontalAlignment 只在对偶场景（Row 主轴/非 Stretch 列）生效；要「左对齐定宽块」用子项 Left + 父列非 Stretch，或定宽槽 + Offset。
+- 布局元素（§7.7）：`Container` 是抽象基类，`Box`/`Row`/`Column`/`Grid`/`Canvas`/`FlexBox` 是各自独立的元素（LayoutKind 已删）；内边距只走 Padding 修饰器。子项自身对齐走 `.AlignRight()` 等流式修饰器（缺失时 Box/Row/Column 回退容器内容对齐、Grid 默认拉满），内容对齐按元素只有相关轴存在（Row 只有 VerticalContentAlignment、Column 只有 HorizontalContentAlignment）；Row/Column 主轴剩余由 `Spacer`（默认权重 1）或 `.Weight(1)` 在量测期分配，不再有靠 Stretch 形状的隐式分配；增长方向的自身对齐不处理是刻意设计。
 - `Node.Position` 是根空间坐标（与 dump bounds 同源），不要逐级累加祖先 Position。
