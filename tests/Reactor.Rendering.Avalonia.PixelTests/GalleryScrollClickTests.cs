@@ -117,11 +117,11 @@ public sealed class GalleryScrollClickTests
         public override Element? Render(RenderContext ctx)
         {
             var (clicks, setClicks) = ctx.UseState(0);
-            return ctx.Button(ButtonVariant.Filled, () =>
+            return new global::Reactor.Declarative.Controls.Button(ButtonVariant.Filled, () =>
             {
                 Clicks++;
                 setClicks(clicks + 1);
-            }, true, false, new Text { Value = "点我" });
+            }, true, false, new Element[] { new Text { Value = "点我" } });
         }
     }
 }

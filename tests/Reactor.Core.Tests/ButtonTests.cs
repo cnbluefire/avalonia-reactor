@@ -147,8 +147,7 @@ public sealed class ButtonTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            ctx.Button(variant, onClick, enabled, false,
-                new Box { Modifier = new SizeElement(40, 16) });
+            new Controls.Button(variant, onClick, enabled, false, new Element[] { new Box { Modifier = new SizeElement(40, 16) } });
     }
 
     static Color SolidOf(Brush brush) => Assert.IsType<SolidColor>(brush).Color;

@@ -168,7 +168,7 @@ public sealed class FlyoutTooltipTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            ctx.Flyout(
+            new Controls.Flyout(
                 new Box {
                     Modifier = new SizeElement(100, 32),
                     Children = new Element[] { new Text { Value = "锚点" } }},
@@ -181,11 +181,11 @@ public sealed class FlyoutTooltipTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            ctx.Tooltip(
+            new Controls.Tooltip(
                 new Box {
                     Modifier = new SizeElement(100, 32),
                     Children = new Element[] { new Text { Value = "悬停此处" } }},
                 "提示文本",
-                initialDelayMillis: 300);
+                InitialDelayMillis: 300);
     }
 }

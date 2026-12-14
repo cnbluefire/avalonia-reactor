@@ -68,15 +68,14 @@ public sealed record AppComponent : Element, IComposableElement, IHasDelegatesEl
             {
                 Text("登录", 24, Foreground),
                 Text("演示账号：admin / 1234（密码框按 Enter 提交）", 12, Dim),
-                ctx.TextField(user, setUser, placeholder: "用户名")
+                new Controls.TextField(user, setUser, Placeholder: "用户名")
                     .Size(320, 34).Clip(6).Background(Card),
-                ctx.TextField(pass, setPass, placeholder: "密码", password: true, onDone: tryLogin)
+                new Controls.TextField(pass, setPass, Placeholder: "密码", Password: true, OnDone: tryLogin)
                     .Size(320, 34).Clip(6).Background(Card),
                 error.Length > 0
                     ? Text(error, 13, Danger)
                     : new Box(),
-                ctx.Button(ButtonVariant.Filled, tryLogin, canSubmit, false,
-                    Text("登录", 14, ThemeAmbient.Peek.TextOnAccentFillColorPrimary)),
+                new Controls.Button(ButtonVariant.Filled, tryLogin, canSubmit, false, new Element[] { Text("登录", 14, ThemeAmbient.Peek.TextOnAccentFillColorPrimary) }),
             }}.Padding(24);
     }
 
@@ -99,14 +98,13 @@ public sealed record AppComponent : Element, IComposableElement, IHasDelegatesEl
                     Children = new Element[]
                     {
                         Text($"欢迎，{user}", 16, Foreground),
-                        ctx.Button(ButtonVariant.Outlined, logout, true, false,
-                            Text("登出", 13, Foreground)),
+                        new Controls.Button(ButtonVariant.Outlined, logout, true, false, new Element[] { Text("登出", 13, Foreground) }),
                     }},
-                ctx.TextField(search, v =>
+                new Controls.TextField(search, v =>
                     {
                         setSearch(v);
                         setSelected(null);
-                    }, placeholder: "搜索条目…")
+                    }, Placeholder: "搜索条目…")
                     .Size(320, 34).Clip(6).Background(Card),
                 Text(
                     selected is null
@@ -128,7 +126,7 @@ public sealed record AppComponent : Element, IComposableElement, IHasDelegatesEl
                                     KeySelector = i => filtered[i],
                                 },
                             }}.Size(400, 300).Clip(8).Background(Card),
-                        ctx.Scrollbar(_listState, visibility: ScrollbarVisibility.Auto),
+                        new Controls.Scrollbar(_listState, Visibility: ScrollbarVisibility.Auto),
                     }},
                 Text(selected is null ? "尚未选中条目" : $"详情：{selected}（第 {Array.IndexOf(AllItems, selected) + 1} 条）", 13, Dim),
             }}.Padding(16);

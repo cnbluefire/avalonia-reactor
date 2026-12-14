@@ -81,18 +81,14 @@ public static partial class Controls
 
         if (actionText is not null)
         {
-            children.Add(new Controls.Button(
-                ButtonVariant.Text,
-                () =>
+            children.Add(new Controls.Button(ButtonVariant.Text, () =>
                 {
                     if (enabled)
                     {
                         onActionClick?.Invoke();
                         onDismissRequest?.Invoke();
                     }
-                },
-                enabled, false,
-                new Element[]
+                }, enabled, false, new Element[]
                 {
                     new Text
                     {

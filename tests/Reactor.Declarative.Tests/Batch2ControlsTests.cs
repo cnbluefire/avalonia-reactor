@@ -447,7 +447,7 @@ public sealed class Batch2ControlsTests
     {
         public override Element? Render(RenderContext ctx)
         {
-            var bar = ctx.CommandBar(
+            var bar = new Controls.CommandBar(
                 new[]
                 {
                     new CommandItem("新建"),
@@ -725,18 +725,18 @@ public sealed class Batch2ControlsTests
         public override Element? Render(RenderContext ctx)
         {
             var (open, setOpen) = ctx.UseState(false);
-            return ctx.ContentDialog(
-                isOpen: open,
-                title: "确认",
-                content: new Text { Value = "内容" },
-                primaryText: "确定",
-                onPrimaryClick: () => Clicks++,
-                onCloseRequest: () =>
+            return new Controls.ContentDialog(
+                IsOpen: open,
+                Title: "确认",
+                Content: new Text { Value = "内容" },
+                PrimaryText: "确定",
+                OnPrimaryClick: () => Clicks++,
+                OnCloseRequest: () =>
                 {
                     Closed = true;
                     setOpen(false);
                 },
-                anchorContent: ctx.Button(ButtonVariant.Outlined, () => setOpen(true), true, false, new Text { Value = "打开对话框" }));
+                AnchorContent: new Controls.Button(ButtonVariant.Outlined, () => setOpen(true), true, false, new Element[] { new Text { Value = "打开对话框" } }));
         }
     }
 
@@ -745,9 +745,9 @@ public sealed class Batch2ControlsTests
         public override Element? Render(RenderContext ctx)
         {
             var (open, setOpen) = ctx.UseState(false);
-            var anchor = ctx.Button(ButtonVariant.Outlined, () => setOpen(!open), true, false, new Text { Value = "锚点" });
-            return ctx.TeachingTip(anchor, "标题", "副标题", new Text { Value = "教学内容" },
-                isOpen: open, onCloseRequest: () => setOpen(false));
+            var anchor = new Controls.Button(ButtonVariant.Outlined, () => setOpen(!open), true, false, new Element[] { new Text { Value = "锚点" } });
+            return new Controls.TeachingTip(anchor, "标题", "副标题", new Text { Value = "教学内容" },
+                IsOpen: open, OnCloseRequest: () => setOpen(false));
         }
     }
 
@@ -760,7 +760,7 @@ public sealed class Batch2ControlsTests
                 Spacing = 16,
                 Children = new Element[]
                 {
-                    ctx.ListView(new Element[]
+                    new Controls.ListView(new Element[]
                     {
                         new Text { Value = "行甲" },
                         new Text { Value = "行乙" },
@@ -770,7 +770,7 @@ public sealed class Batch2ControlsTests
                         Selected = i;
                         setSel(i);
                     }).Size(300, 140),
-                    ctx.ListBox(new Element[]
+                    new Controls.ListBox(new Element[]
                     {
                         new Text { Value = "盒甲" },
                         new Text { Value = "盒乙" },
@@ -786,7 +786,7 @@ public sealed class Batch2ControlsTests
     private sealed record TreeHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            ctx.TreeView(new[]
+            new Controls.TreeView(new[]
             {
                 new Controls.TreeItem("根节点", new[]
                 {
@@ -800,7 +800,7 @@ public sealed class Batch2ControlsTests
     private sealed record MenuBarHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            ctx.MenuBar(new[]
+            new Controls.MenuBar(new[]
             {
                 new MenuBarItem("文件", new[]
                 {
@@ -816,10 +816,10 @@ public sealed class Batch2ControlsTests
         public override Element? Render(RenderContext ctx)
         {
             var (query, setQuery) = ctx.UseState("");
-            return ctx.AutoSuggestBox(query, v => setQuery(v),
+            return new Controls.AutoSuggestBox(query, v => setQuery(v),
                 new[] { "Apple", "Banana", "Apricot" },
-                onSuggestionChosen: s => Chosen = s,
-                placeholder: "搜索");
+                OnSuggestionChosen: s => Chosen = s,
+                Placeholder: "搜索");
         }
     }
 
@@ -831,10 +831,10 @@ public sealed class Batch2ControlsTests
             var suggestions = new List<string> { "Ap" + new string('x', 50) };
             for (var i = 0; i < 30; i++)
                 suggestions.Add("Ap" + i);
-            return ctx.AutoSuggestBox(query, v => setQuery(v),
+            return new Controls.AutoSuggestBox(query, v => setQuery(v),
                 suggestions,
-                onSuggestionChosen: s => Chosen = s,
-                placeholder: "搜索");
+                OnSuggestionChosen: s => Chosen = s,
+                Placeholder: "搜索");
         }
     }
 
@@ -845,7 +845,7 @@ public sealed class Batch2ControlsTests
         public override Element? Render(RenderContext ctx)
         {
             var (sel, setSel) = ctx.UseState(0);
-            return ctx.TabView(new[]
+            return new Controls.TabView(new[]
             {
                 new TabData("甲页签", new Text { Value = "甲页内容" }),
                 new TabData("乙页签", new Text { Value = "乙页内容" }),
@@ -853,7 +853,7 @@ public sealed class Batch2ControlsTests
             {
                 Selected = i;
                 setSel(i);
-            }, onAddTab: () => Adds++, onCloseTab: _ => { });
+            }, OnAddTab: () => Adds++, OnCloseTab: _ => { });
         }
     }
 
@@ -862,18 +862,18 @@ public sealed class Batch2ControlsTests
         public override Element? Render(RenderContext ctx)
         {
             var (open, setOpen) = ctx.UseState(true);
-            return ctx.Snackbar("已保存", open, onDismissRequest: () =>
+            return new Controls.Snackbar("已保存", open, OnDismissRequest: () =>
             {
                 Closed = true;
                 setOpen(false);
-            }, durationMillis: 1000);
+            }, DurationMillis: 1000);
         }
     }
 
     private sealed record CalendarViewHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            ctx.CalendarView(DateOnly.FromDateTime(DateTime.Today), d => PickedDate = d);
+            new Controls.CalendarView(DateOnly.FromDateTime(DateTime.Today), d => PickedDate = d);
     }
 
     private sealed record NavigationHost : Element, IComposableElement, IHasDelegatesElement
@@ -889,20 +889,20 @@ public sealed class Batch2ControlsTests
                 new NavigationItem("第二", Tag: "b", Content: new Text { Value = "第二页内容" }),
             };
             Element content = sel == "b" ? items[1].Content! : items[0].Content!;
-            return ctx.NavigationView(items, content,
-                selectedTag: sel,
-                onSelectionChanged: tag =>
+            return new Controls.NavigationView(items, content,
+                SelectedTag: sel,
+                OnSelectionChanged: tag =>
                 {
                     SelectedTag = tag;
                     if (tag is not null)
                         setSel(tag);
                 },
-                isPaneOpen: paneOpen, onPaneOpenChanged: v =>
+                IsPaneOpen: paneOpen, OnPaneOpenChanged: v =>
                 {
                     PaneValues.Add(v);
                     setPaneOpen(v);
                 },
-                paneDisplayMode: NavigationViewPaneDisplayMode.Left);
+                PaneDisplayMode: NavigationViewPaneDisplayMode.Left);
         }
     }
 }

@@ -370,7 +370,7 @@ public sealed class ScrollbarTests
         ScrollState state, ScrollOrientation orientation, ScrollbarVisibility visibility) : Element, IComposableElement, IHasDelegatesElement
     {
 
-        public override Element? Render(RenderContext ctx) => ctx.Scrollbar(state, orientation, visibility: visibility);
+        public override Element? Render(RenderContext ctx) => new Controls.Scrollbar(state, orientation, Visibility: visibility);
     }
 
     static void Near((double Start, double Length) expected, (double Start, double Length) actual)

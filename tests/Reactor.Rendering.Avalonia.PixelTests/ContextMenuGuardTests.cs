@@ -204,13 +204,13 @@ public sealed class ContextMenuGuardTests
             new Column {
                 Children = new Element[]
                 {
-                    ctx.ContextMenu(
+                    new global::Reactor.Declarative.Controls.ContextMenu(
                         new Box {
                             Modifier = new SizeElement(200, 100),
                             Children = new Element[] { new Text { Value = "box" } }},
                         new Element[]
                         {
-                            ctx.DropdownMenuItem(() => { }, content: new Text { Value = "甲" }),
+                            new global::Reactor.Declarative.Controls.DropdownMenuItem(() => { }, true, Children: new Element[] { new Text { Value = "甲" } }),
                         }),
                     new Box {
                         Modifier = new SizeElement(100, 50)

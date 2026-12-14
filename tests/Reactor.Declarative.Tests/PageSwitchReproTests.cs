@@ -122,11 +122,11 @@ public sealed class PageSwitchReproTests
                     new Row {
                         Children = new Element[]
                         {
-                            ctx.ToggleButton(false, _ => { }, children: new Element[]
+                            new Controls.ToggleButton(false, _ => { }, Children: new Element[]
                             {
                                 new Text { Value = "开关按钮" },
                             }),
-                            ctx.RepeatButton(() => { }, children: new Element[]
+                            new Controls.RepeatButton(() => { }, Children: new Element[]
                             {
                                 new Text { Value = "连发按钮" },
                             }),
@@ -145,7 +145,7 @@ public sealed class PageSwitchReproTests
                         Children = new Element[]
                         {
                             new Text { Value = "分隔上" },
-                            ctx.Divider(),
+                            new Controls.Divider(),
                             new Text { Value = "分隔下" },
                         }},
                 }};
@@ -227,11 +227,11 @@ public sealed class PageSwitchReproTests
                         new Row {
                             Children = new Element[]
                             {
-                                ctx.ToggleButton(false, _ => { }, children: new Element[]
+                                new Controls.ToggleButton(false, _ => { }, Children: new Element[]
                                 {
                                     new Text { Value = "开关按钮" },
                                 }),
-                                ctx.RepeatButton(() => { }, children: new Element[]
+                                new Controls.RepeatButton(() => { }, Children: new Element[]
                                 {
                                     new Text { Value = "连发按钮" },
                                 }),
@@ -251,7 +251,7 @@ public sealed class PageSwitchReproTests
                             Children = new Element[]
                             {
                                 new Text { Value = "分隔上" },
-                                ctx.Divider(),
+                                new Controls.Divider(),
                                 new Text { Value = "分隔下" },
                             }}),
                 }};
@@ -332,7 +332,7 @@ public sealed class PageSwitchReproTests
                         Children = new Element[]
                         {
                             new Text { Value = "分隔上" },
-                            ctx.Divider(),
+                            new Controls.Divider(),
                             new Text { Value = "分隔下" },
                         }},
                 }};
@@ -380,8 +380,7 @@ public sealed class PageSwitchReproTests
                 Children = new Element[]
                 {
                     new SectionHost("甲页标题",
-                        ctx.Button(ButtonVariant.Filled, () => { }, true, false,
-                            new Text { Value = "点我按钮" })),
+                        new Controls.Button(ButtonVariant.Filled, () => { }, true, false, new Element[] { new Text { Value = "点我按钮" } })),
                 }};
     }
 
@@ -394,8 +393,7 @@ public sealed class PageSwitchReproTests
                 Children = new Element[]
                 {
                     new SectionHost("乙页标题",
-                        ctx.Button(ButtonVariant.Filled, () => { }, true, false,
-                            new Text { Value = "乙页按钮" })),
+                        new Controls.Button(ButtonVariant.Filled, () => { }, true, false, new Element[] { new Text { Value = "乙页按钮" } })),
                     new Text { Value = "乙页内容" },
                     new LazyList
                     {

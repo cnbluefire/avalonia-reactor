@@ -111,8 +111,7 @@ public sealed class DemoWindow : Window
                 Children = new Element[]
                 {
                     new Text { Value = "独立第二窗口（独立引擎/帧时钟）", Style = textStyle },
-                    ctx.Button(ButtonVariant.Outlined, onClose, true, false,
-                        new Text { Value = "关闭此窗口", Style = textStyle }),
+                    new global::Reactor.Declarative.Controls.Button(ButtonVariant.Outlined, onClose, true, false, new Element[] { new Text { Value = "关闭此窗口", Style = textStyle } }),
                 }}.Background(theme.SolidBackgroundFillColorBase).Padding(16);
         }
     }

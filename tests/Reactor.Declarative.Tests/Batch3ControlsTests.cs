@@ -180,11 +180,11 @@ public sealed class Batch3ControlsTests
         {
             var (value, setValue) = ctx.UseState(10f);
             LastNumber = value;
-            return ctx.NumberBox(value, v =>
+            return new Controls.NumberBox(value, v =>
             {
                 LastNumber = v;
                 setValue(v);
-            }, header: "数量", spinButtonPlacementMode: Mode, width: 180);
+            }, Header: "数量", SpinButtonPlacementMode: Mode, Width: 180);
         }
     }
 
@@ -224,7 +224,7 @@ public sealed class Batch3ControlsTests
         {
             var (expanded, setExpanded) = ctx.UseState(false);
             var (date, setDate) = ctx.UseState<DateOnly?>(new DateOnly(2026, 1, 1));
-            return ctx.CalendarDatePicker(
+            return new Controls.CalendarDatePicker(
                 date, expanded,
                 () => setExpanded(!expanded),
                 picked =>
@@ -232,7 +232,7 @@ public sealed class Batch3ControlsTests
                     CalendarPicked = picked;
                     setDate(picked);
                 },
-                today: new DateOnly(2026, 1, 15));
+                Today: new DateOnly(2026, 1, 15));
         }
     }
 
@@ -267,11 +267,11 @@ public sealed class Batch3ControlsTests
                 Modifier = Modifier.Empty.Then(new SizeElement(300, 240)),
                 Children = new Element[]
                 {
-                    ctx.GridView(items, selected, index =>
+                    new Controls.GridView(items, selected, index =>
                     {
                         GridSelected = index;
                         setSelected(index);
-                    }, columns: 3),
+                    }, Columns: 3),
                 }};
         }
     }
@@ -319,10 +319,10 @@ public sealed class Batch3ControlsTests
                 Modifier = Modifier.Empty.Then(new SizeElement(600, 300)),
                 Children = new Element[]
                 {
-                    ctx.SplitView(
+                    new Controls.SplitView(
                         new Text { Value = "PANE" },
                         new Text { Value = "CONTENT" },
-                        Open, displayMode: Mode),
+                        Open, DisplayMode: Mode),
                 }};
     }
 
@@ -389,7 +389,7 @@ public sealed class Batch3ControlsTests
     private sealed record FilterChipSelectedHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            ctx.FilterChip("筛选", true, _ => { });
+            new Controls.FilterChip("筛选", true, _ => { });
     }
 
     private sealed record FilterChipHost : Element, IComposableElement, IHasDelegatesElement
@@ -397,7 +397,7 @@ public sealed class Batch3ControlsTests
         public override Element? Render(RenderContext ctx)
         {
             var (selected, setSelected) = ctx.UseState(false);
-            return ctx.FilterChip("筛选", selected, value =>
+            return new Controls.FilterChip("筛选", selected, value =>
             {
                 FilterSelected = value;
                 setSelected(value);
@@ -408,9 +408,9 @@ public sealed class Batch3ControlsTests
     private sealed record InputChipHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            ctx.InputChip("标签",
-                onClick: () => ChipClicks++,
-                onClose: () => ChipCloses++);
+            new Controls.InputChip("标签",
+                OnClick: () => ChipClicks++,
+                OnClose: () => ChipCloses++);
     }
 
     // —— UniformGrid ——
@@ -434,7 +434,7 @@ public sealed class Batch3ControlsTests
     private sealed record UniformGridHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            ctx.UniformGrid(
+            new Controls.UniformGrid(
                 new Element[]
                 {
                     new Text { Value = "格0" },
@@ -442,7 +442,7 @@ public sealed class Batch3ControlsTests
                     new Text { Value = "格2" },
                     new Text { Value = "格3" },
                 },
-                columns: 2, width: 200, height: 100);
+                Columns: 2, Width: 200, Height: 100);
     }
 
     // —— TitleBar ——
@@ -469,10 +469,10 @@ public sealed class Batch3ControlsTests
     private sealed record TitleBarHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            ctx.TitleBar(
+            new Controls.TitleBar(
                 "我的应用", "副标题",
-                showCaptionButtons: true,
-                onClose: () => TitleBarCloses++);
+                ShowCaptionButtons: true,
+                OnClose: () => TitleBarCloses++);
     }
 
     // —— ColorPicker ——
@@ -741,18 +741,18 @@ public sealed class Batch3ControlsTests
                 VerticalContentAlignment = VerticalAlignment.Stretch,
                 Children = new Element[]
                 {
-                    ctx.NavigationView(
+                    new Controls.NavigationView(
                         new[]
                         {
                             new NavigationItem("Alpha", Tag: "alpha"),
                             new NavigationItem("Beta", Tag: "beta"),
                         },
                         new Text { Value = "内容" },
-                        selectedTag: selected,
-                        onSelectionChanged: tag => { NavSelected = tag; if (tag is not null) setSelected(tag); },
-                        onItemInvoked: tag => NavInvoked = tag,
-                        isPaneOpen: paneOpen,
-                        onPaneOpenChanged: value =>
+                        SelectedTag: selected,
+                        OnSelectionChanged: tag => { NavSelected = tag; if (tag is not null) setSelected(tag); },
+                        OnItemInvoked: tag => NavInvoked = tag,
+                        IsPaneOpen: paneOpen,
+                        OnPaneOpenChanged: value =>
                         {
                             NavPaneValues.Add(value);
                             NavPaneOpen = value;
@@ -767,7 +767,7 @@ public sealed class Batch3ControlsTests
         public override Element? Render(RenderContext ctx)
         {
             var (selected, setSelected) = ctx.UseState<string?>(null);
-            return ctx.NavigationView(
+            return new Controls.NavigationView(
                 new[]
                 {
                     new NavigationItem("分组", Tag: "group")
@@ -780,10 +780,10 @@ public sealed class Batch3ControlsTests
                     },
                 },
                 new Text { Value = "内容" },
-                selectedTag: selected,
-                onSelectionChanged: tag => { NavSelected = tag; if (tag is not null) setSelected(tag); },
-                onItemInvoked: tag => NavInvoked = tag,
-                paneDisplayMode: NavigationViewPaneDisplayMode.Left);
+                SelectedTag: selected,
+                OnSelectionChanged: tag => { NavSelected = tag; if (tag is not null) setSelected(tag); },
+                OnItemInvoked: tag => NavInvoked = tag,
+                PaneDisplayMode: NavigationViewPaneDisplayMode.Left);
         }
     }
 
@@ -792,14 +792,14 @@ public sealed class Batch3ControlsTests
         public override Element? Render(RenderContext ctx)
         {
             var (selected, setSelected) = ctx.UseState<string?>(null);
-            return ctx.NavigationView(
+            return new Controls.NavigationView(
                 new[] { new NavigationItem("主页", Tag: "home") },
                 new Text { Value = "内容" },
-                selectedTag: selected,
-                onSelectionChanged: tag => { if (tag is not null) setSelected(tag); },
-                onItemInvoked: tag => NavInvoked = tag,
-                isSettingsVisible: true,
-                paneDisplayMode: NavigationViewPaneDisplayMode.Left);
+                SelectedTag: selected,
+                OnSelectionChanged: tag => { if (tag is not null) setSelected(tag); },
+                OnItemInvoked: tag => NavInvoked = tag,
+                IsSettingsVisible: true,
+                PaneDisplayMode: NavigationViewPaneDisplayMode.Left);
         }
     }
 
@@ -809,7 +809,7 @@ public sealed class Batch3ControlsTests
         {
             var (color, setColor) = ctx.UseState(Color.FromRgb(255, 0, 0));
             PickerColor = color;
-            return ctx.ColorPicker(color, next =>
+            return new Controls.ColorPicker(color, next =>
             {
                 PickerColor = next;
                 setColor(next);

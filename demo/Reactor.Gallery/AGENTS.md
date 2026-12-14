@@ -77,8 +77,8 @@ public static Element ButtonControlPage_Render(RenderContext ctx)
                 },
             },
             new GalleryPages.Section(null, null,
-                "ctx.Button(ButtonVariant.Filled, onClick, true, false, Text(\"保存\"))",
-                DemoRow(ctx.Button(...))),
+                "new Controls.Button(ButtonVariant.Filled, onClick, true, false, new Element[] { Text(\"保存\") })",
+                DemoRow(new Controls.Button(...))),
         },
     };
 }

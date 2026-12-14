@@ -140,15 +140,15 @@ public sealed class NavViewAlignmentTests
         {
             var (open, setOpen) = ctx.UseState(true);
             SetPaneOpen = setOpen;
-            return ctx.NavigationView(
+            return new Controls.NavigationView(
                 new[] { new NavigationItem("样例项") },
                 new Text { Value = "内容区" },
-                selectedTag: "样例项",
-                isPaneOpen: open,
-                onPaneOpenChanged: value => setOpen(value),
-                isPaneToggleButtonVisible: true,
-                isBackButtonVisible: false,
-                paneDisplayMode: NavigationViewPaneDisplayMode.Left);
+                SelectedTag: "样例项",
+                IsPaneOpen: open,
+                OnPaneOpenChanged: value => setOpen(value),
+                IsPaneToggleButtonVisible: true,
+                IsBackButtonVisible: false,
+                PaneDisplayMode: NavigationViewPaneDisplayMode.Left);
         }
     }
 

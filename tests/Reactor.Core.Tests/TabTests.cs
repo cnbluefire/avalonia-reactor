@@ -165,8 +165,7 @@ public sealed class TabTests
         {
             var (tick, setTick) = ctx.UseState(0);
             Refresh = () => setTick(tick + 1);
-            return ctx.Tab(Selected, OnClick, Enabled,
-                new Box { Modifier = new SizeElement(40, 10) });
+            return new Controls.Tab(Selected, OnClick, Enabled, new Element[] { new Box { Modifier = new SizeElement(40, 10) } });
         }
     }
 
@@ -174,7 +173,7 @@ public sealed class TabTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            ctx.SelectorBar(new[] { "甲", "乙" }, 0, _ => { }, style: SelectorBarStyle.TabRow);
+            new Controls.SelectorBar(new[] { "甲", "乙" }, 0, _ => { }, Style: SelectorBarStyle.TabRow);
     }
 
     static List<DrawOp> DrawOps(Node node)

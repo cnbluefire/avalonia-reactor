@@ -1070,7 +1070,7 @@ public sealed class SemanticsBridgeTests
 
 
         public override Element? Render(RenderContext ctx) =>
-            ctx.Slider(Value, OnValueChange, min: Min, max: Max, steps: Steps, enabled: Enabled);
+            new Controls.Slider(Value, OnValueChange, Min: Min, Max: Max, Steps: Steps, Enabled: Enabled);
     }
 
     private static ContainerNode FindProgress(Node root)
@@ -1112,22 +1112,21 @@ public sealed class SemanticsBridgeTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            ctx.SelectorBar(new[] { "甲", "乙" }, 0, _ => onClick(), style: SelectorBarStyle.TabRow);
+            new Controls.SelectorBar(new[] { "甲", "乙" }, 0, _ => onClick(), Style: SelectorBarStyle.TabRow);
     }
 
     private sealed record ButtonHost(Action onClick) : Element, IComposableElement, IHasDelegatesElement
     {
 
         public override Element? Render(RenderContext ctx) =>
-            ctx.Button(ButtonVariant.Filled, onClick, true, false,
-                new Box { Modifier = new SizeElement(60, 20) });
+            new Controls.Button(ButtonVariant.Filled, onClick, true, false, new Element[] { new Box { Modifier = new SizeElement(60, 20) } });
     }
 
     private sealed record MenuItemHost(Action onClick) : Element, IComposableElement, IHasDelegatesElement
     {
 
         public override Element? Render(RenderContext ctx) =>
-            ctx.DropdownMenuItem(onClick, content: new Box { Modifier = new SizeElement(60, 20) });
+            new Controls.DropdownMenuItem(onClick, true, Children: new Element[] { new Box { Modifier = new SizeElement(60, 20) } });
     }
 
     private sealed record ToggleHost(Action<bool> onChange) : Element, IComposableElement, IHasDelegatesElement
@@ -1141,7 +1140,7 @@ public sealed class SemanticsBridgeTests
         {
             var (tick, setTick) = ctx.UseState(0);
             Refresh = () => setTick(tick + 1);
-            return ctx.Checkbox(Checked, onChange, indeterminate: Indeterminate);
+            return new Controls.Toggle(ToggleKind.Checkbox, Checked, Indeterminate, true, onChange);
         }
     }
 
@@ -1151,7 +1150,7 @@ public sealed class SemanticsBridgeTests
         public override Element? Render(RenderContext ctx)
         {
             var (selected, setSelected) = ctx.UseState(0);
-            return ctx.ComboBox(new[] { "甲", "乙" }, selected, index => setSelected(index));
+            return new Controls.ComboBox(new[] { "甲", "乙" }, selected, index => setSelected(index));
         }
     }
 
@@ -1162,8 +1161,8 @@ public sealed class SemanticsBridgeTests
         {
             var (selected, setSelected) = ctx.UseState(0);
             var (text, setText) = ctx.UseState("甲");
-            return ctx.ComboBox(new[] { "甲", "乙" }, selected, index => setSelected(index),
-                isEditable: true, text: text, onTextChange: value => setText(value));
+            return new Controls.ComboBox(new[] { "甲", "乙" }, selected, index => setSelected(index),
+                IsEditable: true, Text: text, OnTextChange: value => setText(value));
         }
     }
 

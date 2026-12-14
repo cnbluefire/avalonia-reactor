@@ -91,7 +91,7 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool>? 
 
         var menuItems = new List<NavigationItem>
         {
-            new("主页", Tag: HomeTag, Icon: ctx.Icon(IconImages.NavHome16)),
+            new("主页", Tag: HomeTag, Icon: new Controls.Icon(IconImages.NavHome16)),
         };
         foreach (var category in GalleryPages.Categories)
         {
@@ -106,14 +106,14 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool>? 
             .Concat(GalleryPages.Categories.Select(c => c.Label))
             .ToArray();
 
-        var titleBar = ctx.TitleBar(
+        var titleBar = new Controls.TitleBar(
             "Avalonia Reactor Gallery",
-            headerContent: new Row {
+            HeaderContent: new Row {
                 Spacing = 8,
                 VerticalContentAlignment = VerticalAlignment.Center,
                 Children = new Element[]
                 {
-                    ctx.AutoSuggestBox(
+                    new Controls.AutoSuggestBox(
                         searchQuery,
                         value => setSearchQuery(value),
                         searchSuggestions,
@@ -130,23 +130,23 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool>? 
                             if (category is not null)
                                 Navigate(CategoryPrefix + category.Key);
                         },
-                        placeholder: "搜索控件…",
-                        width: 320),
-                    ctx.IconButton(() =>
+                        Placeholder: "搜索控件…",
+                        Width: 320),
+                    new Controls.IconButton(() =>
                     {
                         var next = !dark;
                         setDark(next);
                         onThemeToggle(next);
-                    }, children: new Element[]
+                    }, Children: new Element[]
                     {
-                        ctx.Icon(dark ? IconImages.ThemeSun16 : IconImages.ThemeMoon16),
+                        new Controls.Icon(dark ? IconImages.ThemeSun16 : IconImages.ThemeMoon16),
                     }),
                 }},
-            isBackButtonVisible: true,
-            isBackEnabled: route != HomeTag,
-            onBackRequested: GoBack,
-            isPaneToggleButtonVisible: true,
-            onPaneToggleRequested: () => setPaneOpen(!paneOpen));
+            IsBackButtonVisible: true,
+            IsBackEnabled: route != HomeTag,
+            OnBackRequested: GoBack,
+            IsPaneToggleButtonVisible: true,
+            OnPaneToggleRequested: () => setPaneOpen(!paneOpen));
 
         var pageScroll = new Scroll
         {
@@ -170,15 +170,15 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool>? 
                     HorizontalContentAlignment = HorizontalAlignment.Right,
                     Children = new Element[]
                     {
-                        ctx.Scrollbar(scrollState, visibility: ScrollbarVisibility.Auto),
+                        new Controls.Scrollbar(scrollState, Visibility: ScrollbarVisibility.Auto),
                     }}.FillMax(),
             }};
 
-        var navigationView = ctx.NavigationView(
+        var navigationView = new Controls.NavigationView(
             menuItems,
             pageContent,
-            selectedTag: selectedTag,
-            onItemInvoked: tag =>
+            SelectedTag: selectedTag,
+            OnItemInvoked: tag =>
             {
                 if (tag == ThemeTag)
                 {
@@ -204,13 +204,13 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool>? 
                 }
             },
             // 页脚不再放主题切换项（参考：左下角最底为设置项；主题切换走 TitleBar 钮与设置页开关）。
-            isBackButtonVisible: false,
-            isPaneToggleButtonVisible: false,
-            isSettingsVisible: true,
-            settingsItemLabel: "设置",
-            isPaneOpen: paneOpen,
-            onPaneOpenChanged: value => setPaneOpen(value),
-            paneDisplayMode: NavigationViewPaneDisplayMode.Auto);
+            IsBackButtonVisible: false,
+            IsPaneToggleButtonVisible: false,
+            IsSettingsVisible: true,
+            SettingsItemLabel: "设置",
+            IsPaneOpen: paneOpen,
+            OnPaneOpenChanged: value => setPaneOpen(value),
+            PaneDisplayMode: NavigationViewPaneDisplayMode.Auto);
 
         return new Column {
             HorizontalContentAlignment = HorizontalAlignment.Stretch,

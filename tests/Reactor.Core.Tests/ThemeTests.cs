@@ -201,7 +201,7 @@ public sealed class ThemeTests
     private sealed record SwitchHost : Element, IComposableElement, IHasDelegatesElement
     {
 
-        public override Element? Render(RenderContext ctx) => ctx.Switch(false, null);
+        public override Element? Render(RenderContext ctx) => new Controls.Toggle(ToggleKind.Switch, false, false, true, null);
     }
 
     static (ComponentEngine Engine, ContainerNode Node) MountButton()
@@ -230,7 +230,6 @@ public sealed class ThemeTests
     {
 
         public override Element? Render(RenderContext ctx) =>
-            ctx.Button(ButtonVariant.Filled, null, true, false,
-                new Box { Modifier = new SizeElement(40, 16) });
+            new Controls.Button(ButtonVariant.Filled, null, true, false, new Element[] { new Box { Modifier = new SizeElement(40, 16) } });
     }
 }

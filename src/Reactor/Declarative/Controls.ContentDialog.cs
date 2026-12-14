@@ -48,34 +48,34 @@ public static partial class Controls
         var theme = ThemeAmbient.Current;
 
         Element? primaryButton = primaryText is null ? null
-            : ctx.Button(ButtonVariant.Filled, () =>
+            : new Controls.Button(ButtonVariant.Filled, () =>
             {
                 if (enabled)
                 {
                     onPrimaryClick?.Invoke();
                     onCloseRequest?.Invoke();
                 }
-            }, enabled, isDefault: true, TxtElement(primaryText, theme.TextOnAccentFillColorPrimary));
+            }, enabled, IsDefault: true, new Element[] { TxtElement(primaryText, theme.TextOnAccentFillColorPrimary) });
 
         Element? secondaryButton = secondaryText is null ? null
-            : ctx.Button(ButtonVariant.Outlined, () =>
+            : new Controls.Button(ButtonVariant.Outlined, () =>
             {
                 if (enabled)
                 {
                     onSecondaryClick?.Invoke();
                     onCloseRequest?.Invoke();
                 }
-            }, enabled, false, TxtElement(secondaryText, theme.TextFillColorPrimary));
+            }, enabled, false, new Element[] { TxtElement(secondaryText, theme.TextFillColorPrimary) });
 
         Element? closeButton = closeText is null ? null
-            : ctx.Button(ButtonVariant.Outlined, () =>
+            : new Controls.Button(ButtonVariant.Outlined, () =>
             {
                 if (enabled)
                 {
                     onCloseClick?.Invoke();
                     onCloseRequest?.Invoke();
                 }
-            }, enabled, false, TxtElement(closeText, theme.TextFillColorPrimary));
+            }, enabled, false, new Element[] { TxtElement(closeText, theme.TextFillColorPrimary) });
 
         // 模板两层（ContentDialog_themeresources）：内容区（TopOverlay 底 + Padding 24 + 底分隔线）
         // 与命令区（SolidBackground 底 + Padding 24）是两个独立区域，标题下边距 12，按钮星格均分。
@@ -241,20 +241,16 @@ public static partial class Controls
             };
             if (actionText is not null)
             {
-                actions.Add(new Controls.Button(
-                    ButtonVariant.Filled, onActionClick, enabled, false,
-                    new Element[] { TxtElement(actionText, theme.TextOnAccentFillColorPrimary) }));
+                actions.Add(new Controls.Button(ButtonVariant.Filled, onActionClick, enabled, false, new Element[] { TxtElement(actionText, theme.TextOnAccentFillColorPrimary) }));
             }
 
             if (onCloseRequest is not null)
             {
-                actions.Add(new Controls.Button(
-                    ButtonVariant.Outlined, () =>
+                actions.Add(new Controls.Button(ButtonVariant.Outlined, () =>
                     {
                         if (enabled)
                             onCloseRequest.Invoke();
-                    }, enabled, false,
-                    new Element[] { TxtElement("关闭", theme.TextFillColorPrimary) }));
+                    }, enabled, false, new Element[] { TxtElement("关闭", theme.TextFillColorPrimary) }));
             }
 
             cardChildren.Add(new Row {

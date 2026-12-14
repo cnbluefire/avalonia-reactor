@@ -163,7 +163,7 @@ public static partial class GalleryPages
                                 Children = new Element[]
                                 {
                                     new Spacer(),
-                                    ctx.Button(ButtonVariant.Text, () => ctx.TrySetClipboardText(code), true, false, Txt("Copy", 12)),
+                                    new Controls.Button(ButtonVariant.Text, () => ctx.TrySetClipboardText(code), true, false, new Element[] { Txt("Copy", 12) }),
                                 }},
                             new Box {
                                 Modifier = Modifier.Empty.Then(new MaxSizeElement(null, 420)),

@@ -109,14 +109,11 @@ public static partial class Controls
             State = state,
             Orientation = orientation,
             ItemCount = () => items.Count,
-            ItemFactory = i => new Controls.ListItem(
-                selectedIndex == i, enabled, plain,
-                () =>
+            ItemFactory = i => new Controls.ListItem(selectedIndex == i, enabled, plain, () =>
                 {
                     if (enabled)
                         onSelectionChanged?.Invoke(i);
-                },
-                new Element[] { items[i] }),
+                }, new Element[] { items[i] }),
             KeySelector = i => i,
         };
 

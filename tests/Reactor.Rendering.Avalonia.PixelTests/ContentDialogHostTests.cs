@@ -294,8 +294,7 @@ public sealed partial class ContentDialogHostTests
             return new Column {
                 Children = new Element[]
                 {
-                    ctx.Button(ButtonVariant.Filled, () => setPage(true), true, false,
-                        new Text { Value = "goto" }),
+                    new global::Reactor.Declarative.Controls.Button(ButtonVariant.Filled, () => setPage(true), true, false, new Element[] { new Text { Value = "goto" } }),
                     page ? new DialogPage() : new OtherPage(),
                 }};
         }
@@ -321,15 +320,14 @@ public sealed partial class ContentDialogHostTests
                                     Children = new Element[]
                                     {
                                         new Text { Value = open ? "STATE_TRUE" : "STATE_FALSE" },
-                                        ctx.Button(ButtonVariant.Filled, () => setOpen(true), true, false,
-                                            new Text { Value = "打开对话框" }),
-                                        ctx.ContentDialog(
-                                            isOpen: open,
-                                            title: "确认",
-                                            content: new Text { Value = "内容" },
-                                            primaryText: "确定",
-                                            onCloseRequest: () => setOpen(false),
-                                            anchorContent: new Text { Value = "" }),
+                                        new global::Reactor.Declarative.Controls.Button(ButtonVariant.Filled, () => setOpen(true), true, false, new Element[] { new Text { Value = "打开对话框" } }),
+                                        new global::Reactor.Declarative.Controls.ContentDialog(
+                                            IsOpen: open,
+                                            Title: "确认",
+                                            Content: new Text { Value = "内容" },
+                                            PrimaryText: "确定",
+                                            OnCloseRequest: () => setOpen(false),
+                                            AnchorContent: new Text { Value = "" }),
                                     }}),
                         }},
                 },
@@ -397,15 +395,14 @@ public sealed partial class ContentDialogHostTests
                             new Row {
                                 Children = new Element[]
                                 {
-                                    ctx.Button(ButtonVariant.Filled, () => setOpen(true), true, false,
-                                        new Text { Value = "打开对话框" }),
-                                    ctx.ContentDialog(
-                                        isOpen: open,
-                                        title: "确认",
-                                        content: new Text { Value = "内容" },
-                                        primaryText: "确定",
-                                        onCloseRequest: () => setOpen(false),
-                                        anchorContent: new Text { Value = "" }),
+                                    new global::Reactor.Declarative.Controls.Button(ButtonVariant.Filled, () => setOpen(true), true, false, new Element[] { new Text { Value = "打开对话框" } }),
+                                    new global::Reactor.Declarative.Controls.ContentDialog(
+                                        IsOpen: open,
+                                        Title: "确认",
+                                        Content: new Text { Value = "内容" },
+                                        PrimaryText: "确定",
+                                        OnCloseRequest: () => setOpen(false),
+                                        AnchorContent: new Text { Value = "" }),
                                 }},
                         }},
                 },
@@ -421,14 +418,13 @@ public sealed partial class ContentDialogHostTests
             return new Column {
                 Children = new Element[]
                 {
-                    ctx.Button(ButtonVariant.Filled, () => setOpen(true), true, false,
-                        new Text { Value = "打开对话框" }),
-                    ctx.ContentDialog(
-                        isOpen: open,
-                        title: "确认",
-                        content: new Text { Value = "内容" },
-                        primaryText: "确定",
-                        onCloseRequest: () => setOpen(false)),
+                    new global::Reactor.Declarative.Controls.Button(ButtonVariant.Filled, () => setOpen(true), true, false, new Element[] { new Text { Value = "打开对话框" } }),
+                    new global::Reactor.Declarative.Controls.ContentDialog(
+                        IsOpen: open,
+                        Title: "确认",
+                        Content: new Text { Value = "内容" },
+                        PrimaryText: "确定",
+                        OnCloseRequest: () => setOpen(false)),
                 }};
         }
     }

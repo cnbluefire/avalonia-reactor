@@ -145,6 +145,6 @@ public sealed class LocalTextStyleTests
     private sealed record ButtonHost : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx) =>
-            ctx.Button(ButtonVariant.Filled, () => { }, true, false, new Text { Value = "按钮标签" });
+            new Controls.Button(ButtonVariant.Filled, () => { }, true, false, new Element[] { new Text { Value = "按钮标签" } });
     }
 }

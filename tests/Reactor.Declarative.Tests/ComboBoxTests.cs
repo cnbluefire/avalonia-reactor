@@ -809,7 +809,7 @@ public sealed class ComboBoxTests
         public override Element? Render(RenderContext ctx)
         {
             var (selected, setSelected) = ctx.UseState(initial);
-            Element combo = ctx.ComboBox(
+            Element combo = new Controls.ComboBox(
                 new[] { "甲", "乙", "丙" }, selected,
                 index =>
                 {
@@ -831,14 +831,14 @@ public sealed class ComboBoxTests
         public override Element? Render(RenderContext ctx)
         {
             var (selected, setSelected) = ctx.UseState(6);
-            Element combo = ctx.ComboBox(
+            Element combo = new Controls.ComboBox(
                 new[] { "甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸" }, selected,
                 index =>
                 {
                     Selected = index;
                     setSelected(index);
                 },
-                maxVisibleItems: 4);
+                MaxVisibleItems: 4);
 
             return new Box {
                 Modifier = new PaddingElement(new Thickness(0, 100, 0, 0)),
@@ -852,14 +852,14 @@ public sealed class ComboBoxTests
         public override Element? Render(RenderContext ctx)
         {
             var (selected, setSelected) = ctx.UseState(0);
-            return ctx.ComboBox(
+            return new Controls.ComboBox(
                 new[] { "甲", "乙", "丙" }, selected,
                 index =>
                 {
                     Selected = index;
                     setSelected(index);
                 },
-                enabled: false);
+                Enabled: false);
         }
     }
 
@@ -873,14 +873,14 @@ public sealed class ComboBoxTests
             for (var i = 0; i < count; i++)
                 options[i] = $"项{i:D3}";
 
-            Element combo = ctx.ComboBox(
+            Element combo = new Controls.ComboBox(
                 options, selected,
                 index =>
                 {
                     Selected = index;
                     setSelected(index);
                 },
-                maxVisibleItems: 4);
+                MaxVisibleItems: 4);
 
             return new Box {
                 Modifier = new PaddingElement(new Thickness(0, 100, 0, 0)),
@@ -898,14 +898,14 @@ public sealed class ComboBoxTests
             for (var i = 0; i < options.Length; i++)
                 options[i] = i == 77 ? "zz特殊" : $"项{i:D3}";
 
-            Element combo = ctx.ComboBox(
+            Element combo = new Controls.ComboBox(
                 options, selected,
                 index =>
                 {
                     Selected = index;
                     setSelected(index);
                 },
-                maxVisibleItems: 4);
+                MaxVisibleItems: 4);
 
             return new Box {
                 Modifier = new PaddingElement(new Thickness(0, 100, 0, 0)),
@@ -921,16 +921,16 @@ public sealed class ComboBoxTests
             var (selected, setSelected) = ctx.UseState(-1);
             var (text, setText) = ctx.UseState(string.Empty);
 
-            return ctx.ComboBox(
+            return new Controls.ComboBox(
                 new[] { "甲", "乙", "丙" }, selected,
                 index =>
                 {
                     Selected = index;
                     setSelected(index);
                 },
-                isEditable: true,
-                text: text,
-                onTextChange: value =>
+                IsEditable: true,
+                Text: text,
+                OnTextChange: value =>
                 {
                     TypedText = value;
                     setText(value);

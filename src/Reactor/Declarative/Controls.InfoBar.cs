@@ -105,9 +105,7 @@ public static partial class Controls
 
         if (!string.IsNullOrEmpty(actionText))
         {
-            rowChildren.Add(new Controls.Button(
-                ButtonVariant.Text, onActionClick, enabled, false,
-                new Element[]
+            rowChildren.Add(new Controls.Button(ButtonVariant.Text, onActionClick, enabled, false, new Element[]
                 {
                     new Text
                     {

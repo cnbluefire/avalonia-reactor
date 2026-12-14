@@ -325,12 +325,12 @@ public static partial class Controls
                     Value = "Hex",
                     Style = LocalTextStyle.Current with { Color = theme.TextFillColorSecondary },
                 },
-                ctx.TextField(hexText, text =>
+                new Controls.TextField(hexText, text =>
                 {
                     setHexOverride(text);
                     if (TryParseHex(text, out var parsed) && parsed != value)
                         Commit(parsed);
-                }, enabled: enabled),
+                }, Enabled: enabled),
             }};
 
         var withPreview = new Column {

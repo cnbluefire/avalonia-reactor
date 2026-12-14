@@ -213,14 +213,14 @@ public sealed class DropdownTests
             var (open, setOpen) = ctx.UseState(false);
             var (value, setValue) = ctx.UseState(new TimeOnly(10, 30));
 
-            return ctx.TimePicker(value, open, () => setOpen(!open), picked =>
+            return new Controls.TimePicker(value, open, () => setOpen(!open), picked =>
                 {
                     PickedTime = picked;
                     setValue(picked);
                     setOpen(false);
                 },
-                onDismissRequest: () => setOpen(false),
-                minuteStep: 15);
+                OnDismissRequest: () => setOpen(false),
+                MinuteStep: 15);
         }
     }
 
@@ -232,15 +232,15 @@ public sealed class DropdownTests
             var (open, setOpen) = ctx.UseState(false);
             var (selected, setSelected) = ctx.UseState<DateOnly?>(new DateOnly(2026, 12, 15));
 
-            return ctx.DatePicker(selected, open, () => setOpen(!open), date =>
+            return new Controls.DatePicker(selected, open, () => setOpen(!open), date =>
                 {
                     PickedDate = date;
                     setSelected(date);
                     setOpen(false);
                 },
-                onDismissRequest: () => setOpen(false),
-                today: new DateOnly(2026, 12, 10),
-                placeholder: "选择日期");
+                OnDismissRequest: () => setOpen(false),
+                Today: new DateOnly(2026, 12, 10),
+                Placeholder: "选择日期");
         }
     }
     private sealed record DropdownComponent : Element, IComposableElement, IHasDelegatesElement
@@ -271,12 +271,8 @@ public sealed class DropdownTests
                                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
                                 Children = new Element[]
                                 {
-                                    ctx.DropdownMenuItem(
-                                        () => Pick("甲"), true,
-                                        new Text { Value = "甲" }),
-                                    ctx.DropdownMenuItem(
-                                        () => Pick("乙"), true,
-                                        new Text { Value = "乙" }),
+                                    new Controls.DropdownMenuItem(() => Pick("甲"), Enabled: true, LeadingIcon: new Text { Value = "甲" }, Children: new Element[] { }),
+                                    new Controls.DropdownMenuItem(() => Pick("乙"), Enabled: true, LeadingIcon: new Text { Value = "乙" }, Children: new Element[] { }),
                                 }}.Padding(new Thickness(0, 2, 0, 2)),
                         }},
                 }}.Padding(ThemeShadow.MediumExtent);

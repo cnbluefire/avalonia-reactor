@@ -133,7 +133,7 @@ public sealed class TextFieldShellTests
         public override Element? Render(RenderContext ctx)
         {
             var (value, _) = ctx.UseState(initial);
-            return ctx.TextField(value, _ => { }, placeholder: placeholder);
+            return new Controls.TextField(value, _ => { }, Placeholder: placeholder);
         }
     }
 
@@ -142,7 +142,7 @@ public sealed class TextFieldShellTests
         public override Element? Render(RenderContext ctx)
         {
             var (value, _) = ctx.UseState("secret");
-            return ctx.PasswordBox(value, _ => { });
+            return new Controls.PasswordBox(value, _ => { });
         }
     }
 }

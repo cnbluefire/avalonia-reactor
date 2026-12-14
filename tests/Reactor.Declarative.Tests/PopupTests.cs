@@ -260,15 +260,11 @@ public sealed class PopupTests
         {
             var (open, setOpen) = ctx.UseState(true);
 
-            var confirm = ctx.Button(
-                ButtonVariant.Filled,
-                () =>
+            var confirm = new Controls.Button(ButtonVariant.Filled, () =>
                 {
                     Confirmed = true;
                     setOpen(false);
-                },
-                true, true,
-                new Text { Value = "确定" });
+                }, true, true, new Element[] { new Text { Value = "确定" } });
 
             return new Box {
                 Modifier = new SizeElement(300, 200).Then(new PopupAnchorElement
@@ -280,8 +276,7 @@ public sealed class PopupTests
                     Content = new Column {
                         Children = new Element[]
                         {
-                            ctx.Button(ButtonVariant.Filled, () => OtherClicked = true, true, false,
-                                new Text { Value = "其他" }),
+                            new Controls.Button(ButtonVariant.Filled, () => OtherClicked = true, true, false, new Element[] { new Text { Value = "其他" } }),
                             confirm,
                         }},
                 })};

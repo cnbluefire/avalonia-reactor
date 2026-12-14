@@ -124,8 +124,8 @@ public sealed class TeachingTipLifecycleTests
                         Children = new Element[]
                         {
                             new Box { Modifier = Modifier.Empty.Then(new SizeElement(100, 100)) },
-                            ctx.TeachingTip(anchor, "标题", "副标题", new Text { Value = "内容" }, open,
-                                onCloseRequest: () => setOpen(false)),
+                            new Controls.TeachingTip(anchor, "标题", "副标题", new Text { Value = "内容" }, open,
+                                OnCloseRequest: () => setOpen(false)),
                             new Box { Modifier = Modifier.Empty.Then(new SizeElement(100, 600)) },
                         }},
                 },
@@ -157,8 +157,8 @@ public sealed class TeachingTipLifecycleTests
             var anchor = new Box {
                 Modifier = Modifier.Empty.Then(new SizeElement(100, 30)),
                 Children = new Element[] { new Text { Value = "锚点" } }};
-            return ctx.TeachingTip(anchor, "标题", "副标题", new Text { Value = "内容" }, open,
-                onCloseRequest: () => setOpen(false));
+            return new Controls.TeachingTip(anchor, "标题", "副标题", new Text { Value = "内容" }, open,
+                OnCloseRequest: () => setOpen(false));
         }
     }
 }
