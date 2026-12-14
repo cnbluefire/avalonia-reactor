@@ -165,7 +165,7 @@ public static partial class GalleryPages
                         HorizontalAlignment = HorizontalAlignment.Right,
                         Children = new Element[]
                         {
-                            new Controls.Icon(expanded ? IconImages.ChevronDown12 : IconImages.ChevronRight12,
+                            new Controls.Icon(expanded ? IconImages.ChevronUp12 : IconImages.ChevronDown12,
                                 12, theme.TextFillColorSecondary, true),
                         },
                     },

@@ -214,11 +214,7 @@ public sealed record GalleryComponent(Action<bool> onThemeToggle, Action<bool>? 
                     Navigate(ControlPrefix + tag);
                 }
             },
-            footerMenuItems: new[]
-            {
-                new NavigationItem(dark ? "浅色主题" : "深色主题", Tag: ThemeTag,
-                    Icon: ctx.Icon(dark ? IconImages.ThemeSun16 : IconImages.ThemeMoon16)),
-            },
+            // 页脚不再放主题切换项（参考：左下角最底为设置项；主题切换走 TitleBar 钮与设置页开关）。
             isBackButtonVisible: false,
             isPaneToggleButtonVisible: false,
             isSettingsVisible: true,
