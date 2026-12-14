@@ -5551,7 +5551,7 @@ internal static class ControlRenders
         var scrollState = ctx.UseMemo(() => new ScrollState());
         return AttachSelectionPopup(header, scrollState, expanded, items, onDismissRequest, onClosed,
             maxPopupHeight: 398, panelPadding: new Thickness(0, 0, 0, 0), panelCornerRadius: 4,
-            entranceSlide: true);
+            entranceSlide: true, scrollable: false);
     }
 
     [Composable]
@@ -5609,7 +5609,7 @@ internal static class ControlRenders
         var scrollState = ctx.UseMemo(() => new ScrollState());
         return AttachSelectionPopup(header, scrollState, expanded, items, onDismissRequest, onClosed,
             maxPopupHeight: 398, panelPadding: new Thickness(0, 0, 0, 0), panelCornerRadius: 4,
-            entranceSlide: true);
+            entranceSlide: true, scrollable: false);
     }
 
     /// <summary>日历日期选择器（函数组件，对应 WinUI <c>CalendarDatePicker</c>）：选择头 + 月历浮层面板；
@@ -5680,7 +5680,7 @@ internal static class ControlRenders
         };
         var scrollState = ctx.UseMemo(() => new ScrollState());
         return AttachSelectionPopup(header, scrollState, expanded, items, onDismissRequest, onClosed,
-            panelPadding: new Thickness(0, 0, 0, 0), entranceSlide: true);
+            panelPadding: new Thickness(0, 0, 0, 0), entranceSlide: true, scrollable: false);
     }
 
     /// <summary>Date/Time 选择头分段（模板 FlyoutButtonContentGrid）：分段内边距 HostPadding(0,3,0,6)、
@@ -5750,7 +5750,8 @@ internal static class ControlRenders
         double maxPopupHeight = double.PositiveInfinity, double minPopupWidth = 0,
         FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top, bool matchAnchorWidth = false,
         bool anchorWidthExact = false, bool squareTopCorners = false,
-        Thickness? panelPadding = null, double panelCornerRadius = 8, bool entranceSlide = false)
+        Thickness? panelPadding = null, double panelCornerRadius = 8, bool entranceSlide = false,
+        bool scrollable = true)
     {
         var theme = ThemeAmbient.Current;
 
@@ -5768,33 +5769,36 @@ internal static class ControlRenders
         if (minPopupWidth > 0)
             panelModifier = panelModifier.Then(new MinSizeElement(minPopupWidth, null));
 
+        var panelColumn = new Column {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Children = items}.Padding(panelPadding ?? new Thickness(4, 4, 4, 4));
         var panelBody = new Box {
             // 水平 Stretch 必填：MinWidth 顶宽（160 等）时 Scroll 须按面板槽宽排列、内容列据此横向填满；
             // 缺省左对齐会让 Scroll 按固有宽（最宽项）停住、项不沾满面板宽（CommandBar 溢出实测）。
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             VerticalContentAlignment = VerticalAlignment.Stretch,
             Modifier = panelModifier,
-            Children = new Element[]
-            {
-                new Scroll
+            // scrollable=false（Date/Time/CalendarDatePicker 飞层）：面板内容自带内部滚动/定高，
+            // 不套外层滚动器（外层 Scroll 的拖拽追踪器会与内部选择器抢手势、且视口高与面板高错位
+            // 致面板被推偏/裁边，实测三选择器同症状）。菜单等可滚长列表保持默认套 Scroll+浮条。
+            Children = scrollable
+                ? new Element[]
                 {
-                    State = scrollState,
-                    // 面板宽可能大于内容固有宽：精确/跟随锚宽（AutoSuggest）、或 MinWidth 顶宽
-                    //（CommandBar 溢出 160、MenuBar 96）时内容列必须横向填满视口槽宽，
-                    // 否则项只按最宽项排列、右边留空（「下拉项没沾满框宽」两例同源）；
-                    // 纯内容自适应形态保持 false（无界量测下视口回落固有宽，行为不变）。
-                    FillCrossAxis = anchorWidthExact || matchAnchorWidth || minPopupWidth > 0,
-                    Children = new Element[]
+                    new Scroll
                     {
-                        new Column {
-                            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                            Children = items}.Padding(panelPadding ?? new Thickness(4, 4, 4, 4)),
+                        State = scrollState,
+                        // 面板宽可能大于内容固有宽：精确/跟随锚宽（AutoSuggest）、或 MinWidth 顶宽
+                        //（CommandBar 溢出 160、MenuBar 96）时内容列必须横向填满视口槽宽，
+                        // 否则项只按最宽项排列、右边留空（「下拉项没沾满框宽」两例同源）；
+                        // 纯内容自适应形态保持 false（无界量测下视口回落固有宽，行为不变）。
+                        FillCrossAxis = anchorWidthExact || matchAnchorWidth || minPopupWidth > 0,
+                        Children = new Element[] { panelColumn },
                     },
-                },
-                // 覆盖式竖滚动条（Auto 空时折叠）：压在内容右缘之上，不占面板宽（WinUI ScrollView 浮条口径）。
-                new Scrollbar(scrollState, ScrollOrientation.Vertical, 12, null, null, ScrollbarVisibility.Auto)
-                    .AlignRight(),
-            }};
+                    // 覆盖式竖滚动条（Auto 空时折叠）：压在内容右缘之上，不占面板宽（WinUI ScrollView 浮条口径）。
+                    new Scrollbar(scrollState, ScrollOrientation.Vertical, 12, null, null, ScrollbarVisibility.Auto)
+                        .AlignRight(),
+                }
+                : new Element[] { panelColumn }};
         // Stretch：精确锚宽（AutoSuggest）时面板须按装饰层排列宽收口（短项不缩窄、长项不溢出）；
         // 其余形态装饰层量测宽即面板固有宽，Stretch 与固有宽同值、无行为变化。
         // 入场滑动（WinUI Flyout PopupThemeTransition）：装饰层挂 VisualProperties 平移通道（呈现器驱动写值）。

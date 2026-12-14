@@ -592,10 +592,13 @@ internal sealed class DateTimeFlyoutPanelNode : Node
                 CancelColumnAnimation(_columns[col]);
                 if (buttonDir != 0)
                 {
+                    // 箭头语义（WinUI LoopingSelector 原生：OnUpButtonClicked→SelectPreviousItem、
+                    // OnDownButtonClicked→SelectNextItem）：箭头指向「下一个选中项所在方向」，
+                    // 不是滚动方向——顶部▲选上一项、底部▼选下一项。
                     _pressButtonDir = buttonDir;
                     _dragging = false;
-                    StepColumn(col, -buttonDir);
-                    StartRepeat(col, -buttonDir);
+                    StepColumn(col, buttonDir);
+                    StartRepeat(col, buttonDir);
                 }
                 else
                 {
@@ -909,8 +912,9 @@ internal sealed class DateTimeFlyoutPanelNode : Node
             }
         }
 
-        // 焦点环（聚焦列）。
-        if (_focusable.IsFocused && _enabled && _focusedColumn >= 0 && _focusedColumn < _columns.Count)
+        // 焦点环（聚焦列）：仅键盘聚焦时画（指针点击落焦不画——WinUI 焦点视觉只随键盘导航出现，
+        // 否则点击列后整列黑框常驻，实测误报）。
+        if (_focusable.IsKeyboardFocused && _enabled && _focusedColumn >= 0 && _focusedColumn < _columns.Count)
         {
             var rect = ColumnRect(_focusedColumn, widths);
             rect = new Rect(bounds.X + rect.X, selectorTop, rect.Width, ViewportHeight);

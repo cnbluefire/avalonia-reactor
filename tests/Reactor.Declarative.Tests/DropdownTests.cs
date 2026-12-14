@@ -163,6 +163,64 @@ public sealed class DropdownTests
         processor.Process(root, new PointerEvent(PointerEventType.Scroll, new[] { change }));
     }
 
+    /// <summary>上下箭头语义（WinUI LoopingSelector 原生）：顶部▲（EDDB）→ SelectPreviousItem、
+    /// 底部▼（EDDC）→ SelectNextItem——箭头指向待选中的项所在方向，不是滚动方向。</summary>
+    [Fact]
+    public void TimePicker_Arrows_SelectByDirection()
+    {
+        PickedTime = null;
+        var scheduler = new ManualRecomposerScheduler();
+        var component = new TimePickerComponent();
+        using var engine = new ComponentEngine(
+            component, new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        root.Measure(Constraints.Loose(600, 600), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var processor = new PointerInputEventProcessor();
+        Send(processor, root, PointerEventType.Press, new Point(100, 16));
+        Send(processor, root, PointerEventType.Release, new Point(100, 16));
+        scheduler.RunFrame();
+        root.Measure(Constraints.Loose(600, 600), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var contentRoot = FindPopupAnchor(root).ContentRoot!;
+        Assert.Single(contentRoot.Children);
+        LayoutPopup(contentRoot, 600);
+        var panel = Find<DateTimeFlyoutPanelNode>(contentRoot);
+
+        var hourX = panel.Position.X + 41;
+        // 顶部▲：选上一项（10→9）。
+        var upCenter = new Point(hourX, panel.Position.Y + 18);
+        Send(processor, contentRoot, PointerEventType.Move, upCenter);
+        Send(processor, contentRoot, PointerEventType.Press, upCenter);
+        Send(processor, contentRoot, PointerEventType.Release, upCenter);
+        scheduler.RunFrame();
+        Assert.Null(PickedTime);
+
+        // 底部▼ 两次：选下一项（9→10→11）。
+        var downCenter = new Point(hourX, panel.Position.Y + 224);
+        Send(processor, contentRoot, PointerEventType.Move, downCenter);
+        Send(processor, contentRoot, PointerEventType.Press, downCenter);
+        Send(processor, contentRoot, PointerEventType.Release, downCenter);
+        scheduler.RunFrame();
+        Send(processor, contentRoot, PointerEventType.Press, downCenter);
+        Send(processor, contentRoot, PointerEventType.Release, downCenter);
+        scheduler.RunFrame();
+        Assert.Null(PickedTime);
+        Assert.Single(contentRoot.Children);
+
+        var acceptCenter = new Point(panel.Position.X + 60, panel.Position.Y + 241 + 20);
+        Send(processor, contentRoot, PointerEventType.Press, acceptCenter);
+        Send(processor, contentRoot, PointerEventType.Release, acceptCenter);
+        scheduler.RunFrame();
+
+        Assert.Equal(new TimeOnly(11, 30), PickedTime);
+        Assert.Equal(new[] { "11", "30", "AM" }, HeaderSegments(root));
+    }
+
     static void LayoutPopup(Node contentRoot, double size = 500)
     {
         contentRoot.Measure(Constraints.Loose(size, size), new MeasureContext());
