@@ -230,6 +230,20 @@ public sealed class NodeCoordinatorTests
         Assert.Equal(652, path[0].LocalSize!.Value.Width);
     }
 
+    /// <summary>MaxSize 是排列硬上限：父槽拉伸也不能越过（WinUI MaxWidth 语义，选择头 456 钳制依赖此）。</summary>
+    [Fact]
+    public void ArrangeAt_Clamps_To_MaxSizeModifier()
+    {
+        var node = BoxWithContent();
+        node.Modifiers.Add(new MaxSizeModifierNode(100, null));
+
+        node.Measure(Constraints.Loose(500, 200), new MeasureContext());
+        node.ArrangeAt(0, 0, new Size(300, 50));
+
+        Assert.Equal(100, node.ArrangedSize.Width);
+        Assert.Equal(50, node.ArrangedSize.Height);
+    }
+
     private sealed class RecordingDraw : DrawModifierNode
     {
         public Rect Bounds { get; private set; }

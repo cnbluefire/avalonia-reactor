@@ -149,7 +149,8 @@ internal sealed class NodeFactory
             Inherited(flyout.Style),
             flyout.OnDateAccepted,
             flyout.OnTimeAccepted,
-            flyout.OnDismissed);
+            flyout.OnDismissed,
+            flyout.OpenTick);
 
     /// <summary>
     /// 糖形态浮层：零尺寸占位容器节点 + 钉住的 popup anchor modifier 节点（锚回落父级）；

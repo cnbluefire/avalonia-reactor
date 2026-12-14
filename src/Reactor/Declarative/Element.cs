@@ -390,6 +390,9 @@ public sealed record DateTimePickerFlyoutPanel : Element
 
     /// <summary>文本样式（未指定字段继承环境样式，最终回落见 TextStyle.ResolveFallbacks）。</summary>
     public TextStyle Style { get; init; }
+
+    /// <summary>打开沿计数（每次展开 +1）：变化即重置待选值并重播 ComboBox 式展开动画。</summary>
+    public int OpenTick { get; init; }
 }
 
 /// <summary>

@@ -5524,13 +5524,16 @@ internal static class ControlRenders
         RenderContext ctx, DateOnly? selectedDate, bool expanded,
         Action onToggleExpand, Action<DateOnly> onDateSelected,
         Action? onDismissRequest = null, Action? onClosed = null,
-        DateOnly? today = null, string placeholder = "", double width = 200,
+        DateOnly? today = null, string placeholder = "", double width = 0,
         bool enabled = true, TextStyle style = default)
     {
         var interaction = ctx.UseInteraction();
         var slot = ctx.UseMemo(() => new SelectionHeaderSlot(interaction));
         slot.Enabled = enabled;
         slot.Expanded = expanded;
+        if (expanded && !slot.WasExpanded)
+            slot.OpenTick++;
+        slot.WasExpanded = expanded;
         slot.OnToggle = onToggleExpand;
 
         var headerText = selectedDate is { } date
@@ -5557,9 +5560,12 @@ internal static class ControlRenders
                 PickerSegmentSpacer(theme),
                 PickerSegment(yearText, 78, false, segColor, style),
             }};
-        var header = SelectionHeader(slot, headerText, expanded, enabled, width, 296, style, FocusSelectedCell, headerContent);
-        // 飞层（DatePickerFlyoutPresenter）：Day/Month/Year 三轮 + Accept/Dismiss——
+        // 头宽（模板 FlyoutButton）：MinWidth 296（DatePickerThemeMinWidth）、MaxWidth 456（DatePickerThemeMaxWidth）。
+        var header = SelectionHeader(slot, headerText, expanded, enabled, width, 296, style, FocusSelectedCell, headerContent, maxWidth: 456);
+        // 飞层（DatePickerFlyoutPresenter，Width 296）：Day/Month/Year 三轮 + Accept/Dismiss——
         // 滚动只改待选值，Accept 才经 onDateSelected 提交并关闭（WinUI 语义，非点选即定）。
+        // 打开动画为 ComboBox 式展开（面板内进度驱动，见 DateTimeFlyoutPanel）：放置重叠使高亮带与头对齐，
+        // 故不再叠加呈现器整板滑动（entranceSlide 关）。
         var items = new Element[]
         {
             new DateTimePickerFlyoutPanel
@@ -5576,12 +5582,13 @@ internal static class ControlRenders
                 OnDismissed = () => onToggleExpand(),
                 Enabled = enabled,
                 Style = style,
+                OpenTick = slot.OpenTick,
             },
         };
         var scrollState = ctx.UseMemo(() => new ScrollState());
         return AttachSelectionPopup(header, scrollState, expanded, items, onDismissRequest, onClosed,
             maxPopupHeight: 398, panelPadding: new Thickness(0, 0, 0, 0), panelCornerRadius: 4,
-            entranceSlide: true, scrollable: false);
+            entranceSlide: false, scrollable: false, popupOffsetY: PickerFlyoutOverlapOffsetY);
     }
 
     [Composable]
@@ -5589,13 +5596,16 @@ internal static class ControlRenders
         RenderContext ctx, TimeOnly value, bool expanded,
         Action onToggleExpand, Action<TimeOnly> onValueChange,
         Action? onDismissRequest = null, Action? onClosed = null,
-        int minuteStep = 1, double width = 200,
+        int minuteStep = 1, double width = 0,
         bool enabled = true, TextStyle style = default)
     {
         var interaction = ctx.UseInteraction();
         var slot = ctx.UseMemo(() => new SelectionHeaderSlot(interaction));
         slot.Enabled = enabled;
         slot.Expanded = expanded;
+        if (expanded && !slot.WasExpanded)
+            slot.OpenTick++;
+        slot.WasExpanded = expanded;
         slot.OnToggle = onToggleExpand;
 
         var headerText = value.ToString("HH:mm", CultureInfo.InvariantCulture);
@@ -5615,9 +5625,11 @@ internal static class ControlRenders
                 PickerSegmentSpacer(theme),
                 PickerSegment(value.Hour < 12 ? "AM" : "PM", 1, false, segColor, style),
             }};
-        var header = SelectionHeader(slot, headerText, expanded, enabled, width, 242, style, FocusFirstColumn, headerContent);
-        // 飞层（TimePickerFlyoutPresenter）：时/分/AM-PM 三轮 + Accept/Dismiss——
+        // 头宽（模板 FlyoutButton）：MinWidth 242（TimePickerThemeMinWidth）、MaxWidth 456（TimePickerThemeMaxWidth）。
+        var header = SelectionHeader(slot, headerText, expanded, enabled, width, 242, style, FocusFirstColumn, headerContent, maxWidth: 456);
+        // 飞层（TimePickerFlyoutPresenter，Width 242）：时/分/AM-PM 三轮 + Accept/Dismiss——
         // 连续滚动不关闭，Accept 才经 onValueChange 提交（修复点一下箭头即消失）。
+        // 展开动画与放置重叠同 DatePicker（见 PickerFlyoutOverlapOffsetY）。
         var items = new Element[]
         {
             new DateTimePickerFlyoutPanel
@@ -5634,12 +5646,13 @@ internal static class ControlRenders
                 OnDismissed = () => onToggleExpand(),
                 Enabled = enabled,
                 Style = style,
+                OpenTick = slot.OpenTick,
             },
         };
         var scrollState = ctx.UseMemo(() => new ScrollState());
         return AttachSelectionPopup(header, scrollState, expanded, items, onDismissRequest, onClosed,
             maxPopupHeight: 398, panelPadding: new Thickness(0, 0, 0, 0), panelCornerRadius: 4,
-            entranceSlide: true, scrollable: false);
+            entranceSlide: false, scrollable: false, popupOffsetY: PickerFlyoutOverlapOffsetY);
     }
 
     /// <summary>日历日期选择器（函数组件，对应 WinUI <c>CalendarDatePicker</c>）：选择头 + 月历浮层面板；
@@ -5734,9 +5747,14 @@ internal static class ControlRenders
     /// 本函数只叠点击/聚焦/键盘/语义件 + 开焦桥接（排在浮层修饰器之前）。
     /// 头样式按 WinUI FlyoutButton 口径（ControlFill 底色族 + Elevation 边框 + FocusVisualMargin −3 全环，
     /// 见 SelectionHeaderSlot.DrawHeader）；外层不再加内边距（各分段自带模板内边距）。</summary>
+    /// <summary>Date/Time 飞层重叠偏移（ComboBox 式展开）：飞层定位使高亮带中心与选择头中心对齐。
+    /// 带中心距面板顶 = BorderInset(1) + 视口高 240/2 = 121（DateTimeFlyoutPanelNode 常量）；
+    /// 头高 32：OffsetY = 头半高 16 − 带中心 121 − 头高 32 = −137（Top 放置以锚底为基准）。</summary>
+    const double PickerFlyoutOverlapOffsetY = -137;
+
     static Element SelectionHeader(
         SelectionHeaderSlot slot, string text, bool expanded, bool enabled, double width, double? minWidth, TextStyle style,
-        Func<Node, bool> focusOnOpen, Element headerContent)
+        Func<Node, bool> focusOnOpen, Element headerContent, double? maxWidth = null)
     {
         var semantics = new SemanticsConfiguration();
         semantics.Set(SemanticsProperties.Role, SemanticsRole.DropDownList);
@@ -5754,16 +5772,20 @@ internal static class ControlRenders
         }));
 
         // 宽度口径（对齐 WinUI FlyoutButton：Stretch + MinWidth/MaxWidth 钳制，WinUI 无 Width 定值）：
-        // 本框架以 width 参数作期望宽（Size 定宽量测）+ 模板 MinWidth 作下限（MinSize 排在 Size 外层，
-        // 下限超过期望宽时按模板下限量测；布局更窄时按布局宽收缩）+ Align Stretch 拉满槽位。
+        // width > 0 时作期望宽（Size 定宽量测）；width <= 0 时不加 Size——纯 Min/Max 钳制取期望
+        //（Date/Time 头默认宽即模板 MinWidth 296/242、MaxWidth 456；CalendarDatePicker 沿用 200 期望宽）。
+        // MaxSize 钳量测、Node.ArrangeAt 钳排列（拉伸槽位也不越过上限）。
         Modifier headerModifier = new ClickableElement(slot.OnToggle!) { Enabled = enabled, InteractionSource = slot.Interaction.Source }
             .Then(new FocusableElement(interactionSource: slot.Interaction.Source, existingNode: slot.Interaction.Focusable))
             .Then(new KeyHandlerElement(slot.OnKey))
             .Then(new SemanticsElement(semantics))
             .Then(new PopupFocusBridgeElement(focusOnOpen))
-            .Then(new MinSizeElement(minWidth, 32))
-            .Then(new SizeElement(width > 0 ? width : 200, null))
-            .Then(new CustomDrawElement(slot, slot.DrawHeader));
+            .Then(new MinSizeElement(minWidth, 32));
+        if (maxWidth is { } mw)
+            headerModifier = headerModifier.Then(new MaxSizeElement(mw, null));
+        if (width > 0)
+            headerModifier = headerModifier.Then(new SizeElement(width, null));
+        headerModifier = headerModifier.Then(new CustomDrawElement(slot, slot.DrawHeader));
 
         return new Box {
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
@@ -5781,7 +5803,7 @@ internal static class ControlRenders
         FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top, bool matchAnchorWidth = false,
         bool anchorWidthExact = false, bool squareTopCorners = false,
         Thickness? panelPadding = null, double panelCornerRadius = 8, bool entranceSlide = false,
-        bool scrollable = true)
+        bool scrollable = true, double popupOffsetY = 0)
     {
         var theme = ThemeAmbient.Current;
 
@@ -5855,6 +5877,7 @@ internal static class ControlRenders
                 CenterItemIndex = -1,
                 MaxPopupHeight = maxPopupHeight,
                 DecorationInsets = ThemeShadow.MediumExtent,
+                OffsetY = popupOffsetY,
                 EntranceSlide = entranceSlide,
                 MatchAnchorWidth = matchAnchorWidth || anchorWidthExact,
                 AnchorWidthExact = anchorWidthExact,
@@ -5916,6 +5939,12 @@ internal static class ControlRenders
         internal bool Enabled { get; set; } = true;
 
         internal bool Expanded { get; set; }
+
+        /// <summary>展开沿计数（每次 false→true 打开 +1）：Date/Time 飞层展开动画的重启触发，
+        /// 经元素 OpenTick 传给面板节点（签名含 tick → 重开重置待选并重播展开动画）。</summary>
+        internal int OpenTick { get; set; }
+
+        internal bool WasExpanded { get; set; }
 
         internal Action? OnToggle { get; set; }
 

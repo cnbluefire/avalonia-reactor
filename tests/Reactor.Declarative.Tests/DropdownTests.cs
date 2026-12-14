@@ -101,6 +101,27 @@ public sealed class DropdownTests
         Assert.Equal(new[] { "16", "December", "2026" }, HeaderSegments(root));
     }
 
+    /// <summary>DatePicker 头宽与飞层放置（模板值）：头 MinWidth 296 / MaxWidth 456（DatePickerThemeMin/MaxWidth）——
+    /// 宽槽（700）下排列宽钳 456；飞层重叠偏移 OffsetY=-137 使高亮带中心与头中心对齐（ComboBox 式展开），
+    /// 且不再叠加呈现器整板入场滑动（展开动画由面板进度驱动，EntranceSlide=false）。</summary>
+    [Fact]
+    public void DatePicker_Header_MaxWidth456_AndFlyoutOverlapOffset()
+    {
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new WideDatePickerHost(), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        root.Measure(Constraints.Loose(800, 600), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var popup = FindPopupAnchor(root);
+        Assert.Equal(456, popup.Host!.ArrangedSize.Width, 1);
+        Assert.Equal(-137, popup.State.OffsetY, 0.01);
+        Assert.False(popup.State.EntranceSlide);
+    }
+
     /// <summary>TimePicker 连续切换：滚轮连步进时分不关闭、不提前回调，Accept 才提交一次（修复点一下即消失）。</summary>
     [Fact]
     public void TimePicker_WheelStepsContinuously_ThenAcceptCommits()
@@ -324,6 +345,27 @@ public sealed class DropdownTests
                 },
                 OnDismissRequest: () => setOpen(false),
                 MinuteStep: 15);
+        }
+    }
+
+    private sealed record WideDatePickerHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            var (open, setOpen) = ctx.UseState(false);
+            var (selected, setSelected) = ctx.UseState<DateOnly?>(new DateOnly(2026, 12, 15));
+            return new Box {
+                Modifier = Modifier.Empty.Then(new SizeElement(700, 120)),
+                Children = new Element[]
+                {
+                    new DatePicker(selected, open, () => setOpen(!open), date =>
+                        {
+                            setSelected(date);
+                            setOpen(false);
+                        },
+                        Today: new DateOnly(2026, 12, 10),
+                        Placeholder: "选择日期"),
+                }};
         }
     }
 

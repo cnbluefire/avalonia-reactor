@@ -31,6 +31,14 @@ internal sealed class DateTimeFlyoutPanelNode : Node
     private static readonly TweenSpec<float> SnapSpec = new(167, easing: EasingFunctions.WinUiFastOutSlowIn);
     private static readonly ExponentialDecayAnimationSpec DecaySpec = new();
 
+    /// <summary>高亮带中心距面板顶（放置重叠计算用：BorderInset + 视口高/2）。</summary>
+    internal static float BandCenterFromPanelTop => BorderInset + ViewportHeight / 2;
+
+    /// <summary>打开展开动画进度（0→1，250ms PopupThemeTransition 口径）：项按距带中心距离压缩、
+    /// 裁剪窗由带向外展开，选中项恒在带中心（与头本体对齐的 ComboBox 式展开）。</summary>
+    private readonly Animatable<float, AnimationVector1D> _openAnim;
+    private bool _openStarted;
+
     private sealed class Column
     {
         public required string[] Texts;
@@ -102,6 +110,7 @@ internal sealed class DateTimeFlyoutPanelNode : Node
         ArgumentNullException.ThrowIfNull(shaper);
         _measurer = new TextMeasurer(shaper);
         _clock = clock;
+        _openAnim = new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float, clock);
         _pendingDate = DateOnly.FromDateTime(DateTime.Today);
 
         Modifiers.AddPinned(_focusable);
@@ -129,7 +138,8 @@ internal sealed class DateTimeFlyoutPanelNode : Node
         TextStyle style,
         Action<DateOnly>? onDateAccepted,
         Action<TimeOnly>? onTimeAccepted,
-        Action? onDismissed)
+        Action? onDismissed,
+        int openTick = 0)
     {
         _style = style.Equals(default(TextStyle)) ? TextStyle.Default : style;
         OnDateAccepted = onDateAccepted;
@@ -142,11 +152,13 @@ internal sealed class DateTimeFlyoutPanelNode : Node
         }
 
         var signature = string.Create(CultureInfo.InvariantCulture,
-            $"{(isDate ? 'D' : 'T')}|{minuteStep}|{dateValue:yyyy-MM-dd}|{timeValue:HH:mm}");
+            $"{(isDate ? 'D' : 'T')}|{minuteStep}|{dateValue:yyyy-MM-dd}|{timeValue:HH:mm}|{openTick}");
         if (signature == _configSignature && _columns.Count > 0)
             return;
 
         _configSignature = signature;
+        _openAnim.SnapTo(0f);
+        _openStarted = false;
         _isDate = isDate;
         _minuteStep = minuteStep;
         _panelWidth = isDate ? DatePanelWidth : TimePanelWidth;
@@ -849,6 +861,24 @@ internal sealed class DateTimeFlyoutPanelNode : Node
         var selectorTop = bounds.Y + BorderInset;
         var centerY = selectorTop + ViewportHeight / 2;
 
+        // 打开展开动画（ComboBox 式）：首绘启动 250ms 进度；进行中裁剪窗自带中心向外生长、
+        // 列项按距带中心距离压缩（选中项恒在带中心，与头本体对齐），播完（p=1）恢复常规绘制。
+        if (!_openStarted)
+        {
+            _openStarted = true;
+            _ = _openAnim.AnimateTo(1f, PopupAnimations.EntranceSlideSpec);
+        }
+
+        var openP = Math.Clamp(_openAnim.Value, 0f, 1f);
+        var expanding = openP < 1f;
+        if (expanding)
+        {
+            var clipHeight = ItemHeight + (bounds.Height - ItemHeight) * openP;
+            scope.PushClip(
+                new Rect(bounds.X, centerY - clipHeight / 2, bounds.Width, clipHeight),
+                CornerRadius.All(UiTheme.ControlCornerRadius));
+        }
+
         // 高亮带（HighlightRect：全宽 Margin 4,2,4,2、高 40、圆角取 presenter CornerRadius=4）。
         var band = new Rect(bounds.X + 4, centerY - ItemHeight / 2, bounds.Width - 8, ItemHeight);
         var bandFill = _enabled ? theme.AccentFillColorDefault : theme.AccentFillColorDisabled;
@@ -887,7 +917,8 @@ internal sealed class DateTimeFlyoutPanelNode : Node
                 var startIdx = (int)Math.Floor(centerFloat) - 4;
                 for (var raw = startIdx; raw <= startIdx + 9; raw++)
                 {
-                    var itemCenterY = centerY + (raw * ItemHeight - column.Offset.Value);
+                    // 展开动画中按进度向带中心压缩（选中项 raw≈centerFloat 时偏移≈0、恒在带中心）。
+                    var itemCenterY = centerY + (raw * ItemHeight - column.Offset.Value) * openP;
                     if (itemCenterY < selectorTop - ItemHeight || itemCenterY > selectorTop + ViewportHeight + ItemHeight)
                         continue;
 
@@ -937,6 +968,9 @@ internal sealed class DateTimeFlyoutPanelNode : Node
         scope.Fill(new Rect(bounds.X, acceptTop, bounds.Width, 1), CornerRadius.Zero, theme.DividerStrokeColorDefault);
         DrawAcceptButton(scope, theme, AcceptRect(), IconGlyphs.Accept16, zone: 1);
         DrawAcceptButton(scope, theme, DismissRect(), IconGlyphs.Cancel16, zone: 2);
+
+        if (expanding)
+            scope.Pop();
     }
 
     void DrawUpDownButton(DrawScope scope, Rect columnRect, bool isUp, bool pressed, UiTheme theme)

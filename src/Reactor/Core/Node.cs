@@ -460,6 +460,18 @@ internal abstract class Node : Placeable, Measurable, IStateObserver
     /// </summary>
     public override void ArrangeAt(double x, double y, Size arrangedSize)
     {
+        // MaxSize 修饰层是排列硬上限：父槽拉伸（Stretch）也不能越过它（WinUI MaxWidth 语义）；
+        // 此前 MaxSize 只压量测、排列期可溢出槽位（如选择头 MaxWidth 456 在宽槽里仍拉满）。
+        foreach (var modifier in Modifiers)
+        {
+            if (modifier is MaxSizeModifierNode maxSize)
+            {
+                arrangedSize = new Size(
+                    maxSize.MaxWidth is { } maxW ? Math.Min(arrangedSize.Width, maxW) : arrangedSize.Width,
+                    maxSize.MaxHeight is { } maxH ? Math.Min(arrangedSize.Height, maxH) : arrangedSize.Height);
+            }
+        }
+
         var changed = !_isPlaced ||
                       !_relativePosition.X.Equals(x) ||
                       !_relativePosition.Y.Equals(y) ||
