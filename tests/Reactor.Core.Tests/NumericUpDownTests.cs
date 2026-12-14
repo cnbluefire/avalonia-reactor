@@ -51,9 +51,9 @@ public sealed class NumericUpDownTests
         Layout(node, 200, 32);
 
         var field = node.Field;
-        // Compact 竖排钮区 32：字段自 PaddingX(12) 起宽 200-12-32=156。
-        Assert.Equal(156, field.Size.Width, 1);
-        Assert.Equal(12, field.Position.X, 1);
+        // Compact 竖排钮区 32：字段自左缘起宽 200-32=168（左内边距由字段 textInsets 提供，不叠外壳间距）。
+        Assert.Equal(168, field.Size.Width, 1);
+        Assert.Equal(0, field.Position.X, 1);
 
         var owner = new FocusOwner(node);
         var processor = new PointerInputEventProcessor();

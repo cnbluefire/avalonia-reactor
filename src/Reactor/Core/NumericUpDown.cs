@@ -27,7 +27,8 @@ public enum NumberBoxSpinButtonPlacementMode
 /// </summary>
 internal sealed class NumericUpDownNode : Node
 {
-    private const double PaddingX = 12;
+    // 左内边距由字段 textInsets(10,5,6,6) 提供（同 TextBox 壳），此处只预留右侧钮区，勿再叠加。
+    private const double PaddingX = 0;
     // Inline 步进按钮区：上钮(32) + 间隔(4) + 下钮(32) + 外边距各 4 = 76（模板 Margin/MinWidth，见 SpinAreaWidth）。
     private const double SpinButtonSize = 32;
     private const double SpinButtonMargin = 4;
