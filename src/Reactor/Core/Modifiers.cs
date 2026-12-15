@@ -653,8 +653,10 @@ public sealed class DropShadow : DrawModifierNode
     }
 }
 
-/// <summary>给子树加裁剪。绘制时压栈，命中时先检查裁剪矩形。运行时节点，对应 Compose 的 DrawModifierNode。</summary>
-public sealed class Clip : DrawModifierNode
+/// <summary>给子树加裁剪。绘制时压栈，命中时先检查裁剪矩形。运行时节点，对应 Compose 的 DrawModifierNode。
+/// 不 seal：渲染层按 FindAll&lt;Clip&gt; 为子树建嵌套裁剪容器，动画裁剪变体（如 AnimatedClip）
+/// 须经本类型才能裁到子视觉内容——单独的 PushClipOp 只裁自身绘制。</summary>
+public class Clip : DrawModifierNode
 {
     public Clip(Thickness? insets = null, CornerRadius radius = default)
     {
@@ -738,21 +740,22 @@ public sealed class Clip : DrawModifierNode
 /// <summary>
 /// 动画裁剪：裁剪窗以 <see cref="CenterFromTop"/> 为轴由 <see cref="MinHeight"/> 向整节点高按
 /// <see cref="Progress"/> 生长（ComboBox 式展开）。置于阴影外层时背景/阴影/内容一同被裁。
+/// 必须继承 <see cref="Clip"/>：渲染层只对 Clip 节点为子树建嵌套裁剪容器（SyncClips），
+/// 单独的 PushClipOp 只裁自身绘制、裁不到子视觉内容。绘制时只更新 Insets（同 SplitClip 模式）。
 /// </summary>
-public sealed class AnimatedClip : DrawModifierNode
+public sealed class AnimatedClip : Clip
 {
     public AnimatedClip(Animatable<float, AnimationVector1D> progress, double centerFromTop, double minHeight, CornerRadius radius)
+        : base(null, radius)
     {
         Progress = progress;
         CenterFromTop = centerFromTop;
         MinHeight = minHeight;
-        Radius = radius;
     }
 
     private Animatable<float, AnimationVector1D> _progress;
     private double _centerFromTop;
     private double _minHeight;
-    private CornerRadius _radius;
 
     public Animatable<float, AnimationVector1D> Progress
     {
@@ -790,18 +793,6 @@ public sealed class AnimatedClip : DrawModifierNode
         }
     }
 
-    public CornerRadius Radius
-    {
-        get => _radius;
-        set
-        {
-            if (_radius.Equals(value))
-                return;
-            _radius = value;
-            Host?.InvalidateDraw();
-        }
-    }
-
     public override void Draw(DrawScope scope, DrawNext next)
     {
         var p = Math.Clamp(Progress.Value, 0f, 1f);
@@ -810,15 +801,12 @@ public sealed class AnimatedClip : DrawModifierNode
         // 否则进度 1 时裁剪窗仍盖不满另一侧边沿（轴距 121 / 节点高 283 时底部漏盖 20px）。
         var fullHeight = 2 * Math.Max(CenterFromTop, b.Height - CenterFromTop);
         var h = MinHeight + (fullHeight - MinHeight) * p;
-        scope.PushClip(new Rect(b.X, b.Y + CenterFromTop - h / 2, b.Width, h), Radius);
-        try
-        {
-            next(scope);
-        }
-        finally
-        {
-            scope.Pop();
-        }
+        var top = Math.Clamp(CenterFromTop - h / 2, 0, b.Height);
+        var bottom = Math.Clamp(CenterFromTop + h / 2, 0, b.Height);
+        var insets = new Thickness(0, top, 0, b.Height - bottom);
+        if (Insets != insets)
+            Insets = insets;
+        base.Draw(scope, next);
     }
 }
 

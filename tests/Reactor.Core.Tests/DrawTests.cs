@@ -42,7 +42,12 @@ public sealed class DrawTests
         var text = new TextNode(shaper, "hi", TextStyle.Default);
         var node = new ContainerNode(new BoxLayout()).Add(text);
         var progress = new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float);
-        node.Modifiers.Add(new AnimatedClip(progress, centerFromTop: 121, minHeight: 40, radius: CornerRadius.All(4)));
+        var animatedClip = new AnimatedClip(progress, centerFromTop: 121, minHeight: 40, radius: CornerRadius.All(4));
+        node.Modifiers.Add(animatedClip);
+
+        // 渲染层按 FindAll<Clip> 为子树建裁剪容器：AnimatedClip 必须经 Clip 基类被发现，
+        // 否则只有自身绘制被裁、子视觉内容不受影响（回归防线）。
+        Assert.Contains(node.Modifiers.FindAll<Clip>(), clip => ReferenceEquals(clip, animatedClip));
 
         node.Measure(Constraints.Tight(296, 283), new MeasureContext { TextShaper = shaper });
         node.Place(Point.Zero, new PlacementContext());
