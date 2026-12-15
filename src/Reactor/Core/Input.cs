@@ -84,7 +84,8 @@ public sealed class PointerInputChange
         Point scrollDelta = default,
         bool isInitiallyConsumed = false,
         PointerKind kind = PointerKind.Mouse,
-        long timestampNanos = 0)
+        long timestampNanos = 0,
+        int clickCount = 0)
         : this(
             id,
             position,
@@ -94,7 +95,8 @@ public sealed class PointerInputChange
             scrollDelta,
             new ConsumedState { Value = isInitiallyConsumed },
             kind,
-            timestampNanos)
+            timestampNanos,
+            clickCount)
     {
     }
 
@@ -107,7 +109,8 @@ public sealed class PointerInputChange
         Point scrollDelta,
         ConsumedState consumed,
         PointerKind kind,
-        long timestampNanos)
+        long timestampNanos,
+        int clickCount)
     {
         Id = id;
         Position = position;
@@ -117,6 +120,7 @@ public sealed class PointerInputChange
         ScrollDelta = scrollDelta;
         Kind = kind;
         TimestampNanos = timestampNanos;
+        ClickCount = clickCount;
         _consumed = consumed;
     }
 
@@ -141,6 +145,10 @@ public sealed class PointerInputChange
     /// </summary>
     public long TimestampNanos { get; }
 
+    /// <summary>平台连续点击计数（Avalonia 按系统双击间隔算，1=单击、2=双击、3+=三击…）。0 表示未知/合成事件，
+    /// 此时双击链回落时间戳推定。真实宿主上以它为准（与 WinUI 跟随系统设置一致）。</summary>
+    public int ClickCount { get; }
+
     public Point PositionChange => new(Position.X - PreviousPosition.X, Position.Y - PreviousPosition.Y);
 
     public bool IsConsumed => _consumed.Value;
@@ -159,7 +167,7 @@ public sealed class PointerInputChange
     /// 这样内层节点消费后，外层在同一趟里能读到。
     /// </summary>
     public PointerInputChange WithPositions(Point position, Point previousPosition) =>
-        new(Id, position, previousPosition, Pressed, PreviousPressed, ScrollDelta, _consumed, Kind, TimestampNanos);
+        new(Id, position, previousPosition, Pressed, PreviousPressed, ScrollDelta, _consumed, Kind, TimestampNanos, ClickCount);
 }
 
 /// <summary>

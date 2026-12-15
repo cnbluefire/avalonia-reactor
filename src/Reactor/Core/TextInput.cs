@@ -817,12 +817,18 @@ internal sealed class TextInputNode : Node
                     return;
                 }
 
-                var chained = change.TimestampNanos > 0 &&
+                // 双击链双轨：平台 ClickCount>=2 直接采信（跟随系统双击间隔，与 WinUI 一致）；
+                // 合成事件（ClickCount=0）回落时间戳+距离推定。
+                var chainedByCount = change.ClickCount >= 2;
+                var chained = chainedByCount ||
+                    (change.TimestampNanos > 0 &&
                     _lastPressTimestamp > 0 &&
                     change.TimestampNanos - _lastPressTimestamp <= DoubleClickTimeNanos &&
                     Math.Abs(change.Position.X - _lastPressPosition.X) <= DoubleClickDistancePx &&
-                    Math.Abs(change.Position.Y - _lastPressPosition.Y) <= DoubleClickDistancePx;
-                _clickChain = chained ? Math.Min(_clickChain + 1, 3) : 1;
+                    Math.Abs(change.Position.Y - _lastPressPosition.Y) <= DoubleClickDistancePx);
+                _clickChain = chainedByCount
+                    ? Math.Clamp(change.ClickCount, 2, 3)
+                    : chained ? Math.Min(_clickChain + 1, 3) : 1;
                 _lastPressTimestamp = change.TimestampNanos;
                 _lastPressPosition = change.Position;
                 OnPointerPress(change.Position, _clickChain >= 2, _clickChain >= 3);

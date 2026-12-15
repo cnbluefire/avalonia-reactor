@@ -473,6 +473,49 @@ public sealed class RichTextTests
         Assert.False(nodes[0].HasSelection, "在第二块按下应清除第一块选区");
     }
 
+    private static void SendTimed(
+        PointerInputEventProcessor processor, Node root, PointerEventType type, Point position, long timestampNanos) =>
+        processor.Process(root, new PointerEvent(
+            type,
+            new[]
+            {
+                new PointerInputChange(
+                    1, position, position,
+                    pressed: type == PointerEventType.Press,
+                    previousPressed: type == PointerEventType.Release,
+                    timestampNanos: timestampNanos),
+            }));
+
+    [Fact]
+    public void Markdown_DoubleClickSelectsWord()
+    {
+        var clipboard = new FakeClipboard();
+        var (engine, scheduler, _) = MountRich(new MarkdownTwoParaHost(), clipboard);
+        using var _engine = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var nodes = new List<RichTextNode>();
+        void Collect(Node n)
+        {
+            if (n is RichTextNode r) nodes.Add(r);
+            foreach (var c in n.Children) Collect(c);
+        }
+        Collect(root);
+        Assert.True(nodes.Count >= 2);
+
+        var processor = new PointerInputEventProcessor();
+        var point = LinkPoint(nodes[0], 7); // "First para text." 的 para 内
+        SendTimed(processor, root, PointerEventType.Press, point, 1_000_000_000);
+        SendTimed(processor, root, PointerEventType.Release, point, 1_016_000_000);
+        scheduler.RunFrame();
+        Layout(root);
+        SendTimed(processor, root, PointerEventType.Press, point, 1_200_000_000);
+        SendTimed(processor, root, PointerEventType.Release, point, 1_216_000_000);
+
+        Assert.Equal("para", nodes[0].GetSelectionText());
+    }
+
     private sealed class FakeClipboard : IClipboard
     {
         public string? Text { get; private set; }

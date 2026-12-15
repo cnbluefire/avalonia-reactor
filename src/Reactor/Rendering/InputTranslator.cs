@@ -41,7 +41,8 @@ public sealed class InputTranslator
             Position(e),
             pressed: true,
             scrollDelta: CorePoint.Zero,
-            usePrevious: false);
+            usePrevious: false,
+            clickCount: e.ClickCount);
 
     public PointerEvent TranslateUp(PointerReleasedEventArgs e) =>
         Create(
@@ -194,7 +195,8 @@ public sealed class InputTranslator
         CorePoint position,
         bool pressed,
         CorePoint scrollDelta,
-        bool usePrevious)
+        bool usePrevious,
+        int clickCount = 0)
     {
         var pointerId = e.Pointer.Id;
         var previousPosition = usePrevious && _lastPositions.TryGetValue(pointerId, out var last)
@@ -213,7 +215,8 @@ public sealed class InputTranslator
             scrollDelta,
             isInitiallyConsumed: false,
             kind: MapKind(e.Pointer.Type),
-            timestampNanos: MapTimestamp(e.Timestamp));
+            timestampNanos: MapTimestamp(e.Timestamp),
+            clickCount: clickCount);
 
         _lastPositions[pointerId] = position;
         _lastPressed[pointerId] = pressed;

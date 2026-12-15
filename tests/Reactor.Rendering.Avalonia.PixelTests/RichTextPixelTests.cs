@@ -411,6 +411,73 @@ public sealed class RichTextPixelTests
         });
     }
 
+    [Fact]
+    public void DoubleClick_SelectsWord_AcrossFrames()
+    {
+        // 双击间隔内插入渲染帧（真实鼠标节奏）：点击链必须跨帧保留（节点不重建/链不重置）。
+        HeadlessComposition.Run(() =>
+        {
+            var host = new ReactorHost(new DecorationProbeHost());
+            var window = new global::Avalonia.Controls.Window {
+                Width = 520,
+                Height = 220,
+                Background = new global::Avalonia.Media.SolidColorBrush(global::Avalonia.Media.Color.FromRgb(0, 0, 0)),
+                Content = host.View,
+            };
+            window.Styles.Add(new global::Avalonia.Themes.Fluent.FluentTheme());
+            window.Show();
+            try
+            {
+                var root = host.Root!;
+                for (var attempt = 0; attempt < 30 && root.Size.Width <= 0; attempt++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                    Dispatcher.UIThread.RunJobs();
+                }
+                void RenderFrames(int n)
+                {
+                    for (var i = 0; i < n; i++)
+                    {
+                        var f = HeadlessComposition.Render(window);
+                        f.Dispose();
+                    }
+                }
+                RenderFrames(3);
+
+                RichTextNode? found = null;
+                void Search(Node n)
+                {
+                    if (found is not null) return;
+                    if (n is RichTextNode r) { found = r; return; }
+                    foreach (var c in n.Children) Search(c);
+                }
+                Search(root);
+                Assert.NotNull(found);
+                var node = found!;
+                var result = node.LastTextResult!;
+                // "go link and gone end." 中 gone 起于 offset 12
+                var point = new global::Avalonia.Point(
+                    node.Position.X + result.GetHorizontalPosition(13) + 1,
+                    node.Position.Y + result.GetLineTop(0) + 5);
+
+                window.MouseMove(point);
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                RenderFrames(3);
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                RenderFrames(2);
+
+                Assert.Equal("gone", node.GetSelectionText());
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     private sealed record LinkProbeHost(Action<string> OnActivated) : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx)
