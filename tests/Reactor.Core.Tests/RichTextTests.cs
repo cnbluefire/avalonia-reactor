@@ -172,6 +172,47 @@ public sealed class RichTextTests
         Assert.Equal("alpha beta gamma delta epsilon\n", node.GetSelectionText());
     }
 
+    /// <summary>双击选词后不松手拖入下一词：选区应按词扩展（"beta gamma"），不是按 char 到落点。</summary>
+    [Fact]
+    public void DoubleClickHold_Drag_ExtendsByWord()
+    {
+        var node = BuildNode(new RichInlineModel[] { new RichTextRun("alpha beta gamma") });
+        LayoutAt(node, 1000);
+        var processor = Processor;
+
+        var wordPoint = PointAtOffset(node, 7);
+        Send(processor, node, PointerEventType.Press, wordPoint, true, false, 1_000_000_000);
+        Send(processor, node, PointerEventType.Release, wordPoint, false, true, 1_016_000_000);
+        // 第二击不松手直接拖入 "gamma"（offset 14）：按词扩展应选满 "beta gamma"。
+        Send(processor, node, PointerEventType.Press, wordPoint, true, false, 1_100_000_000);
+        Send(processor, node, PointerEventType.Move, PointAtOffset(node, 14), true, true, 1_116_000_000);
+
+        Assert.Equal("beta gamma", node.GetSelectionText());
+    }
+
+    /// <summary>三击选段后不松手拖入第二段：选区应按段（硬换行分隔）扩展到第二段段尾，按 char 则只到落点。</summary>
+    [Fact]
+    public void TripleClickHold_Drag_ExtendsByParagraph()
+    {
+        var node = BuildNode(new RichInlineModel[]
+        {
+            new RichTextRun("alpha beta\ngamma delta\nepsilon zeta"),
+        });
+        LayoutAt(node, 1000);
+        var processor = Processor;
+
+        var point = PointAtOffset(node, 2);
+        Send(processor, node, PointerEventType.Press, point, true, false, 1_000_000_000);
+        Send(processor, node, PointerEventType.Release, point, false, true, 1_016_000_000);
+        Send(processor, node, PointerEventType.Press, point, true, false, 1_100_000_000);
+        Send(processor, node, PointerEventType.Release, point, false, true, 1_116_000_000);
+        // 第三击不松手拖入第二段（offset 13）：按段扩展应选满前两段。
+        Send(processor, node, PointerEventType.Press, point, true, false, 1_200_000_000);
+        Send(processor, node, PointerEventType.Move, PointAtOffset(node, 13), true, true, 1_216_000_000);
+
+        Assert.Equal("alpha beta\ngamma delta\n", node.GetSelectionText());
+    }
+
     [Fact]
     public void SelectAll_AndCopy_StripsInlinePlaceholders()
     {

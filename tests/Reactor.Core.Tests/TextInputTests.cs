@@ -457,6 +457,109 @@ public sealed class TextInputTests
         Assert.Equal("alpha beta\n".Length, node.SelectionEnd);
     }
 
+    /// <summary>双击选词后不松手拖拽：选区应按词扩展（到落点所在词的词尾），不是按 char。
+    /// 松手后的新单击拖拽回落 char 粒度。</summary>
+    [Fact]
+    public void DoubleClickHold_Drag_ExtendsByWord_ThenReleaseResetsToChar()
+    {
+        var (node, _, _) = Build("hello world gamma");
+        var processor = new PointerInputEventProcessor();
+
+        void Send(PointerEventType type, double x, long ts, bool pressed, bool prev) =>
+            processor.Process(node, new PointerEvent(
+                type,
+                new[]
+                {
+                    new PointerInputChange(
+                        1, new Point(x, 10), new Point(x, 10),
+                        pressed: pressed, previousPressed: prev, timestampNanos: ts),
+                }));
+
+        // 双击 "world"（offset 6..11，x=58）后不松手拖入 "gamma"（落点 x=122 → offset 14）：
+        // 按词扩展到 gamma 词尾 17；按 char 则只到 14。
+        Send(PointerEventType.Press, 58, 1_000_000, true, false);
+        Send(PointerEventType.Press, 58, 101_000_000, true, false);
+        Assert.Equal(6, node.SelectionStart);
+        Assert.Equal(11, node.SelectionEnd);
+        Send(PointerEventType.Move, 122, 116_000_000, true, true);
+        Assert.Equal(6, node.SelectionStart);
+        Assert.Equal(17, node.SelectionEnd);
+
+        // 松手后单击（位置距上次按下 >16px 且链复位）拖拽：回落 char 粒度（26→offset 2，42→offset 4）。
+        Send(PointerEventType.Release, 122, 200_000_000, false, true);
+        Send(PointerEventType.Press, 26, 300_000_000, true, false);
+        Send(PointerEventType.Move, 42, 316_000_000, true, true);
+        Assert.Equal(2, node.SelectionStart);
+        Assert.Equal(4, node.SelectionEnd);
+    }
+
+    /// <summary>双击选词后不松手向左拖：选区应按词向左扩展并保留完整初始词（"hello world"），不是按 char。</summary>
+    [Fact]
+    public void DoubleClickHold_DragBackward_ExtendsByWord()
+    {
+        var (node, _, _) = Build("hello world gamma");
+        var processor = new PointerInputEventProcessor();
+
+        void Send(PointerEventType type, double x, long ts, bool pressed, bool prev) =>
+            processor.Process(node, new PointerEvent(
+                type,
+                new[]
+                {
+                    new PointerInputChange(
+                        1, new Point(x, 10), new Point(x, 10),
+                        pressed: pressed, previousPressed: prev, timestampNanos: ts),
+                }));
+
+        Send(PointerEventType.Press, 58, 1_000_000, true, false);
+        Send(PointerEventType.Press, 58, 101_000_000, true, false);
+        // 拖入 "hello"（x=26 → offset 2）：按词向左扩展应选满 "hello world" [0,11)；按 char 则 [2,11)。
+        Send(PointerEventType.Move, 26, 116_000_000, true, true);
+        Assert.Equal(0, node.SelectionStart);
+        Assert.Equal(11, node.SelectionEnd);
+    }
+
+    /// <summary>三击选段后不松手拖拽：选区应按段（硬换行分隔）扩展——拖入第二段中间时整词第二段一并选入。</summary>
+    [Fact]
+    public void TripleClickHold_Drag_ExtendsByParagraph()
+    {
+        string? changed = null;
+        TextInputNode node = null!;
+        node = new TextInputNode(
+            new WrapShaper(), "alpha beta\ngamma delta\nepsilon zeta",
+            v =>
+            {
+                changed = v;
+                node.Value = v;
+            },
+            singleLine: false, textInsets: new Thickness(10, 5, 6, 6));
+        node.Measure(Constraints.Loose(200, 200), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+        var owner = new FocusOwner(node);
+        Assert.True(owner.RequestFocus(node.Modifiers.Find<Focusable>()!));
+
+        var processor = new PointerInputEventProcessor();
+        void Send(PointerEventType type, double x, double y, long ts, bool pressed, bool prev) =>
+            processor.Process(node, new PointerEvent(
+                type,
+                new[]
+                {
+                    new PointerInputChange(
+                        1, new Point(x, y), new Point(x, y),
+                        pressed: pressed, previousPressed: prev, timestampNanos: ts),
+                }));
+
+        // 三击第一段（y=10 第一行）后不松手拖入第二段（y=26 第二行）：
+        // 按段扩展应选满前两段 [0,23)；按 char 则只到落点 offset（第二段内）。
+        Send(PointerEventType.Press, 20, 10, 1_000_000, true, false);
+        Send(PointerEventType.Press, 20, 10, 101_000_000, true, false);
+        Send(PointerEventType.Press, 20, 10, 201_000_000, true, false);
+        Assert.Equal(0, node.SelectionStart);
+        Assert.Equal("alpha beta\n".Length, node.SelectionEnd);
+        Send(PointerEventType.Move, 20, 26, 216_000_000, true, true);
+        Assert.Equal(0, node.SelectionStart);
+        Assert.Equal("alpha beta\ngamma delta\n".Length, node.SelectionEnd);
+    }
+
     [Fact]
     public void Slow_Second_Click_Degenerates_To_Caret()
     {

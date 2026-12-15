@@ -478,6 +478,161 @@ public sealed class RichTextPixelTests
         });
     }
 
+    /// <summary>双击选词后不松手拖入下一词：选区应按词扩展到下一词词尾（"gone end"），
+    /// 不是按 char 只到落点（"gone en"）。真实鼠标时序：第二击按下不抬起直接移动。</summary>
+    [Fact]
+    public void DoubleClickHold_Drag_ExtendsByWord_InRealWindow()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var host = new ReactorHost(new DecorationProbeHost());
+            var window = new global::Avalonia.Controls.Window {
+                Width = 520,
+                Height = 220,
+                Background = new global::Avalonia.Media.SolidColorBrush(global::Avalonia.Media.Color.FromRgb(0, 0, 0)),
+                Content = host.View,
+            };
+            window.Styles.Add(new global::Avalonia.Themes.Fluent.FluentTheme());
+            window.Show();
+            try
+            {
+                var root = host.Root!;
+                for (var attempt = 0; attempt < 30 && root.Size.Width <= 0; attempt++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                    Dispatcher.UIThread.RunJobs();
+                }
+                void RenderFrames(int n)
+                {
+                    for (var i = 0; i < n; i++)
+                    {
+                        var f = HeadlessComposition.Render(window);
+                        f.Dispose();
+                    }
+                }
+                RenderFrames(3);
+
+                RichTextNode? found = null;
+                void Search(Node n)
+                {
+                    if (found is not null) return;
+                    if (n is RichTextNode r) { found = r; return; }
+                    foreach (var c in n.Children) Search(c);
+                }
+                Search(root);
+                Assert.NotNull(found);
+                var node = found!;
+                var result = node.LastTextResult!;
+                // "go link and gone end."：gone=[12,16)、end=[17,20)，落点取 end 中部 offset 19。
+                var point = new global::Avalonia.Point(
+                    node.Position.X + result.GetHorizontalPosition(13) + 1,
+                    node.Position.Y + result.GetLineTop(0) + 5);
+                var endPoint = new global::Avalonia.Point(
+                    node.Position.X + result.GetHorizontalPosition(19) + 1,
+                    node.Position.Y + result.GetLineTop(0) + 5);
+
+                window.MouseMove(point);
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                RenderFrames(2);
+                // 第二击按下不松手，直接拖到 "end" 中部后松手。
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseMove(endPoint);
+                window.MouseUp(endPoint, MouseButton.Left);
+                RenderFrames(2);
+
+                Assert.Equal("gone end", node.GetSelectionText());
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    /// <summary>三击选段后不松手拖入第二段：选区应按段（硬换行分隔）扩展到第二段段尾，
+    /// 不是按 char 只到落点（"alpha beta\nga"）。</summary>
+    [Fact]
+    public void TripleClickHold_Drag_ExtendsByParagraph_InRealWindow()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var host = new ReactorHost(new ParaProbeHost());
+            var window = new global::Avalonia.Controls.Window {
+                Width = 520,
+                Height = 220,
+                Background = new global::Avalonia.Media.SolidColorBrush(global::Avalonia.Media.Color.FromRgb(0, 0, 0)),
+                Content = host.View,
+            };
+            window.Styles.Add(new global::Avalonia.Themes.Fluent.FluentTheme());
+            window.Show();
+            try
+            {
+                var root = host.Root!;
+                for (var attempt = 0; attempt < 30 && root.Size.Width <= 0; attempt++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                    Dispatcher.UIThread.RunJobs();
+                }
+                void RenderFrames(int n)
+                {
+                    for (var i = 0; i < n; i++)
+                    {
+                        var f = HeadlessComposition.Render(window);
+                        f.Dispose();
+                    }
+                }
+                RenderFrames(3);
+
+                RichTextNode? found = null;
+                void Search(Node n)
+                {
+                    if (found is not null) return;
+                    if (n is RichTextNode r) { found = r; return; }
+                    foreach (var c in n.Children) Search(c);
+                }
+                Search(root);
+                Assert.NotNull(found);
+                var node = found!;
+                var result = node.LastTextResult!;
+                // "alpha beta\ngamma delta"：第一段 [0,11)、第二段 [11,22)，落点取第二段内 offset 13。
+                var point = new global::Avalonia.Point(
+                    node.Position.X + result.GetHorizontalPosition(2) + 1,
+                    node.Position.Y + result.GetLineTop(0) + 5);
+                var endPoint = new global::Avalonia.Point(
+                    node.Position.X + result.GetHorizontalPosition(13) + 1,
+                    node.Position.Y + result.GetLineTop(result.GetLineForOffset(13)) + 5);
+
+                window.MouseMove(point);
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                RenderFrames(1);
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                RenderFrames(1);
+                // 第三击按下不松手，直接拖到第二段内后松手。
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseMove(endPoint);
+                window.MouseUp(endPoint, MouseButton.Left);
+                RenderFrames(2);
+
+                Assert.Equal("alpha beta\ngamma delta", node.GetSelectionText());
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    private sealed record ParaProbeHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx) =>
+            new RichText(new RichInline[] { new Run("alpha beta\ngamma delta") });
+    }
+
     private sealed record LinkProbeHost(Action<string> OnActivated) : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx)

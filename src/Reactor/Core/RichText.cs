@@ -80,6 +80,14 @@ internal sealed class RichTextNode : Node
     private Point _lastPressPosition;
     private int _clickChain;
 
+    // 双击/三击按住拖拽的选区粒度（WinUI 语义）：双击按住按词扩展、三击按住按段（硬回车分隔）扩展，
+    // 每次按下落定时定粒度（单击/链接转拖选=char）；初始词/段范围供反向扩展时保留完整初始单元。
+    private enum DragGranularity { Char, Word, Paragraph }
+
+    private DragGranularity _dragGranularity;
+    private int _dragInitialStart;
+    private int _dragInitialEnd;
+
     public RichTextNode(AvaloniaTextShaper shaper)
         : base(NodeKind.Custom)
     {
@@ -649,6 +657,7 @@ internal sealed class RichTextNode : Node
                 {
                     if (_selectable)
                         _focusable.RequestFocus();
+                    _dragGranularity = DragGranularity.Char;
                     _linkCandidate = linkIndex;
                     _hoverLink = linkIndex;
                     _linkPressPosition = change.Position;
@@ -666,15 +675,26 @@ internal sealed class RichTextNode : Node
                 _focusable.RequestFocus();
                 if (_clickChain >= 3)
                 {
-                    SelectParagraph(offset);
+                    var range = ParagraphRangeAt(offset);
+                    _anchor = range.Start;
+                    _caret = range.End;
+                    _dragGranularity = DragGranularity.Paragraph;
+                    _dragInitialStart = range.Start;
+                    _dragInitialEnd = range.End;
                 }
                 else if (_clickChain == 2)
                 {
-                    SelectWord(offset);
+                    var range = WordRangeAt(offset);
+                    _anchor = range.Start;
+                    _caret = range.End;
+                    _dragGranularity = DragGranularity.Word;
+                    _dragInitialStart = range.Start;
+                    _dragInitialEnd = range.End;
                 }
                 else
                 {
                     _anchor = _caret = offset;
+                    _dragGranularity = DragGranularity.Char;
                 }
 
                 _dragging = true;
@@ -705,9 +725,10 @@ internal sealed class RichTextNode : Node
                         _linkCandidate = -1;
                         if (_selectable)
                         {
-                            // 拖动越过阈值：转为选区拖选（自按下偏移为锚点）。
+                            // 拖动越过阈值：转为选区拖选（自按下偏移为锚点，char 粒度）。
                             _anchor = _linkPressOffset;
                             _caret = OffsetForPosition(change.Position);
+                            _dragGranularity = DragGranularity.Char;
                             _dragging = true;
                             NotifySelectionChanged();
                             InvalidateDraw();
@@ -721,7 +742,20 @@ internal sealed class RichTextNode : Node
                 }
                 else if (_dragging && change.Id == _trackedId)
                 {
-                    _caret = OffsetForPosition(change.Position);
+                    var dragOffset = OffsetForPosition(change.Position);
+                    switch (_dragGranularity)
+                    {
+                        case DragGranularity.Word:
+                            ExtendSelectionToUnit(WordRangeAt(dragOffset));
+                            break;
+                        case DragGranularity.Paragraph:
+                            ExtendSelectionToUnit(ParagraphRangeAt(dragOffset));
+                            break;
+                        default:
+                            _caret = dragOffset;
+                            break;
+                    }
+
                     NotifySelectionChanged();
                     InvalidateDraw();
                     change.Consume();
@@ -788,33 +822,49 @@ internal sealed class RichTextNode : Node
         return false;
     }
 
-    private void SelectWord(int offset)
+    /// <summary>偏移所在词的范围（布局查询优先，回退字符类成段）。</summary>
+    private TextRange WordRangeAt(int offset)
     {
-        TextRange range;
-        if (_result?.Layout is ITextLayoutRangeQuery rangeQuery)
-            range = rangeQuery.GetWordBoundary(offset).Normalized;
-        else
-            range = FallbackWordRange(_annotated.Text, offset);
+        var range = _result?.Layout is ITextLayoutRangeQuery rangeQuery
+            ? rangeQuery.GetWordBoundary(offset).Normalized
+            : FallbackWordRange(_annotated.Text, offset);
 
-        _anchor = Math.Clamp(range.Start, 0, _annotated.Length);
-        _caret = Math.Clamp(range.End, 0, _annotated.Length);
+        return new TextRange(
+            Math.Clamp(range.Start, 0, _annotated.Length),
+            Math.Clamp(range.End, 0, _annotated.Length));
     }
 
-    private void SelectParagraph(int offset)
+    /// <summary>偏移所在段的范围（硬换行 \n 之间，段尾含换行符；不是视觉行——软换行多行段落选整段）。</summary>
+    private TextRange ParagraphRangeAt(int offset)
     {
-        // 三击选整段（硬换行 \n 之间），不是视觉行——软换行多行段落三击须选整段
-        //（原实现有布局时误选视觉行，与回退路径不一致）。
         var text = _annotated.Text;
         if (text.Length == 0)
-        {
-            _anchor = _caret = 0;
-            return;
-        }
+            return TextRange.Zero;
 
         var start = offset <= 0 ? 0 : text.LastIndexOf('\n', Math.Min(offset, text.Length - 1)) + 1;
         var newline = text.IndexOf('\n', start);
-        _anchor = start;
-        _caret = newline >= 0 ? newline + 1 : text.Length;
+        return new TextRange(start, newline >= 0 ? newline + 1 : text.Length);
+    }
+
+    /// <summary>双击/三击按住拖拽的按单元扩展：落点单元在初始单元之后→选区到其尾；
+    /// 在之前→选区自其头起并保留完整初始单元；在内→保持初始单元。</summary>
+    private void ExtendSelectionToUnit(TextRange unit)
+    {
+        if (unit.End <= _dragInitialStart)
+        {
+            _anchor = _dragInitialEnd;
+            _caret = unit.Start;
+        }
+        else if (unit.Start >= _dragInitialEnd)
+        {
+            _anchor = _dragInitialStart;
+            _caret = unit.End;
+        }
+        else
+        {
+            _anchor = _dragInitialStart;
+            _caret = _dragInitialEnd;
+        }
     }
 
     private static TextRange FallbackWordRange(string text, int offset)

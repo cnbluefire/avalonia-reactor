@@ -80,6 +80,14 @@ internal sealed class TextInputNode : Node
     private Point _lastPressPosition;
     private int _clickChain;
 
+    // 双击/三击按住拖拽的选区粒度（WinUI 语义）：双击按住按词扩展、三击按住按段（硬回车分隔）扩展，
+    // 每次按下落定时定粒度（单击=char）；初始词/段范围供反向扩展时保留完整初始单元。
+    private enum DragGranularity { Char, Word, Paragraph }
+
+    private DragGranularity _dragGranularity;
+    private int _dragInitialStart;
+    private int _dragInitialEnd;
+
     private ITextLayout? _layout;
     private ITextLayoutQuery? _query;
     private string _layoutText = string.Empty;
@@ -911,30 +919,73 @@ internal sealed class TextInputNode : Node
         var offset = OffsetForPosition(localPosition);
         if (tripleClick)
         {
-            SelectParagraph(offset);
+            var range = ParagraphRangeAt(offset);
+            _anchor = range.Start;
+            _caret = range.End;
+            _dragGranularity = DragGranularity.Paragraph;
+            _dragInitialStart = range.Start;
+            _dragInitialEnd = range.End;
         }
         else if (doubleClick)
         {
-            SelectWord(offset);
+            var range = WordRangeAt(offset);
+            _anchor = range.Start;
+            _caret = range.End;
+            _dragGranularity = DragGranularity.Word;
+            _dragInitialStart = range.Start;
+            _dragInitialEnd = range.End;
         }
         else
         {
             _anchor = _caret = offset;
+            _dragGranularity = DragGranularity.Char;
         }
 
         ResetBlink();
     }
 
-    void SelectWord(int offset)
+    /// <summary>偏移所在词的范围（布局查询优先，回退字符类成段）。</summary>
+    TextRange WordRangeAt(int offset)
     {
-        TextRange range;
-        if (_layout is ITextLayoutRangeQuery rangeQuery)
-            range = rangeQuery.GetWordBoundary(offset).Normalized;
-        else
-            range = FallbackWordRange(_value, offset);
+        var range = _layout is ITextLayoutRangeQuery rangeQuery
+            ? rangeQuery.GetWordBoundary(offset).Normalized
+            : FallbackWordRange(_value, offset);
 
-        _anchor = Math.Clamp(range.Start, 0, _value.Length);
-        _caret = Math.Clamp(range.End, 0, _value.Length);
+        return new TextRange(
+            Math.Clamp(range.Start, 0, _value.Length),
+            Math.Clamp(range.End, 0, _value.Length));
+    }
+
+    /// <summary>偏移所在段的范围（硬换行 \n 之间，段尾含换行符；不是视觉行——软换行多行段落选整段）。</summary>
+    TextRange ParagraphRangeAt(int offset)
+    {
+        if (_value.Length == 0)
+            return new TextRange(0, 0);
+
+        var start = offset <= 0 ? 0 : _value.LastIndexOf('\n', Math.Min(offset, _value.Length - 1)) + 1;
+        var newline = _value.IndexOf('\n', start);
+        return new TextRange(start, newline >= 0 ? newline + 1 : _value.Length);
+    }
+
+    /// <summary>双击/三击按住拖拽的按单元扩展：落点单元在初始单元之后→选区到其尾；
+    /// 在之前→选区自其头起并保留完整初始单元；在内→保持初始单元。</summary>
+    void ExtendSelectionToUnit(TextRange unit)
+    {
+        if (unit.End <= _dragInitialStart)
+        {
+            _anchor = _dragInitialEnd;
+            _caret = unit.Start;
+        }
+        else if (unit.Start >= _dragInitialEnd)
+        {
+            _anchor = _dragInitialStart;
+            _caret = unit.End;
+        }
+        else
+        {
+            _anchor = _dragInitialStart;
+            _caret = _dragInitialEnd;
+        }
     }
 
     /// <summary>回退选词（后端无范围查询时）：单词字符成段、空白成段、其余单字。</summary>
@@ -961,29 +1012,25 @@ internal sealed class TextInputNode : Node
         return new TextRange(start, end);
     }
 
-    void SelectParagraph(int offset)
-    {
-        // 三击选整段（硬换行 \n 之间），不是视觉行——软换行多行段落三击须选整段
-        //（原实现有布局时误选视觉行，与回退路径不一致）。单行文本时段落=全文，行为不变。
-        if (_value.Length == 0)
-        {
-            _anchor = _caret = 0;
-            return;
-        }
-
-        var start = offset <= 0 ? 0 : _value.LastIndexOf('\n', Math.Min(offset, _value.Length - 1)) + 1;
-        var newline = _value.IndexOf('\n', start);
-        _anchor = start;
-        _caret = newline >= 0 ? newline + 1 : _value.Length;
-    }
-
     internal void OnPointerDrag(Point localPosition)
     {
         if (!_enabled)
             return;
 
         _lastDragPosition = localPosition;
-        _caret = OffsetForPosition(localPosition);
+        var offset = OffsetForPosition(localPosition);
+        switch (_dragGranularity)
+        {
+            case DragGranularity.Word:
+                ExtendSelectionToUnit(WordRangeAt(offset));
+                break;
+            case DragGranularity.Paragraph:
+                ExtendSelectionToUnit(ParagraphRangeAt(offset));
+                break;
+            default:
+                _caret = offset;
+                break;
+        }
 
         // 拖出视口边缘：置跟随旗并失效量测（只有绘制失效不会有下一趟布局、跟随永远不执行）；
         // 指针静止时由布局提交续推（见 ContinueDragScroll）。
