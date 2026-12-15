@@ -1417,9 +1417,11 @@ internal static class ScrollPins
             }
             else
             {
+                // 最强色在起点（带底边=越界边沿）、向内容侧淡出——与顶边支对称（色标不可反，
+                // 反了发光最强处落在带顶边沿里侧，视觉上渐变画反）。
                 var rect = new Rect(bounds.X, bounds.Bottom - glowHeightPx, bounds.Width, glowHeightPx);
                 scope.Fill(rect, radius, Brush.LinearGradient(
-                    new[] { transparent, glow },
+                    new[] { glow, transparent },
                     start: new Point(rect.Width / 2, rect.Height),
                     end: new Point(rect.Width / 2, 0)));
             }
@@ -1438,7 +1440,7 @@ internal static class ScrollPins
             {
                 var rect = new Rect(bounds.Right - glowHeightPx, bounds.Y, glowHeightPx, bounds.Height);
                 scope.Fill(rect, radius, Brush.LinearGradient(
-                    new[] { transparent, glow },
+                    new[] { glow, transparent },
                     start: new Point(rect.Width, rect.Height / 2),
                     end: new Point(0, rect.Height / 2)));
             }

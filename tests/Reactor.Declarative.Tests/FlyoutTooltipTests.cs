@@ -85,6 +85,16 @@ public sealed class FlyoutTooltipTests
         });
         Assert.Single(contentRoot.Children);
 
+        // ToolTip 面同通用浮层基线带 Medium 阴影：外层装饰 Padding 与 DecorationInsets 声明一致，
+        // 面板本体挂 DropShadow（无阴影时浮层贴在桌面上无层次，用户实测）。
+        Assert.Equal(ThemeShadow.MediumExtent, popup.State.DecorationInsets);
+        var decorated = contentRoot.Children[0];
+        Assert.Equal(
+            ThemeShadow.MediumExtent,
+            decorated.Modifiers.Find<PaddingModifierNode>()?.Insets);
+        var presenter = decorated.Children[0];
+        Assert.NotNull(presenter.Modifiers.Find<DropShadow>());
+
         // 离开隐藏。
         Send(processor, root, PointerEventType.Move, new Point(300, 300), PointerButtons.None);
         scheduler.RunFrame();

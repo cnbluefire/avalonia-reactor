@@ -3978,22 +3978,24 @@ internal static class ControlRenders
         {
             Modifier = content.Modifier.Then(new PopupAnchorElement
             {
-                // ToolTip 无阴影无尾巴：装饰边距由内容手填为 0（窗口即面板），不沿用 Medium 边距。
+                // ToolTip 面同通用浮层基线带 Medium 阴影：装饰边距由内容 Padding(MediumExtent)
+                // 手填并经 DecorationInsets 声明（窗口含阴影空间、定位按面板口径，同选择器飞层）。
                 Content = new Box {
                     Children = new Element[]
                     {
                         new Box {
-                            // ToolTip themeresources：Padding (9,6,9,8)、MaxWidth 320、ControlCornerRadius、无阴影（模板只有 Acrylic 底+描边），
-                            // 进出场 FadeIn/FadeOutThemeAnimation（167ms）。
+                            // ToolTip themeresources：Padding (9,6,9,8)、MaxWidth 320、ControlCornerRadius，
+                            // 面走 PanelSurface 默认阴影档位；进出场 FadeIn/FadeOutThemeAnimation（167ms）。
                             Modifier = PanelSurface(
-                                    theme, UiTheme.ControlCornerRadius, new Thickness(9, 6, 9, 8), maxWidth: 320, shadow: false)
+                                    theme, UiTheme.ControlCornerRadius, new Thickness(9, 6, 9, 8), maxWidth: 320)
                                 .Then(new TransitionElement(
                                     Transition.Enter(Transition.Fade) | Transition.Exit(Transition.Fade), PopupFadeFastSpec)),
                             Children = new Element[] { new Text { Value = text } }},
-                    }},
+                    }}.Padding(ThemeShadow.MediumExtent),
                 IsOpen = visible,
                 IsLightDismissEnabled = false,
                 PlacementMode = placementMode,
+                DecorationInsets = ThemeShadow.MediumExtent,
             }),
         };
 

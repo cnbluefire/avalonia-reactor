@@ -271,6 +271,45 @@ public sealed class ScrollTests
         Assert.Equal(0, state.Offset);
     }
 
+    /// <summary>越界发光渐变方向：发光最强色必须贴越界边沿（底边向下溢出时在带底边）、向内容侧淡出。
+    /// 回归：底/右侧两支色标顺序曾写反，边缘为透明、带顶为最强（画反）。</summary>
+    [Fact]
+    public void OverscrollGlow_Gradient_StrongestAtOverscrollEdge()
+    {
+        var clock = new ManualFrameClock();
+        var state = new ScrollState();
+        var node = BuildScrollNode(state, contentHeight: 300, clock);
+        Layout(node);
+        var processor = new PointerInputEventProcessor();
+
+        LinearGradientBrush GlowAt(double expectedRectY)
+        {
+            var list = new DrawList();
+            node.Draw(list, new DrawContext());
+            var op = list.Ops.OfType<FillRoundedRectOp>()
+                .Single(o => o.Fill is LinearGradientBrush && Math.Abs(o.Rect.Y - expectedRectY) < 0.5);
+            return (LinearGradientBrush)op.Fill!;
+        }
+
+        // 顶部越界（负）：上滚饱和后，顶边带最强色在带顶（渐变起点）。
+        for (var i = 0; i < 30; i++)
+            SendWheel(processor, node, new Point(10, 50), new Point(0, 0.1));
+        Assert.True(Display(node) < 0, $"顶部应饱和负越界，实际 {Display(node)}");
+        var topGlow = GlowAt(0);
+        Assert.True(topGlow.Colors[0].A > 0 && topGlow.Colors[^1].A == 0,
+            $"顶边渐变应自边缘最强向内淡出：colors alpha=[{topGlow.Colors[0].A}..{topGlow.Colors[^1].A}] start={topGlow.Start} end={topGlow.End}");
+        Assert.True(topGlow.Start.Y < topGlow.End.Y, $"顶边渐变起点应在顶边：start={topGlow.Start} end={topGlow.End}");
+
+        // 底部越界（正）：下滚到底再饱和，底边带最强色必须在带底边（渐变起点在下）。
+        for (var i = 0; i < 60; i++)
+            SendWheel(processor, node, new Point(10, 50), new Point(0, -0.1));
+        Assert.True(Display(node) > 0, $"底部应饱和正越界，实际 {Display(node)}");
+        var bottomGlow = GlowAt(76);
+        Assert.True(bottomGlow.Colors[0].A > 0 && bottomGlow.Colors[^1].A == 0,
+            $"底边渐变应自底边最强向内淡出：colors alpha=[{bottomGlow.Colors[0].A}..{bottomGlow.Colors[^1].A}] start={bottomGlow.Start} end={bottomGlow.End}");
+        Assert.True(bottomGlow.Start.Y > bottomGlow.End.Y, $"底边渐变起点应在底边：start={bottomGlow.Start} end={bottomGlow.End}");
+    }
+
     [Fact]
     public async Task Drag_Overscroll_Resists_And_Springs_Back_On_Release()
     {
@@ -1240,13 +1279,15 @@ public sealed class ScrollTests
         Assert.Equal(top.Rect.Width / 2, topBrush.Start.X);
         Assert.Equal(0, topBrush.Start.Y);
 
-        // 底端正越界：底边发光带（上行渐变到透明）。
+        // 底端正越界：底边发光带（自底边最强向内淡出到透明——色标顺序曾写反，
+        // 边缘为透明、带顶为最强，视觉上渐变画反）。
         node.Behavior.OverscrollEffect.SetOverscroll(24f);
         var bottom = FindGlow();
         var bottomBrush = Assert.IsType<LinearGradientBrush>(bottom!.Fill);
         Assert.Equal(76, bottom.Rect.Y);
-        Assert.Equal(0, bottomBrush.Colors[0].A);
-        Assert.InRange(bottomBrush.Colors[1].A, (byte)40, (byte)50);
+        Assert.InRange(bottomBrush.Colors[0].A, (byte)40, (byte)50);
+        Assert.Equal(0, bottomBrush.Colors[1].A);
+        Assert.Equal(bottom.Rect.Height, bottomBrush.Start.Y);
 
         node.Behavior.OverscrollEffect.SetOverscroll(0f);
         Assert.Null(FindGlow());
