@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Reactor.Core;
 using Reactor.Declarative;
 using Reactor.Declarative.Controls;
@@ -16,6 +17,19 @@ namespace Reactor.Gallery;
 /// </summary>
 public static partial class GalleryShell
 {
+    /// <summary>当前二进制的构建提交号（程序集 AssemblyInformationalVersion 的 "+&lt;sha&gt;" 后缀，
+    /// 由 SDK 在构建时按 git HEAD 自动写入）：显示在窗口右下角，用于当场确认运行的是否为最新构建。</summary>
+    static readonly string BuildLabelText = ComputeBuildLabel();
+
+    static string ComputeBuildLabel()
+    {
+        var version = typeof(GalleryShell).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        var plus = version?.IndexOf('+') ?? -1;
+        var sha = plus >= 0 && plus + 1 < version!.Length ? version[(plus + 1)..] : null;
+        return string.IsNullOrEmpty(sha) ? "build unknown" : $"build {(sha.Length > 8 ? sha[..8] : sha)}";
+    }
+
     const string ThemeTag = "__theme";
     const string HomeTag = "home";
     const string SettingsRoute = "settings";
@@ -174,6 +188,21 @@ public static partial class GalleryShell
                     Children = new Element[]
                     {
                         new Scrollbar(scrollState, Visibility: ScrollbarVisibility.Auto),
+                    }}.FillMax(),
+                // 构建提交号：窗口右下角覆盖显示（无交互件，不挡内容输入），确认当前二进制版本。
+                new Box {
+                    HorizontalContentAlignment = HorizontalAlignment.Right,
+                    VerticalContentAlignment = VerticalAlignment.Bottom,
+                    Children = new Element[]
+                    {
+                        new Text {
+                            Value = BuildLabelText,
+                            Style = TextStyle.Default with
+                            {
+                                FontSize = 11,
+                                Color = theme.TextFillColorSecondary,
+                            },
+                        }.Padding(new Thickness(0, 0, 10, 6)),
                     }}.FillMax(),
             }};
 
