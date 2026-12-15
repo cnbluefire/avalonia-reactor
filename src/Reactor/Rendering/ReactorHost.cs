@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using Avalonia.Controls;
 using Reactor.Core;
 using Reactor.Declarative;
@@ -17,7 +18,9 @@ public sealed class ReactorHost : IDisposable
     private readonly ComponentEngine _engine;
     private readonly CompositionRoot _surface;
 
-    public ReactorHost(Element rootElement)
+    /// <param name="urlLauncher">富文本超链接的 URL 打开面；为空时用系统默认浏览器
+    ///（Process.Start + UseShellExecute）。返回 true 表示已处理打开。</param>
+    public ReactorHost(Element rootElement, Func<string, bool>? urlLauncher = null)
     {
         ArgumentNullException.ThrowIfNull(rootElement);
 
@@ -26,11 +29,31 @@ public sealed class ReactorHost : IDisposable
             rootElement,
             scheduler: _surface.CreateRecomposerScheduler(),
             frameClock: _surface.FrameClock,
-            clipboardProvider: _surface.GetClipboard);
+            clipboardProvider: _surface.GetClipboard,
+            urlLauncher: urlLauncher ?? DefaultUrlLauncher);
         _engine.Committed += OnEngineCommitted;
         ReactorDebug.AssociateEngine(_surface, _engine);
         _engine.Mount();
         SyncRoot();
+    }
+
+    /// <summary>默认 URL 打开：系统默认浏览器（失败静默返回 false）。
+    /// 仅放行 http/https/mailto 绝对 URI（file 等 scheme 不经 ShellExecute 打开）。</summary>
+    private static bool DefaultUrlLauncher(string uri)
+    {
+        if (!Uri.TryCreate(uri, UriKind.Absolute, out var parsed) ||
+            (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps && parsed.Scheme != Uri.UriSchemeMailto))
+            return false;
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true });
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     /// <summary>可直接放进窗口的显示控件。</summary>

@@ -35,7 +35,7 @@ public static partial class GalleryPages
     {
         // Basic Input
         new("button", "Basics", "Button", "强调 / 标准 / 微妙三变体，支持默认按钮（回车触发）与键盘空格激活。"),
-        new("hyperlink", "Basics", "HyperlinkButton / Hyperlink", "超链接按钮悬停显示下划线；内联链接带常下划线强调色文本。"),
+        new("hyperlink", "Basics", "HyperlinkButton / HyperlinkText", "超链接按钮悬停显示下划线；文本型独立链接带常下划线强调色文本。"),
         new("toggle-button", "Basics", "ToggleButton / RepeatButton", "切换按钮保持选中态；重复按钮按住后按延迟+间隔连发。"),
         new("dropdown-button", "Basics", "DropDownButton / SplitButton", "点击展开浮层内容；分离按钮主段执行、箭头段展开（内容选择后由调用方处理）。"),
         new("icon-button", "Basics", "IconButton", "透明底方形图标按钮，悬停/按下显示微妙底色。"),

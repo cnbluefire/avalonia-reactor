@@ -18,16 +18,33 @@ namespace Reactor.Declarative.Tests;
 public sealed class RichTextTests
 {
     private static (ComponentEngine Engine, ManualRecomposerScheduler Scheduler, FakeClipboard Clipboard) MountRich(
-        Element host, FakeClipboard clipboard)
+        Element host, FakeClipboard clipboard, Func<string, bool>? urlLauncher = null)
     {
         // 富文本走真实 Avalonia 整形（FakeTextShaper 不支持带 span 的 AnnotatedString）。
         FontTestBootstrap.Ensure();
         var scheduler = new ManualRecomposerScheduler();
         var engine = new ComponentEngine(
             host, new AvaloniaTextShaper(), scheduler: scheduler,
-            clipboardProvider: () => clipboard);
+            clipboardProvider: () => clipboard,
+            urlLauncher: urlLauncher);
         engine.Mount();
         return (engine, scheduler, clipboard);
+    }
+
+    private static Point LinkPoint(RichTextNode node, int offset)
+    {
+        // LastTextResult 坐标为节点本地坐标，须加节点根空间 Position 才是处理器输入坐标。
+        var result = node.LastTextResult!;
+        return new Point(
+            node.Position.X + result.GetHorizontalPosition(offset) + 2,
+            node.Position.Y + result.GetLineTop(result.GetLineForOffset(offset)) + 4);
+    }
+
+    private static void ClickPoint(
+        PointerInputEventProcessor processor, Node root, Point point)
+    {
+        Send(processor, root, PointerEventType.Press, point, PointerButtons.Primary);
+        Send(processor, root, PointerEventType.Release, point, PointerButtons.Primary);
     }
 
     private static void Layout(Node root)
@@ -248,6 +265,79 @@ public sealed class RichTextTests
         Assert.Contains(richNodes, n => n.Style.FontFamily == "Consolas");
     }
 
+    [Fact]
+    public void HyperlinkInline_ClickHandled_SkipsNavigation()
+    {
+        var clipboard = new FakeClipboard();
+        string? launched = null;
+        var clicked = false;
+        var (engine, _, _) = MountRich(
+            new HyperlinkHost(() => clicked = true), clipboard,
+            uri =>
+            {
+                launched = uri;
+                return true;
+            });
+        using var _engine = engine;
+        var root = engine.Root!;
+        Layout(root);
+        var node = Assert.IsType<RichTextNode>(FindNode<RichTextNode>(root));
+        var processor = new PointerInputEventProcessor();
+
+        ClickPoint(processor, root, LinkPoint(node, 8));
+
+        Assert.True(clicked, "Hyperlink OnClick 应被调用");
+        Assert.Null(launched);
+    }
+
+    [Fact]
+    public void MarkdownLink_HandledByCallback_SkipsNavigation_AndUnhandledUsesLauncher()
+    {
+        var clipboard = new FakeClipboard();
+
+        // Handled：回调返回 true → 宿主 URL 打开面不被调用。
+        string? callbackUrl = null;
+        string? launched = null;
+        var (engine, _, _) = MountRich(
+            new MarkdownLinkHost(url =>
+            {
+                callbackUrl = url;
+                return true;
+            }), clipboard,
+            uri =>
+            {
+                launched = uri;
+                return true;
+            });
+        using (engine)
+        {
+            var root = engine.Root!;
+            Layout(root);
+            var node = Assert.IsType<RichTextNode>(FindNode<RichTextNode>(root));
+            ClickPoint(new PointerInputEventProcessor(), root, LinkPoint(node, 0));
+            Assert.Equal("https://example.com", callbackUrl);
+            Assert.Null(launched);
+        }
+
+        // 未处理（无回调）：经宿主 URL 打开面导航到链接地址。
+        string? launched2 = null;
+        var (engine2, _, _) = MountRich(
+            new MarkdownLinkHost(null), clipboard,
+            uri =>
+            {
+                launched2 = uri;
+                return true;
+            });
+        using (engine2)
+        {
+            var root = engine2.Root!;
+            Layout(root);
+            var node = Assert.IsType<RichTextNode>(FindNode<RichTextNode>(root));
+            ClickPoint(new PointerInputEventProcessor(), root, LinkPoint(node, 0));
+            Assert.Equal("https://example.com", launched2);
+        }
+    }
+
     private sealed class FakeClipboard : IClipboard
     {
         public string? Text { get; private set; }
@@ -286,6 +376,34 @@ public sealed class RichTextTests
         public override Element? Render(RenderContext ctx)
         {
             return new MarkdownText("# Title\n\nPara **bold** text.\n\n```\nvar x = 1;\n```");
+        }
+    }
+
+    private sealed record HyperlinkHost(Action OnClicked) : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            return new RichText(new RichInline[]
+            {
+                new Run("visit "),
+                new Hyperlink(
+                    new RichInline[] { new Run("the site") },
+                    NavigateUri: "https://example.com",
+                    OnClick: () =>
+                    {
+                        OnClicked();
+                        return true;
+                    }),
+                new Run(" today"),
+            });
+        }
+    }
+
+    private sealed record MarkdownLinkHost(Func<string, bool>? OnLinkClicked) : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            return new MarkdownText("[x](https://example.com)", OnLinkClicked: OnLinkClicked);
         }
     }
 }

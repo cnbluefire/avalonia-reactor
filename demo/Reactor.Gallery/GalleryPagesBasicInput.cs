@@ -23,14 +23,14 @@ public static partial class GalleryPages
                     Spacing = 4,
                     Children = new Element[]
                     {
-                        Txt("HyperlinkButton / Hyperlink", 28, bold: true),
-                        Muted("超链接按钮悬停显示下划线；内联链接带常下划线强调色文本。"),
+                        Txt("HyperlinkButton / HyperlinkText", 28, bold: true),
+                        Muted("超链接按钮悬停显示下划线；文本型独立链接带常下划线强调色文本（行内超链接见 RichText 页）。"),
                     }},
                 new Section(null, null,
-            "new HyperlinkButton(() => setClicks(clicks + 1), true, new Element[] { Text(\"超链接按钮\") }),\nnew Hyperlink(\"内联链接\", () => setClicks(clicks + 1))",
+            "new HyperlinkButton(() => setClicks(clicks + 1), true, new Element[] { Text(\"超链接按钮\") }),\nnew HyperlinkText(\"文本链接\", () => setClicks(clicks + 1))",
             DemoRow(
                 new HyperlinkButton(() => setClicks(clicks + 1), true, new Element[] { Txt("超链接按钮") }),
-                new Hyperlink("内联链接", () => setClicks(clicks + 1)))),
+                new HyperlinkText("文本链接", () => setClicks(clicks + 1)))),
             }};
     }
 
@@ -410,6 +410,7 @@ public static partial class GalleryPages
     [Composable]
     public static Element RichTextControlPage_Render(RenderContext ctx)
     {
+        var (linkNote, setLinkNote) = ctx.UseState<string?>(null);
         var theme = ThemeAmbient.Current;
         return new Column {
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
@@ -424,22 +425,36 @@ public static partial class GalleryPages
                         Muted("Run/Span 混排（Avalonia TextLayout 引擎排版）；拖选文本后右键复制、全选，双击选词、三击选行。"),
                     }},
                 new Section(null, null,
-            "new RichText(new RichInline[]\n{\n    new Run(\"Hello \"),\n    new Span(new SpanStyle(Weight: FontWeight.SemiBold, Color: theme.AccentTextFillColorPrimary),\n        new RichInline[] { new Run(\"brave \"), new Span(new SpanStyle(Style: FontStyle.Italic), new RichInline[] { new Run(\"new\") }) }),\n    new LineBreak(),\n    new Run(\"second line \"),\n    new InlineUIContainer(new Icon(IconImages.NavHome16)),\n    new Run(\" inline end\"),\n})",
-            new RichText(new RichInline[]
-            {
-                new Run("Hello "),
-                new Span(new SpanStyle(Weight: FontWeight.SemiBold, Color: theme.AccentTextFillColorPrimary), new RichInline[]
+            "new RichText(new RichInline[]\n{\n    new Run(\"Hello \"),\n    new Span(...),\n    new LineBreak(),\n    new InlineUIContainer(...),\n    new Hyperlink(new RichInline[] { new Run(\"链接\") }, NavigateUri: \"https://example.com\", OnClick: () => { /* 返回 true 已处理不导航 */ }),\n})",
+            new Column {
+                Spacing = 8,
+                Children = new Element[]
                 {
-                    new Run("brave "),
-                    new Span(new SpanStyle(Style: FontStyle.Italic), new RichInline[] { new Run("new") }),
-                }),
-                new LineBreak(),
-                new Run("second line "),
-                new InlineUIContainer(new Icon(IconImages.NavHome16)),
-                new Run(" with a "),
-                new InlineUIContainer(new Button(ButtonVariant.Outlined, () => { }, true, false, new Element[] { Txt("按钮") })),
-                new Run(" inline."),
-            })),
+                    new RichText(new RichInline[]
+                    {
+                        new Run("Hello "),
+                        new Span(new SpanStyle(Weight: FontWeight.SemiBold, Color: theme.AccentTextFillColorPrimary), new RichInline[]
+                        {
+                            new Run("brave "),
+                            new Span(new SpanStyle(Style: FontStyle.Italic), new RichInline[] { new Run("new") }),
+                        }),
+                        new LineBreak(),
+                        new Run("second line "),
+                        new InlineUIContainer(new Icon(IconImages.NavHome16)),
+                        new Run(" with a "),
+                        new InlineUIContainer(new Button(ButtonVariant.Outlined, () => { }, true, false, new Element[] { Txt("按钮") })),
+                        new Run(" inline. Visit "),
+                        new Hyperlink(new RichInline[] { new Run("the docs") },
+                            NavigateUri: "https://example.com",
+                            OnClick: () =>
+                            {
+                                setLinkNote("行内超链接被点击（OnClick 已处理，未跳转浏览器）");
+                                return true;
+                            }),
+                        new Run(" or drag-select it."),
+                    }),
+                    Muted(linkNote ?? "点上方超链接试试（已处理不跳转；去掉 OnClick 则经宿主打开浏览器）。"),
+                }}),
             }};
     }
 
@@ -447,6 +462,7 @@ public static partial class GalleryPages
     [Composable]
     public static Element MarkdownTextControlPage_Render(RenderContext ctx)
     {
+        var (mdLinkNote, setMdLinkNote) = ctx.UseState<string?>(null);
         return new Column {
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Spacing = 16,
@@ -460,14 +476,25 @@ public static partial class GalleryPages
                         Muted("Markdown 子集渲染：标题/列表/引用/代码块/分隔线 + 加粗/斜体/行内代码/链接。"),
                     }},
                 new Section(null, null,
-            "new MarkdownText(\"# Title\\n\\nPara with **bold** and `code`.\\n\\n- one\\n- two\")",
-            new MarkdownText(
-                "# Title\n\n" +
-                "Para with **bold**, *italic*, `code`, [link](https://example.com) and ~~gone~~ text that wraps across lines in the sample area.\n\n" +
-                "- first item\n- second item\n  - nested item\n\n" +
-                "1. numbered one\n2. numbered two\n\n" +
-                "> quoted **text** here\n\n" +
-                "```\nvar x = 1;\nConsole.WriteLine(x);\n```\n\n---\n\nAfter the rule.")),
+            "new MarkdownText(markdown, OnLinkClicked: url => { /* 返回 true 已处理不导航 */ })",
+            new Column {
+                Spacing = 8,
+                Children = new Element[]
+                {
+                    new MarkdownText(
+                        "# Title\n\n" +
+                        "Para with **bold**, *italic*, `code`, [link](https://example.com) and ~~gone~~ text that wraps across lines in the sample area.\n\n" +
+                        "- first item\n- second item\n  - nested item\n\n" +
+                        "1. numbered one\n2. numbered two\n\n" +
+                        "> quoted **text** here\n\n" +
+                        "```\nvar x = 1;\nConsole.WriteLine(x);\n```\n\n---\n\nAfter the rule.",
+                        OnLinkClicked: url =>
+                        {
+                            setMdLinkNote($"Markdown 链接被点击：{url}（已处理，未跳转浏览器）");
+                            return true;
+                        }),
+                    Muted(mdLinkNote ?? "点上方 [link] 试试（已处理不跳转；不传回调则经宿主打开浏览器）。"),
+                }}),
             }};
     }
 }

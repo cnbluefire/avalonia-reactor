@@ -808,8 +808,11 @@ internal static class ControlRenders
             Children = children ?? Array.Empty<Element>()};
     }
 
+    // 原名 Hyperlink_Render（生成 Controls.Hyperlink）与 RichInline 超链接（Reactor.Declarative.Hyperlink，
+    // WinUI Hyperlink 内联）命名冲突，且 WinUI 中 Hyperlink 仅为内联、独立控件是 HyperlinkButton，
+    // 故文本型独立链接改名 HyperlinkText。
     [Composable]
-    public static Element Hyperlink_Render(
+    public static Element HyperlinkText_Render(
         RenderContext ctx, string text, Action? onClick,
         bool enabled = true, TextStyle style = default)
     {
@@ -5827,25 +5830,28 @@ internal static class ControlRenders
     /// 块（标题/段落/列表/引用/代码块/分隔线）映射为 RichText 与容器元素，行内（强调/加粗/删除线/行内代码 chip/
     /// 链接）映射为 RichInline 树。主题口径取 Toolkit MarkdownThemes 默认值（标题 SemiBold 与字号阶梯、
     /// Bold=SemiBold、段落边距 (0,8,0,8)、代码块内边距 8/圆角 4、引用左条 4px、分隔线边距 (0,12,0,12)）。
-    /// 链接仅着色+下划线（框架无浏览器导航面）。
+    /// 链接为 Hyperlink 内联（强调色+下划线默认样式）：点击经 onLinkClicked 回调（Handled 不导航），
+    /// 未处理时经宿主 URL 打开面导航（宿主默认实现用系统浏览器打开）。
     /// </summary>
+    /// <param name="onLinkClicked">链接点击回调（返回 true 视为已处理、不再默认导航；为 null 时点链接经宿主 URL 打开面导航）。</param>
     [Composable]
-    public static Element MarkdownText_Render(RenderContext ctx, string text, TextStyle style = default)
+    public static Element MarkdownText_Render(
+        RenderContext ctx, string text, TextStyle style = default, Func<string, bool>? onLinkClicked = null)
     {
         var theme = ThemeAmbient.Current;
         var blocks = ctx.UseMemo(() => MarkdownParser.Parse(text), text);
         var children = new System.Collections.Generic.List<Element>(blocks.Count);
         foreach (var block in blocks)
-            children.Add(RenderMdBlock(block, style, theme, level: 0));
+            children.Add(RenderMdBlock(block, style, theme, level: 0, onLinkClicked));
         return new Column { Children = children };
     }
 
-    private static Element RenderMdBlock(MdBlock block, TextStyle baseStyle, UiTheme theme, int level)
+    private static Element RenderMdBlock(MdBlock block, TextStyle baseStyle, UiTheme theme, int level, Func<string, bool>? onLinkClicked)
     {
         switch (block)
         {
             case MdParagraph paragraph:
-                return BoxOf(new RichText(ConvertMdInlines(paragraph.Inlines, theme), baseStyle), new Thickness(0, 8, 0, 8));
+                return BoxOf(new RichText(ConvertMdInlines(paragraph.Inlines, theme, onLinkClicked), baseStyle), new Thickness(0, 8, 0, 8));
             case MdHeading heading:
             {
                 var (size, topMargin) = heading.Level switch
@@ -5858,7 +5864,7 @@ internal static class ControlRenders
                     _ => (12.0, 8.0),
                 };
                 var headingStyle = baseStyle with { FontSize = size, Weight = FontWeight.SemiBold };
-                return BoxOf(new RichText(ConvertMdInlines(heading.Inlines, theme), headingStyle), new Thickness(0, topMargin, 0, 0));
+                return BoxOf(new RichText(ConvertMdInlines(heading.Inlines, theme, onLinkClicked), headingStyle), new Thickness(0, topMargin, 0, 0));
             }
             case MdListBlock list:
             {
@@ -5868,9 +5874,9 @@ internal static class ControlRenders
                     var item = list.Items[i];
                     var marker = list.Ordered ? (list.Start + i).ToString(System.Globalization.CultureInfo.InvariantCulture) + "." : "•";
                     var contentChildren = new System.Collections.Generic.List<Element>(1 + item.Children.Count);
-                    contentChildren.Add(new RichText(ConvertMdInlines(item.Inlines, theme), baseStyle).Weight(1));
+                    contentChildren.Add(new RichText(ConvertMdInlines(item.Inlines, theme, onLinkClicked), baseStyle).Weight(1));
                     foreach (var child in item.Children)
-                        contentChildren.Add(RenderMdBlock(child, baseStyle, theme, level + 1));
+                        contentChildren.Add(RenderMdBlock(child, baseStyle, theme, level + 1, onLinkClicked));
                     itemElements.Add(new Box {
                         Modifier = Modifier.Empty.Then(new PaddingElement(new Thickness(level * 32, 0, 0, 0))),
                         Children = new Element[]
@@ -5892,7 +5898,7 @@ internal static class ControlRenders
             {
                 var inner = new System.Collections.Generic.List<Element>(quote.Blocks.Count);
                 foreach (var child in quote.Blocks)
-                    inner.Add(RenderMdBlock(child, baseStyle, theme, level));
+                    inner.Add(RenderMdBlock(child, baseStyle, theme, level, onLinkClicked));
                 return BoxOf(
                     new Row {
                         Children = new Element[]
@@ -5945,7 +5951,7 @@ internal static class ControlRenders
     }
 
     /// <summary>Markdown 行内中间模型 → RichInline 树（主题着色在此注入：链接强调色、行内代码 chip）。</summary>
-    private static IReadOnlyList<RichInline> ConvertMdInlines(IReadOnlyList<MdInline> inlines, UiTheme theme)
+    private static IReadOnlyList<RichInline> ConvertMdInlines(IReadOnlyList<MdInline> inlines, UiTheme theme, Func<string, bool>? onLinkClicked)
     {
         var result = new System.Collections.Generic.List<RichInline>(inlines.Count);
         foreach (var inline in inlines)
@@ -5956,13 +5962,13 @@ internal static class ControlRenders
                     result.Add(new Run(text.Text));
                     break;
                 case MdEmphasis emphasis:
-                    result.Add(new Span(new SpanStyle(Style: FontStyle.Italic), ConvertMdInlines(emphasis.Children, theme)));
+                    result.Add(new Span(new SpanStyle(Style: FontStyle.Italic), ConvertMdInlines(emphasis.Children, theme, onLinkClicked)));
                     break;
                 case MdStrong strong:
-                    result.Add(new Span(new SpanStyle(Weight: FontWeight.SemiBold), ConvertMdInlines(strong.Children, theme)));
+                    result.Add(new Span(new SpanStyle(Weight: FontWeight.SemiBold), ConvertMdInlines(strong.Children, theme, onLinkClicked)));
                     break;
                 case MdStrikethrough strike:
-                    result.Add(new Span(new SpanStyle(Decoration: TextDecoration.LineThrough), ConvertMdInlines(strike.Children, theme)));
+                    result.Add(new Span(new SpanStyle(Decoration: TextDecoration.LineThrough), ConvertMdInlines(strike.Children, theme, onLinkClicked)));
                     break;
                 case MdCode code:
                 {
@@ -5982,9 +5988,11 @@ internal static class ControlRenders
                     break;
                 }
                 case MdLink link:
-                    result.Add(new Span(
-                        new SpanStyle(Color: theme.AccentTextFillColorPrimary, Decoration: TextDecoration.Underline),
-                        ConvertMdInlines(link.Children, theme)));
+                    // 超链接内联（WinUI Hyperlink 口径）：点击经回调/导航面，Handled 时不默认导航。
+                    result.Add(new Hyperlink(
+                        ConvertMdInlines(link.Children, theme, onLinkClicked),
+                        NavigateUri: link.Url,
+                        OnClick: onLinkClicked is null ? null : () => onLinkClicked(link.Url)));
                     break;
                 case MdLineBreak:
                     result.Add(new LineBreak());

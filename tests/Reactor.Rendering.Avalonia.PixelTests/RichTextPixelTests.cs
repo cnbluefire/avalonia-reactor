@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Media.Imaging;
@@ -165,6 +166,123 @@ public sealed class RichTextPixelTests
                 window.Close();
             }
         });
+    }
+
+    [Fact]
+    public void Hyperlink_ClickInRealWindow_HandledAndNavigation()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var activated = new List<string>();
+            string? launched = null;
+            var host = new ReactorHost(
+                new LinkProbeHost(activated.Add),
+                uri =>
+                {
+                    launched = uri;
+                    return true;
+                });
+            var window = new global::Avalonia.Controls.Window {
+                Width = 520,
+                Height = 220,
+                Background = new global::Avalonia.Media.SolidColorBrush(global::Avalonia.Media.Color.FromRgb(0, 0, 0)),
+                Content = host.View,
+            };
+            window.Styles.Add(new global::Avalonia.Themes.Fluent.FluentTheme());
+            window.Show();
+            try
+            {
+                var root = host.Root!;
+                for (var attempt = 0; attempt < 30 && root.Size.Width <= 0; attempt++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                    Dispatcher.UIThread.RunJobs();
+                }
+
+                for (var i = 0; i < 3; i++)
+                {
+                    var f = HeadlessComposition.Render(window);
+                    f.Dispose();
+                }
+
+                RichTextNode? rich = null;
+                void Search(Node node)
+                {
+                    if (rich is not null)
+                        return;
+                    if (node is RichTextNode r)
+                    {
+                        rich = r;
+                        return;
+                    }
+
+                    foreach (var c in node.Children)
+                        Search(c);
+                }
+
+                Search(root);
+                Assert.NotNull(rich);
+                var node = rich!;
+                var result = node.LastTextResult!;
+                Assert.Equal("go first then second end", result.Text.Text);
+
+                global::Avalonia.Point PointAt(int offset) => new(
+                    node.Position.X + result.GetHorizontalPosition(offset) + 2,
+                    node.Position.Y + result.GetLineTop(result.GetLineForOffset(offset)) + 5);
+
+                void Click(int offset)
+                {
+                    var p = PointAt(offset);
+                    window.MouseMove(p);
+                    window.MouseDown(p, MouseButton.Left);
+                    window.MouseUp(p, MouseButton.Left);
+                }
+
+                // 第一段链接 Handled：回调触发、宿主 Launcher 不被调用。
+                Click(5);
+                Assert.Equal(new[] { "first" }, activated);
+                Assert.Null(launched);
+
+                // 第二段链接未处理：回调后经宿主 Launcher 导航到其 Uri。
+                Click(17);
+                Assert.Equal(new[] { "first", "second" }, activated);
+                Assert.Equal("https://second.example", launched);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    private sealed record LinkProbeHost(Action<string> OnActivated) : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            return new RichText(new RichInline[]
+            {
+                new Run("go "),
+                new Hyperlink(
+                    new RichInline[] { new Run("first") },
+                    NavigateUri: "https://first.example",
+                    OnClick: () =>
+                    {
+                        OnActivated("first");
+                        return true;
+                    }),
+                new Run(" then "),
+                new Hyperlink(
+                    new RichInline[] { new Run("second") },
+                    NavigateUri: "https://second.example",
+                    OnClick: () =>
+                    {
+                        OnActivated("second");
+                        return false;
+                    }),
+                new Run(" end"),
+            });
+        }
     }
 
     private sealed record ProbeHost : Element, IComposableElement, IHasDelegatesElement

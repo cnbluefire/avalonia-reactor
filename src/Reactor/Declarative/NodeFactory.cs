@@ -16,17 +16,20 @@ internal sealed class NodeFactory
     /// <summary>引擎帧钟（同程序集接缝：协调器合成面板的状态对象需要绑定同一时钟）。</summary>
     internal MonotonicFrameClock? FrameClock => _frameClock;
     private readonly Func<IClipboard?>? _clipboardProvider;
+    private readonly Func<string, bool>? _urlLauncher;
     private readonly FrameRegistry _frames;
 
     public NodeFactory(
         AvaloniaTextShaper? textShaper = null,
         MonotonicFrameClock? frameClock = null,
         Func<IClipboard?>? clipboardProvider = null,
-        FrameRegistry? frames = null)
+        FrameRegistry? frames = null,
+        Func<string, bool>? urlLauncher = null)
     {
         _textShaper = textShaper ?? new AvaloniaTextShaper();
         _frameClock = frameClock;
         _clipboardProvider = clipboardProvider;
+        _urlLauncher = urlLauncher;
         _frames = frames ?? new FrameRegistry(frameClock, _ => { });
     }
 
@@ -158,7 +161,7 @@ internal sealed class NodeFactory
     /// <summary>富文本节点组装：行内模型转换 + 行内容器宿主同步（复用同位同型宿主、其余新建）。</summary>
     private RichTextNode CreateRichText(RichTextSurface surface)
     {
-        var node = new RichTextNode(_textShaper);
+        var node = new RichTextNode(_textShaper) { UrlLauncher = _urlLauncher };
         ApplyRichText(node, surface);
         return node;
     }
@@ -229,6 +232,13 @@ internal sealed class NodeFactory
                     core.Add(new RichTextSpan(style, ConvertInlines(span.Children, style, hosts, previousHosts, owner)));
                     break;
                 }
+                case Hyperlink link:
+                    core.Add(new RichTextHyperlink(
+                        link.Style,
+                        ConvertInlines(link.Children, link.Style, hosts, previousHosts, owner),
+                        link.NavigateUri,
+                        link.OnClick));
+                    break;
                 case LineBreak:
                     core.Add(RichTextLineBreak.Instance);
                     break;

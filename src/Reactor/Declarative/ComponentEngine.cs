@@ -28,13 +28,14 @@ internal sealed class ComponentEngine : IDisposable
         INodeMutator? mutator = null,
         IRecomposerScheduler? scheduler = null,
         MonotonicFrameClock? frameClock = null,
-        Func<IClipboard?>? clipboardProvider = null)
+        Func<IClipboard?>? clipboardProvider = null,
+        Func<string, bool>? urlLauncher = null)
     {
         _rootElement = rootElement ?? throw new ArgumentNullException(nameof(rootElement));
         _mutator = mutator ?? new NodeMutator();
         _frames = new FrameRegistry(frameClock, MarkFrameDirty, clipboardProvider);
         _reconciler = new Reconciler(
-            new NodeFactory(textShaper, frameClock, clipboardProvider, _frames),
+            new NodeFactory(textShaper, frameClock, clipboardProvider, _frames, urlLauncher),
             onNodeExiting: OnNodeExiting,
             onNodeExitCancelled: OnNodeExitCancelled,
             sweepDetached: () => _frames.SweepDetached(Root));

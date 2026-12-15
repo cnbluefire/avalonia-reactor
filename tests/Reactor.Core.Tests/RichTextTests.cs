@@ -170,6 +170,117 @@ public sealed class RichTextTests
         Assert.Equal("abcd", copied);
     }
 
+    private static RichTextNode BuildLinkNode(Func<bool>? onClick, out Func<string?> launchedUri, TextStyle? style = null)
+    {
+        var node = BuildNode(new RichInlineModel[]
+        {
+            new RichTextRun("see "),
+            new RichTextHyperlink(default, new RichInlineModel[] { new RichTextRun("example") }, "https://example.com", onClick),
+            new RichTextRun(" now"),
+        }, style);
+        string? captured = null;
+        node.UrlLauncher = uri =>
+        {
+            captured = uri;
+            return true;
+        };
+        launchedUri = () => captured;
+        return node;
+    }
+
+    private static void ClickAt(PointerInputEventProcessor processor, RichTextNode node, Point point, long timestampNanos)
+    {
+        Send(processor, node, PointerEventType.Press, point, true, false, timestampNanos);
+        Send(processor, node, PointerEventType.Release, point, false, true, timestampNanos + 16_000_000);
+    }
+
+    [Fact]
+    public void Hyperlink_ClickUnhandled_Navigates()
+    {
+        var clicked = false;
+        var node = BuildLinkNode(() =>
+        {
+            clicked = true;
+            return false;
+        }, out var launched);
+        LayoutAt(node, 1000);
+        var processor = Processor;
+
+        ClickAt(processor, node, PointAtOffset(node, 6), 0);
+
+        Assert.True(clicked, "OnClick 应被调用");
+        Assert.Equal("https://example.com", launched());
+    }
+
+    [Fact]
+    public void Hyperlink_ClickHandled_SkipsNavigation()
+    {
+        var node = BuildLinkNode(() => true, out var launched);
+        LayoutAt(node, 1000);
+        var processor = Processor;
+
+        ClickAt(processor, node, PointAtOffset(node, 6), 0);
+
+        Assert.Null(launched());
+    }
+
+    [Fact]
+    public void Hyperlink_DragBeyondThreshold_SelectsInsteadOfActivating()
+    {
+        var clicked = false;
+        var node = BuildLinkNode(() =>
+        {
+            clicked = true;
+            return false;
+        }, out var launched);
+        LayoutAt(node, 1000);
+        var processor = Processor;
+
+        var start = PointAtOffset(node, 5);
+        var end = PointAtOffset(node, 10);
+        Send(processor, node, PointerEventType.Press, start, true, false, 0);
+        Send(processor, node, PointerEventType.Move, end, true, true, 16_000_000);
+        Send(processor, node, PointerEventType.Release, end, false, true, 32_000_000);
+
+        Assert.False(clicked, "拖动越过阈值不应激活链接");
+        Assert.Null(launched());
+        Assert.True(node.HasSelection, $"应转为选区拖选，实际选区=[{node.SelectionStart},{node.SelectionEnd})");
+        Assert.Contains("mpl", node.GetSelectionText());
+    }
+
+    [Fact]
+    public void Hyperlink_NonSelectable_StillActivates()
+    {
+        var clicked = false;
+        var node = BuildLinkNode(() =>
+        {
+            clicked = true;
+            return true;
+        }, out _);
+        node.Selectable = false;
+        LayoutAt(node, 1000);
+        var processor = Processor;
+
+        ClickAt(processor, node, PointAtOffset(node, 6), 0);
+
+        Assert.True(clicked, "不可选文本里超链接仍应可点");
+        Assert.False(node.HasSelection);
+    }
+
+    [Fact]
+    public void Hyperlink_DefaultStyle_AccentUnderline()
+    {
+        var node = BuildLinkNode(null, out _);
+        LayoutAt(node, 1000);
+
+        var text = node.LastTextResult!.Text;
+        var range = Assert.Single(text.SpanStyles, r => text.Text[r.Start..r.End] == "example");
+        Assert.Equal(TextDecoration.Underline, range.Item.Decoration);
+        Assert.Equal(ThemeAmbient.Current.AccentTextFillColorPrimary, range.Item.Color);
+        // 节点树启发打印（纪律）：扁平文本与选区/链接范围自洽。
+        Assert.Equal("see example now", text.Text);
+    }
+
     private sealed class FakeClipboard : IClipboard
     {
         private readonly Action<string> _onSet;

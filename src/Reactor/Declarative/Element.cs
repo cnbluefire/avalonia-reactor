@@ -418,6 +418,17 @@ public sealed record LineBreak : RichInline;
 /// </summary>
 public sealed record InlineUIContainer(Element Child, PlaceholderVerticalAlign BaselineAlignment = PlaceholderVerticalAlign.TextCenter) : RichInline;
 
+/// <summary>
+/// 行内超链接（对应 WinUI <c>Hyperlink</c> 内联）：默认强调色文字 + 下划线，Style 为其上叠加的增量覆盖。
+/// 单击（按下未拖动）激活：<see cref="OnClick"/> 返回 true 视为已处理而不再导航；未处理且声明了
+/// <see cref="NavigateUri"/> 时经宿主 URL 打开面导航。拖动越过阈值则转为选区拖选（点击不激活）。
+/// </summary>
+public sealed record Hyperlink(
+    IReadOnlyList<RichInline> Children,
+    string? NavigateUri = null,
+    Func<bool>? OnClick = null,
+    SpanStyle Style = default) : RichInline;
+
 /// <summary>选区快照（范围 + 纯文本，行内容器贡献空文本）：供声明层刷新右键菜单复制态与执行复制。</summary>
 public sealed record RichSelection(TextRange Range, string Text);
 

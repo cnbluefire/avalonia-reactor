@@ -32,6 +32,17 @@ public sealed record RichTextLineBreak : RichInlineModel
 public sealed record RichInlineBox(PlaceholderVerticalAlign Align, int HostIndex) : RichInlineModel;
 
 /// <summary>
+/// 行内超链接（对应 WinUI <c>Hyperlink</c> 内联）：子行内 + 可选导航 URI 与点击回调。
+/// 样式增量叠在链接默认样式（强调色文字 + 下划线）之上。点击（按下后未拖动）时：
+/// OnClick 返回 true 视为已处理（不再导航），否则经宿主 UrlLauncher 打开 Uri。
+/// </summary>
+public sealed record RichTextHyperlink(
+    SpanStyle Style,
+    IReadOnlyList<RichInlineModel> Children,
+    string? Uri = null,
+    Func<bool>? OnClick = null) : RichInlineModel;
+
+/// <summary>
 /// 富文本节点（对应 Avalonia <see cref="global::Avalonia.Controls.TextBlock"/> + SelectableTextBlock 语义）：
 /// 行内模型扁平化为 <see cref="AnnotatedString"/>（SpanStyle 覆盖 + 占位行内内容），排版全程走 Avalonia
 /// TextLayout 引擎（与 Avalonia TextBlock 同一断行/行高/基线口径）；行内 UI 容器按占位矩形摆放其宿主节点。
@@ -80,7 +91,11 @@ internal sealed class RichTextNode : Node
         Modifiers.AddPinned(new PointerHandlerModifierNode
         {
             Handler = OnPointer,
-            Cancelled = () => _dragging = false,
+            Cancelled = () =>
+            {
+                _dragging = false;
+                _linkCandidate = -1;
+            },
         });
         Modifiers.AddPinned(new KeyHandlerModifierNode
         {
@@ -135,6 +150,14 @@ internal sealed class RichTextNode : Node
 
     /// <summary>剪贴板供给（工厂接线，同 TextInputNode）。</summary>
     internal Func<IClipboard?>? ClipboardProvider { get; set; }
+
+    /// <summary>URL 打开面（工厂/引擎注入；未注入时链接导航为空操作，OnClick 仍照常回调）。</summary>
+    internal Func<string, bool>? UrlLauncher { get; set; }
+
+    private readonly List<(int Start, int End, string? Uri, Func<bool>? OnClick)> _linkRanges = new();
+    private int _linkCandidate = -1;
+    private Point _linkPressPosition;
+    private int _linkPressOffset;
 
     public int SelectionStart => Math.Min(_anchor, _caret);
 
@@ -262,7 +285,8 @@ internal sealed class RichTextNode : Node
         for (var i = 0; i < Children.Count; i++)
             _hostPlaceables[i] = scope.Measure(Children[i], Constraints.Loose(availWidth, double.PositiveInfinity));
 
-        _annotated = Flatten(_inlines, _hostPlaceables);
+        _linkRanges.Clear();
+        _annotated = Flatten(_inlines, _hostPlaceables, _linkRanges);
         _semantics.Configuration.Set(SemanticsProperties.Text, PlainText);
         ClampSelection();
 
@@ -330,19 +354,25 @@ internal sealed class RichTextNode : Node
         return lineTop + offsetY;
     }
 
-    /// <summary>行内模型 → AnnotatedString：Span 样式靠 Builder 栈层叠，行内容器写替代字符 + 占位范围。</summary>
-    private static AnnotatedString Flatten(IReadOnlyList<RichInlineModel> inlines, IReadOnlyList<Placeable> hostPlaceables)
+    /// <summary>行内模型 → AnnotatedString：Span 样式靠 Builder 栈层叠，行内容器写替代字符 + 占位范围，
+    /// 超链接在默认样式（强调色+下划线）上叠加增量并登记范围（供点击命中）。</summary>
+    private AnnotatedString Flatten(
+        IReadOnlyList<RichInlineModel> inlines,
+        IReadOnlyList<Placeable> hostPlaceables,
+        List<(int Start, int End, string? Uri, Func<bool>? OnClick)> linkRanges)
     {
         var builder = new AnnotatedString.Builder();
-        AppendInlines(builder, inlines, hostPlaceables);
+        AppendInlines(builder, inlines, hostPlaceables, linkRanges);
         return builder.ToAnnotatedString();
     }
 
-    private static void AppendInlines(
+    private void AppendInlines(
         AnnotatedString.Builder builder,
         IReadOnlyList<RichInlineModel> inlines,
-        IReadOnlyList<Placeable> hostPlaceables)
+        IReadOnlyList<Placeable> hostPlaceables,
+        List<(int Start, int End, string? Uri, Func<bool>? OnClick)> linkRanges)
     {
+        var theme = ThemeAmbient.Current;
         foreach (var inline in inlines)
         {
             switch (inline)
@@ -356,8 +386,18 @@ internal sealed class RichTextNode : Node
                         builder.WithStyle(run.Style, b => b.Append(run.Text));
                     break;
                 case RichTextSpan span:
-                    builder.WithStyle(span.Style, b => AppendInlines(b, span.Children, hostPlaceables));
+                    builder.WithStyle(span.Style, b => AppendInlines(b, span.Children, hostPlaceables, linkRanges));
                     break;
+                case RichTextHyperlink link:
+                {
+                    var linkStyle = new SpanStyle(
+                        Color: theme.AccentTextFillColorPrimary,
+                        Decoration: TextDecoration.Underline).Merge(link.Style);
+                    var start = builder.Length;
+                    builder.WithStyle(linkStyle, b => AppendInlines(b, link.Children, hostPlaceables, linkRanges));
+                    linkRanges.Add((start, builder.Length, link.Uri, link.OnClick));
+                    break;
+                }
                 case RichTextLineBreak:
                     builder.Append('\n');
                     break;
@@ -371,6 +411,33 @@ internal sealed class RichTextNode : Node
                     break;
             }
         }
+    }
+
+    /// <summary>offset 命中的链接下标（最内层优先；恰落在末字符之后（offset==End）也算命中链接尾）。</summary>
+    private int LinkAtOffset(int offset)
+    {
+        var best = -1;
+        var bestLength = int.MaxValue;
+        for (var i = 0; i < _linkRanges.Count; i++)
+        {
+            var r = _linkRanges[i];
+            var inside = offset >= r.Start && (offset < r.End || (offset == r.End && r.End > r.Start));
+            if (inside && r.End - r.Start < bestLength)
+            {
+                best = i;
+                bestLength = r.End - r.Start;
+            }
+        }
+
+        return best;
+    }
+
+    private void ActivateLink(int index)
+    {
+        var link = _linkRanges[index];
+        var handled = link.OnClick?.Invoke() ?? false;
+        if (!handled && link.Uri is not null)
+            UrlLauncher?.Invoke(link.Uri);
     }
 
     protected override void DrawCore(DrawScope scope)
@@ -414,7 +481,11 @@ internal sealed class RichTextNode : Node
 
     private void OnPointer(PointerEvent pointerEvent, PointerEventPass pass, Size size)
     {
-        if (pass != PointerEventPass.Main || pointerEvent.Changes.Count == 0 || !_selectable)
+        if (pass != PointerEventPass.Main || pointerEvent.Changes.Count == 0)
+            return;
+
+        // 不可选时仅放行超链接点击（WinUI：IsTextSelectionEnabled=false 时 Hyperlink 仍可点），选区手势不启。
+        if (!_selectable && _linkRanges.Count == 0)
             return;
 
         var change = pointerEvent.Changes[0];
@@ -435,8 +506,28 @@ internal sealed class RichTextNode : Node
                 _lastPressTimestamp = change.TimestampNanos;
                 _lastPressPosition = change.Position;
 
-                _focusable.RequestFocus();
                 var offset = OffsetForPosition(change.Position);
+
+                // 超链接按下：先记候选（不动选区）；拖动越过阈值（4px）转为选区拖选，
+                // 原地松手且仍在同一链接上才激活（WinUI Hyperlink 点击语义）。
+                var linkIndex = LinkAtOffset(offset);
+                if (linkIndex >= 0)
+                {
+                    if (_selectable)
+                        _focusable.RequestFocus();
+                    _linkCandidate = linkIndex;
+                    _linkPressPosition = change.Position;
+                    _linkPressOffset = offset;
+                    _dragging = false;
+                    _trackedId = change.Id;
+                    change.Consume();
+                    break;
+                }
+
+                if (!_selectable)
+                    return;
+
+                _focusable.RequestFocus();
                 if (_clickChain >= 3)
                 {
                     SelectParagraph(offset);
@@ -458,7 +549,30 @@ internal sealed class RichTextNode : Node
                 break;
 
             case PointerEventType.Move:
-                if (_dragging && change.Id == _trackedId)
+                if (_linkCandidate >= 0 && change.Id == _trackedId)
+                {
+                    var dx = change.Position.X - _linkPressPosition.X;
+                    var dy = change.Position.Y - _linkPressPosition.Y;
+                    if (dx * dx + dy * dy > 16)
+                    {
+                        _linkCandidate = -1;
+                        if (_selectable)
+                        {
+                            // 拖动越过阈值：转为选区拖选（自按下偏移为锚点）。
+                            _anchor = _linkPressOffset;
+                            _caret = OffsetForPosition(change.Position);
+                            _dragging = true;
+                            NotifySelectionChanged();
+                            InvalidateDraw();
+                            change.Consume();
+                        }
+                    }
+                    else
+                    {
+                        change.Consume();
+                    }
+                }
+                else if (_dragging && change.Id == _trackedId)
                 {
                     _caret = OffsetForPosition(change.Position);
                     NotifySelectionChanged();
@@ -469,7 +583,21 @@ internal sealed class RichTextNode : Node
                 break;
 
             case PointerEventType.Release:
+                if (_linkCandidate >= 0 && change.Id == _trackedId)
+                {
+                    var candidate = _linkCandidate;
+                    _linkCandidate = -1;
+                    if (LinkAtOffset(OffsetForPosition(change.Position)) == candidate)
+                        ActivateLink(candidate);
+                    change.Consume();
+                    break;
+                }
+
+                _dragging = false;
+                break;
+
             case PointerEventType.Cancel:
+                _linkCandidate = -1;
                 _dragging = false;
                 break;
         }
