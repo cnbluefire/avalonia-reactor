@@ -19,7 +19,7 @@ namespace Reactor.Core;
 /// </summary>
 internal sealed class DateTimeFlyoutPanelNode : Node
 {
-    private const float ItemHeight = 40;
+    internal const float ItemHeight = 40;
     private const float ViewportHeight = 240;
     private const float AcceptRowHeight = 41;
     private const float BorderInset = 1;
@@ -36,7 +36,7 @@ internal sealed class DateTimeFlyoutPanelNode : Node
 
     /// <summary>打开展开动画进度（0→1，250ms PopupThemeTransition 口径）：项按距带中心距离压缩、
     /// 裁剪窗由带向外展开，选中项恒在带中心（与头本体对齐的 ComboBox 式展开）。</summary>
-    private readonly Animatable<float, AnimationVector1D> _openAnim;
+    private Animatable<float, AnimationVector1D> _openAnim;
     private bool _openStarted;
 
     private sealed class Column
@@ -46,6 +46,10 @@ internal sealed class DateTimeFlyoutPanelNode : Node
         public required float Weight;
         public required Animatable<float, AnimationVector1D> Offset;
         public CancellationTokenSource? SnapCts;
+
+        /// <summary>不回绕列（TimePicker 的 AM/PM 列）：只画 0..len-1 两项、步进/吸附钳制在区间内、
+        /// 无上下箭头钮（WinUI 样式：周期列上下空白，不重复 AM/PM）。</summary>
+        public bool NoWrap;
 
         /// <summary>当前选中下标（Offset 四舍五入后回绕）。</summary>
         public int SelectedIndex
@@ -140,8 +144,12 @@ internal sealed class DateTimeFlyoutPanelNode : Node
         Action<TimeOnly>? onTimeAccepted,
         Action? onDismissed,
         int openTick = 0,
-        double panelWidth = 0)
+        double panelWidth = 0,
+        Animatable<float, AnimationVector1D>? openAnimation = null)
     {
+        // 展开进度可由声明层共享（飞层呈现器外层动画裁剪与面板内裁剪共用同一进度）。
+        if (openAnimation is not null && !ReferenceEquals(_openAnim, openAnimation))
+            _openAnim = openAnimation;
         _style = style.Equals(default(TextStyle)) ? TextStyle.Default : style;
         OnDateAccepted = onDateAccepted;
         OnTimeAccepted = onTimeAccepted;
@@ -281,8 +289,10 @@ internal sealed class DateTimeFlyoutPanelNode : Node
 
         _columns.Add(MakeDateColumn(minuteTexts, minuteValues, 1, time.Minute));
 
-        _columns.Add(MakeDateColumn(
-            new[] { "AM", "PM" }, new[] { 0, 1 }, 1, time.Hour < 12 ? 0 : 1));
+        var periodColumn = MakeDateColumn(
+            new[] { "AM", "PM" }, new[] { 0, 1 }, 1, time.Hour < 12 ? 0 : 1);
+        periodColumn.NoWrap = true;
+        _columns.Add(periodColumn);
     }
 
     static int Hour12Of(int hour24) => hour24 % 12 == 0 ? 12 : hour24 % 12;
@@ -466,11 +476,15 @@ internal sealed class DateTimeFlyoutPanelNode : Node
             if (_clock is not null && velocity != 0f)
             {
                 var projected = start + velocity * 0.25f;
+                if (column.NoWrap)
+                    projected = Math.Clamp(projected, 0, (column.Values.Length - 1) * ItemHeight);
                 await column.Offset.AnimateTo(projected, DecaySpec, cancellationToken: token, initialVelocity: velocity);
             }
 
             var current = column.Offset.Value;
             var target = (float)Math.Round(current / ItemHeight) * ItemHeight;
+            if (column.NoWrap)
+                target = Math.Clamp(target, 0, (column.Values.Length - 1) * ItemHeight);
             if (_clock is not null)
                 await column.Offset.AnimateTo(target, SnapSpec, cancellationToken: token);
             else
@@ -494,6 +508,8 @@ internal sealed class DateTimeFlyoutPanelNode : Node
         var current = column.Offset.Value;
         var snapped = (float)Math.Round(current / ItemHeight) * ItemHeight;
         var target = snapped + direction * ItemHeight;
+        if (column.NoWrap)
+            target = Math.Clamp(target, 0, (column.Values.Length - 1) * ItemHeight);
         CancelColumnAnimation(column);
         var cts = new CancellationTokenSource();
         column.SnapCts = cts;
@@ -520,7 +536,7 @@ internal sealed class DateTimeFlyoutPanelNode : Node
 
     static void NormalizeOffset(Column column)
     {
-        if (column.Values.Length == 0)
+        if (column.Values.Length == 0 || column.NoWrap)
             return;
         var total = column.Values.Length * ItemHeight;
         var wrapped = column.Offset.Value % total;
@@ -600,10 +616,13 @@ internal sealed class DateTimeFlyoutPanelNode : Node
                 var colRect = ColumnRect(col, widths);
                 var relY = local.Y - colRect.Y;
                 var buttonDir = 0;
-                if (relY < UpDownButtonHeight)
-                    buttonDir = -1;
-                else if (relY >= ViewportHeight - UpDownButtonHeight)
-                    buttonDir = 1;
+                if (!_columns[col].NoWrap)
+                {
+                    if (relY < UpDownButtonHeight)
+                        buttonDir = -1;
+                    else if (relY >= ViewportHeight - UpDownButtonHeight)
+                        buttonDir = 1;
+                }
 
                 _pressColumn = col;
                 _dragId = change.Id;
@@ -747,6 +766,8 @@ internal sealed class DateTimeFlyoutPanelNode : Node
 
     async Task SnapToTargetAsync(int columnIndex, Column column, float target, CancellationToken token)
     {
+        if (column.NoWrap)
+            target = Math.Clamp(target, 0, (column.Values.Length - 1) * ItemHeight);
         try
         {
             if (_clock is not null)
@@ -935,6 +956,9 @@ internal sealed class DateTimeFlyoutPanelNode : Node
                     if (itemCenterY < selectorTop - ItemHeight || itemCenterY > selectorTop + ViewportHeight + ItemHeight)
                         continue;
 
+                    // 不回绕列（AM/PM）：只画真实项 0..len-1，区间外空白（不重复 AM/PM）。
+                    if (column.NoWrap && (raw < 0 || raw >= column.Values.Length))
+                        continue;
                     var wrapped = raw % column.Values.Length;
                     if (wrapped < 0)
                         wrapped += column.Values.Length;
@@ -966,9 +990,9 @@ internal sealed class DateTimeFlyoutPanelNode : Node
             scope.Stroke(inset, CornerRadius.All(Math.Max(0, UiTheme.ControlCornerRadius - 2)), theme.FocusStrokeColorOuter, 1);
         }
 
-        // 上/下 RepeatButton（悬停列浮现，高 34；按下字形缩放 0.875）。
+        // 上/下 RepeatButton（悬停列浮现，高 34；按下字形缩放 0.875）。不回绕列（AM/PM）无箭头钮。
         var buttonColumn = _pressButtonDir != 0 ? _pressColumn : _hoverColumn;
-        if (_enabled && buttonColumn >= 0 && buttonColumn < _columns.Count)
+        if (_enabled && buttonColumn >= 0 && buttonColumn < _columns.Count && !_columns[buttonColumn].NoWrap)
         {
             var rect = ColumnRect(buttonColumn, widths);
             rect = new Rect(bounds.X + rect.X, selectorTop, rect.Width, ViewportHeight);

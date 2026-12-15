@@ -157,7 +157,8 @@ internal sealed class NodeFactory
             flyout.OnTimeAccepted,
             flyout.OnDismissed,
             flyout.OpenTick,
-            flyout.PanelWidth);
+            flyout.PanelWidth,
+            flyout.OpenAnimation);
 
     /// <summary>富文本节点组装：行内模型转换 + 行内容器宿主同步（复用同位同型宿主、其余新建）。</summary>
     private RichTextNode CreateRichText(RichTextSurface surface)

@@ -736,6 +736,129 @@ public sealed class Clip : DrawModifierNode
 }
 
 /// <summary>
+/// 动画裁剪：裁剪窗以 <see cref="CenterFromTop"/> 为轴由 <see cref="MinHeight"/> 向整节点高按
+/// <see cref="Progress"/> 生长（ComboBox 式展开）。置于阴影外层时背景/阴影/内容一同被裁。
+/// </summary>
+public sealed class AnimatedClip : DrawModifierNode
+{
+    public AnimatedClip(Animatable<float, AnimationVector1D> progress, double centerFromTop, double minHeight, CornerRadius radius)
+    {
+        Progress = progress;
+        CenterFromTop = centerFromTop;
+        MinHeight = minHeight;
+        Radius = radius;
+    }
+
+    private Animatable<float, AnimationVector1D> _progress;
+    private double _centerFromTop;
+    private double _minHeight;
+    private CornerRadius _radius;
+
+    public Animatable<float, AnimationVector1D> Progress
+    {
+        get => _progress;
+        set
+        {
+            if (ReferenceEquals(_progress, value))
+                return;
+            _progress = value;
+            Host?.InvalidateDraw();
+        }
+    }
+
+    public double CenterFromTop
+    {
+        get => _centerFromTop;
+        set
+        {
+            if (_centerFromTop.Equals(value))
+                return;
+            _centerFromTop = value;
+            Host?.InvalidateDraw();
+        }
+    }
+
+    public double MinHeight
+    {
+        get => _minHeight;
+        set
+        {
+            if (_minHeight.Equals(value))
+                return;
+            _minHeight = value;
+            Host?.InvalidateDraw();
+        }
+    }
+
+    public CornerRadius Radius
+    {
+        get => _radius;
+        set
+        {
+            if (_radius.Equals(value))
+                return;
+            _radius = value;
+            Host?.InvalidateDraw();
+        }
+    }
+
+    public override void Draw(DrawScope scope, DrawNext next)
+    {
+        var p = Math.Clamp(Progress.Value, 0f, 1f);
+        var b = scope.SpaceBounds;
+        var h = MinHeight + (b.Height - MinHeight) * p;
+        scope.PushClip(new Rect(b.X, b.Y + CenterFromTop - h / 2, b.Width, h), Radius);
+        try
+        {
+            next(scope);
+        }
+        finally
+        {
+            scope.Pop();
+        }
+    }
+}
+
+/// <summary><see cref="AnimatedClip"/> 的不可变描述符。</summary>
+public sealed class AnimatedClipElement : ModifierNodeElement<AnimatedClip>
+{
+    public AnimatedClipElement(Animatable<float, AnimationVector1D> progress, double centerFromTop, double minHeight, CornerRadius radius)
+    {
+        Progress = progress;
+        CenterFromTop = centerFromTop;
+        MinHeight = minHeight;
+        Radius = radius;
+    }
+
+    public Animatable<float, AnimationVector1D> Progress { get; }
+
+    public double CenterFromTop { get; }
+
+    public double MinHeight { get; }
+
+    public CornerRadius Radius { get; }
+
+    protected override AnimatedClip Create() => new(Progress, CenterFromTop, MinHeight, Radius);
+
+    protected override void Update(AnimatedClip node)
+    {
+        node.Progress = Progress;
+        node.CenterFromTop = CenterFromTop;
+        node.MinHeight = MinHeight;
+        node.Radius = Radius;
+    }
+
+    public override bool Equals(object? obj) =>
+        obj is AnimatedClipElement other &&
+        ReferenceEquals(other.Progress, Progress) &&
+        other.CenterFromTop.Equals(CenterFromTop) &&
+        other.MinHeight.Equals(MinHeight) &&
+        other.Radius.Equals(Radius);
+
+    public override int GetHashCode() => HashCode.Combine(Progress, CenterFromTop, MinHeight, Radius);
+}
+
+/// <summary>
 /// 内边距 modifier。对应 Compose 的 <c>Modifier.padding</c>：
 /// 测量时把约束减去四边，摆放时把内容偏移到内边距之内，尺寸加上四边。
 /// 它是 <see cref="LayoutModifierNode"/>，因此会包裹节点内容并参与 modifier 顺序。

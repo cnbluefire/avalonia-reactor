@@ -73,4 +73,34 @@ public sealed class LoopingSelectorTests
         // 播完不再有面板级裁剪（仅剩列内裁剪，半径 0）。
         Assert.DoesNotContain(settledClips, c => c.Radius.TopLeft > 0);
     }
+
+    /// <summary>AM/PM 列不回绕：只画 AM、PM 各一次（区间外空白），不重复循环绘制；无上下箭头钮区。</summary>
+    [Fact]
+    public void TimePicker_PeriodColumn_DrawsAmPmOnce_NoWrap()
+    {
+        var clock = new ManualFrameClock();
+        var node = new DateTimeFlyoutPanelNode(new FixedTextShaper(), clock);
+        node.ApplyConfig(
+            isDate: false,
+            dateValue: null,
+            today: new DateOnly(2026, 12, 15),
+            timeValue: new TimeOnly(10, 30),
+            minuteStep: 1,
+            enabled: true,
+            style: default,
+            onDateAccepted: null,
+            onTimeAccepted: null,
+            onDismissed: null,
+            openTick: 1);
+
+        node.Measure(Constraints.Loose(242, 398), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+
+        var list = new DrawList();
+        node.Draw(list, new DrawContext());
+        var origins = list.Ops.OfType<DrawTextOp>().Select(op => op.Origin).ToList();
+        // 第三列（AM/PM）文字原点 X 约在 242 的后三分段内：只应有 AM、PM 两条。
+        var periodOrigins = origins.Where(o => o.X > 160).ToList();
+        Assert.Equal(2, periodOrigins.Count);
+    }
 }

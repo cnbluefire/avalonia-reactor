@@ -5543,6 +5543,7 @@ internal static class ControlRenders
             slot.OpenTick++;
         slot.WasExpanded = expanded;
         slot.OnToggle = onToggleExpand;
+        var openAnim = ctx.UseMemo(() => new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float, ctx.FrameClock));
 
         var headerText = selectedDate is { } date
             ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
@@ -5592,12 +5593,14 @@ internal static class ControlRenders
                 Style = style,
                 OpenTick = slot.OpenTick,
                 PanelWidth = slot.LastWidth,
+                OpenAnimation = openAnim,
             },
         };
         var scrollState = ctx.UseMemo(() => new ScrollState());
         return AttachSelectionPopup(header, scrollState, expanded, items, onDismissRequest, onClosed,
             maxPopupHeight: 398, panelPadding: new Thickness(0, 0, 0, 0), panelCornerRadius: 4,
-            entranceSlide: false, scrollable: false, popupOffsetY: PickerFlyoutOverlapOffsetY);
+            entranceSlide: false, scrollable: false, popupOffsetY: PickerFlyoutOverlapOffsetY,
+            openProgress: openAnim, openClipCenterFromTop: DateTimeFlyoutPanelNode.BandCenterFromPanelTop);
     }
 
     [Composable]
@@ -5616,6 +5619,7 @@ internal static class ControlRenders
             slot.OpenTick++;
         slot.WasExpanded = expanded;
         slot.OnToggle = onToggleExpand;
+        var openAnim = ctx.UseMemo(() => new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float, ctx.FrameClock));
 
         var headerText = value.ToString("HH:mm", CultureInfo.InvariantCulture);
 
@@ -5657,12 +5661,14 @@ internal static class ControlRenders
                 Style = style,
                 OpenTick = slot.OpenTick,
                 PanelWidth = slot.LastWidth,
+                OpenAnimation = openAnim,
             },
         };
         var scrollState = ctx.UseMemo(() => new ScrollState());
         return AttachSelectionPopup(header, scrollState, expanded, items, onDismissRequest, onClosed,
             maxPopupHeight: 398, panelPadding: new Thickness(0, 0, 0, 0), panelCornerRadius: 4,
-            entranceSlide: false, scrollable: false, popupOffsetY: PickerFlyoutOverlapOffsetY);
+            entranceSlide: false, scrollable: false, popupOffsetY: PickerFlyoutOverlapOffsetY,
+            openProgress: openAnim, openClipCenterFromTop: DateTimeFlyoutPanelNode.BandCenterFromPanelTop);
     }
 
     /// <summary>日历日期选择器（函数组件，对应 WinUI <c>CalendarDatePicker</c>）：选择头 + 月历浮层面板；
@@ -6221,7 +6227,8 @@ internal static class ControlRenders
         FlyoutPlacementMode placementMode = FlyoutPlacementMode.Top, bool matchAnchorWidth = false,
         bool anchorWidthExact = false, bool squareTopCorners = false,
         Thickness? panelPadding = null, double panelCornerRadius = 8, bool entranceSlide = false,
-        bool scrollable = true, double popupOffsetY = 0)
+        bool scrollable = true, double popupOffsetY = 0,
+        Animatable<float, AnimationVector1D>? openProgress = null, double openClipCenterFromTop = 0)
     {
         var theme = ThemeAmbient.Current;
 
@@ -6230,6 +6237,11 @@ internal static class ControlRenders
             ? new CornerRadius(0, 0, panelCornerRadius, panelCornerRadius)
             : CornerRadius.All(panelCornerRadius);
         Modifier panelModifier = Modifier.Empty;
+        // 展开动画裁剪须在阴影外层：背景/阴影/边框/内容一同按生长裁剪窗揭示（ComboBox 式），
+        // 仅裁内容会留下整块背景与阴影在动画期间外露。
+        if (openProgress is not null)
+            panelModifier = panelModifier.Then(new AnimatedClipElement(
+                openProgress, openClipCenterFromTop, DateTimeFlyoutPanelNode.ItemHeight, panelCorner));
         panelModifier = panelModifier.Then(new DropShadowElement(
             panelCorner, ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark)));
         panelModifier = panelModifier

@@ -156,6 +156,39 @@ public sealed class DropdownTests
         Assert.Equal(456, panel.MeasuredSize.Width, 1);
     }
 
+    /// <summary>展开动画裁剪须包住背景与阴影一起：飞层面板修饰链最外层应为 AnimatedClip
+    ///（在 DropShadow 之外），仅裁内容会留下整块背景/阴影（用户指正）。</summary>
+    [Fact]
+    public void DatePicker_Flyout_HasOuterAnimatedClip()
+    {
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new WideDatePickerHost(), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        root.Measure(Constraints.Loose(800, 600), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+        root.Draw(new DrawList(), new DrawContext());
+
+        var processor = new PointerInputEventProcessor();
+        Send(processor, root, PointerEventType.Press, new Point(100, 16));
+        Send(processor, root, PointerEventType.Release, new Point(100, 16));
+        scheduler.RunFrame();
+        root.Measure(Constraints.Loose(800, 600), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var popup = FindPopupAnchor(root);
+        var contentRoot = popup.ContentRoot!;
+        var decorated = contentRoot.Children[0];
+        var panelBody = decorated.Children[0];
+        var clip = panelBody.Modifiers.Find<AnimatedClip>();
+        Assert.NotNull(clip);
+        // AnimatedClip 须在 DropShadow 之外（链序最前）：阴影在裁剪内一并被裁。
+        var first = System.Linq.Enumerable.First(panelBody.Modifiers);
+        Assert.IsType<AnimatedClip>(first);
+    }
+
     /// <summary>CalendarDatePicker 本体默认宽：模板无 MinWidth/Width 定值且 HorizontalAlignment=Left，
     /// 默认按内容宽（日期文本 + 32 列），不再是旧 200 定宽、也不拉满父宽。</summary>
     [Fact]

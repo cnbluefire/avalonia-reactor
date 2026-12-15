@@ -396,6 +396,9 @@ public sealed record DateTimePickerFlyoutPanel : Element
 
     /// <summary>面板目标宽（选择头实际宽，0 表示模板默认宽）：节点内钳制到模板 Min/Max 区。</summary>
     public double PanelWidth { get; init; }
+
+    /// <summary>共享打开进度动画（与飞层呈现器外层动画裁剪共用同一进度，背景/阴影/内容一同裁剪展开）。</summary>
+    public Animatable<float, AnimationVector1D>? OpenAnimation { get; init; }
 }
 
 /// <summary>
