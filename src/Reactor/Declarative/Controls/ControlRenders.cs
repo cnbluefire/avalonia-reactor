@@ -5591,6 +5591,7 @@ internal static class ControlRenders
                 Enabled = enabled,
                 Style = style,
                 OpenTick = slot.OpenTick,
+                PanelWidth = slot.LastWidth,
             },
         };
         var scrollState = ctx.UseMemo(() => new ScrollState());
@@ -5655,6 +5656,7 @@ internal static class ControlRenders
                 Enabled = enabled,
                 Style = style,
                 OpenTick = slot.OpenTick,
+                PanelWidth = slot.LastWidth,
             },
         };
         var scrollState = ctx.UseMemo(() => new ScrollState());
@@ -5670,7 +5672,7 @@ internal static class ControlRenders
         RenderContext ctx, DateOnly? date, bool expanded,
         Action onToggleExpand, Action<DateOnly> onDateSelected,
         Action? onDismissRequest = null, Action? onClosed = null,
-        DateOnly? today = null, string placeholder = "", double width = 200,
+        DateOnly? today = null, string placeholder = "", double width = 0,
         bool enabled = true, bool closeOnSelect = true, TextStyle style = default)
     {
         var interaction = ctx.UseInteraction();
@@ -5684,35 +5686,39 @@ internal static class ControlRenders
             : placeholder;
 
         // CalendarDatePicker 头（模板）：文本左（内边距 12,0,0,2）+ 右 32 列日历字形 E787（12px）。
+        // 本体默认：模板无 MinWidth/Width 定值、HorizontalAlignment=Left → 内容宽（日期文本+32 列）；
+        // 仅显式 width>0 时定宽并以 Spacer 把字形推到右缘。
         var theme = ThemeAmbient.Current;
-        var headerContent = new Row {
+        var headerChildren = new System.Collections.Generic.List<Element>
+        {
+            new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Modifier = Modifier.Empty.Then(new PaddingElement(new Thickness(12, 0, 0, 2))),
+                Children = new Element[]
+                {
+                    new Text
+                    {
+                        Value = headerText,
+                        Style = style with { Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled },
+                    },
+                }},
+        };
+        if (width > 0)
+            headerChildren.Add(new Spacer());
+        headerChildren.Add(new Box {
+            HorizontalContentAlignment = HorizontalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
+            Modifier = Modifier.Empty.Then(new SizeElement(32, null)),
             Children = new Element[]
             {
-                new Box {
-                    HorizontalContentAlignment = HorizontalAlignment.Left,
-                    VerticalContentAlignment = VerticalAlignment.Center,
-                    Modifier = Modifier.Empty.Then(new PaddingElement(new Thickness(12, 0, 0, 2))),
-                    Children = new Element[]
-                    {
-                        new Text
-                        {
-                            Value = headerText,
-                            Style = style with { Color = enabled ? theme.TextFillColorPrimary : theme.TextFillColorDisabled },
-                        },
-                    }},
-                new Spacer(),
-                new Box {
-                    HorizontalContentAlignment = HorizontalAlignment.Center,
-                    VerticalContentAlignment = VerticalAlignment.Center,
-                    Modifier = Modifier.Empty.Then(new SizeElement(32, null)),
-                    Children = new Element[]
-                    {
-                        new Icon(IconImages.Calendar12, 12,
-                            enabled ? theme.TextFillColorSecondary : theme.TextFillColorDisabled, enabled),
-                    }},
-            }};
-        var header = SelectionHeader(slot, headerText, expanded, enabled, width, null, style, FocusSelectedCell, headerContent);
+                new Icon(IconImages.Calendar12, 12,
+                    enabled ? theme.TextFillColorSecondary : theme.TextFillColorDisabled, enabled),
+            }});
+        var headerContent = new Row {
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Children = headerChildren};
+        var header = SelectionHeader(slot, headerText, expanded, enabled, width, null, style, FocusSelectedCell, headerContent, stretch: false);
         var items = new Element[]
         {
             new CalendarGrid
@@ -6162,7 +6168,7 @@ internal static class ControlRenders
 
     static Element SelectionHeader(
         SelectionHeaderSlot slot, string text, bool expanded, bool enabled, double width, double? minWidth, TextStyle style,
-        Func<Node, bool> focusOnOpen, Element headerContent, double? maxWidth = null)
+        Func<Node, bool> focusOnOpen, Element headerContent, double? maxWidth = null, bool stretch = true)
     {
         var semantics = new SemanticsConfiguration();
         semantics.Set(SemanticsProperties.Role, SemanticsRole.DropDownList);
@@ -6181,7 +6187,8 @@ internal static class ControlRenders
 
         // 宽度口径（对齐 WinUI FlyoutButton：Stretch + MinWidth/MaxWidth 钳制，WinUI 无 Width 定值）：
         // width > 0 时作期望宽（Size 定宽量测）；width <= 0 时不加 Size——纯 Min/Max 钳制取期望
-        //（Date/Time 头默认宽即模板 MinWidth 296/242、MaxWidth 456；CalendarDatePicker 沿用 200 期望宽）。
+        //（Date/Time 头默认宽即模板 MinWidth 296/242、MaxWidth 456；CalendarDatePicker 无模板 MinWidth、
+        // 默认左对齐内容宽，由调用方传 stretch:false）。
         // MaxSize 钳量测、Node.ArrangeAt 钳排列（拉伸槽位也不越过上限）。
         Modifier headerModifier = new ClickableElement(slot.OnToggle!) { Enabled = enabled, InteractionSource = slot.Interaction.Source }
             .Then(new FocusableElement(interactionSource: slot.Interaction.Source, existingNode: slot.Interaction.Focusable))
@@ -6199,7 +6206,7 @@ internal static class ControlRenders
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             VerticalContentAlignment = VerticalAlignment.Stretch,
             Modifier = headerModifier,
-            Children = new Element[] { headerContent }}.Align(HorizontalAlignment.Stretch);
+            Children = new Element[] { headerContent }}.Align(stretch ? HorizontalAlignment.Stretch : HorizontalAlignment.Left);
     }
 
     /// <summary>浮层组装：锚点 + 模态浮层面板（竖排、阴影/圆角裁剪、装饰边距归内容），
@@ -6354,6 +6361,9 @@ internal static class ControlRenders
 
         internal bool WasExpanded { get; set; }
 
+        /// <summary>选择头最近一帧绘制宽（飞层面板宽跟随本体实际宽的依据，WinUI 取 FlyoutButton.ActualWidth）。</summary>
+        internal double LastWidth { get; set; }
+
         internal Action? OnToggle { get; set; }
 
         internal bool OnKey(KeyEvent keyEvent, KeyEventPass pass)
@@ -6384,6 +6394,7 @@ internal static class ControlRenders
             var theme = ThemeAmbient.Current;
             var bounds = scope.SpaceBounds;
             var radius = CornerRadius.All(UiTheme.ControlCornerRadius);
+            LastWidth = bounds.Width;
             var state = Interaction.Source.CaptureState(theme, Enabled);
             var fill = !Enabled ? theme.ControlFillColorDisabled
                 : state.Pressed ? theme.ControlFillColorTertiary

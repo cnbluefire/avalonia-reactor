@@ -139,7 +139,8 @@ internal sealed class DateTimeFlyoutPanelNode : Node
         Action<DateOnly>? onDateAccepted,
         Action<TimeOnly>? onTimeAccepted,
         Action? onDismissed,
-        int openTick = 0)
+        int openTick = 0,
+        double panelWidth = 0)
     {
         _style = style.Equals(default(TextStyle)) ? TextStyle.Default : style;
         OnDateAccepted = onDateAccepted;
@@ -148,6 +149,18 @@ internal sealed class DateTimeFlyoutPanelNode : Node
         if (enabled != _enabled)
         {
             _enabled = enabled;
+            InvalidateDraw();
+        }
+
+        // 面板宽跟随本体实际宽（WinUI DatePickerFlyout 代码：presenter Width/MinWidth = FlyoutButton ActualWidth）：
+        // 钳制在模板 Min/Max 区（Date 296..456 / Time 242..456）；0 表示未知、回落模板默认宽。
+        var desiredWidth = panelWidth > 0
+            ? Math.Clamp(panelWidth, isDate ? DatePanelWidth : TimePanelWidth, 456)
+            : isDate ? DatePanelWidth : TimePanelWidth;
+        if (desiredWidth != _panelWidth)
+        {
+            _panelWidth = desiredWidth;
+            InvalidateMeasure();
             InvalidateDraw();
         }
 
@@ -161,7 +174,7 @@ internal sealed class DateTimeFlyoutPanelNode : Node
         _openStarted = false;
         _isDate = isDate;
         _minuteStep = minuteStep;
-        _panelWidth = isDate ? DatePanelWidth : TimePanelWidth;
+        _panelWidth = desiredWidth;
         _acceptLeftMargin = isDate ? 4 : 2;
         _focusedColumn = 0;
         _hoverColumn = -1;

@@ -393,6 +393,9 @@ public sealed record DateTimePickerFlyoutPanel : Element
 
     /// <summary>打开沿计数（每次展开 +1）：变化即重置待选值并重播 ComboBox 式展开动画。</summary>
     public int OpenTick { get; init; }
+
+    /// <summary>面板目标宽（选择头实际宽，0 表示模板默认宽）：节点内钳制到模板 Min/Max 区。</summary>
+    public double PanelWidth { get; init; }
 }
 
 /// <summary>

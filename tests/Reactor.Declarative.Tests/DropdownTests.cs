@@ -122,6 +122,59 @@ public sealed class DropdownTests
         Assert.False(popup.State.EntranceSlide);
     }
 
+    /// <summary>飞层面板宽跟随本体实际宽（WinUI DatePickerFlyout 代码：presenter Width/MinWidth = FlyoutButton ActualWidth）：
+    /// 头被拉伸到 456 时打开的飞层面板也应为 456（列宽随之按星分配），不再恒定模板宽 296。</summary>
+    [Fact]
+    public void DatePicker_OpenedFlyout_WidthFollowsStretchedHeader()
+    {
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new WideDatePickerHost(), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        root.Measure(Constraints.Loose(800, 600), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+        // 先绘制一帧捕获头实际宽（槽位 LastWidth），再点开。
+        root.Draw(new DrawList(), new DrawContext());
+        var popup0 = FindPopupAnchor(root);
+        Assert.Equal(456, popup0.Host!.ArrangedSize.Width, 1);
+
+        var processor = new PointerInputEventProcessor();
+        Send(processor, root, PointerEventType.Press, new Point(100, 16));
+        Send(processor, root, PointerEventType.Release, new Point(100, 16));
+        scheduler.RunFrame();
+        root.Measure(Constraints.Loose(800, 600), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var popup = FindPopupAnchor(root);
+        var contentRoot = popup.ContentRoot!;
+        Assert.Single(contentRoot.Children);
+        LayoutPopup(contentRoot, 800);
+        var panel = Find<DateTimeFlyoutPanelNode>(contentRoot);
+        Assert.Equal(456, panel.MeasuredSize.Width, 1);
+    }
+
+    /// <summary>CalendarDatePicker 本体默认宽：模板无 MinWidth/Width 定值且 HorizontalAlignment=Left，
+    /// 默认按内容宽（日期文本 + 32 列），不再是旧 200 定宽、也不拉满父宽。</summary>
+    [Fact]
+    public void CalendarDatePicker_DefaultWidth_IsContentSized()
+    {
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new CalendarDatePickerComponent(), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        root.Measure(Constraints.Loose(600, 600), new MeasureContext());
+        root.Place(Point.Zero, new PlacementContext());
+
+        var popup = FindPopupAnchor(root);
+        var hostWidth = popup.Host!.ArrangedSize.Width;
+        Assert.True(hostWidth > 80 && hostWidth < 200,
+            $"CalendarDatePicker 默认宽应为内容宽（>80 且 <200），实际 {hostWidth:0}");
+    }
+
     /// <summary>TimePicker 连续切换：滚轮连步进时分不关闭、不提前回调，Accept 才提交一次（修复点一下即消失）。</summary>
     [Fact]
     public void TimePicker_WheelStepsContinuously_ThenAcceptCommits()
@@ -345,6 +398,22 @@ public sealed class DropdownTests
                 },
                 OnDismissRequest: () => setOpen(false),
                 MinuteStep: 15);
+        }
+    }
+
+    private sealed record CalendarDatePickerComponent : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            var (open, setOpen) = ctx.UseState(false);
+            var (selected, setSelected) = ctx.UseState<DateOnly?>(new DateOnly(2026, 12, 15));
+            return new CalendarDatePicker(selected, open, () => setOpen(!open), date =>
+                {
+                    setSelected(date);
+                    setOpen(false);
+                },
+                Today: new DateOnly(2026, 12, 10),
+                Placeholder: "选择日期");
         }
     }
 
