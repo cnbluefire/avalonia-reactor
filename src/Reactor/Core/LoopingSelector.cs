@@ -666,7 +666,11 @@ internal sealed class DateTimeFlyoutPanelNode : Node
                     _dragMoved = true;
 
                 var column = _columns[_pressColumn];
-                column.Offset.SnapTo(column.Offset.Value - dy);
+                var dragTarget = column.Offset.Value - dy;
+                // 不回绕列拖拽硬钳制：偏移不越 [0, (len-1)*40]（否则带内会空出来，如 AM/PM 列拖出界后带内无字）。
+                if (column.NoWrap)
+                    dragTarget = Math.Clamp(dragTarget, 0, (column.Values.Length - 1) * ItemHeight);
+                column.Offset.SnapTo(dragTarget);
 
                 var dt = change.TimestampNanos - _lastSampleTime;
                 if (dt > 0)

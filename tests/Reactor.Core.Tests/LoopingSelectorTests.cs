@@ -103,4 +103,59 @@ public sealed class LoopingSelectorTests
         var periodOrigins = origins.Where(o => o.X > 160).ToList();
         Assert.Equal(2, periodOrigins.Count);
     }
+
+    /// <summary>AM/PM 列拖拽越界钳制：拖远后释放应吸附回 [0,40]（PM 落带中心），带内不留空。</summary>
+    [Fact]
+    public async Task TimePicker_PeriodColumn_DragOvershoot_ClampsToPm()
+    {
+        var clock = new ManualFrameClock();
+        var node = new DateTimeFlyoutPanelNode(new FixedTextShaper(), clock);
+        node.ApplyConfig(
+            isDate: false,
+            dateValue: null,
+            today: new DateOnly(2026, 12, 15),
+            timeValue: new TimeOnly(10, 30),
+            minuteStep: 1,
+            enabled: true,
+            style: default,
+            onDateAccepted: null,
+            onTimeAccepted: null,
+            onDismissed: null,
+            openTick: 1);
+
+        node.Measure(Constraints.Loose(242, 398), new MeasureContext());
+        node.Place(Point.Zero, new PlacementContext());
+
+        var processor = new PointerInputEventProcessor();
+        void Send(PointerEventType type, Point pos, long ts) =>
+            processor.Process(node, new PointerEvent(
+                type,
+                new[]
+                {
+                    new PointerInputChange(
+                        1, pos, pos,
+                        pressed: type == PointerEventType.Press,
+                        previousPressed: type == PointerEventType.Move || type == PointerEventType.Release,
+                        timestampNanos: ts),
+                }));
+
+        // 在 AM/PM 列中心按下并大幅上拖（试图拖出界），松手应吸附到 PM（上限钳制）。
+        Send(PointerEventType.Press, new Point(202, 121), 1_000_000_000);
+        Send(PointerEventType.Move, new Point(202, 21), 1_050_000_000);
+        Send(PointerEventType.Release, new Point(202, 21), 1_100_000_000);
+
+        for (var i = 0; i < 30; i++)
+        {
+            clock.Advance(50_000_000);
+            await Task.Delay(2);
+        }
+
+        var list = new DrawList();
+        node.Draw(list, new DrawContext());
+        var origins = list.Ops.OfType<DrawTextOp>().Select(op => op.Origin).ToList();
+        var periodOrigins = origins.Where(o => o.X > 160).ToList();
+        Assert.Equal(2, periodOrigins.Count);
+        var bandCenterY = (double)DateTimeFlyoutPanelNode.BandCenterFromPanelTop;
+        Assert.Contains(periodOrigins, o => Math.Abs(o.Y + 8 - bandCenterY) < 12);
+    }
 }
