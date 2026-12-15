@@ -7,13 +7,13 @@ using Xunit;
 
 namespace Reactor.Core.Tests;
 
-/// <summary>Date/Time 飞层面板展开动画（与 ComboBox 同款纯裁剪式）：元素恒在最终位置、不位移不缩放，
-/// 裁剪窗以高亮带中心为轴由带高向整面板高生长揭示；播完无裁剪。选中项恒在带中心
-///（放置层另行与头本体对齐，见 Declarative 侧 OffsetY 断言）。</summary>
+/// <summary>Date/Time 飞层面板展开动画（与 ComboBox 同款纯裁剪式）：元素恒在最终位置、不位移不缩放；
+/// 展开裁剪只施加在浮层呈现器外层（AnimatedClip，见 Declarative 侧断言），面板节点自身不再压裁剪窗
+///（双层动画裁剪的快照可跨帧偏斜脱同步）。选中项恒在带中心（放置层另行与头本体对齐，见 Declarative 侧 OffsetY 断言）。</summary>
 public sealed class LoopingSelectorTests
 {
     [Fact]
-    public async Task Flyout_Open_Animation_ClipGrows_ItemsStayAtFinalPositions()
+    public async Task Flyout_Open_Animation_ItemsStayAtFinalPositions_NoInnerClip()
     {
         var clock = new ManualFrameClock();
         var node = new DateTimeFlyoutPanelNode(new FixedTextShaper(), clock);
@@ -44,12 +44,10 @@ public sealed class LoopingSelectorTests
 
         var bandCenterY = (double)DateTimeFlyoutPanelNode.BandCenterFromPanelTop;
 
-        // 首绘：动画刚启动（progress≈0）——面板裁剪窗高 = 带高（40），且以带中心为轴。
+        // 首绘：动画刚启动（progress≈0）——面板节点自身不再施加面板级裁剪（仅剩列内裁剪，半径 0）；
+        // 展开揭示由浮层外层 AnimatedClip 以带中心为轴生长（Declarative 侧断言其裁剪窗）。
         var (early, earlyClips) = Snapshot(node);
-        var panelClip = Assert.Single(earlyClips, c => c.Radius.TopLeft > 0);
-        Assert.True(panelClip.Rect.Height <= 41, $"展开起始裁剪高应≈带高40，实际 {panelClip.Rect.Height:0}");
-        Assert.True(Math.Abs(panelClip.Rect.Y + panelClip.Rect.Height / 2 - bandCenterY) < 2,
-            $"裁剪窗应以带中心为轴：clipCenter={panelClip.Rect.Y + panelClip.Rect.Height / 2:0} bandCenter={bandCenterY:0}");
+        Assert.DoesNotContain(earlyClips, c => c.Radius.TopLeft > 0);
 
         // 推进时钟播完 250ms 过渡。
         for (var i = 0; i < 20; i++)

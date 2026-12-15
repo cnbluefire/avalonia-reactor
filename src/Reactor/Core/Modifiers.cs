@@ -806,7 +806,10 @@ public sealed class AnimatedClip : DrawModifierNode
     {
         var p = Math.Clamp(Progress.Value, 0f, 1f);
         var b = scope.SpaceBounds;
-        var h = MinHeight + (b.Height - MinHeight) * p;
+        // 全开窗高须以轴为中心覆盖整节点（轴偏离中线时放大到 2×长边，同 SplitClip 口径），
+        // 否则进度 1 时裁剪窗仍盖不满另一侧边沿（轴距 121 / 节点高 283 时底部漏盖 20px）。
+        var fullHeight = 2 * Math.Max(CenterFromTop, b.Height - CenterFromTop);
+        var h = MinHeight + (fullHeight - MinHeight) * p;
         scope.PushClip(new Rect(b.X, b.Y + CenterFromTop - h / 2, b.Width, h), Radius);
         try
         {

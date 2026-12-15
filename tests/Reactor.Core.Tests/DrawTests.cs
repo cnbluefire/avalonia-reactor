@@ -33,6 +33,42 @@ public sealed class DrawTests
             op => Assert.IsType<PopOp>(op));
     }
 
+    /// <summary>AnimatedClip 裁剪窗公式：以轴为中心由 MinHeight 向全开高生长；轴偏离中线时
+    /// 全开高取 2×长边距保证盖满整节点（轴距顶 121 / 节点高 283 时全开须覆盖 0..283）。</summary>
+    [Fact]
+    public void AnimatedClip_GrowsFromCenter_CoversFullNodeAtEnd()
+    {
+        var shaper = new FixedTextShaper();
+        var text = new TextNode(shaper, "hi", TextStyle.Default);
+        var node = new ContainerNode(new BoxLayout()).Add(text);
+        var progress = new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float);
+        node.Modifiers.Add(new AnimatedClip(progress, centerFromTop: 121, minHeight: 40, radius: CornerRadius.All(4)));
+
+        node.Measure(Constraints.Tight(296, 283), new MeasureContext { TextShaper = shaper });
+        node.Place(Point.Zero, new PlacementContext());
+
+        PushClipOp ClipAt(float p)
+        {
+            progress.SnapTo(p);
+            var list = new DrawList();
+            node.Draw(list, new DrawContext());
+            return list.Ops.OfType<PushClipOp>().First();
+        }
+
+        var start = ClipAt(0f);
+        Assert.Equal(40, start.Rect.Height, 3);
+        Assert.Equal(121, start.Rect.Y + start.Rect.Height / 2, 3);
+
+        var mid = ClipAt(0.5f);
+        // 全开高 = 2×max(121, 283−121) = 324；中点高 = 40 + (324−40)/2 = 182，仍以轴为中心。
+        Assert.Equal(182, mid.Rect.Height, 3);
+        Assert.Equal(121, mid.Rect.Y + mid.Rect.Height / 2, 3);
+
+        var end = ClipAt(1f);
+        Assert.True(end.Rect.Y <= 0 && end.Rect.Bottom >= 283,
+            $"全开裁剪窗须盖满整节点高：rect={end.Rect}");
+    }
+
     [Fact]
     public void DrawSelf_Records_Own_Content_Only()
     {

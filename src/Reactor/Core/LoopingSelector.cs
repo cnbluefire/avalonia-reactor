@@ -34,8 +34,9 @@ internal sealed class DateTimeFlyoutPanelNode : Node
     /// <summary>高亮带中心距面板顶（放置重叠计算用：BorderInset + 视口高/2）。</summary>
     internal static float BandCenterFromPanelTop => BorderInset + ViewportHeight / 2;
 
-    /// <summary>打开展开动画进度（0→1，250ms PopupThemeTransition 口径）：项按距带中心距离压缩、
-    /// 裁剪窗由带向外展开，选中项恒在带中心（与头本体对齐的 ComboBox 式展开）。</summary>
+    /// <summary>打开展开动画进度（0→1，250ms PopupThemeTransition 口径）：本节点不位移不裁剪，
+    /// 进度由声明层共享给浮层外层 AnimatedClip——裁剪窗以带中心为轴生长揭示恒在最终位置的内容，
+    /// 选中项恒在带中心（与头本体对齐的 ComboBox 式展开）。</summary>
     private Animatable<float, AnimationVector1D> _openAnim;
     private bool _openStarted;
 
@@ -899,22 +900,14 @@ internal sealed class DateTimeFlyoutPanelNode : Node
         var selectorTop = bounds.Y + BorderInset;
         var centerY = selectorTop + ViewportHeight / 2;
 
-        // 打开展开动画（与 ComboBox 同款，纯裁剪式）：元素不位移/不缩放，
-        // 裁剪窗以高亮带中心为轴向外生长（起始仅带高、选中项与头本体对齐），播完（p=1）恢复常规绘制。
+        // 打开展开动画（与 ComboBox 同款，纯裁剪式）：元素不位移/不缩放、不在此层裁剪——
+        // 展开裁剪只由浮层呈现器外层的 AnimatedClip 施加（声明层与面板共享同一进度动画值）。
+        // 此前这里另压一层同进度裁剪窗：父/子视觉快照提交到渲染线程可跨帧偏斜，
+        // 出现外层已全开、内层仍裁着的脱同步帧；单层裁剪后内容恒为最终位置快照，偏斜无害。
         if (!_openStarted)
         {
             _openStarted = true;
             _ = _openAnim.AnimateTo(1f, PopupAnimations.EntranceSlideSpec);
-        }
-
-        var openP = Math.Clamp(_openAnim.Value, 0f, 1f);
-        var expanding = openP < 1f;
-        if (expanding)
-        {
-            var clipHeight = ItemHeight + (bounds.Height - ItemHeight) * openP;
-            scope.PushClip(
-                new Rect(bounds.X, centerY - clipHeight / 2, bounds.Width, clipHeight),
-                CornerRadius.All(UiTheme.ControlCornerRadius));
         }
 
         // 高亮带（HighlightRect：全宽 Margin 4,2,4,2、高 40、圆角取 presenter CornerRadius=4）。
@@ -1009,9 +1002,6 @@ internal sealed class DateTimeFlyoutPanelNode : Node
         scope.Fill(new Rect(bounds.X, acceptTop, bounds.Width, 1), CornerRadius.Zero, theme.DividerStrokeColorDefault);
         DrawAcceptButton(scope, theme, AcceptRect(), IconGlyphs.Accept16, zone: 1);
         DrawAcceptButton(scope, theme, DismissRect(), IconGlyphs.Cancel16, zone: 2);
-
-        if (expanding)
-            scope.Pop();
     }
 
     void DrawUpDownButton(DrawScope scope, Rect columnRect, bool isUp, bool pressed, UiTheme theme)
