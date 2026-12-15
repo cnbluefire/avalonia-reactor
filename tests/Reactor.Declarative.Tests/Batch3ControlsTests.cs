@@ -729,9 +729,9 @@ public sealed class Batch3ControlsTests
         Assert.Equal(rowBox.Position.X + 4, pill.Rect.X, 1);
     }
 
-    /// <summary>二级项指示胶囊按 WinUI 模板恒贴 LayoutRoot 左缘（行左+4，与深度无关）；
-    /// 文本位 = 行左 + 4（边距）+ 31（深度缩进）+ 8（折叠图标列）+ 4（Presenter 左距）= 47（无图标列时），
-    /// 与一级文本位 +48 对齐。2026-12-15 用户看 WinUI Gallery 截图后撤回“贴内容起点”的旧拍板。</summary>
+    /// <summary>二级项指示胶囊左缘对齐一级图标右边缘（行左+32）；文本位 = 行左 + 4（边距）+ 31（深度缩进）
+    /// + 8（折叠图标列）+ 4（Presenter 左距）= 47（无图标列时），与一级文本位 +48 对齐。
+    /// 2026-12-15 用户以 WinUI Gallery 截图明确两条对齐线（胶囊↔图标右缘、二级文字↔一级文字）。</summary>
     [Fact]
     public void NavigationView_Depth1_Pill_AtLayoutLeft()
     {
@@ -761,9 +761,9 @@ public sealed class Batch3ControlsTests
         var pill = Assert.Single(list.Ops.OfType<FillRoundedRectOp>(), op =>
             op.Fill is SolidColor c && c.Color == theme.AccentFillColorDefault && op.Rect.Width == 3);
 
-        // 指示胶囊左缘恒贴 LayoutRoot 左缘（行左 + 4），16 高、半径 1.5；二级项文本位：
+        // 指示胶囊左缘对齐一级图标右边缘（行左 + 4 + 12 + 16 = +32），16 高、半径 1.5；二级项文本位：
         // LayoutRoot 左距 4 + ContentGrid 缩进 31 + 折叠图标列 8 + ContentPresenter 左距 4 = 47（无图标列时）。
-        Assert.Equal(rowBox.Position.X + 4, pill.Rect.X, 2);
+        Assert.Equal(rowBox.Position.X + 32, pill.Rect.X, 2);
         Assert.Equal(16, pill.Rect.Height);
         Assert.Equal(1.5, pill.Radius.TopLeft, 0.01);
         Assert.Equal(47, label.Position.X - rowBox.Position.X, 1);

@@ -96,7 +96,7 @@ public sealed class NavViewAlignmentTests
         Assert.True(bottom >= 750 - 8, $"页脚项底边 {bottom:F0} 距窗底过远（空挡），行 Rect={row.Bounds}");
     }
 
-    /// <summary>深度1选中子项的指示胶囊按 WinUI 模板恒贴 LayoutRoot 左缘（行左+4）且行内居中；
+    /// <summary>深度1选中子项的指示胶囊左缘对齐一级图标右边缘（行左+32）且行内居中；
     /// 文本位 = 行左+47（4 边距 + 31 深度缩进 + 8 折叠图标列 + 4 Presenter 左距），与一级文本位 +48 对齐。</summary>
     [Fact]
     public void SelectedChild_Pill_AtLayoutLeft_Centered()
@@ -121,8 +121,8 @@ public sealed class NavViewAlignmentTests
         var theme = ThemeAmbient.Current;
         var pill = Assert.Single(list.Ops.OfType<FillRoundedRectOp>(), op =>
             op.Fill is SolidColor c && c.Color == theme.AccentFillColorDefault && op.Rect.Width == 3 && op.Rect.Height == 16);
-        // 胶囊恒贴 LayoutRoot 左缘 = 行左 + 4（与深度无关，WinUI 模板 SelectionIndicatorGrid 左对齐）。
-        Assert.Equal(row.Position.X + 4, pill.Rect.X, 1);
+        // 胶囊左缘对齐一级图标右边缘 = 行左 + 4（边距）+ 12（40 列居中左距）+ 16（图标宽）= 行左+32。
+        Assert.Equal(row.Position.X + 32, pill.Rect.X, 1);
         var pillCenterY = pill.Rect.Y + pill.Rect.Height / 2;
         Assert.True(Math.Abs(pillCenterY - CenterY(row)) <= 1.5,
             $"子项指示胶囊中心 Y={pillCenterY:F1}，行中心 Y={CenterY(row):F1}");

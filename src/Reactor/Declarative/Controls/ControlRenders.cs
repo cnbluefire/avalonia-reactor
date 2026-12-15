@@ -4551,8 +4551,9 @@ internal static class ControlRenders
         public bool Selected { get; set; }
         public bool ItemEnabled { get; set; } = true;
 
-        /// <summary>项深度（保留供绘制状态记账；指示胶囊按 WinUI 模板恒贴 LayoutRoot 左缘，不随深度移，
-        /// 2026-12-15 用户看 WinUI 截图后撤回“贴内容起点”的旧拍板，恢复模板口径）。</summary>
+        /// <summary>项深度（深度≥1 时指示胶囊左缘 = 一级图标右边缘 + (深度-1)×31；深度0 贴 LayoutRoot 左缘。
+        /// 2026-12-15 用户以 WinUI Gallery 截图两次纠正：先撤回“贴内容起点”，再明确胶囊与图标右缘对齐、
+        /// 二级文字与一级文字对齐，以此为准）。</summary>
         public int Depth { get; set; }
 
         /// <summary>左侧指示胶囊的展示动画（与 SelectorBar/ListViewItem 共用 CapsuleRevealSpec，沿 Y 轴）。</summary>
@@ -4586,16 +4587,18 @@ internal static class ControlRenders
 
             // 左侧指示胶囊（3×16、半径 1.5 满圆端、强调色居中）：选中翻转时沿 Y 轴展示动画
             // （高度 4→16 + 不透明度，CapsuleRevealSpec），按下纵向缩至 0.625（与 ListViewItem 同口径）。
-            // 左缘恒贴 LayoutRoot 左缘（rect.X = 行左+4）：WinUI 模板 SelectionIndicator 在
-            // PresenterContentRootGrid 左缘，与深度无关（深度只移 ContentGrid/Form 内容）。
+            // 胶囊左缘：深度0 恒贴 LayoutRoot 左缘（rect.X = 行左+4）；深度>=1 对齐一级图标右边缘
+            // （行左+4+12 居中左距+16 图标宽 = 行左+32）再随深度逐级 +31——WinUI Gallery 实测：
+            // 二级胶囊左缘与一级图标右缘同线、二级文字与一级文字同线（文本在行左+47）。
             if (Selected && Reveal is not null)
             {
                 var progress = Math.Clamp(Reveal.Value, 0f, 1f);
                 if (progress > 0f)
                 {
                     var pillHeight = (4 + 12 * progress) * (state.Pressed ? 0.625f : 1f);
+                    var pillX = Depth == 0 ? rect.X : rect.X + 28 + (Depth - 1) * 31;
                     var pill = new Rect(
-                        rect.X,
+                        pillX,
                         rect.Y + (rect.Height - pillHeight) / 2,
                         3,
                         pillHeight);
