@@ -404,7 +404,7 @@ public sealed class TextInputTests
     }
 
     [Fact]
-    public void DoubleClick_Selects_Word_TripleClick_Selects_Line()
+    public void DoubleClick_Selects_Word_TripleClick_Selects_Paragraph()
     {
         var (node, _, _) = Build("hello world");
         var processor = new PointerInputEventProcessor();
@@ -430,6 +430,31 @@ public sealed class TextInputTests
         Press(56, 201_000_000);
         Assert.Equal(0, node.SelectionStart);
         Assert.Equal(11, node.SelectionEnd);
+    }
+
+    [Fact]
+    public void TripleClick_WrappedParagraph_SelectsWholeParagraph()
+    {
+        // 多行模式 + 软换行：三击落在第一段任一视觉行都应选整段（硬换行之间），不是只选该视觉行。
+        var (node, _, _) = BuildMultiline("alpha beta\ngamma delta");
+        var processor = new PointerInputEventProcessor();
+
+        void Press(long ts) =>
+            processor.Process(node, new PointerEvent(
+                PointerEventType.Press,
+                new[]
+                {
+                    new PointerInputChange(
+                        1, new Point(20, 10), new Point(20, 10),
+                        pressed: true, previousPressed: false, timestampNanos: ts),
+                }));
+
+        Press(1_000_000_000);
+        Press(1_100_000_000);
+        Press(1_200_000_000);
+
+        Assert.Equal(0, node.SelectionStart);
+        Assert.Equal("alpha beta\n".Length, node.SelectionEnd);
     }
 
     [Fact]

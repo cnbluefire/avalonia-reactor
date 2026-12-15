@@ -802,18 +802,19 @@ internal sealed class RichTextNode : Node
 
     private void SelectParagraph(int offset)
     {
-        if (_result is not null)
+        // 三击选整段（硬换行 \n 之间），不是视觉行——软换行多行段落三击须选整段
+        //（原实现有布局时误选视觉行，与回退路径不一致）。
+        var text = _annotated.Text;
+        if (text.Length == 0)
         {
-            var line = _result.GetLineForOffset(offset);
-            _anchor = _result.GetLineStart(line);
-            _caret = _result.GetLineEnd(line);
+            _anchor = _caret = 0;
             return;
         }
 
-        var start = offset <= 0 ? 0 : _annotated.Text.LastIndexOf('\n', Math.Min(offset, _annotated.Length - 1)) + 1;
-        var newline = _annotated.Text.IndexOf('\n', start);
+        var start = offset <= 0 ? 0 : text.LastIndexOf('\n', Math.Min(offset, text.Length - 1)) + 1;
+        var newline = text.IndexOf('\n', start);
         _anchor = start;
-        _caret = newline >= 0 ? newline + 1 : _annotated.Length;
+        _caret = newline >= 0 ? newline + 1 : text.Length;
     }
 
     private static TextRange FallbackWordRange(string text, int offset)

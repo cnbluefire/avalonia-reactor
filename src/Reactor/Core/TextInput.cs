@@ -963,11 +963,11 @@ internal sealed class TextInputNode : Node
 
     void SelectParagraph(int offset)
     {
-        if (_query is not null)
+        // 三击选整段（硬换行 \n 之间），不是视觉行——软换行多行段落三击须选整段
+        //（原实现有布局时误选视觉行，与回退路径不一致）。单行文本时段落=全文，行为不变。
+        if (_value.Length == 0)
         {
-            var line = _query.GetLineForOffset(offset);
-            _anchor = _query.GetLineStart(line);
-            _caret = _query.GetLineEnd(line);
+            _anchor = _caret = 0;
             return;
         }
 

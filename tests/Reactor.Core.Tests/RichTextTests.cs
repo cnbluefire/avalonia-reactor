@@ -11,7 +11,7 @@ namespace Reactor.Core.Tests;
 
 /// <summary>
 /// RichTextNode 排版与选区（真实字体量测，几何断言以运行时量测为参照、相对比较）：
-/// 换行/硬换行/样式行高/行内容器占位摆放，以及拖选/双击选词/三击选行/全选/复制文本提取。
+/// 换行/硬换行/样式行高/行内容器占位摆放，以及拖选/双击选词/三击选段/全选/复制文本提取。
 /// </summary>
 public sealed class RichTextTests
 {
@@ -146,6 +146,30 @@ public sealed class RichTextTests
         Send(processor, node, PointerEventType.Release, wordPoint, false, true, 1_116_000_000);
 
         Assert.Equal("beta", node.GetSelectionText());
+    }
+
+    [Fact]
+    public void TripleClick_SelectsParagraph_NotVisualLine()
+    {
+        var node = BuildNode(new RichInlineModel[]
+        {
+            new RichTextRun("alpha beta gamma delta epsilon\nsecond para here"),
+        });
+        LayoutAt(node, 120);
+        var result = node.LastTextResult!;
+        Assert.True(result.LineCount >= 3, $"窄宽应软换行多行，实际 {result.LineCount}");
+
+        var processor = Processor;
+        // 三击落在第一段的第二视觉行上：应选整段（含段末换行），不是只选该视觉行。
+        var point = PointAtOffset(node, result.GetLineStart(1) + 2);
+        Send(processor, node, PointerEventType.Press, point, true, false, 1_000_000_000);
+        Send(processor, node, PointerEventType.Release, point, false, true, 1_016_000_000);
+        Send(processor, node, PointerEventType.Press, point, true, false, 1_100_000_000);
+        Send(processor, node, PointerEventType.Release, point, false, true, 1_116_000_000);
+        Send(processor, node, PointerEventType.Press, point, true, false, 1_200_000_000);
+        Send(processor, node, PointerEventType.Release, point, false, true, 1_216_000_000);
+
+        Assert.Equal("alpha beta gamma delta epsilon\n", node.GetSelectionText());
     }
 
     [Fact]
