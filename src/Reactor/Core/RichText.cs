@@ -95,6 +95,11 @@ internal sealed class RichTextNode : Node
             {
                 _dragging = false;
                 _linkCandidate = -1;
+                if (_hoverLink >= 0)
+                {
+                    _hoverLink = -1;
+                    InvalidateLinkColors();
+                }
             },
         });
         Modifiers.AddPinned(new KeyHandlerModifierNode
@@ -156,6 +161,8 @@ internal sealed class RichTextNode : Node
 
     private readonly List<(int Start, int End, string? Uri, Func<bool>? OnClick)> _linkRanges = new();
     private int _linkCandidate = -1;
+    private int _hoverLink = -1;
+    private int _flattenLinkCounter;
     private Point _linkPressPosition;
     private int _linkPressOffset;
 
@@ -231,6 +238,10 @@ internal sealed class RichTextNode : Node
         _result = null;
         InvalidateMeasure();
     }
+
+    /// <summary>超链接三态变色只需重排取新前景色：仅失效量测、保留当前布局供松手判定，
+    /// 下一帧 MeasureCore 重新扁平化时按当前悬停/按下态选色。</summary>
+    private void InvalidateLinkColors() => InvalidateMeasure();
 
     private void ClampSelection()
     {
@@ -371,6 +382,7 @@ internal sealed class RichTextNode : Node
         IReadOnlyList<Placeable> hostPlaceables,
         List<(int Start, int End, string? Uri, Func<bool>? OnClick)> linkRanges)
     {
+        _flattenLinkCounter = 0;
         var builder = new AnnotatedString.Builder();
         AppendInlines(builder, inlines, hostPlaceables, linkRanges);
         return builder.ToAnnotatedString();
@@ -400,8 +412,16 @@ internal sealed class RichTextNode : Node
                     break;
                 case RichTextHyperlink link:
                 {
+                    // 三态前景色（WinUI Hyperlink 资源口径）：常态 Primary / 悬停 Secondary / 按下 Tertiary；
+                    // 用户 Style.Color 显式指定时 Merge 后者胜出（状态色让位）。
+                    var linkIndex = _flattenLinkCounter++;
+                    var stateColor = linkIndex == _linkCandidate
+                        ? theme.AccentTextFillColorTertiary
+                        : linkIndex == _hoverLink
+                            ? theme.AccentTextFillColorSecondary
+                            : theme.AccentTextFillColorPrimary;
                     var linkStyle = new SpanStyle(
-                        Color: theme.AccentTextFillColorPrimary,
+                        Color: stateColor,
                         Decoration: TextDecoration.Underline).Merge(link.Style);
                     var start = builder.Length;
                     builder.WithStyle(linkStyle, b => AppendInlines(b, link.Children, hostPlaceables, linkRanges));
@@ -529,6 +549,19 @@ internal sealed class RichTextNode : Node
             var brush = style?.Color is { } color && color.A != 0
                 ? Brush.Solid(color)
                 : _style.EffectiveBrush;
+            // 超链接范围内的下划线随三态着色（与字形前景一致）。
+            for (var li = 0; li < _linkRanges.Count; li++)
+            {
+                var lr = _linkRanges[li];
+                if (i0 >= lr.Start && i0 < lr.End &&
+                    (li == _linkCandidate || li == _hoverLink))
+                {
+                    brush = Brush.Solid(li == _linkCandidate
+                        ? ThemeAmbient.Current.AccentTextFillColorTertiary
+                        : ThemeAmbient.Current.AccentTextFillColorSecondary);
+                    break;
+                }
+            }
             var fontSize = style?.FontSize ?? _style.ResolveFallbacks().FontSize;
             DrawDecorationRun(scope, origin, query, i0, end, decoration, brush, fontSize);
             i0 = end;
@@ -601,10 +634,12 @@ internal sealed class RichTextNode : Node
                     if (_selectable)
                         _focusable.RequestFocus();
                     _linkCandidate = linkIndex;
+                    _hoverLink = linkIndex;
                     _linkPressPosition = change.Position;
                     _linkPressOffset = offset;
                     _dragging = false;
                     _trackedId = change.Id;
+                    InvalidateLinkColors(); // 按下态变色（Tertiary）需重排取新前景色
                     change.Consume();
                     break;
                 }
@@ -634,6 +669,17 @@ internal sealed class RichTextNode : Node
                 break;
 
             case PointerEventType.Move:
+                // 悬停超链接跟踪（无拖动/无候选时）：切入/切出时重排变色（Secondary）。
+                if (_linkCandidate < 0 && !_dragging && _linkRanges.Count > 0)
+                {
+                    var hoverIndex = LinkAtOffset(OffsetForPosition(change.Position));
+                    if (hoverIndex != _hoverLink)
+                    {
+                        _hoverLink = hoverIndex;
+                        InvalidateLinkColors();
+                    }
+                }
+
                 if (_linkCandidate >= 0 && change.Id == _trackedId)
                 {
                     var dx = change.Position.X - _linkPressPosition.X;
@@ -672,8 +718,10 @@ internal sealed class RichTextNode : Node
                 {
                     var candidate = _linkCandidate;
                     _linkCandidate = -1;
-                    if (LinkAtOffset(OffsetForPosition(change.Position)) == candidate)
+                    _hoverLink = LinkAtOffset(OffsetForPosition(change.Position));
+                    if (_hoverLink == candidate)
                         ActivateLink(candidate);
+                    InvalidateLinkColors(); // 退出按下态：恢复悬停/常态色
                     change.Consume();
                     break;
                 }
@@ -681,8 +729,23 @@ internal sealed class RichTextNode : Node
                 _dragging = false;
                 break;
 
+            case PointerEventType.Exit:
+                if (_hoverLink >= 0)
+                {
+                    _hoverLink = -1;
+                    InvalidateLinkColors();
+                }
+
+                break;
+
             case PointerEventType.Cancel:
                 _linkCandidate = -1;
+                if (_hoverLink >= 0)
+                {
+                    _hoverLink = -1;
+                    InvalidateLinkColors();
+                }
+
                 _dragging = false;
                 break;
         }

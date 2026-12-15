@@ -300,6 +300,45 @@ public sealed class RichTextTests
             $"排列高度应等于布局高度：arranged={node.ArrangedSize.Height:0.0} layout={result.Size.Height:0.0} lines={result.LineCount} measuredWidth={measuredWidth:0}");
     }
 
+    [Fact]
+    public void Hyperlink_HoverPressed_RecolorsSpans()
+    {
+        var node = BuildLinkNode(null, out _);
+        LayoutAt(node, 1000);
+        var processor = Processor;
+        var theme = ThemeAmbient.Current;
+
+        Color? LinkColor()
+        {
+            var text = node.LastTextResult!.Text;
+            return text.SpanStyles
+                .FirstOrDefault(r => text.Text[r.Start..r.End] == "example").Item.Color;
+        }
+
+        Assert.Equal(theme.AccentTextFillColorPrimary, LinkColor());
+
+        // 悬停：重排后前景为 Secondary。
+        var point = PointAtOffset(node, 6);
+        Send(processor, node, PointerEventType.Move, point, false, false, 0);
+        LayoutAt(node, 1000);
+        Assert.Equal(theme.AccentTextFillColorSecondary, LinkColor());
+
+        // 按下：Tertiary。
+        Send(processor, node, PointerEventType.Press, point, true, false, 16_000_000);
+        LayoutAt(node, 1000);
+        Assert.Equal(theme.AccentTextFillColorTertiary, LinkColor());
+
+        // 松手（仍悬停）：回 Secondary。
+        Send(processor, node, PointerEventType.Release, point, false, true, 32_000_000);
+        LayoutAt(node, 1000);
+        Assert.Equal(theme.AccentTextFillColorSecondary, LinkColor());
+
+        // Exit：回 Primary。
+        Send(processor, node, PointerEventType.Exit, point, false, false, 48_000_000);
+        LayoutAt(node, 1000);
+        Assert.Equal(theme.AccentTextFillColorPrimary, LinkColor());
+    }
+
     private sealed class FakeClipboard : IClipboard
     {
         private readonly Action<string> _onSet;

@@ -5893,6 +5893,8 @@ internal static class ControlRenders
                         if (item.Checked.Value)
                             checkModifier = checkModifier.Then(new BackgroundElement(theme.AccentFillColorDefault));
                         markerElement = new Box {
+                            HorizontalContentAlignment = HorizontalAlignment.Center,
+                            VerticalContentAlignment = VerticalAlignment.Center,
                             Modifier = checkModifier,
                             Children = item.Checked.Value
                                 ? new Element[] { new Text { Value = "✓", Style = baseStyle with { FontSize = 12, Color = theme.TextOnAccentFillColorPrimary } } }
@@ -5906,8 +5908,10 @@ internal static class ControlRenders
                     contentChildren.Add(new RichText(ConvertMdInlines(item.Inlines, theme, onLinkClicked), baseStyle).Weight(1));
                     foreach (var child in item.Children)
                         contentChildren.Add(RenderMdBlock(child, baseStyle, theme, level + 1, onLinkClicked));
+                    // 嵌套缩进：内容列已在标记槽（24）之后，嵌套项标记应对齐父文本起点（再逐级 +24），
+                    // 不再每级 +32 叠加槽宽（此前嵌套标记离父标记 56px，过大）。
                     itemElements.Add(new Box {
-                        Modifier = Modifier.Empty.Then(new PaddingElement(new Thickness(level * 32, 0, 0, 0))),
+                        Modifier = Modifier.Empty.Then(new PaddingElement(new Thickness(level <= 1 ? 0 : (level - 1) * 24, 0, 0, 0))),
                         Children = new Element[]
                         {
                             new Row {
@@ -5965,22 +5969,47 @@ internal static class ControlRenders
             }
             case MdTable table:
             {
-                var rowElements = new System.Collections.Generic.List<Element>(table.Rows.Count * 2 + 1);
-                rowElements.Add(RenderMdTableRow(table.Headers, table.Alignments, baseStyle, theme, onLinkClicked, isHeader: true));
-                foreach (var row in table.Rows)
+                // 列宽按内容自然宽（Toolkit Labs MyTableUIElement 同思路）：各列取表头/各行
+                // 单元格自然宽最大值 + 内边距 16；表格按内容总宽收缩（不撑满父宽），
+                // 超宽时由父容器裁剪（水填封顶为后续增强）。
+                var columnWidths = new double[table.Headers.Count];
+                var measureShaper = new AvaloniaTextShaper();
+                double CellNaturalWidth(IReadOnlyList<MdInline> cell, bool header)
                 {
-                    rowElements.Add(new Divider(Color: theme.CardStrokeColorDefault));
-                    rowElements.Add(RenderMdTableRow(row, table.Alignments, baseStyle, theme, onLinkClicked, isHeader: false));
+                    var style = baseStyle.ResolveFallbacks();
+                    if (header)
+                        style = style with { Weight = FontWeight.SemiBold };
+                    var plain = FlattenRichPlainText(ConvertMdInlines(cell, theme, onLinkClicked))
+                        .Replace("\uFFFC", "    ");
+                    return measureShaper.Create(plain, style, double.PositiveInfinity).Size.Width;
+                }
+                for (var c = 0; c < table.Headers.Count; c++)
+                {
+                    var w = CellNaturalWidth(table.Headers[c], header: true);
+                    foreach (var row in table.Rows)
+                    {
+                        if (c < row.Count)
+                            w = Math.Max(w, CellNaturalWidth(row[c], header: false));
+                    }
+                    columnWidths[c] = w + 16;
                 }
 
-                return BoxOf(
-                    new Box {
-                        Modifier = Modifier.Empty
-                            .Then(new ClipElement(radius: CornerRadius.All(4)))
-                            .Then(new BorderElement(theme.CardStrokeColorDefault, 1, CornerRadius.All(4)))
-                            .Then(new PaddingElement(new Thickness(0, 2, 0, 2))),
-                        Children = new Element[] { new Column { Children = rowElements } }},
-                    new Thickness(0, 8, 0, 8));
+                var rowElements = new System.Collections.Generic.List<Element>(table.Rows.Count + 1);
+                rowElements.Add(RenderMdTableRow(table.Headers, table.Alignments, columnWidths, baseStyle, theme, onLinkClicked, isHeader: true));
+                foreach (var row in table.Rows)
+                    rowElements.Add(RenderMdTableRow(row, table.Alignments, columnWidths, baseStyle, theme, onLinkClicked, isHeader: false));
+
+                return new Box {
+                    HorizontalContentAlignment = HorizontalAlignment.Left,
+                    Modifier = Modifier.Empty.Then(new PaddingElement(new Thickness(0, 8, 0, 8))),
+                    Children = new Element[]
+                    {
+                        new Box {
+                            Modifier = Modifier.Empty
+                                .Then(new ClipElement(radius: CornerRadius.All(4)))
+                                .Then(new PaddingElement(new Thickness(0, 1, 0, 1))),
+                            Children = new Element[] { new Column { HorizontalContentAlignment = HorizontalAlignment.Left, Children = rowElements } }},
+                    }};
             }
             case MdThematicBreak:
                 return BoxOf(new Divider(Color: theme.DividerStrokeColorDefault), new Thickness(0, 12, 0, 12));
@@ -5989,9 +6018,10 @@ internal static class ControlRenders
         }
     }
 
-    /// <summary>表格行：等宽列（Weight 1）+ 单元格内边距 (8,4)；表头 SemiBold + 次级卡底，对齐取分隔行。</summary>
+    /// <summary>表格行：列宽由调用方按内容自然宽+16 定宽（SizeElement），单元格内边距 (8,4)；
+    /// 表头 SemiBold + 次级卡底，对齐取分隔行。</summary>
     private static Element RenderMdTableRow(
-        IReadOnlyList<IReadOnlyList<MdInline>> cells, IReadOnlyList<MdAlign> aligns,
+        IReadOnlyList<IReadOnlyList<MdInline>> cells, IReadOnlyList<MdAlign> aligns, double[] columnWidths,
         TextStyle baseStyle, UiTheme theme, Func<string, bool>? onLinkClicked, bool isHeader)
     {
         var cellElements = new System.Collections.Generic.List<Element>(cells.Count);
@@ -6008,19 +6038,20 @@ internal static class ControlRenders
             var cellStyle = baseStyle with { Alignment = alignment };
             if (isHeader)
                 cellStyle = cellStyle with { Weight = FontWeight.SemiBold };
+            var cellModifier = Modifier.Empty
+                .Then(new SizeElement(idx < columnWidths.Length ? columnWidths[idx] : null, null))
+                .Then(new BorderElement(theme.CardStrokeColorDefault, 1, CornerRadius.Zero))
+                .Then(new PaddingElement(new Thickness(8, 4, 8, 4)));
+            if (isHeader)
+                cellModifier = cellModifier.Then(new BackgroundElement(theme.CardBackgroundFillColorSecondary));
             cellElements.Add(new Box {
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Modifier = Modifier.Empty.Then(new PaddingElement(new Thickness(8, 4, 8, 4))),
+                Modifier = cellModifier,
                 Children = new Element[] { new RichText(ConvertMdInlines(cells[idx], theme, onLinkClicked), cellStyle) },
-            }.Weight(1));
+            });
         }
 
-        var row = new Row { Children = cellElements };
-        if (!isHeader)
-            return row;
-        return new Box {
-            Modifier = Modifier.Empty.Then(new BackgroundElement(theme.CardBackgroundFillColorSecondary)),
-            Children = new Element[] { row }};
+        return new Row { Children = cellElements };
     }
 
     private static Element BoxOf(Element content, Thickness margin)
