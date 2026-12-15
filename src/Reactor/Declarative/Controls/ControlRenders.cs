@@ -5748,7 +5748,9 @@ internal static class ControlRenders
     {
         var slot = ctx.UseMemo(() => new RichTextSlot());
         var effectiveStyle = style.MergeOver(LocalTextStyle.Current);
-        if (style.Wrapping == TextWrapping.Unspecified)
+        // 默认换行：default(TextStyle) 的 Wrapping 零值即 NoWrap，与显式 NoWrap 无法区分，
+        // 故整样式为 default 时按“用户未指定”处理给 Wrap；显式 Unspecified 同样给 Wrap。
+        if (style.Wrapping == TextWrapping.Unspecified || style.Equals(default(TextStyle)))
             effectiveStyle = effectiveStyle with { Wrapping = TextWrapping.Wrap };
 
         // 复制用纯文本与节点扁平文本同索引（行内容器占位 '\uFFFC'，复制时剔除）。
@@ -5814,6 +5816,9 @@ internal static class ControlRenders
                     break;
                 case Span span:
                     AppendRichPlainText(sb, span.Children);
+                    break;
+                case Hyperlink link:
+                    AppendRichPlainText(sb, link.Children);
                     break;
                 case LineBreak:
                     sb.Append('\n');
@@ -5905,7 +5910,7 @@ internal static class ControlRenders
                         {
                             new Box { Modifier = Modifier.Empty
                                 .Then(new BackgroundElement(theme.CardStrokeColorDefault))
-                                .Then(new SizeElement(4, null)) },
+                                .Then(new SizeElement(4, null)) }.Align(vertical: VerticalAlignment.Stretch),
                             new Box {
                                 Modifier = Modifier.Empty.Then(new PaddingElement(Thickness.All(4))),
                                 Children = new Element[] { new Column { Children = inner } }},

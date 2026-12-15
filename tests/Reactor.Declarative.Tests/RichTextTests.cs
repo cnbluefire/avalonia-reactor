@@ -338,6 +338,39 @@ public sealed class RichTextTests
         }
     }
 
+    [Fact]
+    public void Markdown_LongParagraph_WrapsInsteadOfClipping()
+    {
+        var clipboard = new FakeClipboard();
+        var (engine, _, _) = MountRich(new MarkdownLongHost(), clipboard);
+        using var _engine = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var node = FindNode<RichTextNode>(root);
+        Assert.NotNull(node);
+        var result = node!.LastTextResult!;
+        Assert.True(result.LineCount >= 2,
+            $"长段落应换行（默认 Wrap），实际 lines={result.LineCount} size={result.Size} text='{result.Text.Text}'");
+        // 删除线词在溢出前曾被裁掉：全文应在布局文本里且第二行存在。
+        Assert.Contains("gone", result.Text.Text);
+    }
+
+    [Fact]
+    public void RichText_CopyWithHyperlink_IncludesLinkText()
+    {
+        var clipboard = new FakeClipboard();
+        var (engine, _, _) = MountRich(new HyperlinkHost(() => { }), clipboard);
+        using var _engine = engine;
+        var root = engine.Root!;
+        Layout(root);
+        var node = Assert.IsType<RichTextNode>(FindNode<RichTextNode>(root));
+
+        node.SelectAll();
+        node.CopySelection();
+        Assert.Equal("visit the site today", clipboard.Text);
+    }
+
     private sealed class FakeClipboard : IClipboard
     {
         public string? Text { get; private set; }
@@ -396,6 +429,14 @@ public sealed class RichTextTests
                     }),
                 new Run(" today"),
             });
+        }
+    }
+
+    private sealed record MarkdownLongHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            return new MarkdownText("Para with **bold**, *italic*, `code`, [link](https://example.com) and ~~gone~~ text that wraps across lines in the sample area.");
         }
     }
 

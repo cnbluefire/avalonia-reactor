@@ -281,6 +281,25 @@ public sealed class RichTextTests
         Assert.Equal("see example now", text.Text);
     }
 
+    [Fact]
+    public void MeasureWide_HeightMatchesArrangeAtMeasuredWidth()
+    {
+        // 复现量测/排列宽度不一致：宽松量测按可用宽排成单行，按测得宽排列会重排成两行，
+        // 槽高必须与重排后布局一致，否则第二行溢出被裁。
+        var node = BuildNode(new RichInlineModel[]
+        {
+            // 尾随空格使单行自然宽恰等于量测宽：排列槽宽重排时 Avalonia 会在临界宽断成两行。
+            new RichTextRun("Para with bold text that keeps going and going across the sample area width. "),
+        });
+        node.Measure(Constraints.Loose(700, double.PositiveInfinity), new MeasureContext());
+        var measuredWidth = node.MeasuredSize.Width;
+        node.Place(Point.Zero, new PlacementContext());
+
+        var result = node.LastTextResult!;
+        Assert.True(Math.Abs(node.ArrangedSize.Height - result.Size.Height) <= 0.5,
+            $"排列高度应等于布局高度：arranged={node.ArrangedSize.Height:0.0} layout={result.Size.Height:0.0} lines={result.LineCount} measuredWidth={measuredWidth:0}");
+    }
+
     private sealed class FakeClipboard : IClipboard
     {
         private readonly Action<string> _onSet;

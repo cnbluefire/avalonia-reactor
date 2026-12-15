@@ -291,6 +291,16 @@ internal sealed class RichTextNode : Node
         ClampSelection();
 
         var result = GetLayout(constraints, scope.LayoutDirection);
+        // 量测自洽：父级通常按测得宽度排列，若测得宽 < 可用宽，按测得宽重排再取高度，
+        // 否则 ArrangeAt 按槽宽重排出的行数与量测高度不符（第二行溢出/被裁）。
+        // 重排宽取测得宽 +1：恰在测得宽（=自然宽）断行时最后一词会被挤到第二行，
+        // 而 Avalonia 对该临界布局的第二行不画字形；放宽 1px 后单行可完整容纳，
+        // 并把布局宽锁定为测得宽，使 ArrangeAt 不再临界重排。
+        if (double.IsFinite(constraints.MaxWidth) && result.Size.Width > 0 && result.Size.Width < constraints.MaxWidth)
+        {
+            result = GetLayout(Constraints.Loose(result.Size.Width + 1, double.PositiveInfinity), scope.LayoutDirection);
+            _layoutMaxWidth = result.Size.Width;
+        }
         var size = constraints.Constrain(result.Size);
         return scope.Layout(
             size.Width,

@@ -367,13 +367,16 @@ internal static class MarkdownParser
     private static IReadOnlyList<MdInline> ParseParagraphInlines(List<string> lines)
     {
         var joined = new StringBuilder();
-        foreach (var raw in lines)
+        for (var idx = 0; idx < lines.Count; idx++)
         {
+            var raw = lines[idx];
             var hardSpaces = raw.EndsWith("  ", StringComparison.Ordinal);
             var hardSlash = !hardSpaces && raw.TrimEnd().EndsWith('\\');
             // 硬换行的两空格信号须原样保留给行内解析判定；软换行折叠行尾空白。
+            // 分隔符只加在行间（末行不加，避免段落文本尾随空格）。
             joined.Append(hardSpaces ? raw : raw.TrimEnd());
-            joined.Append(hardSpaces || hardSlash ? '\n' : ' ');
+            if (idx < lines.Count - 1)
+                joined.Append(hardSpaces || hardSlash ? '\n' : ' ');
         }
 
         var text = joined.ToString();
