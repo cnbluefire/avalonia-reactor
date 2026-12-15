@@ -861,8 +861,8 @@ internal sealed class DateTimeFlyoutPanelNode : Node
         var selectorTop = bounds.Y + BorderInset;
         var centerY = selectorTop + ViewportHeight / 2;
 
-        // 打开展开动画（ComboBox 式）：首绘启动 250ms 进度；进行中裁剪窗自带中心向外生长、
-        // 列项按距带中心距离压缩（选中项恒在带中心，与头本体对齐），播完（p=1）恢复常规绘制。
+        // 打开展开动画（与 ComboBox 同款，纯裁剪式）：元素不位移/不缩放，
+        // 裁剪窗以高亮带中心为轴向外生长（起始仅带高、选中项与头本体对齐），播完（p=1）恢复常规绘制。
         if (!_openStarted)
         {
             _openStarted = true;
@@ -917,8 +917,8 @@ internal sealed class DateTimeFlyoutPanelNode : Node
                 var startIdx = (int)Math.Floor(centerFloat) - 4;
                 for (var raw = startIdx; raw <= startIdx + 9; raw++)
                 {
-                    // 展开动画中按进度向带中心压缩（选中项 raw≈centerFloat 时偏移≈0、恒在带中心）。
-                    var itemCenterY = centerY + (raw * ItemHeight - column.Offset.Value) * openP;
+                    // 元素恒在最终位置（不压缩/不位移），展开只靠上面的裁剪窗生长揭示。
+                    var itemCenterY = centerY + (raw * ItemHeight - column.Offset.Value);
                     if (itemCenterY < selectorTop - ItemHeight || itemCenterY > selectorTop + ViewportHeight + ItemHeight)
                         continue;
 

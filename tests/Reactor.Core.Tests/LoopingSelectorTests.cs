@@ -7,12 +7,13 @@ using Xunit;
 
 namespace Reactor.Core.Tests;
 
-/// <summary>Date/Time 飞层面板展开动画（ComboBox 式）：打开时列项向高亮带中心压缩、裁剪窗由带向外展开，
-/// 播完恢复常规间距；选中项恒在带中心（放置层另行与头本体对齐，见 Declarative 侧 OffsetY 断言）。</summary>
+/// <summary>Date/Time 飞层面板展开动画（与 ComboBox 同款纯裁剪式）：元素恒在最终位置、不位移不缩放，
+/// 裁剪窗以高亮带中心为轴由带高向整面板高生长揭示；播完无裁剪。选中项恒在带中心
+///（放置层另行与头本体对齐，见 Declarative 侧 OffsetY 断言）。</summary>
 public sealed class LoopingSelectorTests
 {
     [Fact]
-    public async Task Flyout_Open_Animation_StartsCompressed_AndExpandsToFullSpacing()
+    public async Task Flyout_Open_Animation_ClipGrows_ItemsStayAtFinalPositions()
     {
         var clock = new ManualFrameClock();
         var node = new DateTimeFlyoutPanelNode(new FixedTextShaper(), clock);
@@ -32,18 +33,23 @@ public sealed class LoopingSelectorTests
         node.Measure(Constraints.Loose(296, 398), new MeasureContext());
         node.Place(Point.Zero, new PlacementContext());
 
-        static List<Point> TextOrigins(DateTimeFlyoutPanelNode panel)
+        static (List<Point> Origins, List<PushClipOp> Clips) Snapshot(DateTimeFlyoutPanelNode panel)
         {
             var list = new DrawList();
             panel.Draw(list, new DrawContext());
-            return list.Ops.OfType<DrawTextOp>().Select(op => op.Origin).ToList();
+            return (
+                list.Ops.OfType<DrawTextOp>().Select(op => op.Origin).ToList(),
+                list.Ops.OfType<PushClipOp>().ToList());
         }
 
         var bandCenterY = (double)DateTimeFlyoutPanelNode.BandCenterFromPanelTop;
 
-        // 首绘：动画刚启动（progress≈0），各列项被压向带中心——带中心附近的文字远多于三列选中项。
-        var early = TextOrigins(node);
-        var earlyNearCenter = early.Count(o => Math.Abs(o.Y + 8 - bandCenterY) < 12);
+        // 首绘：动画刚启动（progress≈0）——面板裁剪窗高 = 带高（40），且以带中心为轴。
+        var (early, earlyClips) = Snapshot(node);
+        var panelClip = Assert.Single(earlyClips, c => c.Radius.TopLeft > 0);
+        Assert.True(panelClip.Rect.Height <= 41, $"展开起始裁剪高应≈带高40，实际 {panelClip.Rect.Height:0}");
+        Assert.True(Math.Abs(panelClip.Rect.Y + panelClip.Rect.Height / 2 - bandCenterY) < 2,
+            $"裁剪窗应以带中心为轴：clipCenter={panelClip.Rect.Y + panelClip.Rect.Height / 2:0} bandCenter={bandCenterY:0}");
 
         // 推进时钟播完 250ms 过渡。
         for (var i = 0; i < 20; i++)
@@ -52,11 +58,19 @@ public sealed class LoopingSelectorTests
             await Task.Delay(2);
         }
 
-        var settled = TextOrigins(node);
+        var (settled, settledClips) = Snapshot(node);
         var settledNearCenter = settled.Count(o => Math.Abs(o.Y + 8 - bandCenterY) < 12);
 
-        Assert.True(earlyNearCenter > settledNearCenter,
-            $"展开早期带中心附近文字应多于静止态（压缩堆叠）：early={earlyNearCenter} settled={settledNearCenter}");
+        // 元素位置全程不变：早期与静止态文字原点序列相同（纯裁剪揭示，无位移/缩放）。
+        Assert.Equal(settled.Count, early.Count);
+        for (var idx = 0; idx < settled.Count; idx++)
+        {
+            Assert.True(Math.Abs(early[idx].X - settled[idx].X) < 0.01 && Math.Abs(early[idx].Y - settled[idx].Y) < 0.01,
+                $"文字位置不应随展开变化：early[{idx}]={early[idx]} settled={settled[idx]}");
+        }
+
         Assert.Equal(3, settledNearCenter);
+        // 播完不再有面板级裁剪（仅剩列内裁剪，半径 0）。
+        Assert.DoesNotContain(settledClips, c => c.Radius.TopLeft > 0);
     }
 }
