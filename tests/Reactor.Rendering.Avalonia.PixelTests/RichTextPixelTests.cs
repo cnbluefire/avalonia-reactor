@@ -256,6 +256,77 @@ public sealed class RichTextPixelTests
         });
     }
 
+    [Fact]
+    public void Decorations_DrawnManually_UnderlineBelowBaseline()
+    {
+        // Avalonia TextDecoration 绑 UI 线程，合成渲染线程绘制会抛 VerifyAccess 并中断整行；
+        // 改手动绘制后下划线墨迹应出现在基线下 1px 带内（"link" 无下行字，基线下带仅下划线有墨）。
+        HeadlessComposition.Run(() =>
+        {
+            var host = new ReactorHost(new DecorationProbeHost());
+            var window = new global::Avalonia.Controls.Window {
+                Width = 520,
+                Height = 220,
+                Background = new global::Avalonia.Media.SolidColorBrush(global::Avalonia.Media.Color.FromRgb(0, 0, 0)),
+                Content = host.View,
+            };
+            window.Styles.Add(new global::Avalonia.Themes.Fluent.FluentTheme());
+            window.Show();
+            try
+            {
+                var root = host.Root!;
+                for (var attempt = 0; attempt < 30 && root.Size.Width <= 0; attempt++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                    Dispatcher.UIThread.RunJobs();
+                }
+                for (var i = 0; i < 3; i++)
+                {
+                    var f = HeadlessComposition.Render(window);
+                    f.Dispose();
+                }
+
+                RichTextNode? found = null;
+                void Search(Node n)
+                {
+                    if (found is not null) return;
+                    if (n is RichTextNode r) { found = r; return; }
+                    foreach (var c in n.Children) Search(c);
+                }
+                Search(root);
+                Assert.NotNull(found);
+                var node = found!;
+                var result = node.LastTextResult!;
+                Assert.Equal("go link and gone end.", result.Text.Text);
+
+                using var frame = HeadlessComposition.Render(window);
+                var baseline = node.Position.Y + result.GetLineBaseline(0);
+                var x1 = (int)(node.Position.X + result.GetHorizontalPosition(3));
+                var x2 = (int)(node.Position.X + result.GetHorizontalPosition(7));
+                var underlineInk = 0;
+                for (var y = (int)baseline; y <= (int)baseline + 2; y++)
+                for (var x = x1; x < x2; x++)
+                {
+                    var p = PixelReader.Read(frame, x, y);
+                    if (p.A > 200 && p.B > p.R + 40 && p.B > 80)
+                        underlineInk++;
+                }
+                Assert.True(underlineInk > 10, $"链接下划线墨迹应 >10，实际 {underlineInk}（x {x1}..{x2} baseline={baseline:0.0}）");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    private sealed record DecorationProbeHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx) =>
+            new MarkdownText("go [link](https://example.com) and ~~gone~~ end.");
+    }
+
     private sealed record LinkProbeHost(Action<string> OnActivated) : Element, IComposableElement, IHasDelegatesElement
     {
         public override Element? Render(RenderContext ctx)

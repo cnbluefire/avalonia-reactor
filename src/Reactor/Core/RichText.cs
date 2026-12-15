@@ -485,6 +485,81 @@ internal sealed class RichTextNode : Node
         }
 
         scope.Text(_result.Layout, origin, _style.EffectiveBrush);
+        DrawDecorations(scope, origin);
+    }
+
+    /// <summary>
+    /// 手动绘制下划线/删除线：Avalonia TextDecoration 绑创建线程，合成渲染线程绘制会抛
+    /// VerifyAccess 并中断整行（见 AvaloniaTextShaper.CreateRunProperties 注释）。
+    /// 按字符合并后的生效样式分组、按行切分，每段画 1px 线：下划线贴基线下 1px，删除线在基线 - 0.3em。
+    /// </summary>
+    private void DrawDecorations(DrawScope scope, Point origin)
+    {
+        var text = _annotated;
+        if (text.Length == 0 || text.SpanStyles.Count == 0 || _result is null)
+            return;
+
+        var effective = new SpanStyle?[text.Length];
+        foreach (var span in text.SpanStyles)
+        {
+            for (var i = span.Start; i < span.End && i < effective.Length; i++)
+                effective[i] = effective[i] is { } existing ? existing.Merge(span.Item) : span.Item;
+        }
+
+        var query = (ITextLayoutQuery)_result!.Layout;
+        var i0 = 0;
+        while (i0 < effective.Length)
+        {
+            var style = effective[i0];
+            var dec = style?.Decoration;
+            if (dec is null || dec.Value == TextDecoration.None)
+            {
+                i0++;
+                continue;
+            }
+
+            var decoration = dec.Value;
+
+            var end = i0 + 1;
+            while (end < effective.Length &&
+                   Nullable.Equals(effective[end]?.Decoration, decoration) &&
+                   Nullable.Equals(effective[end]?.Color, style?.Color))
+                end++;
+
+            var brush = style?.Color is { } color && color.A != 0
+                ? Brush.Solid(color)
+                : _style.EffectiveBrush;
+            var fontSize = style?.FontSize ?? _style.ResolveFallbacks().FontSize;
+            DrawDecorationRun(scope, origin, query, i0, end, decoration, brush, fontSize);
+            i0 = end;
+        }
+    }
+
+    private void DrawDecorationRun(
+        DrawScope scope, Point origin, ITextLayoutQuery query,
+        int start, int end, TextDecoration decoration, Brush brush, double fontSize)
+    {
+        var firstLine = query.GetLineForOffset(start);
+        var lastLine = query.GetLineForOffset(Math.Max(start, end - 1));
+        for (var line = firstLine; line <= lastLine; line++)
+        {
+            var segStart = Math.Max(start, query.GetLineStart(line));
+            var segEnd = Math.Min(end, query.GetLineEnd(line, visibleEnd: true));
+            if (segEnd <= segStart)
+                continue;
+            var x1 = query.GetHorizontalPosition(segStart);
+            var x2 = query.GetHorizontalPosition(segEnd);
+            if (x2 - x1 < 0.5)
+                continue;
+            var baseline = query.GetLineBaseline(line);
+            var y = decoration == TextDecoration.Underline
+                ? baseline + 1
+                : baseline - fontSize * 0.3;
+            scope.Fill(
+                new Rect(origin.X + x1, origin.Y + y, x2 - x1, 1),
+                CornerRadius.Zero,
+                brush);
+        }
     }
 
     // ---- 选择指针/键盘 -------------------------------------------------

@@ -5878,6 +5878,25 @@ internal static class ControlRenders
                 {
                     var item = list.Items[i];
                     var marker = list.Ordered ? (list.Start + i).ToString(System.Globalization.CultureInfo.InvariantCulture) + "." : "•";
+                    // 任务列表项：标记槽改为 16px 复选框（勾选时强调底 + 白勾，未勾空框），不显示项目符号。
+                    Element markerElement;
+                    if (item.Checked.HasValue)
+                    {
+                        var checkModifier = Modifier.Empty
+                            .Then(new SizeElement(16, 16))
+                            .Then(new BorderElement(theme.CardStrokeColorDefault, 1, CornerRadius.All(2)));
+                        if (item.Checked.Value)
+                            checkModifier = checkModifier.Then(new BackgroundElement(theme.AccentFillColorDefault));
+                        markerElement = new Box {
+                            Modifier = checkModifier,
+                            Children = item.Checked.Value
+                                ? new Element[] { new Text { Value = "✓", Style = baseStyle with { FontSize = 12, Color = theme.TextOnAccentFillColorPrimary } } }
+                                : Array.Empty<Element>()};
+                    }
+                    else
+                    {
+                        markerElement = new Text { Value = marker, Style = baseStyle };
+                    }
                     var contentChildren = new System.Collections.Generic.List<Element>(1 + item.Children.Count);
                     contentChildren.Add(new RichText(ConvertMdInlines(item.Inlines, theme, onLinkClicked), baseStyle).Weight(1));
                     foreach (var child in item.Children)
@@ -5891,7 +5910,7 @@ internal static class ControlRenders
                                 {
                                     new Box {
                                         Modifier = Modifier.Empty.Then(new SizeElement(24, null)),
-                                        Children = new Element[] { new Text { Value = marker, Style = baseStyle } }},
+                                        Children = new Element[] { markerElement }},
                                     new Column { Children = contentChildren }.Weight(1),
                                 }},
                         }});
@@ -5939,11 +5958,64 @@ internal static class ControlRenders
                         Children = new Element[] { new RichText(codeInlines, monoStyle) }},
                     new Thickness(0, 8, 0, 8));
             }
+            case MdTable table:
+            {
+                var rowElements = new System.Collections.Generic.List<Element>(table.Rows.Count * 2 + 1);
+                rowElements.Add(RenderMdTableRow(table.Headers, table.Alignments, baseStyle, theme, onLinkClicked, isHeader: true));
+                foreach (var row in table.Rows)
+                {
+                    rowElements.Add(new Divider(Color: theme.CardStrokeColorDefault));
+                    rowElements.Add(RenderMdTableRow(row, table.Alignments, baseStyle, theme, onLinkClicked, isHeader: false));
+                }
+
+                return BoxOf(
+                    new Box {
+                        Modifier = Modifier.Empty
+                            .Then(new ClipElement(radius: CornerRadius.All(4)))
+                            .Then(new BorderElement(theme.CardStrokeColorDefault, 1, CornerRadius.All(4)))
+                            .Then(new PaddingElement(new Thickness(0, 2, 0, 2))),
+                        Children = new Element[] { new Column { Children = rowElements } }},
+                    new Thickness(0, 8, 0, 8));
+            }
             case MdThematicBreak:
                 return BoxOf(new Divider(Color: theme.DividerStrokeColorDefault), new Thickness(0, 12, 0, 12));
             default:
                 throw new InvalidOperationException($"未知 Markdown 块类型：{block.GetType().Name}");
         }
+    }
+
+    /// <summary>表格行：等宽列（Weight 1）+ 单元格内边距 (8,4)；表头 SemiBold + 次级卡底，对齐取分隔行。</summary>
+    private static Element RenderMdTableRow(
+        IReadOnlyList<IReadOnlyList<MdInline>> cells, IReadOnlyList<MdAlign> aligns,
+        TextStyle baseStyle, UiTheme theme, Func<string, bool>? onLinkClicked, bool isHeader)
+    {
+        var cellElements = new System.Collections.Generic.List<Element>(cells.Count);
+        for (var idx = 0; idx < cells.Count; idx++)
+        {
+            var alignment = idx < aligns.Count
+                ? aligns[idx] switch
+                {
+                    MdAlign.Center => TextAlignment.Center,
+                    MdAlign.Right => TextAlignment.Right,
+                    _ => TextAlignment.Left,
+                }
+                : TextAlignment.Left;
+            var cellStyle = baseStyle with { Alignment = alignment };
+            if (isHeader)
+                cellStyle = cellStyle with { Weight = FontWeight.SemiBold };
+            cellElements.Add(new Box {
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Modifier = Modifier.Empty.Then(new PaddingElement(new Thickness(8, 4, 8, 4))),
+                Children = new Element[] { new RichText(ConvertMdInlines(cells[idx], theme, onLinkClicked), cellStyle) },
+            }.Weight(1));
+        }
+
+        var row = new Row { Children = cellElements };
+        if (!isHeader)
+            return row;
+        return new Box {
+            Modifier = Modifier.Empty.Then(new BackgroundElement(theme.CardBackgroundFillColorSecondary)),
+            Children = new Element[] { row }};
     }
 
     private static Element BoxOf(Element content, Thickness margin)
@@ -5974,6 +6046,15 @@ internal static class ControlRenders
                     break;
                 case MdStrikethrough strike:
                     result.Add(new Span(new SpanStyle(Decoration: TextDecoration.LineThrough), ConvertMdInlines(strike.Children, theme, onLinkClicked)));
+                    break;
+                case MdHighlight highlight:
+                    result.Add(new Span(new SpanStyle(Background: theme.AccentFillColorDefault.WithAlpha(0x4D)), ConvertMdInlines(highlight.Children, theme, onLinkClicked)));
+                    break;
+                case MdSuperscript sup:
+                    result.Add(new Span(new SpanStyle(BaselineShift: 4), ConvertMdInlines(sup.Children, theme, onLinkClicked)));
+                    break;
+                case MdSubscript sub:
+                    result.Add(new Span(new SpanStyle(BaselineShift: -2), ConvertMdInlines(sub.Children, theme, onLinkClicked)));
                     break;
                 case MdCode code:
                 {

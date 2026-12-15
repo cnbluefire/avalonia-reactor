@@ -14,8 +14,8 @@ internal sealed record MdParagraph(IReadOnlyList<MdInline> Inlines) : MdBlock;
 /// <summary>ATX 标题（Level 1..6）。</summary>
 internal sealed record MdHeading(int Level, IReadOnlyList<MdInline> Inlines) : MdBlock;
 
-/// <summary>列表项：行内内容 + 嵌套块（子列表等）。</summary>
-internal sealed record MdListItem(IReadOnlyList<MdInline> Inlines, IReadOnlyList<MdBlock> Children);
+/// <summary>列表项：行内内容 + 嵌套块（子列表等）。Checked 非空为任务列表项（true 已勾）。</summary>
+internal sealed record MdListItem(IReadOnlyList<MdInline> Inlines, IReadOnlyList<MdBlock> Children, bool? Checked = null);
 
 /// <summary>无序/有序列表。</summary>
 internal sealed record MdListBlock(bool Ordered, int Start, IReadOnlyList<MdListItem> Items) : MdBlock;
@@ -23,8 +23,22 @@ internal sealed record MdListBlock(bool Ordered, int Start, IReadOnlyList<MdList
 /// <summary>引用块（内层块递归解析）。</summary>
 internal sealed record MdQuote(IReadOnlyList<MdBlock> Blocks) : MdBlock;
 
-/// <summary>围栏代码块（原文逐行）。</summary>
-internal sealed record MdCodeBlock(string Text) : MdBlock;
+/// <summary>代码块（围栏或缩进，原文逐行；Info 为围栏语言标记首词，无则 null）。</summary>
+internal sealed record MdCodeBlock(string Text, string? Info = null) : MdBlock;
+
+/// <summary>表格列对齐。</summary>
+internal enum MdAlign
+{
+    Left,
+    Center,
+    Right,
+}
+
+/// <summary>表格：表头、列对齐、数据行（行 → 单元格 → 行内序列）。</summary>
+internal sealed record MdTable(
+    IReadOnlyList<IReadOnlyList<MdInline>> Headers,
+    IReadOnlyList<MdAlign> Alignments,
+    IReadOnlyList<IReadOnlyList<IReadOnlyList<MdInline>>> Rows) : MdBlock;
 
 /// <summary>分隔线。</summary>
 internal sealed record MdThematicBreak() : MdBlock;
@@ -39,6 +53,12 @@ internal sealed record MdEmphasis(IReadOnlyList<MdInline> Children) : MdInline;
 internal sealed record MdStrong(IReadOnlyList<MdInline> Children) : MdInline;
 
 internal sealed record MdStrikethrough(IReadOnlyList<MdInline> Children) : MdInline;
+
+internal sealed record MdHighlight(IReadOnlyList<MdInline> Children) : MdInline;
+
+internal sealed record MdSuperscript(IReadOnlyList<MdInline> Children) : MdInline;
+
+internal sealed record MdSubscript(IReadOnlyList<MdInline> Children) : MdInline;
 
 internal sealed record MdCode(string Text) : MdInline;
 
@@ -59,12 +79,84 @@ internal static class MarkdownParser
     {
         ArgumentNullException.ThrowIfNull(markdown);
         var normalized = markdown.Replace("\r\n", "\n").Replace('\r', '\n');
-        return ParseBlocks(normalized.Split('\n').ToList());
+        var lines = normalized.Split('\n').ToList();
+        var refs = CollectReferenceDefinitions(lines);
+        return ParseBlocks(lines, refs);
     }
+
+    /// <summary>收集链接引用定义（[label]: url），并从行流中摘除定义行（定义本身不渲染）。
+    /// 围栏代码内的行不算定义；标题（url 后引号串）忽略。</summary>
+    private static Dictionary<string, string> CollectReferenceDefinitions(List<string> lines)
+    {
+        var refs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var inFence = false;
+        var fenceTicks = 0;
+        for (var i = lines.Count - 1; i >= 0; i--)
+        {
+            var line = lines[i];
+            if (TryFenceOpen(line, out var ticks))
+            {
+                if (!inFence)
+                {
+                    inFence = true;
+                    fenceTicks = ticks;
+                }
+                else if (IsFenceClose(line, fenceTicks))
+                {
+                    inFence = false;
+                }
+
+                continue;
+            }
+
+            if (inFence)
+                continue;
+            if (TryParseLinkDefinition(line, out var label, out var url))
+            {
+                var key = NormalizeLabel(label);
+                if (!refs.ContainsKey(key))
+                    refs[key] = url;
+                lines.RemoveAt(i);
+            }
+        }
+
+        return refs;
+    }
+
+    private static bool TryParseLinkDefinition(string line, out string label, out string url)
+    {
+        label = string.Empty;
+        url = string.Empty;
+        var indent = LeadingSpaces(line);
+        if (indent > 3 || indent >= line.Length || line[indent] != '[')
+            return false;
+        var close = line.IndexOf(']', indent + 1);
+        if (close < 0 || close + 1 >= line.Length || line[close + 1] != ':')
+            return false;
+        label = line[(indent + 1)..close];
+        if (label.Trim().Length == 0 || label.Length > 999)
+            return false;
+        var rest = line[(close + 2)..].TrimStart();
+        if (rest.StartsWith('<'))
+        {
+            var gt = rest.IndexOf('>');
+            if (gt <= 0)
+                return false;
+            url = rest[1..gt];
+            return url.Length > 0;
+        }
+
+        var end = rest.IndexOfAny(new[] { ' ', '\t' });
+        url = end >= 0 ? rest[..end] : rest;
+        return url.Length > 0;
+    }
+
+    private static string NormalizeLabel(string label) =>
+        string.Join(" ", label.Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
 
     // ---- 块解析 ---------------------------------------------------------
 
-    private static IReadOnlyList<MdBlock> ParseBlocks(List<string> lines)
+    private static IReadOnlyList<MdBlock> ParseBlocks(List<string> lines, IReadOnlyDictionary<string, string> refs)
     {
         var blocks = new List<MdBlock>();
         var i = 0;
@@ -77,8 +169,8 @@ internal static class MarkdownParser
                 continue;
             }
 
-            // 围栏代码块
-            if (TryFenceOpen(line, out var fenceTicks))
+            // 围栏代码块（Info 为语言标记首词）
+            if (TryFenceOpen(line, out var fenceTicks, out var fenceInfo))
             {
                 var code = new StringBuilder();
                 i++;
@@ -91,14 +183,31 @@ internal static class MarkdownParser
                 }
 
                 i++; // 关闭围栏（或 EOF）
-                blocks.Add(new MdCodeBlock(code.ToString()));
+                blocks.Add(new MdCodeBlock(code.ToString(), fenceInfo));
+                continue;
+            }
+
+            // 缩进代码块（4 空格/Tab 起行，非段落续行语境）
+            if (IsIndentedCodeLine(line))
+            {
+                var code = new StringBuilder();
+                while (i < lines.Count && (IsIndentedCodeLine(lines[i]) || IsBlank(lines[i])))
+                {
+                    if (code.Length > 0)
+                        code.Append('\n');
+                    code.Append(IsBlank(lines[i]) ? string.Empty : StripIndent(lines[i]));
+                    i++;
+                }
+
+                var text = code.ToString().TrimEnd('\n');
+                blocks.Add(new MdCodeBlock(text));
                 continue;
             }
 
             // ATX 标题
             if (TryHeading(line, out var level, out var headingText))
             {
-                blocks.Add(new MdHeading(level, ParseInlines(headingText)));
+                blocks.Add(new MdHeading(level, ParseInlines(headingText, refs)));
                 i++;
                 continue;
             }
@@ -121,30 +230,185 @@ internal static class MarkdownParser
                     i++;
                 }
 
-                blocks.Add(new MdQuote(ParseBlocks(inner)));
+                blocks.Add(new MdQuote(ParseBlocks(inner, refs)));
                 continue;
             }
 
             // 列表
             if (TryListStart(line, out _, out _))
             {
-                blocks.Add(ParseList(lines, ref i));
+                blocks.Add(ParseList(lines, ref i, refs));
                 continue;
             }
 
-            // 段落：收集到空行或下一个块起始
-            var paraLines = new List<string>();
-            while (i < lines.Count && !IsBlank(lines[i]) && !IsBlockStart(lines[i]))
+            // 表格（表头行 + 对齐分隔行）
+            if (TryParseTable(lines, i, refs, out var table, out var tableConsumed))
             {
+                blocks.Add(table);
+                i += tableConsumed;
+                continue;
+            }
+
+            // 段落（含 Setext 下划线标题）
+            var paraLines = new List<string>();
+            var setextLevel = 0;
+            while (i < lines.Count && !IsBlank(lines[i]))
+            {
+                if (paraLines.Count > 0 && TrySetextUnderline(lines[i], out var lvl))
+                {
+                    setextLevel = lvl;
+                    i++;
+                    break;
+                }
+
+                if (IsBlockStart(lines[i]) || IsTableStart(lines, i))
+                    break;
                 paraLines.Add(lines[i]);
                 i++;
             }
 
-            if (paraLines.Count > 0)
-                blocks.Add(new MdParagraph(ParseParagraphInlines(paraLines)));
+            if (setextLevel > 0)
+                blocks.Add(new MdHeading(setextLevel, ParseParagraphInlines(paraLines, refs)));
+            else if (paraLines.Count > 0)
+                blocks.Add(new MdParagraph(ParseParagraphInlines(paraLines, refs)));
         }
 
         return blocks;
+    }
+
+    private static bool IsIndentedCodeLine(string line) =>
+        line.StartsWith("    ", StringComparison.Ordinal) || line.StartsWith('\t');
+
+    private static string StripIndent(string line) =>
+        line.StartsWith('\t') ? line[1..] : line.Length >= 4 ? line[4..] : line.TrimStart(' ');
+
+    private static bool TrySetextUnderline(string line, out int level)
+    {
+        level = 0;
+        var indent = LeadingSpaces(line);
+        if (indent > 3)
+            return false;
+        var rest = line[indent..].Trim();
+        if (rest.Length == 0)
+            return false;
+        if (rest.All(c => c == '='))
+        {
+            level = 1;
+            return true;
+        }
+
+        if (rest.All(c => c == '-'))
+        {
+            level = 2;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsTableStart(List<string> lines, int i) =>
+        i + 1 < lines.Count && lines[i].Contains('|') && TrySplitTableRow(lines[i], out var head) && head.Count > 0 &&
+        TrySplitTableRow(lines[i + 1], out var delim) && delim.Count == head.Count &&
+        delim.All(IsDelimiterCell);
+
+    private static bool IsDelimiterCell(string cell)
+    {
+        var t = cell.Trim();
+        if (t.Length == 0)
+            return false;
+        var start = t[0] == ':' ? 1 : 0;
+        var end = t[^1] == ':' && t.Length > 1 ? t.Length - 1 : t.Length;
+        if (end <= start)
+            return false;
+        for (var k = start; k < end; k++)
+        {
+            if (t[k] != '-')
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool TryParseTable(
+        List<string> lines, int i, IReadOnlyDictionary<string, string> refs,
+        out MdTable table, out int consumed)
+    {
+        table = null!;
+        consumed = 0;
+        if (!IsTableStart(lines, i))
+            return false;
+        TrySplitTableRow(lines[i], out var headCells);
+        TrySplitTableRow(lines[i + 1], out var delimCells);
+        var aligns = new List<MdAlign>(delimCells.Count);
+        foreach (var cell in delimCells)
+        {
+            var t = cell.Trim();
+            var left = t.StartsWith(':');
+            var right = t.Length > 1 && t.EndsWith(':');
+            aligns.Add(left && right ? MdAlign.Center : right ? MdAlign.Right : MdAlign.Left);
+        }
+
+        var headers = headCells.Select(c => (IReadOnlyList<MdInline>)ParseInlines(c.Trim(), refs)).ToList();
+        var rows = new List<IReadOnlyList<IReadOnlyList<MdInline>>>();
+        var j = i + 2;
+        while (j < lines.Count && !IsBlank(lines[j]) && lines[j].Contains('|'))
+        {
+            TrySplitTableRow(lines[j], out var cells);
+            var row = new List<IReadOnlyList<MdInline>>(aligns.Count);
+            for (var c = 0; c < aligns.Count; c++)
+                row.Add(ParseInlines(c < cells.Count ? cells[c].Trim() : string.Empty, refs));
+            rows.Add(row);
+            j++;
+        }
+
+        table = new MdTable(headers, aligns, rows);
+        consumed = j - i;
+        return true;
+    }
+
+    /// <summary>表格行拆分：去首尾竖线，按未转义且不在行内代码 span 内的 | 切分，\| 为字面竖线。</summary>
+    private static bool TrySplitTableRow(string line, out List<string> cells)
+    {
+        cells = new List<string>();
+        var t = line.Trim();
+        if (t.Length == 0)
+            return false;
+        var buf = new StringBuilder();
+        var inCode = false;
+        for (var idx = 0; idx < t.Length; idx++)
+        {
+            var ch = t[idx];
+            if (ch == '\\' && idx + 1 < t.Length && t[idx + 1] == '|')
+            {
+                buf.Append('|');
+                idx++;
+                continue;
+            }
+
+            if (ch == '`')
+            {
+                inCode = !inCode;
+                buf.Append(ch);
+                continue;
+            }
+
+            if (ch == '|' && !inCode)
+            {
+                cells.Add(buf.ToString());
+                buf.Clear();
+                continue;
+            }
+
+            buf.Append(ch);
+        }
+
+        cells.Add(buf.ToString());
+        // 去掉首尾竖线造成的空首尾单元
+        if (cells.Count > 0 && cells[0].Trim().Length == 0 && t.StartsWith('|'))
+            cells.RemoveAt(0);
+        if (cells.Count > 0 && cells[^1].Trim().Length == 0 && t.EndsWith('|') && !t.EndsWith("\\|", StringComparison.Ordinal))
+            cells.RemoveAt(cells.Count - 1);
+        return cells.Count > 0;
     }
 
     private static bool IsBlank(string line) => string.IsNullOrWhiteSpace(line);
@@ -157,9 +421,10 @@ internal static class MarkdownParser
         return n;
     }
 
-    private static bool TryFenceOpen(string line, out int ticks)
+    private static bool TryFenceOpen(string line, out int ticks, out string? info)
     {
         ticks = 0;
+        info = null;
         var indent = LeadingSpaces(line);
         if (indent > 3)
             return false;
@@ -167,8 +432,20 @@ internal static class MarkdownParser
         while (pos < line.Length && line[pos] == '`')
             pos++;
         ticks = pos - indent;
-        return ticks >= 3;
+        if (ticks < 3)
+            return false;
+        var rest = line[pos..].Trim();
+        if (rest.Length > 0)
+        {
+            var end = rest.IndexOfAny(new[] { ' ', '\t' });
+            info = end >= 0 ? rest[..end] : rest;
+        }
+
+        return true;
     }
+
+    private static bool TryFenceOpen(string line, out int ticks) =>
+        TryFenceOpen(line, out ticks, out _);
 
     private static bool IsFenceClose(string line, int ticks)
     {
@@ -292,7 +569,7 @@ internal static class MarkdownParser
         return true;
     }
 
-    private static MdListBlock ParseList(List<string> lines, ref int i)
+    private static MdListBlock ParseList(List<string> lines, ref int i, IReadOnlyDictionary<string, string> refs)
     {
         if (!TryListStart(lines[i], out var first, out var baseIndent))
             throw new InvalidOperationException("ParseList called without list start.");
@@ -342,7 +619,7 @@ internal static class MarkdownParser
                 i++;
             }
 
-            var itemBlocks = ParseBlocks(itemLines);
+            var itemBlocks = ParseBlocks(itemLines, refs);
             IReadOnlyList<MdInline> inlines = Array.Empty<MdInline>();
             var children = new List<MdBlock>();
             foreach (var block in itemBlocks)
@@ -353,10 +630,48 @@ internal static class MarkdownParser
                     children.Add(block);
             }
 
-            items.Add(new MdListItem(inlines, children));
+            // 任务列表：首段行内以 [ ] / [x] 开头则剥标记记勾选态
+            bool? taskChecked = null;
+            if (inlines.Count > 0 && inlines[0] is MdText firstText)
+            {
+                var t = firstText.Text;
+                if (t.StartsWith("[ ] ", StringComparison.Ordinal) || t == "[ ]")
+                {
+                    taskChecked = false;
+                    inlines = StripFirstInlinePrefix(inlines, t.Length >= 4 ? 4 : t.Length);
+                }
+                else if (t.StartsWith("[x] ", StringComparison.Ordinal) || t.StartsWith("[X] ", StringComparison.Ordinal) ||
+                         t.Equals("[x]", StringComparison.OrdinalIgnoreCase))
+                {
+                    taskChecked = true;
+                    inlines = StripFirstInlinePrefix(inlines, t.Length >= 4 ? 4 : t.Length);
+                }
+            }
+
+            items.Add(new MdListItem(inlines, children, taskChecked));
         }
 
         return new MdListBlock(ordered, start, items);
+    }
+
+    /// <summary>从行内序列首个文本块剥掉前 n 个字符（任务标记），剥空则移除该块。</summary>
+    private static IReadOnlyList<MdInline> StripFirstInlinePrefix(IReadOnlyList<MdInline> inlines, int prefixLength)
+    {
+        var result = new List<MdInline>(inlines.Count);
+        for (var idx = 0; idx < inlines.Count; idx++)
+        {
+            if (idx == 0 && inlines[idx] is MdText first)
+            {
+                var rest = first.Text.Length > prefixLength ? first.Text[prefixLength..] : string.Empty;
+                if (rest.Length > 0)
+                    result.Add(new MdText(rest));
+                continue;
+            }
+
+            result.Add(inlines[idx]);
+        }
+
+        return result;
     }
 
     private static bool IsBlockStart(string line) =>
@@ -364,7 +679,7 @@ internal static class MarkdownParser
         IsQuoteLine(line) || TryListStart(line, out _, out _);
 
     /// <summary>段落行 → 行内序列：行尾两空格/反斜杠为硬换行，其余行间为一个空格。</summary>
-    private static IReadOnlyList<MdInline> ParseParagraphInlines(List<string> lines)
+    private static IReadOnlyList<MdInline> ParseParagraphInlines(List<string> lines, IReadOnlyDictionary<string, string> refs)
     {
         var joined = new StringBuilder();
         for (var idx = 0; idx < lines.Count; idx++)
@@ -381,15 +696,15 @@ internal static class MarkdownParser
 
         var text = joined.ToString();
         // 行尾反斜杠硬换行：把 "\ " 规范为只含 "\n" 前的反斜杠由行内解析按转义换行处理。
-        return ParseInlines(text);
+        return ParseInlines(text, refs);
     }
 
     // ---- 行内解析 -------------------------------------------------------
 
-    private static IReadOnlyList<MdInline> ParseInlines(string text) =>
-        ParseInlineRange(text, 0, text.Length);
+    private static IReadOnlyList<MdInline> ParseInlines(string text, IReadOnlyDictionary<string, string> refs) =>
+        ParseInlineRange(text, 0, text.Length, refs);
 
-    private static List<MdInline> ParseInlineRange(string s, int start, int end)
+    private static List<MdInline> ParseInlineRange(string s, int start, int end, IReadOnlyDictionary<string, string> refs)
     {
         var result = new List<MdInline>();
         var buf = new StringBuilder();
@@ -476,7 +791,8 @@ internal static class MarkdownParser
                 }
                 case '!' when i + 1 < end && s[i + 1] == '[':
                 {
-                    if (TryParseLink(s, i + 1, end, out var imageText, out _, out var afterImage))
+                    if (TryParseLink(s, i + 1, end, out var imageText, out _, out var afterImage) ||
+                        TryParseReferenceLink(s, i + 1, end, refs, out imageText, out _, out afterImage))
                     {
                         // 图片：渲染层以替代文本呈现（无图床加载面），保留 alt 文本。
                         Flush();
@@ -493,11 +809,62 @@ internal static class MarkdownParser
                 }
                 case '[':
                 {
-                    if (TryParseLink(s, i, end, out var linkText, out var url, out var after))
+                    if (TryParseLink(s, i, end, out var linkText, out var url, out var after) ||
+                        TryParseReferenceLink(s, i, end, refs, out linkText, out url, out after))
                     {
                         Flush();
-                        result.Add(new MdLink(ParseInlineRange(linkText, 0, linkText.Length), url));
+                        result.Add(new MdLink(ParseInlineRange(linkText, 0, linkText.Length, refs), url));
                         i = after;
+                    }
+                    else
+                    {
+                        buf.Append(c);
+                        i++;
+                    }
+
+                    continue;
+                }
+                case '<':
+                {
+                    if (TryParseAngleLink(s, i, end, out var angleText, out var angleUrl, out var afterAngle))
+                    {
+                        Flush();
+                        result.Add(new MdLink(new MdInline[] { new MdText(angleText) }, angleUrl));
+                        i = afterAngle;
+                    }
+                    else
+                    {
+                        buf.Append(c);
+                        i++;
+                    }
+
+                    continue;
+                }
+                case '=' when i + 1 < end && s[i + 1] == '=':
+                {
+                    var close = FindClosingDelimiter(s, i + 2, end, "==");
+                    if (close > i + 2)
+                    {
+                        Flush();
+                        result.Add(new MdHighlight(ParseInlineRange(s, i + 2, close, refs)));
+                        i = close + 2;
+                    }
+                    else
+                    {
+                        buf.Append("==");
+                        i += 2;
+                    }
+
+                    continue;
+                }
+                case '^':
+                {
+                    var close = FindClosingDelimiter(s, i + 1, end, "^");
+                    if (close > i + 1 && !HasWhitespace(s, i + 1, close))
+                    {
+                        Flush();
+                        result.Add(new MdSuperscript(ParseInlineRange(s, i + 1, close, refs)));
+                        i = close + 1;
                     }
                     else
                     {
@@ -513,7 +880,7 @@ internal static class MarkdownParser
                     if (close > i + 2)
                     {
                         Flush();
-                        result.Add(new MdStrikethrough(ParseInlineRange(s, i + 2, close)));
+                        result.Add(new MdStrikethrough(ParseInlineRange(s, i + 2, close, refs)));
                         i = close + 2;
                     }
                     else
@@ -524,9 +891,26 @@ internal static class MarkdownParser
 
                     continue;
                 }
+                case '~':
+                {
+                    var close = FindClosingDelimiter(s, i + 1, end, "~");
+                    if (close > i + 1 && !HasWhitespace(s, i + 1, close))
+                    {
+                        Flush();
+                        result.Add(new MdSubscript(ParseInlineRange(s, i + 1, close, refs)));
+                        i = close + 1;
+                    }
+                    else
+                    {
+                        buf.Append(c);
+                        i++;
+                    }
+
+                    continue;
+                }
                 case '*' or '_':
                 {
-                    if (TryParseEmphasis(s, i, end, c, out var inline, out var afterEm))
+                    if (TryParseEmphasis(s, i, end, c, refs, out var inline, out var afterEm))
                     {
                         Flush();
                         result.Add(inline);
@@ -653,7 +1037,108 @@ internal static class MarkdownParser
         return true;
     }
 
-    private static bool TryParseEmphasis(string s, int i, int end, char delim, out MdInline inline, out int after)
+    /// <summary>引用式链接：[text][label]、[text][]（标签=文本）、[label] 简写。inline 形式已失败时才走这里。</summary>
+    private static bool TryParseReferenceLink(
+        string s, int openBracket, int end, IReadOnlyDictionary<string, string> refs,
+        out string text, out string url, out int after)
+    {
+        text = string.Empty;
+        url = string.Empty;
+        after = -1;
+        var depth = 0;
+        var i = openBracket;
+        while (i < end)
+        {
+            if (s[i] == '\\' && i + 1 < end)
+            {
+                i += 2;
+                continue;
+            }
+
+            if (s[i] == '[')
+                depth++;
+            else if (s[i] == ']')
+            {
+                depth--;
+                if (depth == 0)
+                    break;
+            }
+
+            i++;
+        }
+
+        if (i >= end || depth != 0)
+            return false;
+        var closeBracket = i;
+        text = s[(openBracket + 1)..closeBracket];
+        if (closeBracket + 1 < end && s[closeBracket + 1] == '[')
+        {
+            var labelClose = s.IndexOf(']', closeBracket + 2, end - closeBracket - 2);
+            if (labelClose < 0)
+                return false;
+            var label = s[(closeBracket + 2)..labelClose];
+            if (label.Trim().Length == 0)
+                label = text;
+            if (!refs.TryGetValue(NormalizeLabel(label), out var foundUrl))
+                return false;
+            url = foundUrl;
+            after = labelClose + 1;
+            return true;
+        }
+
+        if (!refs.TryGetValue(NormalizeLabel(text), out var shortcutUrl))
+            return false;
+        url = shortcutUrl;
+        after = closeBracket + 1;
+        return true;
+    }
+
+    /// <summary>角括号自动链接：&lt;scheme:...&gt; 或 &lt;邮箱&gt;。</summary>
+    private static bool TryParseAngleLink(string s, int i, int end, out string display, out string url, out int after)
+    {
+        display = string.Empty;
+        url = string.Empty;
+        after = -1;
+        var close = s.IndexOf('>', i + 1, end - i - 1);
+        if (close < 0)
+            return false;
+        var content = s[(i + 1)..close];
+        if (content.Length == 0 || content.Any(char.IsWhiteSpace))
+            return false;
+        var colon = content.IndexOf(':');
+        if (colon is >= 2 and <= 32 && char.IsLetter(content[0]) &&
+            content[..colon].All(ch => char.IsLetterOrDigit(ch) || ch is '+' or '-' or '.'))
+        {
+            display = content;
+            url = content;
+            after = close + 1;
+            return true;
+        }
+
+        var at = content.IndexOf('@');
+        if (at > 0 && at < content.Length - 1 && content.IndexOf('@', at + 1) < 0 && content.Contains('.'))
+        {
+            display = content;
+            url = "mailto:" + content;
+            after = close + 1;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool HasWhitespace(string s, int start, int end)
+    {
+        for (var k = start; k < end; k++)
+        {
+            if (char.IsWhiteSpace(s[k]))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryParseEmphasis(string s, int i, int end, char delim, IReadOnlyDictionary<string, string> refs, out MdInline inline, out int after)
     {
         inline = null!;
         after = -1;
@@ -679,13 +1164,13 @@ internal static class MarkdownParser
                     var close3 = FindClosingDelimiter(s, i + 3, end, new string(delim, 3));
                     if (close3 > i + 3 && !char.IsWhiteSpace(s[close3 - 1]))
                     {
-                        inline = new MdStrong(new MdInline[] { new MdEmphasis(ParseInlineRange(s, i + 3, close3)) });
+                        inline = new MdStrong(new MdInline[] { new MdEmphasis(ParseInlineRange(s, i + 3, close3, refs)) });
                         after = close3 + 3;
                         return true;
                     }
                 }
 
-                inline = new MdStrong(ParseInlineRange(s, i + 2, close));
+                inline = new MdStrong(ParseInlineRange(s, i + 2, close, refs));
                 after = close + 2;
                 return true;
             }
@@ -695,7 +1180,7 @@ internal static class MarkdownParser
         if (close1 > i + 1 && !char.IsWhiteSpace(s[close1 - 1]) &&
             (delim != '_' || close1 + 1 >= end || !char.IsLetterOrDigit(s[close1 + 1])))
         {
-            inline = new MdEmphasis(ParseInlineRange(s, i + 1, close1));
+            inline = new MdEmphasis(ParseInlineRange(s, i + 1, close1, refs));
             after = close1 + 1;
             return true;
         }
@@ -774,7 +1259,7 @@ internal static class MarkdownParser
     {
         decoded = string.Empty;
         consumed = 0;
-        var semi = s.IndexOf(';', i, Math.Min(10, end - i));
+        var semi = s.IndexOf(';', i, Math.Min(34, end - i));
         if (semi < 0)
             return false;
         var entity = s[(i + 1)..semi];
@@ -797,6 +1282,14 @@ internal static class MarkdownParser
                 : int.TryParse(numPart, out code);
             if (ok && code > 0 && code <= 0x10FFFF)
                 decoded = char.ConvertFromUtf32(code);
+        }
+
+        if (decoded.Length == 0)
+        {
+            // 其余具名实体走平台 HTML 解码表（&copy; 等）；未知实体原样返回含 & 前缀串，视为未解码。
+            var htmlDecoded = System.Net.WebUtility.HtmlDecode($"&{entity};");
+            if (htmlDecoded.Length > 0 && htmlDecoded[0] != '&')
+                decoded = htmlDecoded;
         }
 
         if (decoded.Length == 0)

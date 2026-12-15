@@ -237,6 +237,82 @@ public sealed class RichTextTests
     }
 
     [Fact]
+    public void Markdown_Parse_TableSetextIndentedTaskAndRefs()
+    {
+        var blocks = MarkdownParser.Parse(
+            "Setext One\n===\n\n" +
+            "Setext Two\n---\n\n" +
+            "| Name | Mid | Right |\n| :--- | :---: | ---: |\n| a | b | c |\n| d | e | f |\n\n" +
+            "    indented code\n    line2\n\n" +
+            "- [x] done\n- [ ] todo\n\n" +
+            "Refs: [full][r1], [r1][], [r1] and <https://example.com> and <a@b.com> &copy; &#169; &unknown; ==hl== x^sup^ y~sub~.\n\n" +
+            "[r1]: https://ref.example \"Title\"");
+
+        Assert.Equal(6, blocks.Count);
+
+        var h1 = Assert.IsType<MdHeading>(blocks[0]);
+        Assert.Equal(1, h1.Level);
+        var h2 = Assert.IsType<MdHeading>(blocks[1]);
+        Assert.Equal(2, h2.Level);
+
+        var table = Assert.IsType<MdTable>(blocks[2]);
+        Assert.Equal(3, table.Headers.Count);
+        Assert.Equal(new[] { MdAlign.Left, MdAlign.Center, MdAlign.Right }, table.Alignments);
+        Assert.Equal(2, table.Rows.Count);
+        Assert.Equal(3, table.Rows[0].Count);
+
+        var code = Assert.IsType<MdCodeBlock>(blocks[3]);
+
+        var tasks = Assert.IsType<MdListBlock>(blocks[4]);
+        Assert.Equal(true, tasks.Items[0].Checked);
+        Assert.Equal(false, tasks.Items[1].Checked);
+        Assert.Contains("done", ((MdText)tasks.Items[0].Inlines[0]).Text);
+        Assert.Equal("indented code\nline2", code.Text);
+
+        var para = Assert.IsType<MdParagraph>(blocks[5]);
+        var links = para.Inlines.OfType<MdLink>().ToList();
+        Assert.Equal(5, links.Count);
+        Assert.Equal("https://ref.example", links[0].Url);
+        Assert.Equal("https://ref.example", links[1].Url);
+        Assert.Equal("https://ref.example", links[2].Url);
+        Assert.Equal("https://example.com", links[3].Url);
+        Assert.Equal("mailto:a@b.com", links[4].Url);
+        Assert.Contains(para.Inlines, i => i is MdHighlight);
+        Assert.Contains(para.Inlines, i => i is MdSuperscript);
+        Assert.Contains(para.Inlines, i => i is MdSubscript);
+        var joined = string.Join("", para.Inlines.OfType<MdText>().Select(t => t.Text));
+        Assert.Contains("©", joined);
+        Assert.Contains("&unknown;", joined);
+    }
+
+    [Fact]
+    public void MarkdownTable_RendersHeaderSemiBoldCells()
+    {
+        var clipboard = new FakeClipboard();
+        var (engine, _, _) = MountRich(new MarkdownTableHost(), clipboard);
+        using var _e = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var nodes = new List<RichTextNode>();
+        void Collect(Node n)
+        {
+            if (n is RichTextNode r) nodes.Add(r);
+            foreach (var c in n.Children) Collect(c);
+        }
+        Collect(root);
+        // 表头 3 + 数据行 3 = 6 个单元格 RichText
+        Assert.True(nodes.Count >= 6, $"表格单元格应 >=6，实际 {nodes.Count}");
+        Assert.Equal(FontWeight.SemiBold, nodes[0].Style.Weight);
+        Assert.Equal(TextAlignment.Center, nodes[1].Style.Alignment);
+        Assert.Equal(TextAlignment.Right, nodes[2].Style.Alignment);
+        // 节点树启发打印：各单元格文本自洽
+        var texts = nodes.Select(n => n.LastTextResult!.Text.Text).ToList();
+        Assert.Contains("Name", texts);
+        Assert.Contains("f", texts);
+    }
+
+    [Fact]
     public void MarkdownText_RendersHeadingAndCodeBlockStyles()
     {
         var clipboard = new FakeClipboard();
@@ -429,6 +505,14 @@ public sealed class RichTextTests
                     }),
                 new Run(" today"),
             });
+        }
+    }
+
+    private sealed record MarkdownTableHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            return new MarkdownText("| Name | Mid | Right |\n| :--- | :---: | ---: |\n| a | b | c |\n| d | e | f |");
         }
     }
 

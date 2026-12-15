@@ -473,7 +473,7 @@ public static partial class GalleryPages
                     Children = new Element[]
                     {
                         Txt("MarkdownText", 28, bold: true),
-                        Muted("Markdown 子集渲染：标题/列表/引用/代码块/分隔线 + 加粗/斜体/行内代码/链接。"),
+                        Muted("Markdown 子集渲染：标题/列表/任务列表/引用/代码块/分隔线/表格 + 加粗/斜体/行内代码/链接。"),
                     }},
                 new Section(null, null,
             "new MarkdownText(markdown, OnLinkClicked: url => { /* 返回 true 已处理不导航 */ })",
@@ -487,7 +487,10 @@ public static partial class GalleryPages
                         "- first item\n- second item\n  - nested item\n\n" +
                         "1. numbered one\n2. numbered two\n\n" +
                         "> quoted **text** here\n\n" +
-                        "```\nvar x = 1;\nConsole.WriteLine(x);\n```\n\n---\n\nAfter the rule.",
+                        "```\nvar x = 1;\nConsole.WriteLine(x);\n```\n\n---\n\nAfter the rule.\n\n" +
+                        "| Name | Value |\n| :--- | ---: |\n| alpha | 1 |\n| beta | 22 |\n\n" +
+                        "- [x] done task\n- [ ] todo task\n\n" +
+                        "Setext heading\n---\n\nLast para.",
                         OnLinkClicked: url =>
                         {
                             setMdLinkNote($"Markdown 链接被点击：{url}（已处理，未跳转浏览器）");

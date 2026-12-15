@@ -554,12 +554,10 @@ public class AvaloniaTextShaper
             ? new ImmutableSolidColorBrush(ToAvalonia(backgroundValue))
             : null;
 
-        var decorations = span.Decoration switch
-        {
-            CoreTextDecoration.Underline => TextDecorations.Underline,
-            CoreTextDecoration.LineThrough => TextDecorations.Strikethrough,
-            _ => null,
-        };
+        // 不走 Avalonia TextDecorations：TextDecoration 是绑在创建线程（UI 线程）的 AvaloniaObject，
+        // 合成渲染在渲染线程 Draw 时抛 VerifyAccess 异常并中断整行绘制（链接后文字消失、异常上抛）。
+        // 下划线/删除线由 RichTextNode.DrawCore 按范围手动绘制。
+        TextDecorationCollection? decorations = null;
 
         return new GenericTextRunProperties(
             typeface,
