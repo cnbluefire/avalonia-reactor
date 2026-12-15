@@ -187,6 +187,18 @@ public sealed class DropdownTests
         // AnimatedClip 须在 DropShadow 之外（链序最前）：阴影在裁剪内一并被裁。
         var first = System.Linq.Enumerable.First(panelBody.Modifiers);
         Assert.IsType<AnimatedClip>(first);
+
+        // 动画中途（刚打开、进度≈0）：面板本体首绘操作应先压入带高裁剪窗（背景/阴影/内容一同被裁，
+        // 高远小于面板整高）——旧实现只有面板节点内裁剪、呈现器背景阴影仍整块可见。
+        LayoutPopup(contentRoot, 800);
+        var list = new DrawList();
+        panelBody.Draw(list, new DrawContext());
+        var firstClip = list.Ops.OfType<PushClipOp>().FirstOrDefault();
+        Assert.NotNull(firstClip);
+        Assert.True(firstClip!.Rect.Height <= 41,
+            $"展开起始裁剪高应≈带高40，实际 {firstClip.Rect.Height:0}");
+        Assert.True(firstClip.Rect.Height < panelBody.ArrangedSize.Height - 100,
+            $"裁剪高应远小于整面板高，clip={firstClip.Rect.Height:0} panel={panelBody.ArrangedSize.Height:0}");
     }
 
     /// <summary>CalendarDatePicker 本体默认宽：模板无 MinWidth/Width 定值且 HorizontalAlignment=Left，
