@@ -3984,10 +3984,11 @@ internal static class ControlRenders
                     Children = new Element[]
                     {
                         new Box {
-                            // ToolTip themeresources：Padding (9,6,9,8)、MaxWidth 320、ControlCornerRadius，
+                            // ToolTip 模板（generic/perf2026 一致）：ContentPresenter 无 CornerRadius 设置
+                            // （默认 0、直角），Padding=ToolTipBorderThemePadding (8,5,8,7)、MaxWidth 320；
                             // 面走 PanelSurface 默认阴影档位；进出场 FadeIn/FadeOutThemeAnimation（167ms）。
                             Modifier = PanelSurface(
-                                    theme, UiTheme.ControlCornerRadius, new Thickness(9, 6, 9, 8), maxWidth: 320)
+                                    theme, radius: 0, new Thickness(8, 5, 8, 7), maxWidth: 320)
                                 .Then(new TransitionElement(
                                     Transition.Enter(Transition.Fade) | Transition.Exit(Transition.Fade), PopupFadeFastSpec)),
                             Children = new Element[] { new Text { Value = text } }},
