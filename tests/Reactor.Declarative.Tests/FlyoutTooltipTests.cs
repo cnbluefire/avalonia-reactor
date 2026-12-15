@@ -95,13 +95,15 @@ public sealed class FlyoutTooltipTests
         var presenter = decorated.Children[0];
         Assert.NotNull(presenter.Modifiers.Find<DropShadow>());
 
-        // WinUI 2026 模板对照（generic_perf2026.xaml ToolTip 样式）：ContentPresenter 无
-        // CornerRadius 设置（默认直角），内边距 ToolTipBorderThemePadding=(8,5,8,7)。
+        // WinUI 模板对照：DefaultToolTipStyle（CommonStyles/ToolTip_themeresources.xaml，
+        // WASDK shipped generic.xaml 同源）设 CornerRadius={ThemeResource ControlCornerRadius}
+        // 且模板绑定到 ContentPresenter，Padding={StaticResource ToolTipBorderPadding}=(9,6,9,8)；
+        // generic_perf2026.xaml 里的内联旧样式无 CornerRadius 绑定，不是 shipped 运行时口径。
         var presenterClip = presenter.Modifiers.Find<Clip>();
         Assert.NotNull(presenterClip);
-        Assert.Equal(0, presenterClip!.Radius.TopLeft);
+        Assert.Equal(UiTheme.ControlCornerRadius, presenterClip!.Radius.TopLeft);
         Assert.Equal(
-            new Thickness(8, 5, 8, 7),
+            new Thickness(9, 6, 9, 8),
             presenter.Modifiers.Find<PaddingModifierNode>()?.Insets);
 
         // 离开隐藏。

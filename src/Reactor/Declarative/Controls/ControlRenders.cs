@@ -3984,11 +3984,15 @@ internal static class ControlRenders
                     Children = new Element[]
                     {
                         new Box {
-                            // ToolTip 模板（generic/perf2026 一致）：ContentPresenter 无 CornerRadius 设置
-                            // （默认 0、直角），Padding=ToolTipBorderThemePadding (8,5,8,7)、MaxWidth 320；
-                            // 面走 PanelSurface 默认阴影档位；进出场 FadeIn/FadeOutThemeAnimation（167ms）。
+                            // ToolTip 样式以 DefaultToolTipStyle 为准
+                            // （CommonStyles/ToolTip_themeresources.xaml，WASDK shipped generic.xaml 同源）：
+                            // CornerRadius={ThemeResource ControlCornerRadius} 且模板绑定到
+                            // ContentPresenter.CornerRadius，Padding={StaticResource ToolTipBorderPadding}
+                            // =(9,6,9,8)、MaxWidth 320；阴影由 ToolTip 代码 ApplyElevationEffect
+                            // (baseElevation=16) 施加，与 PanelSurface Medium 同档；
+                            // 进出场 FadeIn/FadeOutThemeAnimation（167ms）。
                             Modifier = PanelSurface(
-                                    theme, radius: 0, new Thickness(8, 5, 8, 7), maxWidth: 320)
+                                    theme, UiTheme.ControlCornerRadius, new Thickness(9, 6, 9, 8), maxWidth: 320)
                                 .Then(new TransitionElement(
                                     Transition.Enter(Transition.Fade) | Transition.Exit(Transition.Fade), PopupFadeFastSpec)),
                             Children = new Element[] { new Text { Value = text } }},
