@@ -53,6 +53,81 @@ public sealed class ComboBoxTests
         Assert.Equal(ThemeShadow.MediumExtent.Top + 40, items[1].Position.Y, 3);
     }
 
+    /// <summary>选中最后一项（未截顶）：冻结中心 = 上内边距 4 + 前两项 72 + 半项 18 = 94，
+    /// 面板顶 = 锚中心 116 − 94 = 22（最后一项中心压住锚中心）。</summary>
+    [Fact]
+    public void Expand_LastItemSelected_Centers_On_Anchor()
+    {
+        Selected = null;
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new Host(initial: 2, padded: true), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var processor = new PointerInputEventProcessor();
+
+        Click(processor, root, new Point(100, 116));
+        scheduler.RunFrame();
+        Layout(root);
+
+        var popup = FindPopupAnchor(root);
+        var contentRoot = popup.ContentRoot!;
+        LayoutPopup(contentRoot);
+        LayoutPopup(contentRoot);
+
+        var lazy = Find<LazyListNode>(contentRoot);
+        var panel = contentRoot.Children[0];
+        var frozen = PopupNode.FrozenCenterYFor(lazy, 2);
+        Assert.Equal(94, frozen);
+        var rect = popup.ComputePlacement(
+            popup.ResolveAnchorBounds(), new Rect(0, 0, 500, 500), panel.MeasuredSize,
+            PopupNode.ItemHeightsOf(panel), 0, frozen);
+        Assert.Equal(22, rect.Y);
+        // 弹窗树内最后一项顶 = 装饰上边距 + 内边距 4 + 前两项 72。
+        Assert.Equal(ThemeShadow.MediumExtent.Top + 76, lazy.MaterializedItemAt(2)!.Position.Y, 3);
+    }
+
+    /// <summary>选中最后一项（面板截顶 MaxVisibleItems=4）：居中滚偏移被总量钳在 224
+    /// （总量 360 − 视口 136，面板 144 含列内边距 8），冻结中心 = 4 + 9×36 + 18 − 224 = 122；
+    /// 原生弹窗按屏幕工作区界摆放时面板顶 = 116 − 122 = −6（可高出客户区顶，最后一项中心仍压锚中心）。</summary>
+    [Fact]
+    public void Expand_LastItemSelected_CappedPanel_Centers_On_Anchor()
+    {
+        Selected = null;
+        var scheduler = new ManualRecomposerScheduler();
+        using var engine = new ComponentEngine(
+            new LastLongHost(), new FixedTextShaper(), scheduler: scheduler);
+        engine.Mount();
+
+        var root = engine.Root!;
+        Layout(root);
+        var processor = new PointerInputEventProcessor();
+
+        Click(processor, root, new Point(100, 116));
+        scheduler.RunFrame();
+        Layout(root);
+
+        var popup = FindPopupAnchor(root);
+        var contentRoot = popup.ContentRoot!;
+        LayoutPopup(contentRoot);
+        LayoutPopup(contentRoot);
+
+        var lazy = Find<LazyListNode>(contentRoot);
+        Assert.Equal(224, lazy.State.Offset);
+        var panel = contentRoot.Children[0];
+        var frozen = PopupNode.FrozenCenterYFor(lazy, 9);
+        Assert.Equal(122, frozen);
+        // 工作区界（宿主坐标，原点在工作区左上之上）：面板顶 −6，不被客户区顶钳回。
+        var rect = popup.ComputePlacement(
+            popup.ResolveAnchorBounds(), new Rect(0, -100, 500, 600), panel.MeasuredSize,
+            PopupNode.ItemHeightsOf(panel), 0, frozen);
+        Assert.Equal(-6, rect.Y);
+        // 弹窗树内末项顶 = 装饰上边距 + 内边距 4 + 9×36 − 偏移 224。
+        Assert.Equal(ThemeShadow.MediumExtent.Top + 104, lazy.MaterializedItemAt(9)!.Position.Y, 3);
+    }
+
     /// <summary>
     /// 假呈现器时序集成（M75）：开窗延后到 Pump、居中摆放与真实呈现器同口径
     ///（面板顶 58、窗口原点回退装饰上边距 2 → 56）、外点关闭先翻声明态、
@@ -832,6 +907,26 @@ public sealed class ComboBoxTests
         public override Element? Render(RenderContext ctx)
         {
             var (selected, setSelected) = ctx.UseState(6);
+            Element combo = new ComboBox(
+                new[] { "甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸" }, selected,
+                index =>
+                {
+                    Selected = index;
+                    setSelected(index);
+                },
+                MaxVisibleItems: 4);
+
+            return new Box {
+                Modifier = new PaddingElement(new Thickness(0, 100, 0, 0)),
+                Children = new[] { combo }};
+        }
+    }
+
+    private sealed record LastLongHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            var (selected, setSelected) = ctx.UseState(9);
             Element combo = new ComboBox(
                 new[] { "甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸" }, selected,
                 index =>

@@ -53,6 +53,10 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         /// <summary>弹窗窗失活订阅登记（窗体实例+处理器；窗体变化时重订阅，关窗解绑）。</summary>
         public WindowBase? DeactivationWindow;
         public EventHandler? DeactivationHandler;
+
+        /// <summary>期望锚点（摆放点在放置目标本地坐标）：Custom 回调在定位时变换后写回，
+        /// 绕开 Avalonia CalculateAnchorRect 的 Intersect（点在客户区外会被吞成 (0,0)）。</summary>
+        public global::Avalonia.Point? DesiredAnchorPoint;
     }
 
 
@@ -137,7 +141,10 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         var popup = state.Popup;
         var (placementTarget, hostRect) = ResolvePlacementSpace(node, state);
         popup.PlacementTarget = placementTarget;
-        popup.Placement = PlacementMode.AnchorAndGravity;
+        // Custom 摆放：回调把期望锚点变换后写回 AnchorRectangle——AnchorAndGravity 路径下
+        // Avalonia CalculateAnchorRect 会把 PlacementRect 与目标 Bounds 做 Intersect，
+        // 点在客户区外（如面板顶高于宿主窗顶）交集为空 → 整窗被挪到原点。
+        popup.Placement = PlacementMode.Custom;
         var anchor = node.ResolveAnchorBounds();
         // 锚完全离开宿主窗界（滚出视口/移出窗界）：关闭本级（声明层翻转关态），不再按残留几何摆放。
         if (node.IsAnchorOutsideWindow())
@@ -220,9 +227,13 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
         var insets = node.State.DecorationInsets;
         // 焦点陷阱（模态）：Popup 铺满目标客户区——PlacementRect 只锚客户区原点（1x1 点锚），
         // 内容期望尺寸即全窗（烟雾层 FillMax 量测回填），本体在内容树内居中。常规浮层按面板矩形回退装饰原点。
-        popup.PlacementRect = node.State.FocusTrapping
-            ? new global::Avalonia.Rect(hostRect.X, hostRect.Y, 1, 1)
-            : new global::Avalonia.Rect(rect.X - insets.Left, rect.Y - insets.Top, 1, 1);
+        // 同一点写入状态供 Custom 回调变换写回（见上方 Placement=Custom 注释）；PlacementRect 仍照写
+        // 作为回调不可达（目标未挂树）时的回退锚点。
+        var anchorPoint = node.State.FocusTrapping
+            ? new global::Avalonia.Point(hostRect.X, hostRect.Y)
+            : new global::Avalonia.Point(rect.X - insets.Left, rect.Y - insets.Top);
+        state.DesiredAnchorPoint = anchorPoint;
+        popup.PlacementRect = new global::Avalonia.Rect(anchorPoint, new global::Avalonia.Size(1, 1));
         if (Diag.Popup.Enabled)
         {
             var diag = $"[popup] present node={System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(node)} center={node.State.CenterItemIndex} rect=({rect.X:F0},{rect.Y:F0} {rect.Width:F0}x{rect.Height:F0}) frozenCenterY={(frozenCenterY?.ToString("F0") ?? "null")} content={contentSize.Width:F0}x{contentSize.Height:F0}";
@@ -232,10 +243,8 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
                 Diag.Popup.LogInfo("{Message}", diag);
             }
         }
-        popup.PlacementAnchor = PopupAnchor.TopLeft;
-        popup.PlacementGravity = PopupGravity.BottomRight;
-        popup.HorizontalOffset = 0;
-        popup.VerticalOffset = 0;
+        // Anchor/Gravity/Offset 不再走 Popup 属性：CustomPlacementCallback 接管
+        // （TopLeft 锚 + BottomRight 重力 + 零偏移，见 GetOrCreate 注册处）。
         // 关窗所有权在 Core：Avalonia 轻Dismiss 恒关（开启时平台先关窗、Core 的退场保留失去舞台，
         // 外点关闭不播淡出）；外点由宿主根转发 / 窗失活检测后经 RequestDismiss 走声明层翻转。
         popup.IsLightDismissEnabled = false;
@@ -619,6 +628,25 @@ internal sealed class AvaloniaPopupPresenter : IPopupPresenter
             // 摆放边界由 Core 按呈现形态算好（屏幕工作区/宿主窗口），禁止 Avalonia 的
             // ManagedPopupPositioner 再翻转/滑动/缩放（其 Resize 会把阴影裁掉、Slide 会拉离锚点）。
             PlacementConstraintAdjustment = PopupPositionerConstraintAdjustment.None,
+        };
+        // Custom 摆放回调：把状态里期望锚点（放置目标本地坐标）变换到根视觉坐标后写回
+        // AnchorRectangle。AnchorAndGravity 路径下 Avalonia 的 CalculateAnchorRect 会先把
+        // PlacementRect 与目标 Bounds 做 Intersect——点落在客户区外（面板溢出宿主窗界，
+        // 如 ComboBox 选末项时面板顶高于窗顶）交集为空、锚点变 (0,0)，整窗被挪到原点。
+        // 回调不可达（目标未挂树/无变换）时不动 AnchorRectangle，回落 Intersect 旧行为。
+        popup.CustomPopupPlacementCallback = parameters =>
+        {
+            parameters.Anchor = PopupAnchor.TopLeft;
+            parameters.Gravity = PopupGravity.BottomRight;
+            parameters.Offset = default;
+            parameters.ConstraintAdjustment = PopupPositionerConstraintAdjustment.None;
+            if (_states.TryGetValue(node, out var cbState) && cbState.DesiredAnchorPoint is { } desired
+                && TopLevel.GetTopLevel(parameters.Target) is { } topLevel
+                && global::Avalonia.VisualExtensions.TransformToVisual(parameters.Target, topLevel) is { } matrix)
+            {
+                parameters.AnchorRectangle = new global::Avalonia.Rect(
+                    desired, new global::Avalonia.Size(1, 1)).TransformToAABB(matrix);
+            }
         };
         popup.Closed += (_, _) =>
         {
