@@ -4551,8 +4551,8 @@ internal static class ControlRenders
         public bool Selected { get; set; }
         public bool ItemEnabled { get; set; } = true;
 
-        /// <summary>项深度：指示胶囊左缘随深度右移（内容起点 = 行左+4+深度×31，用户 2026-12-15 拍板；
-        /// 与 WinUI 模板恒贴 LayoutRoot 左缘的口径不同，此为本框架设计决定）。</summary>
+        /// <summary>项深度（保留供绘制状态记账；指示胶囊按 WinUI 模板恒贴 LayoutRoot 左缘，不随深度移，
+        /// 2026-12-15 用户看 WinUI 截图后撤回“贴内容起点”的旧拍板，恢复模板口径）。</summary>
         public int Depth { get; set; }
 
         /// <summary>左侧指示胶囊的展示动画（与 SelectorBar/ListViewItem 共用 CapsuleRevealSpec，沿 Y 轴）。</summary>
@@ -4586,7 +4586,8 @@ internal static class ControlRenders
 
             // 左侧指示胶囊（3×16、半径 1.5 满圆端、强调色居中）：选中翻转时沿 Y 轴展示动画
             // （高度 4→16 + 不透明度，CapsuleRevealSpec），按下纵向缩至 0.625（与 ListViewItem 同口径）。
-            // 左缘对齐内容起点（rect 左 + 深度×31）：深度项的条随内容缩进右移（用户拍板，见 Depth 注释）。
+            // 左缘恒贴 LayoutRoot 左缘（rect.X = 行左+4）：WinUI 模板 SelectionIndicator 在
+            // PresenterContentRootGrid 左缘，与深度无关（深度只移 ContentGrid/Form 内容）。
             if (Selected && Reveal is not null)
             {
                 var progress = Math.Clamp(Reveal.Value, 0f, 1f);
@@ -4594,7 +4595,7 @@ internal static class ControlRenders
                 {
                     var pillHeight = (4 + 12 * progress) * (state.Pressed ? 0.625f : 1f);
                     var pill = new Rect(
-                        rect.X + Depth * 31,
+                        rect.X,
                         rect.Y + (rect.Height - pillHeight) / 2,
                         3,
                         pillHeight);
@@ -4946,11 +4947,12 @@ internal static class ControlRenders
                     Children = new Element[] { NavIcon(item) }});
             }
 
-            // 内容行：左缩进 = Depth*31 +（无图标列时 ContentPresenter 左距 4）；图标→文本间距 4。
+            // 内容行：左缩进 = Depth*31 +（无图标列时 IconColumn 折叠宽 8 + ContentPresenter 左距 4）；
+            // 图标→文本间距 4。深度1 无图标文本位 = 4+31+8+4 = 行左+47，与一级文本位 +48 对齐（WinUI 模板原值）。
             var contentRow = new Row {
                 Spacing = 4,
                 VerticalContentAlignment = VerticalAlignment.Center,
-                Children = contentChildren}.Padding(new Thickness(depth * 31 + (hasIconBox ? 0 : 4), 0, 0, 0)).Weight(1);
+                Children = contentChildren}.Padding(new Thickness(depth * 31 + (hasIconBox ? 0 : 12), 0, 0, 0)).Weight(1);
 
             var inner = new Row {
                 Spacing = 0,

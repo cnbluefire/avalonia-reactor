@@ -96,10 +96,10 @@ public sealed class NavViewAlignmentTests
         Assert.True(bottom >= 750 - 8, $"页脚项底边 {bottom:F0} 距窗底过远（空挡），行 Rect={row.Bounds}");
     }
 
-    /// <summary>深度1选中子项的指示胶囊对齐内容起点（行左 + 4 + 深度×31，用户拍板）且行内居中；
-    /// 文本位仍在条右 4px（ContentPresenter 左距）。深度0 项不变（行左+4）。</summary>
+    /// <summary>深度1选中子项的指示胶囊按 WinUI 模板恒贴 LayoutRoot 左缘（行左+4）且行内居中；
+    /// 文本位 = 行左+47（4 边距 + 31 深度缩进 + 8 折叠图标列 + 4 Presenter 左距），与一级文本位 +48 对齐。</summary>
     [Fact]
-    public void SelectedChild_Pill_AtContentStart_Centered()
+    public void SelectedChild_Pill_AtLayoutLeft_Centered()
     {
         FontTestBootstrap.Ensure();
         var scheduler = new ManualRecomposerScheduler();
@@ -113,16 +113,16 @@ public sealed class NavViewAlignmentTests
         var label = Assert.IsType<TextNode>(FindText(root, "Button"));
         var row = AncestorWithHeight(label, 36);
 
-        // 深度1文本位 = 行左 + 4（边距）+ 31（深度缩进）+ 4（ContentPresenter 左距）= 行左+39。
-        Assert.Equal(row.Position.X + 39, label.Position.X, 1);
+        // 深度1文本位 = 行左 + 4（边距）+ 31（深度缩进）+ 8（折叠图标列）+ 4（ContentPresenter 左距）= 行左+47。
+        Assert.Equal(row.Position.X + 47, label.Position.X, 1);
 
         var list = new DrawList();
         root.Draw(list, new DrawContext());
         var theme = ThemeAmbient.Current;
         var pill = Assert.Single(list.Ops.OfType<FillRoundedRectOp>(), op =>
             op.Fill is SolidColor c && c.Color == theme.AccentFillColorDefault && op.Rect.Width == 3 && op.Rect.Height == 16);
-        // 内容起点 = 行左 + 4（LayoutRoot 边距）+ 31（深度1 缩进）。
-        Assert.Equal(row.Position.X + 35, pill.Rect.X, 1);
+        // 胶囊恒贴 LayoutRoot 左缘 = 行左 + 4（与深度无关，WinUI 模板 SelectionIndicatorGrid 左对齐）。
+        Assert.Equal(row.Position.X + 4, pill.Rect.X, 1);
         var pillCenterY = pill.Rect.Y + pill.Rect.Height / 2;
         Assert.True(Math.Abs(pillCenterY - CenterY(row)) <= 1.5,
             $"子项指示胶囊中心 Y={pillCenterY:F1}，行中心 Y={CenterY(row):F1}");
