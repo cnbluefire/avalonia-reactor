@@ -156,8 +156,9 @@ public sealed class DropdownTests
         Assert.Equal(456, panel.MeasuredSize.Width, 1);
     }
 
-    /// <summary>展开动画裁剪须包住背景与阴影一起：飞层面板修饰链最外层应为 AnimatedClip
-    ///（在 DropShadow 之外），仅裁内容会留下整块背景/阴影（用户指正）。</summary>
+    /// <summary>展开动画裁剪须包住背景与阴影一起：AnimatedClip 挂在装饰层最外
+    ///（与 ComboBox SplitClip 同落点；挂面板本体上阴影子视觉会落进本体裁剪容器被裁没），
+    /// 仅裁内容会留下整块背景/阴影（用户指正）。</summary>
     [Fact]
     public void DatePicker_Flyout_HasOuterAnimatedClip()
     {
@@ -182,23 +183,25 @@ public sealed class DropdownTests
         var contentRoot = popup.ContentRoot!;
         var decorated = contentRoot.Children[0];
         var panelBody = decorated.Children[0];
-        var clip = panelBody.Modifiers.Find<AnimatedClip>();
+        var clip = decorated.Modifiers.Find<AnimatedClip>();
         Assert.NotNull(clip);
-        // AnimatedClip 须在 DropShadow 之外（链序最前）：阴影在裁剪内一并被裁。
-        var first = System.Linq.Enumerable.First(panelBody.Modifiers);
+        // AnimatedClip 须在装饰层最外（链序最前）：阴影在本层裁剪窗内随动画揭示，
+        // 播完窗盖满装饰层（含阴影边距）阴影完整可见；面板本体链上不得再挂动画裁剪。
+        var first = System.Linq.Enumerable.First(decorated.Modifiers);
         Assert.IsType<AnimatedClip>(first);
+        Assert.Null(panelBody.Modifiers.Find<AnimatedClip>());
 
-        // 动画中途（刚打开、进度≈0）：面板本体首绘操作应先压入带高裁剪窗（背景/阴影/内容一同被裁，
-        // 高远小于面板整高）——旧实现只有面板节点内裁剪、呈现器背景阴影仍整块可见。
+        // 动画中途（刚打开、进度≈0）：装饰层首绘操作应先压入带高裁剪窗（背景/阴影/内容一同被裁，
+        // 高远小于整层高）——旧实现只有面板节点内裁剪、呈现器背景阴影仍整块可见。
         LayoutPopup(contentRoot, 800);
         var list = new DrawList();
-        panelBody.Draw(list, new DrawContext());
+        decorated.Draw(list, new DrawContext());
         var firstClip = list.Ops.OfType<PushClipOp>().FirstOrDefault();
         Assert.NotNull(firstClip);
         Assert.True(firstClip!.Rect.Height <= 41,
             $"展开起始裁剪高应≈带高40，实际 {firstClip.Rect.Height:0}");
-        Assert.True(firstClip.Rect.Height < panelBody.ArrangedSize.Height - 100,
-            $"裁剪高应远小于整面板高，clip={firstClip.Rect.Height:0} panel={panelBody.ArrangedSize.Height:0}");
+        Assert.True(firstClip.Rect.Height < decorated.ArrangedSize.Height - 100,
+            $"裁剪高应远小于整层高，clip={firstClip.Rect.Height:0} decorated={decorated.ArrangedSize.Height:0}");
     }
 
     /// <summary>CalendarDatePicker 本体默认宽：模板无 MinWidth/Width 定值且 HorizontalAlignment=Left，

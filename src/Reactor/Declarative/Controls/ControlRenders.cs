@@ -6237,11 +6237,9 @@ internal static class ControlRenders
             ? new CornerRadius(0, 0, panelCornerRadius, panelCornerRadius)
             : CornerRadius.All(panelCornerRadius);
         Modifier panelModifier = Modifier.Empty;
-        // 展开动画裁剪须在阴影外层：背景/阴影/边框/内容一同按生长裁剪窗揭示（ComboBox 式），
-        // 仅裁内容会留下整块背景与阴影在动画期间外露。
-        if (openProgress is not null)
-            panelModifier = panelModifier.Then(new AnimatedClipElement(
-                openProgress, openClipCenterFromTop, DateTimeFlyoutPanelNode.ItemHeight, panelCorner));
+        // 展开动画裁剪不挂面板本体：挂在外层装饰 Box 上（见下方 decoratedModifier），
+        // 与 ComboBox 的 SplitClip 同落点——阴影若在被裁剪的面板本体链上，
+        // 其子视觉会落进本体大小的裁剪容器、外溢阴影被裁没。
         panelModifier = panelModifier.Then(new DropShadowElement(
             panelCorner, ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark)));
         panelModifier = panelModifier
@@ -6283,12 +6281,21 @@ internal static class ControlRenders
                 : new Element[] { panelColumn }};
         // Stretch：精确锚宽（AutoSuggest）时面板须按装饰层排列宽收口（短项不缩窄、长项不溢出）；
         // 其余形态装饰层量测宽即面板固有宽，Stretch 与固有宽同值、无行为变化。
+        // 展开动画裁剪挂装饰层最外（ComboBox SplitClip 同落点）：裁剪窗含装饰阴影边距，
+        // 背景/阴影/边框/内容一同按生长窗揭示，播完 Insets 归零、阴影恢复完整外溢。
+        // 轴心距装饰层顶 = 面板内轴心距 + 装饰上边距；半径放大边距避免全开时圆角切到面板角。
+        Modifier decoratedModifier = Modifier.Empty;
+        if (openProgress is not null)
+            decoratedModifier = decoratedModifier.Then(new AnimatedClipElement(
+                openProgress,
+                openClipCenterFromTop + ThemeShadow.MediumExtent.Top,
+                DateTimeFlyoutPanelNode.ItemHeight,
+                CornerRadius.All(panelCorner.TopLeft + ThemeShadow.MediumExtent.Left)));
         // 入场滑动（WinUI Flyout PopupThemeTransition）：装饰层挂 VisualProperties 平移通道（呈现器驱动写值）。
-        var decoratedModifier = entranceSlide
-            ? new VisualPropertiesElement(
+        if (entranceSlide)
+            decoratedModifier = decoratedModifier.Then(new VisualPropertiesElement(
                 translationXTransition: PopupAnimations.EntranceSlideSpec,
-                translationYTransition: PopupAnimations.EntranceSlideSpec)
-            : Modifier.Empty;
+                translationYTransition: PopupAnimations.EntranceSlideSpec));
         var decorated = new Box {
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Modifier = decoratedModifier,
