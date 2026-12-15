@@ -6168,7 +6168,7 @@ internal static class ControlRenders
 
     static Element SelectionHeader(
         SelectionHeaderSlot slot, string text, bool expanded, bool enabled, double width, double? minWidth, TextStyle style,
-        Func<Node, bool> focusOnOpen, Element headerContent, double? maxWidth = null, bool stretch = true)
+        Func<Node, bool> focusOnOpen, Element headerContent, double? maxWidth = null, bool stretch = false)
     {
         var semantics = new SemanticsConfiguration();
         semantics.Set(SemanticsProperties.Role, SemanticsRole.DropDownList);
@@ -6185,10 +6185,10 @@ internal static class ControlRenders
                 slot.OnToggle?.Invoke();
         }));
 
-        // 宽度口径（对齐 WinUI FlyoutButton：Stretch + MinWidth/MaxWidth 钳制，WinUI 无 Width 定值）：
-        // width > 0 时作期望宽（Size 定宽量测）；width <= 0 时不加 Size——纯 Min/Max 钳制取期望
-        //（Date/Time 头默认宽即模板 MinWidth 296/242、MaxWidth 456；CalendarDatePicker 无模板 MinWidth、
-        // 默认左对齐内容宽，由调用方传 stretch:false）。
+        // 宽度口径（对齐 WinUI FlyoutButton：MinWidth/MaxWidth 钳制 + 控件默认 HorizontalAlignment=Left，
+        // 故头默认按内容/MinWidth 左对齐定宽、不随父宽拉伸；width>0 时作期望宽（Size 定宽），
+        // width<=0 时不加 Size——纯 Min/Max 钳制（Date/Time 默认宽即模板 MinWidth 296/242、上限 456；
+        // CalendarDatePicker 无模板 MinWidth、默认内容宽）。stretch:true 仅显式拉伸场景使用。
         // MaxSize 钳量测、Node.ArrangeAt 钳排列（拉伸槽位也不越过上限）。
         Modifier headerModifier = new ClickableElement(slot.OnToggle!) { Enabled = enabled, InteractionSource = slot.Interaction.Source }
             .Then(new FocusableElement(interactionSource: slot.Interaction.Source, existingNode: slot.Interaction.Focusable))
@@ -6198,8 +6198,11 @@ internal static class ControlRenders
             .Then(new MinSizeElement(minWidth, 32));
         if (maxWidth is { } mw)
             headerModifier = headerModifier.Then(new MaxSizeElement(mw, null));
-        if (width > 0)
-            headerModifier = headerModifier.Then(new SizeElement(width, null));
+        // 左对齐默认宽 = MinWidth 定宽量测（加权内容行在宽松约束下会按可用宽量满，
+        // 仅靠排列左对齐救不回期望宽）；显式 width 优先，其次 MinWidth。
+        var exactWidth = width > 0 ? width : (!stretch && minWidth is { } mwExact ? mwExact : 0);
+        if (exactWidth > 0)
+            headerModifier = headerModifier.Then(new SizeElement(exactWidth, null));
         headerModifier = headerModifier.Then(new CustomDrawElement(slot, slot.DrawHeader));
 
         return new Box {

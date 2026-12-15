@@ -101,11 +101,12 @@ public sealed class DropdownTests
         Assert.Equal(new[] { "16", "December", "2026" }, HeaderSegments(root));
     }
 
-    /// <summary>DatePicker 头宽与飞层放置（模板值）：头 MinWidth 296 / MaxWidth 456（DatePickerThemeMin/MaxWidth）——
-    /// 宽槽（700）下排列宽钳 456；飞层重叠偏移 OffsetY=-137 使高亮带中心与头中心对齐（ComboBox 式展开），
+    /// <summary>DatePicker 头默认宽与飞层放置（模板值）：控件默认 HorizontalAlignment=Left、FlyoutButton
+    /// MinWidth 296 / MaxWidth 456（DatePickerThemeMin/MaxWidth）——宽槽（700）下头仍按默认宽 296 左对齐、
+    /// 不拉伸；飞层重叠偏移 OffsetY=-137 使高亮带中心与头中心对齐（ComboBox 式展开），
     /// 且不再叠加呈现器整板入场滑动（展开动画由面板进度驱动，EntranceSlide=false）。</summary>
     [Fact]
-    public void DatePicker_Header_MaxWidth456_AndFlyoutOverlapOffset()
+    public void DatePicker_DefaultWidth296_AndFlyoutOverlapOffset()
     {
         var scheduler = new ManualRecomposerScheduler();
         using var engine = new ComponentEngine(
@@ -117,19 +118,19 @@ public sealed class DropdownTests
         root.Place(Point.Zero, new PlacementContext());
 
         var popup = FindPopupAnchor(root);
-        Assert.Equal(456, popup.Host!.ArrangedSize.Width, 1);
+        Assert.Equal(296, popup.Host!.ArrangedSize.Width, 1);
         Assert.Equal(-137, popup.State.OffsetY, 0.01);
         Assert.False(popup.State.EntranceSlide);
     }
 
     /// <summary>飞层面板宽跟随本体实际宽（WinUI DatePickerFlyout 代码：presenter Width/MinWidth = FlyoutButton ActualWidth）：
-    /// 头被拉伸到 456 时打开的飞层面板也应为 456（列宽随之按星分配），不再恒定模板宽 296。</summary>
+    /// 头显式宽 456 时打开的飞层面板也应为 456（列宽随之按星分配），不再恒定模板宽 296。</summary>
     [Fact]
-    public void DatePicker_OpenedFlyout_WidthFollowsStretchedHeader()
+    public void DatePicker_OpenedFlyout_WidthFollowsExplicitHeaderWidth()
     {
         var scheduler = new ManualRecomposerScheduler();
         using var engine = new ComponentEngine(
-            new WideDatePickerHost(), new FixedTextShaper(), scheduler: scheduler);
+            new ExplicitWidthDatePickerHost(), new FixedTextShaper(), scheduler: scheduler);
         engine.Mount();
 
         var root = engine.Root!;
@@ -414,6 +415,23 @@ public sealed class DropdownTests
                 },
                 Today: new DateOnly(2026, 12, 10),
                 Placeholder: "选择日期");
+        }
+    }
+
+    private sealed record ExplicitWidthDatePickerHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx)
+        {
+            var (open, setOpen) = ctx.UseState(false);
+            var (selected, setSelected) = ctx.UseState<DateOnly?>(new DateOnly(2026, 12, 15));
+            return new DatePicker(selected, open, () => setOpen(!open), date =>
+                {
+                    setSelected(date);
+                    setOpen(false);
+                },
+                Today: new DateOnly(2026, 12, 10),
+                Placeholder: "选择日期",
+                Width: 456);
         }
     }
 
