@@ -156,15 +156,16 @@ public sealed class DropdownTests
         Assert.Equal(456, panel.MeasuredSize.Width, 1);
     }
 
-    /// <summary>展开动画裁剪须包住背景与阴影一起：AnimatedClip 挂在装饰层最外
-    ///（与 ComboBox SplitClip 同落点；挂面板本体上阴影子视觉会落进本体裁剪容器被裁没），
-    /// 仅裁内容会留下整块背景/阴影（用户指正）。</summary>
+    /// <summary>展开动画与 ComboBox 共用 SplitClipState 组件：装饰层挂 CustomDraw(SyncClip) 写
+    /// Clip.Insets（与 ComboBox 同一落点与动画，含退场淡出），面板本体挂 ShadowFade 延迟淡入阴影；
+    /// 起始裁剪高为闭合比 0.5×装饰层高、远小于整层高（背景/阴影/内容同窗揭示）。</summary>
     [Fact]
-    public void DatePicker_Flyout_HasOuterAnimatedClip()
+    public void DatePicker_Flyout_UsesSplitClipOnDecoratedLayer()
     {
         var scheduler = new ManualRecomposerScheduler();
         using var engine = new ComponentEngine(
-            new WideDatePickerHost(), new FixedTextShaper(), scheduler: scheduler);
+            new WideDatePickerHost(), new FixedTextShaper(), scheduler: scheduler,
+            frameClock: new ManualFrameClock());
         engine.Mount();
 
         var root = engine.Root!;
@@ -183,25 +184,27 @@ public sealed class DropdownTests
         var contentRoot = popup.ContentRoot!;
         var decorated = contentRoot.Children[0];
         var panelBody = decorated.Children[0];
-        var clip = decorated.Modifiers.Find<AnimatedClip>();
-        Assert.NotNull(clip);
-        // AnimatedClip 须在装饰层最外（链序最前）：阴影在本层裁剪窗内随动画揭示，
-        // 播完窗盖满装饰层（含阴影边距）阴影完整可见；面板本体链上不得再挂动画裁剪。
-        var first = System.Linq.Enumerable.First(decorated.Modifiers);
-        Assert.IsType<AnimatedClip>(first);
-        Assert.Null(panelBody.Modifiers.Find<AnimatedClip>());
 
-        // 动画中途（刚打开、进度≈0）：装饰层首绘操作应先压入带高裁剪窗（背景/阴影/内容一同被裁，
-        // 高远小于整层高）——旧实现只有面板节点内裁剪、呈现器背景阴影仍整块可见。
+        // 装饰层：SyncClip 自定义绘制在最前 + Clip 节点（Insets 落点）——与 ComboBox 同一形态。
+        var first = System.Linq.Enumerable.First(decorated.Modifiers);
+        var firstDraw = Assert.IsType<CustomDrawModifierNode>(first);
+        Assert.IsType<SplitClipState>(firstDraw.Holder);
+        Assert.NotNull(decorated.Modifiers.Find<Clip>());
+
+        // 面板本体：ShadowFade 自定义绘制在链首（DropShadow 之前），本体不再挂动画裁剪。
+        var panelFirst = System.Linq.Enumerable.First(panelBody.Modifiers);
+        var panelFirstDraw = Assert.IsType<CustomDrawModifierNode>(panelFirst);
+        Assert.IsType<ShadowFadeState>(panelFirstDraw.Holder);
+        Assert.IsType<DropShadow>(System.Linq.Enumerable.ElementAt(panelBody.Modifiers, 1));
+
+        // 刚打开（进度≈0）：装饰层首个 PushClip 高应为闭合比 0.5×层高（背景/阴影/内容一同被裁）。
         LayoutPopup(contentRoot, 800);
         var list = new DrawList();
         decorated.Draw(list, new DrawContext());
         var firstClip = list.Ops.OfType<PushClipOp>().FirstOrDefault();
         Assert.NotNull(firstClip);
-        Assert.True(firstClip!.Rect.Height <= 41,
-            $"展开起始裁剪高应≈带高40，实际 {firstClip.Rect.Height:0}");
-        Assert.True(firstClip.Rect.Height < decorated.ArrangedSize.Height - 100,
-            $"裁剪高应远小于整层高，clip={firstClip.Rect.Height:0} decorated={decorated.ArrangedSize.Height:0}");
+        Assert.True(Math.Abs(firstClip!.Rect.Height - decorated.ArrangedSize.Height / 2) < 2,
+            $"展开起始裁剪高应≈闭合比 0.5×层高，实际 {firstClip.Rect.Height:0} decorated={decorated.ArrangedSize.Height:0}");
     }
 
     /// <summary>CalendarDatePicker 本体默认宽：模板无 MinWidth/Width 定值且 HorizontalAlignment=Left，

@@ -289,7 +289,7 @@ public static Element ItemList_Render(RenderContext ctx)
 
 **④ 控件级动画（各自实现、共用上面的原语）**
 
-- **裂开/裁剪窗动画**：ComboBox 用 `SplitClipState` 驱动外层 Clip 的 Insets（WinUI SplitOpen 的裁剪窗做法）；Date/Time 选择器飞层用 `AnimatedClip`（继承 `Clip`，只更新 Insets）以高亮带中心为轴生长裁剪窗，背景/阴影/内容同窗揭示；
+- **裂开/裁剪窗动画**：ComboBox 与 Date/Time 选择器飞层共用 `SplitClipState`（WinUI SplitOpenThemeAnimation 的裁剪窗做法）：在装饰层以选中项/高亮带中心为枢轴、按闭合比 0.5 生长裁剪窗，背景/阴影/边框/内容同窗揭示，阴影另经 `ShadowFadeState` 延迟淡入；
 - **浮层入场滑动**：`PopupAnimations.EntranceSlideSpec`（250ms + WinUI 快入缓停曲线），呈现器写挂载偏移、等视觉就位后归零播出滑入；
 - **滚动动画**：`ScrollBehavior` 的衰减惯性飞行 + 弹簧收敛、回弹过冲的弹簧归位（`Overscroll.cs`）、级联滚动在嵌套容器间的结算；`LazyList` 等虚拟化容器的 `ScrollToItem`/`BringItemIntoView` 支持动画版与远距离瞬移；
 - **控件内动效**：LoopingSelector 的衰减飞行 + 167ms 吸附补间、Toggle 的弹簧（stiffness 400）、胶囊指示器揭示（`CapsuleRevealSpec`，167ms）、ContentDialog 的进场缩放淡入/退场淡出（`ContentDialogMotion`）、Shimmer 等，均建在 `Animatable` 与上述规格之上。
@@ -425,7 +425,7 @@ Modifier 的运行时机制横跨 Node 层与 Composition Visual 层（对应 §
 
 1. **同步期（协调器 → Node 层）**：每趟同步某元素时，`NodeFactory` 调 `ModifierChain.Set(element.Modifier)`（`Core/Modifiers.cs` 的 `Set`）：摊平描述符后按「位置 + 运行时类型」复用旧节点并 `Update` 新参数（描述符相等且无委托则整段不动；带委托的相等也要刷新闭包字段；预置实例型如 `Focusable` 则换实例而非复用，避免状态串扰），类型变化才新建，消失的段走 `Detach` 收尾；链有实质变化才 `InvalidateMeasure`。基础设施节点走「钉住」入口（`AddPinned`，如滚动容器的裁剪/拖动节点、`PopupNode` 的指针/键盘处理器、集合语义节点）：不参与描述符比对、相对顺序恒定、始终在链首。
 2. **量测/排列期（Node 层）**：`LayoutModifierNode.Measure` 包裹内层内容——`Node.MeasureWithLayoutModifiers` 让最外层布局修饰先拿约束、把收窄后的约束传给内层，内层量完再由外层改结果尺寸并决定内层摆放偏移（各层的 `ContentOffset`/已排列内容尺寸由 coordinator 链记录）。`Padding` 缩约束并加回内边距、`Size` 定死尺寸、`FillMax` 顶满可用空间、`MinSize`/`MaxSize` 钳制，都在这一阶段生效；排列期链上的对齐段决定子项在槽内的落点。
-3. **绘制期（Node 层）**：`ModifierChain.Draw` 自内向外把每段包成 `next` 闭包链（`Scope → Modifier₁ → Modifier₂ → … → 节点自内容`）；布局修饰在绘制期额外把 `DrawScope` 的空间推进到内容区，于是排在 Padding 前的背景画全幅、排在后的只画内容区——「顺序即语义」在绘制期兑现。动画裁剪类修饰（如 ComboBox 的 `SplitClip`、选择器的 `AnimatedClip`）也在这一阶段读进度并刷新自身 `Clip.Insets`。
+3. **绘制期（Node 层）**：`ModifierChain.Draw` 自内向外把每段包成 `next` 闭包链（`Scope → Modifier₁ → Modifier₂ → … → 节点自内容`）；布局修饰在绘制期额外把 `DrawScope` 的空间推进到内容区，于是排在 Padding 前的背景画全幅、排在后的只画内容区——「顺序即语义」在绘制期兑现。动画裁剪状态（如共用的 `SplitClipState`）也在这一阶段读进度并刷新 `Clip.Insets`。
 4. **命中期（Node 层）**：指针事件不走绘制链，而是由 `PointerInputEventProcessor` 沿节点链收集 `PointerInputModifierNode` 按 Initial→Main 分发；裁剪检查同样读链上的 `Clip`（窗外内容点不到）。每事件按当前链现收集，不缓存。
 5. **组合期（Composition Visual 层）**：`CompositionNodeVisual.UpdateVisual` 每趟读链——`FindAll<Clip>()` 为该节点的子视觉建嵌套裁剪容器（`SyncClips`，子视觉裁剪的唯一通道，见 §3.3）；`VisualProperties` 通道值与 `Transition` 节点被翻译为合成器动画（见 §2.6）。注意这一层只认 `Clip` 类型的节点：单独的 `PushClipOp` 只能裁自身绘制，裁不到子视觉内容。
 

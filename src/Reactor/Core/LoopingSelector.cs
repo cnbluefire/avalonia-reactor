@@ -34,11 +34,8 @@ internal sealed class DateTimeFlyoutPanelNode : Node
     /// <summary>高亮带中心距面板顶（放置重叠计算用：BorderInset + 视口高/2）。</summary>
     internal static float BandCenterFromPanelTop => BorderInset + ViewportHeight / 2;
 
-    /// <summary>打开展开动画进度（0→1，250ms PopupThemeTransition 口径）：本节点不位移不裁剪，
-    /// 进度由声明层共享给浮层外层 AnimatedClip——裁剪窗以带中心为轴生长揭示恒在最终位置的内容，
-    /// 选中项恒在带中心（与头本体对齐的 ComboBox 式展开）。</summary>
-    private Animatable<float, AnimationVector1D> _openAnim;
-    private bool _openStarted;
+    // 展开动画不在本节点：声明层以 SplitClipState 在装饰层施加裁剪窗（与 ComboBox 同一动画组件），
+    // 本节点恒在最终位置绘制、不位移不缩放不裁剪，选中项恒在带中心与头本体对齐。
 
     private sealed class Column
     {
@@ -115,7 +112,6 @@ internal sealed class DateTimeFlyoutPanelNode : Node
         ArgumentNullException.ThrowIfNull(shaper);
         _measurer = new TextMeasurer(shaper);
         _clock = clock;
-        _openAnim = new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float, clock);
         _pendingDate = DateOnly.FromDateTime(DateTime.Today);
 
         Modifiers.AddPinned(_focusable);
@@ -145,12 +141,8 @@ internal sealed class DateTimeFlyoutPanelNode : Node
         Action<TimeOnly>? onTimeAccepted,
         Action? onDismissed,
         int openTick = 0,
-        double panelWidth = 0,
-        Animatable<float, AnimationVector1D>? openAnimation = null)
+        double panelWidth = 0)
     {
-        // 展开进度可由声明层共享（飞层呈现器外层动画裁剪与面板内裁剪共用同一进度）。
-        if (openAnimation is not null && !ReferenceEquals(_openAnim, openAnimation))
-            _openAnim = openAnimation;
         _style = style.Equals(default(TextStyle)) ? TextStyle.Default : style;
         OnDateAccepted = onDateAccepted;
         OnTimeAccepted = onTimeAccepted;
@@ -179,8 +171,6 @@ internal sealed class DateTimeFlyoutPanelNode : Node
             return;
 
         _configSignature = signature;
-        _openAnim.SnapTo(0f);
-        _openStarted = false;
         _isDate = isDate;
         _minuteStep = minuteStep;
         _panelWidth = desiredWidth;
@@ -900,15 +890,8 @@ internal sealed class DateTimeFlyoutPanelNode : Node
         var selectorTop = bounds.Y + BorderInset;
         var centerY = selectorTop + ViewportHeight / 2;
 
-        // 打开展开动画（与 ComboBox 同款，纯裁剪式）：元素不位移/不缩放、不在此层裁剪——
-        // 展开裁剪只由浮层呈现器外层的 AnimatedClip 施加（声明层与面板共享同一进度动画值）。
-        // 此前这里另压一层同进度裁剪窗：父/子视觉快照提交到渲染线程可跨帧偏斜，
-        // 出现外层已全开、内层仍裁着的脱同步帧；单层裁剪后内容恒为最终位置快照，偏斜无害。
-        if (!_openStarted)
-        {
-            _openStarted = true;
-            _ = _openAnim.AnimateTo(1f, PopupAnimations.EntranceSlideSpec);
-        }
+        // 打开展开动画由声明层的 SplitClipState 在装饰层施加（与 ComboBox 同一组件，见 AttachSelectionPopup）：
+        // 本节点不位移、不缩放、不在此层裁剪，内容恒为最终位置快照。
 
         // 高亮带（HighlightRect：全宽 Margin 4,2,4,2、高 40、圆角取 presenter CornerRadius=4）。
         var band = new Rect(bounds.X + 4, centerY - ItemHeight / 2, bounds.Width - 8, ItemHeight);

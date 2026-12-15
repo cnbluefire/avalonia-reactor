@@ -33,45 +33,41 @@ public sealed class DrawTests
             op => Assert.IsType<PopOp>(op));
     }
 
-    /// <summary>AnimatedClip 裁剪窗公式：以轴为中心由 MinHeight 向全开高生长；轴偏离中线时
-    /// 全开高取 2×长边距保证盖满整节点（轴距顶 121 / 节点高 283 时全开须覆盖 0..283）。</summary>
+    /// <summary>SplitClip 裁剪窗（ComboBox 与 Date/Time 飞层共用动画组件）：显式枢轴 Y 型
+    /// 首绘按闭合比 0.5 以枢轴为中心裁剪（Insets 上下非对称），播完 Insets 归零盖满整节点。</summary>
     [Fact]
-    public void AnimatedClip_GrowsFromCenter_CoversFullNodeAtEnd()
+    public async System.Threading.Tasks.Task SplitClip_ExplicitPivot_ClipsAroundPivotThenCoversFullNode()
     {
+        var clock = new ManualFrameClock();
         var shaper = new FixedTextShaper();
         var text = new TextNode(shaper, "hi", TextStyle.Default);
         var node = new ContainerNode(new BoxLayout()).Add(text);
-        var progress = new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float);
-        var animatedClip = new AnimatedClip(progress, centerFromTop: 121, minHeight: 40, radius: CornerRadius.All(4));
-        node.Modifiers.Add(animatedClip);
+        var clip = new Clip(radius: CornerRadius.All(4));
+        node.Modifiers.Add(clip);
+        var split = new SplitClipState(clock, pivotYFromTop: 131);
 
-        // 渲染层按 FindAll<Clip> 为子树建裁剪容器：AnimatedClip 必须经 Clip 基类被发现，
-        // 否则只有自身绘制被裁、子视觉内容不受影响（回归防线）。
-        Assert.Contains(node.Modifiers.FindAll<Clip>(), clip => ReferenceEquals(clip, animatedClip));
-
-        node.Measure(Constraints.Tight(296, 283), new MeasureContext { TextShaper = shaper });
+        node.Measure(Constraints.Tight(296, 320), new MeasureContext { TextShaper = shaper });
         node.Place(Point.Zero, new PlacementContext());
 
-        PushClipOp ClipAt(float p)
+        // 首绘（进度≈0）：启动动画，裁剪高 = 闭合比 0.5×320 = 160，以枢轴 131 为中心：
+        // Insets 上 = 131−80 = 51、下 = 320−(131+80) = 109。
+        var list1 = new DrawList();
+        split.SyncClip(new DrawScope(node, list1, new DrawContext()));
+        Assert.Equal(51, clip.Insets.Top, 1);
+        Assert.Equal(109, clip.Insets.Bottom, 1);
+
+        // 推进时钟播完 250ms：Insets 归零盖满整节点。
+        for (var i = 0; i < 20; i++)
         {
-            progress.SnapTo(p);
-            var list = new DrawList();
-            node.Draw(list, new DrawContext());
-            return list.Ops.OfType<PushClipOp>().First();
+            clock.Advance(50_000_000);
+            await System.Threading.Tasks.Task.Delay(2);
         }
 
-        var start = ClipAt(0f);
-        Assert.Equal(40, start.Rect.Height, 3);
-        Assert.Equal(121, start.Rect.Y + start.Rect.Height / 2, 3);
-
-        var mid = ClipAt(0.5f);
-        // 全开高 = 2×max(121, 283−121) = 324；中点高 = 40 + (324−40)/2 = 182，仍以轴为中心。
-        Assert.Equal(182, mid.Rect.Height, 3);
-        Assert.Equal(121, mid.Rect.Y + mid.Rect.Height / 2, 3);
-
-        var end = ClipAt(1f);
-        Assert.True(end.Rect.Y <= 0 && end.Rect.Bottom >= 283,
-            $"全开裁剪窗须盖满整节点高：rect={end.Rect}");
+        var list2 = new DrawList();
+        split.SyncClip(new DrawScope(node, list2, new DrawContext()));
+        Assert.Equal(1f, split.Progress);
+        Assert.Equal(0, clip.Insets.Top, 1);
+        Assert.Equal(0, clip.Insets.Bottom, 1);
     }
 
     [Fact]

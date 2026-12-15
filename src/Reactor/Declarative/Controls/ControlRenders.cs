@@ -5547,10 +5547,15 @@ internal static class ControlRenders
         slot.Enabled = enabled;
         slot.Expanded = expanded;
         if (expanded && !slot.WasExpanded)
+        {
             slot.OpenTick++;
+            // 展开动画与 ComboBox 共用 SplitClipState（同一动画组件）：枢轴=高亮带中心（装饰层坐标）。
+            slot.SplitState = new SplitClipState(ctx.FrameClock,
+                DateTimeFlyoutPanelNode.BandCenterFromPanelTop + ThemeShadow.MediumExtent.Top);
+            slot.ShadowFade = new ShadowFadeState(ctx.FrameClock);
+        }
         slot.WasExpanded = expanded;
         slot.OnToggle = onToggleExpand;
-        var openAnim = ctx.UseMemo(() => new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float, ctx.FrameClock));
 
         var headerText = selectedDate is { } date
             ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
@@ -5600,14 +5605,13 @@ internal static class ControlRenders
                 Style = style,
                 OpenTick = slot.OpenTick,
                 PanelWidth = slot.LastWidth,
-                OpenAnimation = openAnim,
             },
         };
         var scrollState = ctx.UseMemo(() => new ScrollState());
         return AttachSelectionPopup(header, scrollState, expanded, items, onDismissRequest, onClosed,
             maxPopupHeight: 398, panelPadding: new Thickness(0, 0, 0, 0), panelCornerRadius: 4,
             entranceSlide: false, scrollable: false, popupOffsetY: PickerFlyoutOverlapOffsetY,
-            openProgress: openAnim, openClipCenterFromTop: DateTimeFlyoutPanelNode.BandCenterFromPanelTop);
+            openSplitClip: slot.SplitState, openShadowFade: slot.ShadowFade);
     }
 
     [Composable]
@@ -5623,10 +5627,15 @@ internal static class ControlRenders
         slot.Enabled = enabled;
         slot.Expanded = expanded;
         if (expanded && !slot.WasExpanded)
+        {
             slot.OpenTick++;
+            // 展开动画与 ComboBox 共用 SplitClipState（同一动画组件）：枢轴=高亮带中心（装饰层坐标）。
+            slot.SplitState = new SplitClipState(ctx.FrameClock,
+                DateTimeFlyoutPanelNode.BandCenterFromPanelTop + ThemeShadow.MediumExtent.Top);
+            slot.ShadowFade = new ShadowFadeState(ctx.FrameClock);
+        }
         slot.WasExpanded = expanded;
         slot.OnToggle = onToggleExpand;
-        var openAnim = ctx.UseMemo(() => new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float, ctx.FrameClock));
 
         var headerText = value.ToString("HH:mm", CultureInfo.InvariantCulture);
 
@@ -5668,14 +5677,13 @@ internal static class ControlRenders
                 Style = style,
                 OpenTick = slot.OpenTick,
                 PanelWidth = slot.LastWidth,
-                OpenAnimation = openAnim,
             },
         };
         var scrollState = ctx.UseMemo(() => new ScrollState());
         return AttachSelectionPopup(header, scrollState, expanded, items, onDismissRequest, onClosed,
             maxPopupHeight: 398, panelPadding: new Thickness(0, 0, 0, 0), panelCornerRadius: 4,
             entranceSlide: false, scrollable: false, popupOffsetY: PickerFlyoutOverlapOffsetY,
-            openProgress: openAnim, openClipCenterFromTop: DateTimeFlyoutPanelNode.BandCenterFromPanelTop);
+            openSplitClip: slot.SplitState, openShadowFade: slot.ShadowFade);
     }
 
     /// <summary>日历日期选择器（函数组件，对应 WinUI <c>CalendarDatePicker</c>）：选择头 + 月历浮层面板；
@@ -6235,7 +6243,7 @@ internal static class ControlRenders
         bool anchorWidthExact = false, bool squareTopCorners = false,
         Thickness? panelPadding = null, double panelCornerRadius = 8, bool entranceSlide = false,
         bool scrollable = true, double popupOffsetY = 0,
-        Animatable<float, AnimationVector1D>? openProgress = null, double openClipCenterFromTop = 0)
+        SplitClipState? openSplitClip = null, ShadowFadeState? openShadowFade = null)
     {
         var theme = ThemeAmbient.Current;
 
@@ -6247,6 +6255,9 @@ internal static class ControlRenders
         // 展开动画裁剪不挂面板本体：挂在外层装饰 Box 上（见下方 decoratedModifier），
         // 与 ComboBox 的 SplitClip 同落点——阴影若在被裁剪的面板本体链上，
         // 其子视觉会落进本体大小的裁剪容器、外溢阴影被裁没。
+        // 阴影延迟淡入同 ComboBox：ShadowFadeState 挂链首（DropShadow 之前）按进度缩放阴影 alpha。
+        if (openShadowFade is not null)
+            panelModifier = panelModifier.Then(new CustomDrawElement(openShadowFade, openShadowFade.SyncAlpha));
         panelModifier = panelModifier.Then(new DropShadowElement(
             panelCorner, ThemeShadow.Medium(theme.Variant == ThemeVariant.Dark)));
         panelModifier = panelModifier
@@ -6288,16 +6299,16 @@ internal static class ControlRenders
                 : new Element[] { panelColumn }};
         // Stretch：精确锚宽（AutoSuggest）时面板须按装饰层排列宽收口（短项不缩窄、长项不溢出）；
         // 其余形态装饰层量测宽即面板固有宽，Stretch 与固有宽同值、无行为变化。
-        // 展开动画裁剪挂装饰层最外（ComboBox SplitClip 同落点）：裁剪窗含装饰阴影边距，
+        // 展开动画裁剪挂装饰层最外（与 ComboBox 共用 SplitClipState 组件）：裁剪窗含装饰阴影边距，
         // 背景/阴影/边框/内容一同按生长窗揭示，播完 Insets 归零、阴影恢复完整外溢。
-        // 轴心距装饰层顶 = 面板内轴心距 + 装饰上边距；半径放大边距避免全开时圆角切到面板角。
+        // Clip 半径放大装饰边距，避免全开时圆角切到面板角（同 ComboBox 口径）。
+        // （ComboBox 的离场淡出是其模板 OverlayClosingAnimation 专属，飞层关闭不做，Picker 不加。）
         Modifier decoratedModifier = Modifier.Empty;
-        if (openProgress is not null)
-            decoratedModifier = decoratedModifier.Then(new AnimatedClipElement(
-                openProgress,
-                openClipCenterFromTop + ThemeShadow.MediumExtent.Top,
-                DateTimeFlyoutPanelNode.ItemHeight,
-                CornerRadius.All(panelCorner.TopLeft + ThemeShadow.MediumExtent.Left)));
+        if (openSplitClip is not null)
+            decoratedModifier = decoratedModifier
+                .Then(new CustomDrawElement(openSplitClip, openSplitClip.SyncClip))
+                .Then(new ClipElement(
+                    radius: CornerRadius.All(panelCorner.TopLeft + ThemeShadow.MediumExtent.Left)));
         // 入场滑动（WinUI Flyout PopupThemeTransition）：装饰层挂 VisualProperties 平移通道（呈现器驱动写值）。
         if (entranceSlide)
             decoratedModifier = decoratedModifier.Then(new VisualPropertiesElement(
@@ -6389,6 +6400,12 @@ internal static class ControlRenders
         internal int OpenTick { get; set; }
 
         internal bool WasExpanded { get; set; }
+
+        /// <summary>展开动画（与 ComboBox 共用 SplitClipState）：每次展开沿新建，装饰层裁剪窗用。</summary>
+        internal SplitClipState? SplitState { get; set; }
+
+        /// <summary>阴影延迟淡入（与 ComboBox 同款 ShadowFadeState）：面板本体绘制链首用。</summary>
+        internal ShadowFadeState? ShadowFade { get; set; }
 
         /// <summary>选择头最近一帧绘制宽（飞层面板宽跟随本体实际宽的依据，WinUI 取 FlyoutButton.ActualWidth）。</summary>
         internal double LastWidth { get; set; }

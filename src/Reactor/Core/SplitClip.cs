@@ -25,12 +25,23 @@ public sealed class SplitClipState
 
     private readonly Animatable<float, AnimationVector1D> _progress;
     private readonly int _centerItemIndex;
+    private readonly double? _pivotYFromTop;
     private int _target = -1;
     private double? _pivotFractionY;
 
+    /// <summary>居中项枢轴（ComboBox）：枢轴行按居中项在面板中的实际位置于首绘时算出并缓存。</summary>
     public SplitClipState(MonotonicFrameClock? clock, int centerItemIndex)
     {
         _centerItemIndex = centerItemIndex;
+        _progress = new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float, clock);
+    }
+
+    /// <summary>显式枢轴 Y（距裁剪节点顶的像素偏移）：Date/Time 飞层等带中心恒定的面板用——
+    /// 与 ComboBox 共用同一动画组件，仅枢轴来源不同（首绘时按节点高换算占比并缓存）。</summary>
+    public SplitClipState(MonotonicFrameClock? clock, double pivotYFromTop)
+    {
+        _centerItemIndex = -1;
+        _pivotYFromTop = pivotYFromTop;
         _progress = new Animatable<float, AnimationVector1D>(0f, TwoWayConverters.Float, clock);
     }
 
@@ -45,6 +56,13 @@ public sealed class SplitClipState
     {
         if (_pivotFractionY is { } cached)
             return cached;
+
+        if (_pivotYFromTop is { } pivotY)
+        {
+            var explicitPivot = viewportHeight > 0 ? Math.Clamp(pivotY / viewportHeight, 0, 1) : 0.5;
+            _pivotFractionY = explicitPivot;
+            return explicitPivot;
+        }
 
         var pivot = ComputePivot(panelNode, viewportHeight, _centerItemIndex);
         _pivotFractionY = pivot;

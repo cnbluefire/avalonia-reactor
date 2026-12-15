@@ -8,7 +8,7 @@ using Xunit;
 namespace Reactor.Core.Tests;
 
 /// <summary>Date/Time 飞层面板展开动画（与 ComboBox 同款纯裁剪式）：元素恒在最终位置、不位移不缩放；
-/// 展开裁剪只施加在浮层呈现器外层（AnimatedClip，见 Declarative 侧断言），面板节点自身不再压裁剪窗
+/// 展开裁剪只施加在浮层装饰层（SplitClipState，见 Declarative 侧断言），面板节点自身不再压裁剪窗
 ///（双层动画裁剪的快照可跨帧偏斜脱同步）。选中项恒在带中心（放置层另行与头本体对齐，见 Declarative 侧 OffsetY 断言）。</summary>
 public sealed class LoopingSelectorTests
 {
@@ -45,7 +45,7 @@ public sealed class LoopingSelectorTests
         var bandCenterY = (double)DateTimeFlyoutPanelNode.BandCenterFromPanelTop;
 
         // 首绘：动画刚启动（progress≈0）——面板节点自身不再施加面板级裁剪（仅剩列内裁剪，半径 0）；
-        // 展开揭示由浮层外层 AnimatedClip 以带中心为轴生长（Declarative 侧断言其裁剪窗）。
+        // 展开揭示由浮层装饰层 SplitClipState 以带中心为轴生长（Declarative 侧断言其裁剪窗）。
         var (early, earlyClips) = Snapshot(node);
         Assert.DoesNotContain(earlyClips, c => c.Radius.TopLeft > 0);
 

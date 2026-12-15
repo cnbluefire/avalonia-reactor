@@ -654,8 +654,8 @@ public sealed class DropShadow : DrawModifierNode
 }
 
 /// <summary>给子树加裁剪。绘制时压栈，命中时先检查裁剪矩形。运行时节点，对应 Compose 的 DrawModifierNode。
-/// 不 seal：渲染层按 FindAll&lt;Clip&gt; 为子树建嵌套裁剪容器，动画裁剪变体（如 AnimatedClip）
-/// 须经本类型才能裁到子视觉内容——单独的 PushClipOp 只裁自身绘制。</summary>
+/// 不 seal：渲染层按 FindAll&lt;Clip&gt; 为子树建嵌套裁剪容器，动画裁剪（如 SplitClip 更新 Insets）
+/// 须经本类型的节点才能裁到子视觉内容——单独的 PushClipOp 只裁自身绘制。</summary>
 public class Clip : DrawModifierNode
 {
     public Clip(Thickness? insets = null, CornerRadius radius = default)
@@ -735,118 +735,6 @@ public class Clip : DrawModifierNode
             scope.Pop();
         }
     }
-}
-
-/// <summary>
-/// 动画裁剪：裁剪窗以 <see cref="CenterFromTop"/> 为轴由 <see cref="MinHeight"/> 向整节点高按
-/// <see cref="Progress"/> 生长（ComboBox 式展开）。置于阴影外层时背景/阴影/内容一同被裁。
-/// 必须继承 <see cref="Clip"/>：渲染层只对 Clip 节点为子树建嵌套裁剪容器（SyncClips），
-/// 单独的 PushClipOp 只裁自身绘制、裁不到子视觉内容。绘制时只更新 Insets（同 SplitClip 模式）。
-/// </summary>
-public sealed class AnimatedClip : Clip
-{
-    public AnimatedClip(Animatable<float, AnimationVector1D> progress, double centerFromTop, double minHeight, CornerRadius radius)
-        : base(null, radius)
-    {
-        Progress = progress;
-        CenterFromTop = centerFromTop;
-        MinHeight = minHeight;
-    }
-
-    private Animatable<float, AnimationVector1D> _progress;
-    private double _centerFromTop;
-    private double _minHeight;
-
-    public Animatable<float, AnimationVector1D> Progress
-    {
-        get => _progress;
-        set
-        {
-            if (ReferenceEquals(_progress, value))
-                return;
-            _progress = value;
-            Host?.InvalidateDraw();
-        }
-    }
-
-    public double CenterFromTop
-    {
-        get => _centerFromTop;
-        set
-        {
-            if (_centerFromTop.Equals(value))
-                return;
-            _centerFromTop = value;
-            Host?.InvalidateDraw();
-        }
-    }
-
-    public double MinHeight
-    {
-        get => _minHeight;
-        set
-        {
-            if (_minHeight.Equals(value))
-                return;
-            _minHeight = value;
-            Host?.InvalidateDraw();
-        }
-    }
-
-    public override void Draw(DrawScope scope, DrawNext next)
-    {
-        var p = Math.Clamp(Progress.Value, 0f, 1f);
-        var b = scope.SpaceBounds;
-        // 全开窗高须以轴为中心覆盖整节点（轴偏离中线时放大到 2×长边，同 SplitClip 口径），
-        // 否则进度 1 时裁剪窗仍盖不满另一侧边沿（轴距 121 / 节点高 283 时底部漏盖 20px）。
-        var fullHeight = 2 * Math.Max(CenterFromTop, b.Height - CenterFromTop);
-        var h = MinHeight + (fullHeight - MinHeight) * p;
-        var top = Math.Clamp(CenterFromTop - h / 2, 0, b.Height);
-        var bottom = Math.Clamp(CenterFromTop + h / 2, 0, b.Height);
-        var insets = new Thickness(0, top, 0, b.Height - bottom);
-        if (Insets != insets)
-            Insets = insets;
-        base.Draw(scope, next);
-    }
-}
-
-/// <summary><see cref="AnimatedClip"/> 的不可变描述符。</summary>
-public sealed class AnimatedClipElement : ModifierNodeElement<AnimatedClip>
-{
-    public AnimatedClipElement(Animatable<float, AnimationVector1D> progress, double centerFromTop, double minHeight, CornerRadius radius)
-    {
-        Progress = progress;
-        CenterFromTop = centerFromTop;
-        MinHeight = minHeight;
-        Radius = radius;
-    }
-
-    public Animatable<float, AnimationVector1D> Progress { get; }
-
-    public double CenterFromTop { get; }
-
-    public double MinHeight { get; }
-
-    public CornerRadius Radius { get; }
-
-    protected override AnimatedClip Create() => new(Progress, CenterFromTop, MinHeight, Radius);
-
-    protected override void Update(AnimatedClip node)
-    {
-        node.Progress = Progress;
-        node.CenterFromTop = CenterFromTop;
-        node.MinHeight = MinHeight;
-        node.Radius = Radius;
-    }
-
-    public override bool Equals(object? obj) =>
-        obj is AnimatedClipElement other &&
-        ReferenceEquals(other.Progress, Progress) &&
-        other.CenterFromTop.Equals(CenterFromTop) &&
-        other.MinHeight.Equals(MinHeight) &&
-        other.Radius.Equals(Radius);
-
-    public override int GetHashCode() => HashCode.Combine(Progress, CenterFromTop, MinHeight, Radius);
 }
 
 /// <summary>
