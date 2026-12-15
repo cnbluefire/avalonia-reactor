@@ -455,6 +455,31 @@ public sealed record RichTextSurface : Element
 }
 
 /// <summary>
+/// 富文本选区组：同一 MarkdownTextBlock 的多块 RichText 共享一个组——任意块上主按钮按下时
+/// 组内其他块的选区被清除（单块 RichTextBlock 语义：整篇至多一处选区）。
+/// 由 MarkdownText 渲染层经 UseMemo 创建并传给每块 RichText 的 SelectionGroup 参数。
+/// </summary>
+public sealed class RichTextSelectionGroup
+{
+    private readonly System.Collections.Generic.HashSet<RichTextNode> _nodes = new();
+
+    internal void Register(RichTextNode node)
+    {
+        _nodes.Add(node);
+        node.PressHandler = () => ClearExcept(node);
+    }
+
+    private void ClearExcept(RichTextNode keep)
+    {
+        foreach (var node in _nodes)
+        {
+            if (!ReferenceEquals(node, keep))
+                node.ClearSelection();
+        }
+    }
+}
+
+/// <summary>
 /// 滚动元素：单子节点可滚动视口。滚动状态必须长期持有（经钩子保存后传入），
 /// 元素本身可丢弃；状态实例变化时按新状态重绑。
 /// </summary>

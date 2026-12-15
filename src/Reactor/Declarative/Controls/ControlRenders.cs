@@ -5749,7 +5749,8 @@ internal static class ControlRenders
     /// </summary>
     [Composable]
     public static Element RichText_Render(
-        RenderContext ctx, IReadOnlyList<RichInline> inlines, TextStyle style = default, bool selectable = true)
+        RenderContext ctx, IReadOnlyList<RichInline> inlines, TextStyle style = default, bool selectable = true,
+        RichTextSelectionGroup? selectionGroup = null)
     {
         var slot = ctx.UseMemo(() => new RichTextSlot());
         var effectiveStyle = style.MergeOver(LocalTextStyle.Current);
@@ -5773,7 +5774,12 @@ internal static class ControlRenders
                     : SafeSubstring(plainText, range).Replace("\uFFFC", string.Empty);
                 slot.Selection.Value = new RichSelection(range.Normalized, text);
             },
-            NodeCreated = node => slot.Host = node as RichTextNode,
+            NodeCreated = node =>
+            {
+                slot.Host = node as RichTextNode;
+                if (selectionGroup is not null && node is RichTextNode rich)
+                    selectionGroup.Register(rich);
+            },
         };
         if (!selectable)
             return surface;
@@ -5850,18 +5856,20 @@ internal static class ControlRenders
     {
         var theme = ThemeAmbient.Current;
         var blocks = ctx.UseMemo(() => MarkdownParser.Parse(text), text);
+        // 选区组：整篇 Markdown 至多一处选区——任意块按下时清除其他块选区（同单个 RichTextBlock 语义）。
+        var selectionGroup = ctx.UseMemo(() => new RichTextSelectionGroup());
         var children = new System.Collections.Generic.List<Element>(blocks.Count);
         foreach (var block in blocks)
-            children.Add(RenderMdBlock(block, style, theme, level: 0, onLinkClicked));
+            children.Add(RenderMdBlock(block, style, theme, level: 0, onLinkClicked, selectionGroup));
         return new Column { Children = children };
     }
 
-    private static Element RenderMdBlock(MdBlock block, TextStyle baseStyle, UiTheme theme, int level, Func<string, bool>? onLinkClicked)
+    private static Element RenderMdBlock(MdBlock block, TextStyle baseStyle, UiTheme theme, int level, Func<string, bool>? onLinkClicked, RichTextSelectionGroup selectionGroup)
     {
         switch (block)
         {
             case MdParagraph paragraph:
-                return BoxOf(new RichText(ConvertMdInlines(paragraph.Inlines, theme, onLinkClicked), baseStyle), new Thickness(0, 8, 0, 8));
+                return BoxOf(new RichText(ConvertMdInlines(paragraph.Inlines, theme, onLinkClicked), baseStyle, SelectionGroup: selectionGroup), new Thickness(0, 8, 0, 8));
             case MdHeading heading:
             {
                 var (size, topMargin) = heading.Level switch
@@ -5874,7 +5882,7 @@ internal static class ControlRenders
                     _ => (12.0, 8.0),
                 };
                 var headingStyle = baseStyle with { FontSize = size, Weight = FontWeight.SemiBold };
-                return BoxOf(new RichText(ConvertMdInlines(heading.Inlines, theme, onLinkClicked), headingStyle), new Thickness(0, topMargin, 0, 0));
+                return BoxOf(new RichText(ConvertMdInlines(heading.Inlines, theme, onLinkClicked), headingStyle, SelectionGroup: selectionGroup), new Thickness(0, topMargin, 0, 0));
             }
             case MdListBlock list:
             {
@@ -5905,9 +5913,9 @@ internal static class ControlRenders
                         markerElement = new Text { Value = marker, Style = baseStyle };
                     }
                     var contentChildren = new System.Collections.Generic.List<Element>(1 + item.Children.Count);
-                    contentChildren.Add(new RichText(ConvertMdInlines(item.Inlines, theme, onLinkClicked), baseStyle).Weight(1));
+                    contentChildren.Add(new RichText(ConvertMdInlines(item.Inlines, theme, onLinkClicked), baseStyle, SelectionGroup: selectionGroup).Weight(1));
                     foreach (var child in item.Children)
-                        contentChildren.Add(RenderMdBlock(child, baseStyle, theme, level + 1, onLinkClicked));
+                        contentChildren.Add(RenderMdBlock(child, baseStyle, theme, level + 1, onLinkClicked, selectionGroup));
                     // 嵌套缩进：内容列已在标记槽（24）之后，嵌套项标记应对齐父文本起点（再逐级 +24），
                     // 不再每级 +32 叠加槽宽（此前嵌套标记离父标记 56px，过大）。
                     itemElements.Add(new Box {
@@ -5918,7 +5926,8 @@ internal static class ControlRenders
                                 Children = new Element[]
                                 {
                                     new Box {
-                                        Modifier = Modifier.Empty.Then(new SizeElement(24, null)),
+                                        // 标记槽：一级 24（标记+间距），嵌套级 16（嵌套文字离父文字 16，不再叠满槽宽）
+                                        Modifier = Modifier.Empty.Then(new SizeElement(level == 0 ? 24 : 16, null)),
                                         Children = new Element[] { markerElement }},
                                     new Column { Children = contentChildren }.Weight(1),
                                 }},
@@ -5931,7 +5940,7 @@ internal static class ControlRenders
             {
                 var inner = new System.Collections.Generic.List<Element>(quote.Blocks.Count);
                 foreach (var child in quote.Blocks)
-                    inner.Add(RenderMdBlock(child, baseStyle, theme, level, onLinkClicked));
+                    inner.Add(RenderMdBlock(child, baseStyle, theme, level, onLinkClicked, selectionGroup));
                 return BoxOf(
                     new Row {
                         Children = new Element[]
@@ -5964,7 +5973,7 @@ internal static class ControlRenders
                             .Then(new BackgroundElement(theme.CardBackgroundFillColorSecondary, CornerRadius.All(4)))
                             .Then(new BorderElement(theme.CardStrokeColorDefault, 1, CornerRadius.All(4)))
                             .Then(new PaddingElement(Thickness.All(8))),
-                        Children = new Element[] { new RichText(codeInlines, monoStyle) }},
+                        Children = new Element[] { new RichText(codeInlines, monoStyle, SelectionGroup: selectionGroup) }},
                     new Thickness(0, 8, 0, 8));
             }
             case MdTable table:
@@ -5995,9 +6004,9 @@ internal static class ControlRenders
                 }
 
                 var rowElements = new System.Collections.Generic.List<Element>(table.Rows.Count + 1);
-                rowElements.Add(RenderMdTableRow(table.Headers, table.Alignments, columnWidths, baseStyle, theme, onLinkClicked, isHeader: true));
+                rowElements.Add(RenderMdTableRow(table.Headers, table.Alignments, columnWidths, baseStyle, theme, onLinkClicked, selectionGroup, isHeader: true));
                 foreach (var row in table.Rows)
-                    rowElements.Add(RenderMdTableRow(row, table.Alignments, columnWidths, baseStyle, theme, onLinkClicked, isHeader: false));
+                    rowElements.Add(RenderMdTableRow(row, table.Alignments, columnWidths, baseStyle, theme, onLinkClicked, selectionGroup, isHeader: false));
 
                 return new Box {
                     HorizontalContentAlignment = HorizontalAlignment.Left,
@@ -6022,7 +6031,7 @@ internal static class ControlRenders
     /// 表头 SemiBold + 次级卡底，对齐取分隔行。</summary>
     private static Element RenderMdTableRow(
         IReadOnlyList<IReadOnlyList<MdInline>> cells, IReadOnlyList<MdAlign> aligns, double[] columnWidths,
-        TextStyle baseStyle, UiTheme theme, Func<string, bool>? onLinkClicked, bool isHeader)
+        TextStyle baseStyle, UiTheme theme, Func<string, bool>? onLinkClicked, RichTextSelectionGroup selectionGroup, bool isHeader)
     {
         var cellElements = new System.Collections.Generic.List<Element>(cells.Count);
         for (var idx = 0; idx < cells.Count; idx++)
@@ -6047,7 +6056,7 @@ internal static class ControlRenders
             cellElements.Add(new Box {
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 Modifier = cellModifier,
-                Children = new Element[] { new RichText(ConvertMdInlines(cells[idx], theme, onLinkClicked), cellStyle) },
+                Children = new Element[] { new RichText(ConvertMdInlines(cells[idx], theme, onLinkClicked), cellStyle, SelectionGroup: selectionGroup) },
             });
         }
 

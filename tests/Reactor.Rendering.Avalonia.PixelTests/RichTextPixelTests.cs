@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Media.Imaging;
@@ -325,6 +326,89 @@ public sealed class RichTextPixelTests
     {
         public override Element? Render(RenderContext ctx) =>
             new MarkdownText("go [link](https://example.com) and ~~gone~~ end.");
+    }
+
+    [Fact]
+    public void Hyperlink_HoverPress_RecolorsInRealWindow()
+    {
+        HeadlessComposition.Run(() =>
+        {
+            var host = new ReactorHost(new LinkProbeHost(_ => { }));
+            var window = new global::Avalonia.Controls.Window {
+                Width = 520,
+                Height = 220,
+                Background = new global::Avalonia.Media.SolidColorBrush(global::Avalonia.Media.Color.FromRgb(0, 0, 0)),
+                Content = host.View,
+            };
+            window.Styles.Add(new global::Avalonia.Themes.Fluent.FluentTheme());
+            window.Show();
+            try
+            {
+                var root = host.Root!;
+                for (var attempt = 0; attempt < 30 && root.Size.Width <= 0; attempt++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                    Dispatcher.UIThread.RunJobs();
+                }
+                for (var i = 0; i < 3; i++)
+                {
+                    var f = HeadlessComposition.Render(window);
+                    f.Dispose();
+                }
+
+                RichTextNode? rich = null;
+                void Search(Node n)
+                {
+                    if (rich is not null) return;
+                    if (n is RichTextNode r) { rich = r; return; }
+                    foreach (var c in n.Children) Search(c);
+                }
+                Search(root);
+                Assert.NotNull(rich);
+                var node = rich!;
+                var theme = ThemeAmbient.Current;
+
+                Color? LinkColor()
+                {
+                    var text = node.LastTextResult!.Text;
+                    return text.SpanStyles
+                        .FirstOrDefault(r => text.Text[r.Start..r.End] == "first").Item.Color;
+                }
+
+                void RenderFrames(int n)
+                {
+                    for (var i = 0; i < n; i++)
+                    {
+                        var f = HeadlessComposition.Render(window);
+                        f.Dispose();
+                    }
+                }
+
+                var result0 = node.LastTextResult!;
+                var point = new global::Avalonia.Point(
+                    node.Position.X + result0.GetHorizontalPosition(5) + 2,
+                    node.Position.Y + result0.GetLineTop(result0.GetLineForOffset(5)) + 5);
+
+                Assert.Equal(theme.AccentTextFillColorPrimary, LinkColor());
+
+                window.MouseMove(point);
+                RenderFrames(3);
+                Assert.Equal(theme.AccentTextFillColorSecondary, LinkColor());
+
+                window.MouseDown(point, MouseButton.Left);
+                RenderFrames(2);
+                Assert.Equal(theme.AccentTextFillColorTertiary, LinkColor());
+
+                window.MouseUp(point, MouseButton.Left);
+                RenderFrames(3);
+                Assert.Equal(theme.AccentTextFillColorSecondary, LinkColor());
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
     }
 
     private sealed record LinkProbeHost(Action<string> OnActivated) : Element, IComposableElement, IHasDelegatesElement

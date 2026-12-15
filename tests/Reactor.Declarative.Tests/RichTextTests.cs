@@ -447,6 +447,32 @@ public sealed class RichTextTests
         Assert.Equal("visit the site today", clipboard.Text);
     }
 
+    [Fact]
+    public void Markdown_PressInOneBlockClearsOtherBlockSelection()
+    {
+        var clipboard = new FakeClipboard();
+        var (engine, _, _) = MountRich(new MarkdownTwoParaHost(), clipboard);
+        using var _engine = engine;
+        var root = engine.Root!;
+        Layout(root);
+
+        var nodes = new List<RichTextNode>();
+        void Collect(Node n)
+        {
+            if (n is RichTextNode r) nodes.Add(r);
+            foreach (var c in n.Children) Collect(c);
+        }
+        Collect(root);
+        Assert.True(nodes.Count >= 2, $"应有两段 RichText，实际 {nodes.Count}");
+
+        nodes[0].SelectAll();
+        Assert.True(nodes[0].HasSelection);
+
+        // 在第二块上按下：第一块选区应被清除（同 MarkdownTextBlock 至多一处选区）。
+        ClickPoint(new PointerInputEventProcessor(), root, LinkPoint(nodes[1], 1));
+        Assert.False(nodes[0].HasSelection, "在第二块按下应清除第一块选区");
+    }
+
     private sealed class FakeClipboard : IClipboard
     {
         public string? Text { get; private set; }
@@ -506,6 +532,12 @@ public sealed class RichTextTests
                 new Run(" today"),
             });
         }
+    }
+
+    private sealed record MarkdownTwoParaHost : Element, IComposableElement, IHasDelegatesElement
+    {
+        public override Element? Render(RenderContext ctx) =>
+            new MarkdownText("First para text.\n\nSecond para text.");
     }
 
     private sealed record MarkdownTableHost : Element, IComposableElement, IHasDelegatesElement

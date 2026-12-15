@@ -153,6 +153,9 @@ internal sealed class RichTextNode : Node
     /// <summary>选区变化回调（拖选过程每次变更都通知；声明层据此刷新右键菜单的复制可用态）。</summary>
     public Action<TextRange>? OnSelectionChanged { get; set; }
 
+    /// <summary>主按钮按下回调（任意文本处按下即触发，供声明层跨块选区互斥：同组其他块清选区）。</summary>
+    internal Action? PressHandler { get; set; }
+
     /// <summary>剪贴板供给（工厂接线，同 TextInputNode）。</summary>
     internal Func<IClipboard?>? ClipboardProvider { get; set; }
 
@@ -239,9 +242,14 @@ internal sealed class RichTextNode : Node
         InvalidateMeasure();
     }
 
-    /// <summary>超链接三态变色只需重排取新前景色：仅失效量测、保留当前布局供松手判定，
-    /// 下一帧 MeasureCore 重新扁平化时按当前悬停/按下态选色。</summary>
-    private void InvalidateLinkColors() => InvalidateMeasure();
+    /// <summary>超链接三态变色只需重排取新前景色：保留当前布局供松手判定（不清空 _result），
+    /// 失效量测使下一帧 MeasureCore 按当前悬停/按下态重新扁平化；同时失效绘制——
+    /// 桌面合成端按记录回放，色变必须触发重录（headless 每帧直画测不出此问题）。</summary>
+    private void InvalidateLinkColors()
+    {
+        InvalidateMeasure();
+        InvalidateDraw();
+    }
 
     private void ClampSelection()
     {
@@ -614,6 +622,8 @@ internal sealed class RichTextNode : Node
                 if (pointerEvent.Buttons.HasFlag(PointerButtons.Secondary) &&
                     !pointerEvent.Buttons.HasFlag(PointerButtons.Primary))
                     return;
+
+                PressHandler?.Invoke();
 
                 var chained = change.TimestampNanos > 0 &&
                     _lastPressTimestamp > 0 &&
